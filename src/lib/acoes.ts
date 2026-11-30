@@ -70,6 +70,22 @@ export const A = {
   medidaDataLimite: (id: string, data: string | null) => rpc("medida_data_limite", { p_id: id, p_data: data }),
   /** observação que quem vai medir precisa ler (vem da venda no Exact ou escrita aqui).
    *  Supervisão de Medidas / Gestão escrevem já liberada; os outros entram pendentes de liberação. */
+  // ───────────── montagem no 360 (fase de teste, só quem tem o acesso "montagem_360")
+  // Nada aqui escreve no Exact nem dispara Kommo: grava só nas tabelas mt_* do 360.
+  mtFila: (tipo = "", classe = "", q = "", limite = 200) => rpc<any[]>("mt_fila", { p_tipo: tipo, p_classe: classe, p_q: q, p_limite: limite }),
+  mtFilaResumo: () => rpc<any>("mt_fila_resumo"),
+  mtMontadores: (de?: string, ate?: string) => rpc<any[]>("mt_montadores", { p_de: nz(de), p_ate: nz(ate) }),
+  mtAgenda: (de: string, ate: string, montador?: string | null) => rpc<any[]>("mt_agenda", { p_de: de, p_ate: ate, p_montador: montador || null }),
+  /** datas possíveis para a O.S. com aquele montador — já em dias seguidos quando não cabe num dia */
+  mtSugerir: (os: number, montador: string, de?: string | null, quantos = 8) => rpc<any[]>("mt_sugerir", { p_os: os, p_montador: montador, p_de: nz(de), p_quantos: quantos }),
+  mtAgendar: (os: number, montador: string, dias: string[], hora = "08:00", aguardando = false, canal = "telefone", obs = "") =>
+    rpc<any>("mt_agendar", { p_os: os, p_montador: montador, p_dias: dias, p_hora: hora, p_aguardando: aguardando, p_canal: canal, p_obs: obs }),
+  mtResposta: (os: number, tipo: "confirmou" | "outra_data" | "em_obra" | "outro", texto = "") => rpc("mt_resposta", { p_os: os, p_tipo: tipo, p_texto: texto }),
+  mtDesagendar: (os: number, motivo = "") => rpc("mt_desagendar", { p_os: os, p_motivo: motivo }),
+  mtCapacidade: (montador: string, horas: number, dias: number[]) => rpc("mt_capacidade_set", { p_montador: montador, p_horas: horas, p_dias: dias }),
+  mtBloqueioAdd: (montador: string | null, de: string, ate: string, motivo: string, obs = "") => rpc<number>("mt_bloqueio_add", { p_montador: montador, p_de: de, p_ate: ate, p_motivo: motivo, p_obs: obs }),
+  mtBloqueioRemover: (id: number) => rpc("mt_bloqueio_remover", { p_id: id }),
+
   medidaObsAdd: (id: string, texto: string) => rpc<{ ok: boolean; idx?: number; status?: string; repetida?: boolean }>("medida_obs_add", { p_id: id, p_texto: texto }),
   /** só a Supervisão de Medidas / Gestão: libera (ou recusa) a observação para quem vai medir */
   medidaObsDecidir: (id: string, idx: number, ok: boolean, motivo = "") => rpc<{ ok: boolean; status: string }>("medida_obs_decidir", { p_id: id, p_idx: idx, p_ok: ok, p_motivo: motivo }),
