@@ -24,6 +24,8 @@ const COMO: Record<string, [string, "ok" | "conf" | "risco", string]> = {
   end_ok: ["🏠 Endereço + complemento", "ok", "Mesma rua, número e cidade — bloco/apto/casa também conferem"],
   end_sem: ["🏠 Endereço sem complemento", "conf", "Mesma rua, número e cidade, mas um dos lados não tem bloco/apto/casa — confira"],
   end_dif: ["⚠️ Endereço, complemento diferente", "risco", "Mesma rua e número, mas bloco/apto/casa diferentes — provavelmente outro morador"],
+  end_casa: ["🏠 Endereço (casa)", "conf", "Mesma rua, número e cidade, sem bloco/apto — confira"],
+  end_conflito: ["⚠️ Endereço em conflito", "risco", "O endereço bate com mais de um cliente — confira antes de validar"],
   nome: ["👤 Só o nome", "conf", "Achado só pelo nome — confira o telefone antes de validar"],
 };
 const comoDe = (k: string) => COMO[k] || [k || "—", "conf", ""] as [string, "conf", string];
@@ -157,8 +159,15 @@ export default function ConfirmacaoVendas() {
   const gkDe = (x: Item) => gkMap.get(x.numero) ?? gk(x);
   const doTipo = useMemo(() => todos.filter(x => (!tipo || x.tipo === tipo) && (!orig || (orig === "vendedor") === lancouVendedor(x)) && (!fVend || nomeVend(x) === fVend) && (!fCons || nomeCons(x) === fCons) && (per === "todas" || (!!x.data && String(x.data).slice(0, 10) >= ini && String(x.data).slice(0, 10) <= fim))), [todos, tipo, orig, fVend, fCons, per, ini, fim]);
   const busca = tira(q), dig = q.replace(/\D/g, "");
+  /**
+   * O MESMO critério da lista e dos contadores.
+   * Antes os chips contavam sem passar por aqui: diziam "Telefone 23" e a lista vinha vazia,
+   * porque as 23 estavam escondidas pelo modo "ver as já lançadas". Número que não abre é pior
+   * do que número nenhum — agora o chip conta exatamente o que vai aparecer ao clicar nele.
+   */
+  const visivel = (x: Item) => verLancadas ? !!foraDaFila(x) : !foraDaFila(x);
   const lista = doTipo.filter(x => (aba === "todas" || x.status === aba) && (!metodo || x.como === metodo)
-    && (verLancadas ? !!foraDaFila(x) : !foraDaFila(x))
+    && visivel(x)
     && (!q || tira([x.ex_cliente, x.cliente_ref, chamado(x.chamado_id)?.cliente || "", x.consultor_nome, x.ex_vendedor].join(" ")).includes(busca) || (dig.length >= 3 && (x.numero.includes(dig) || (x.ex_tel1 + x.ex_tel2).replace(/\D/g, "").includes(dig)))))
     .sort((a, b) => tira(a.ex_cliente).localeCompare(tira(b.ex_cliente)) || a.numero.localeCompare(b.numero));
   // agrupa as vendas do mesmo cliente (ordem alfabética do comprador)
@@ -304,18 +313,23 @@ export default function ConfirmacaoVendas() {
       {porMes.map(([k, x]) => <button key={k} className={"ev-res" + (per === "todas" && false ? " on" : "")} onClick={() => { setQ(""); setMetodo(""); setAba("pendente"); setPer("outro"); setPde(k + "-01"); setPate(new Date(Number(k.slice(0, 4)), Number(k.slice(5, 7)), 0).toISOString().slice(0, 10)); }}>
         <b>{mesNome(k)}</b><span>{x.n} a conferir · {brl(x.v)}</span><small>clique para ver só este mês</small></button>)}
     </div>}
-    {pendLancadas.length > 0 && <div className="card" style={{ marginBottom: 10, borderColor: "var(--warn)", background: "var(--st-pendente-bg, #fff8e6)" }}>
+    {verLancadas && <div className="card" style={{ marginBottom: 10, borderColor: "var(--warn)", background: "var(--st-pendente-bg, #fff8e6)" }}>
+      <b>👁 Você está vendo as vendas JÁ LANÇADAS</b>
+      <div className="hint" style={{ marginTop: 2 }}>Esta lista mostra só o que está fora do "a conferir". {!pendLancadas.length && <b>Neste filtro não há nenhuma — por isso a lista está vazia.</b>}</div>
+      <div style={{ marginTop: 6 }}><button className="btn sm primary" onClick={() => { setVerLancadas(false); setSel({}); }}>← Voltar para as que faltam conferir</button></div>
+    </div>}
+
+    {!verLancadas && pendLancadas.length > 0 && <div className="card" style={{ marginBottom: 10, borderColor: "var(--warn)", background: "var(--st-pendente-bg, #fff8e6)" }}>
       <b>⚠️ {pendLancadas.length} venda(s) fora do "a conferir"</b>
       <div className="hint" style={{ marginTop: 2 }}>
         {pendLancadas.filter(x => jaLancada(x)).length} já estão lançadas no 360 com o mesmo número
         {pendLancadas.some(x => provavelDup(x)) && <> · {pendLancadas.filter(x => provavelDup(x)).length} são de mês anterior e o cliente já tem uma venda efetivada de valor quase igual (provável a mesma venda com outro número)</>}
         . Validar contaria a comissão duas vezes.</div>
-      <div style={{ marginTop: 6 }}><button className={"btn sm" + (verLancadas ? " primary" : "")} onClick={() => { setVerLancadas(v => !v); setSel({}); }}>
-        {verLancadas ? "← Voltar para as que faltam conferir" : "Ver as já lançadas"}</button></div>
+      <div style={{ marginTop: 6 }}><button className="btn sm" onClick={() => { setVerLancadas(true); setSel({}); }}>Ver as já lançadas</button></div>
     </div>}
 
     <div className="cv-barra">
-      <div className="chips" style={{ margin: 0 }}>{ABAS.map(([k, l]) => <button key={k} className={"chip" + (aba === k ? " on" : "")} onClick={() => setAba(k)}>{l}<span className="n">{doTipo.filter(x => k === "todas" || x.status === k).length}</span></button>)}</div>
+      <div className="chips" style={{ margin: 0 }}>{ABAS.map(([k, l]) => <button key={k} className={"chip" + (aba === k ? " on" : "")} onClick={() => setAba(k)}>{l}<span className="n">{doTipo.filter(x => visivel(x) && (k === "todas" || x.status === k)).length}</span></button>)}</div>
       <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="🔎 cliente, nº, telefone, consultor, vendedor" style={{ marginLeft: "auto", maxWidth: 300 }} />
       {aba === "pendente" && lista.length > 0 && <button className="btn sm" onClick={validarTodas}>✅ Validar todas da lista ({lista.length})</button>}
     </div>
@@ -323,7 +337,7 @@ export default function ConfirmacaoVendas() {
       <span className="hint">Achado por:</span>
       <div className="chips" style={{ margin: 0 }}>
         <button className={"chip" + (!metodo ? " on" : "")} onClick={() => setMetodo("")}>Todos</button>
-        {Object.keys(COMO).map(k => { const n = doTipo.filter(x => (aba === "todas" || x.status === aba) && x.como === k).length; if (!n) return null;
+        {Object.keys(COMO).map(k => { const n = doTipo.filter(x => visivel(x) && (aba === "todas" || x.status === aba) && x.como === k).length; if (!n) return null;
           return <button key={k} className={"chip cv-m " + COMO[k][1] + (metodo === k ? " on" : "")} title={COMO[k][2]} onClick={() => setMetodo(metodo === k ? "" : k)}>{COMO[k][0]}<span className="n">{n}</span></button>; })}
       </div>
       {marcadas.length > 0 && <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
@@ -433,7 +447,21 @@ export default function ConfirmacaoVendas() {
             </Fragment>; })}</tbody>
         </table>
         {gruposVis.length < grupos.length && <div style={{ padding: 12, textAlign: "center" }}><button className="btn sm" onClick={() => setLim(l => l + 120)}>Mostrar mais ({grupos.length - gruposVis.length} clientes)</button></div>}
-        {!lista.length && <div className="empty" style={{ padding: 24 }}>{aba === "pendente" ? "Nada para conferir. O relatório do Exact é puxado sozinho em Encontrar vendas — o que for achado aparece aqui." : "Nenhuma venda aqui."}</div>}
+        {!lista.length && (() => {
+          // vazio com filtro ligado não é "não tem nada": é "você não está vendo". Diz qual filtro e oferece a saída.
+          const ativos = [verLancadas && "mostrando só as já lançadas", metodo && "achado por " + comoDe(metodo)[0],
+            tipo && (tipo === "consultor" ? "só consultores" : "só marketing"), per !== "todas" && "período " + fmtDate(ini) + " a " + fmtDate(fim),
+            orig && (orig === "vendedor" ? "só o que o vendedor lançou" : "só o relatório do Exact"),
+            fVend && "vendedor " + fVend, fCons && "consultor " + fCons, q && "busca \"" + q + "\""].filter(Boolean) as string[];
+          return <div className="empty" style={{ padding: 24 }}>
+            {ativos.length
+              ? <><div className="big">Nada aqui com os filtros de agora</div>
+                <div style={{ marginTop: 4 }}>Ligados: {ativos.join(" · ")}.</div>
+                <button className="btn sm primary" style={{ marginTop: 10 }}
+                  onClick={() => { setVerLancadas(false); setMetodo(""); setOrig(""); setFVend(""); setFCons(""); setQ(""); setPer("todas"); setTipo("");
+                    try { localStorage.setItem("cv_per", "todas"); localStorage.setItem("cv_tipo", ""); } catch { /* sem armazenamento */ } }}>Limpar tudo e mostrar</button></>
+              : aba === "pendente" ? "Nada para conferir. O relatório do Exact é puxado sozinho em Encontrar vendas — o que for achado aparece aqui." : "Nenhuma venda aqui."}
+          </div>; })()}
       </div>}
   </section>;
 }
