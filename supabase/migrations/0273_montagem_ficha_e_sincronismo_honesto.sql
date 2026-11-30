@@ -1,0 +1,14 @@
+-- MONTAGEM · três correções de fundo, ainda só no 360 (nada vai ao Exact, nada dispara Kommo).
+-- 1) sincronismo honesto: o que saiu da coluna no Exact sai da fila aqui;
+-- 2) quem monta o quê: projetado, linha pronta ou os dois;
+-- 3) a ficha do cliente, com endereço de entrega, valor ao montador, produtos, imagens
+--    e — o que não existia — a outra montagem pendente do mesmo cliente.
+--
+-- O corpo completo de mt_ficha, mt_montadores, _mt_os_fechar_coluna, _mt_serve e
+-- mt_montador_monta está gravado no banco (supabase_migrations). Resumo do que muda:
+--   · mt_os ganha saiu_em; _mt_os_fechar_coluna(col, desde) marca ASSEMBLE_SAIU o que
+--     não apareceu numa varredura completa da coluna;
+--   · montadores ganha monta text default 'ambos' check (projetado|pronta|ambos);
+--   · mt_montadores(p_de, p_ate, p_classe) passa a devolver "monta" e filtrar por classe;
+--   · mt_ficha(p_os) devolve os, endereco (entrega + cadastro + conflito), produtos,
+--     imagens, eventos, agendamento e OUTRAS O.S. abertas do mesmo CPF/CNPJ.

@@ -1,0 +1,4 @@
+-- A tela precisa de dois caminhos para o Exact, os dois SÓ DE LEITURA:
+--  · mt_exact_sincronizar()      → varre a coluna inteira e marca o que saiu dela
+--  · mt_exact_arquivos(venda)    → imagens do projeto, anexadas à VENDA e não à O.S.
+--  · mt_exact_resultado(req)     → lê a resposta depois (pg_net, como as outras telas)

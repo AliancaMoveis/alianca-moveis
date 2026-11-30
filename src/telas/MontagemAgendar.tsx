@@ -1,124 +1,262 @@
-// 🔧 Agendar montagem — fase de teste, dentro do 360.
+// 🔧 Montagem no 360 — fase de teste (só com o acesso "montagem_360").
 //
-// O que esta tela faz e o que NÃO faz:
-//  · lê a fila "Pendente agendamento" do espelho do Exact (mt_os) e marca a montagem nas tabelas mt_*;
-//  · NÃO escreve no Exact e NÃO dispara nada pela Kommo — isso é um passo separado, quando a gestão liberar;
-//  · não carrega nada no estado global do 360: tudo vem por RPC, sob demanda, só enquanto a tela está aberta.
+// Três telas, cada uma no seu item de menu:
+//   · Fila a agendar      → a coluna "Pendente agendamento" do Exact, com a ficha do cliente
+//   · Agenda da montagem  → por dia (como a agenda do checklist) e por montador
+//   · Montadores          → o que cada um monta, capacidade e bloqueios
 //
-// Regras que estão valendo aqui (as mesmas que ficaram definidas):
-//  · a O.S. que não cabe num dia ocupa DIAS SEGUIDOS e sempre o MESMO montador;
-//  · o dia só é oferecido se o montador tiver as horas livres (capacidade − o que já está marcado);
-//  · férias, atestado e feriado tiram o dia da conta;
-//  · normais e assistências são as principais — avulsa aparece, mas separada;
-//  · cada O.S. mostra se é projetado, linha pronta ou misto.
+// O que esta tela NÃO faz: não escreve no Exact e não dispara nada pela Kommo. As duas
+// chamadas ao Exact que existem aqui são de leitura — atualizar a fila e buscar as imagens
+// do projeto, que ficam anexadas à venda.
+//
+// Cores, como ficou definido: projetado = roxo, linha pronta = verde.
 import { useEffect, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
-import { fmtDate, fmtMoeda } from "../lib/regras";
+import { fmtDate, fmtDateTime, fmtMoeda } from "../lib/regras";
 import { fmtTel } from "../lib/baseClientes";
+
+export const COR: Record<string, string> = { projetado: "#7a5bb5", pronta: "#1f9c7a", misto: "#b45309" };
+const CLASSE: Record<string, string> = { projetado: "Projetado", pronta: "Linha pronta", misto: "Projetado + linha pronta" };
+const TIPO: Record<string, string> = { normal: "Normal", assistencia: "Assistência", avulsa: "Avulsa" };
+const ETAPA: Record<string, string> = { a_agendar: "a agendar", aguardando: "aguardando o cliente confirmar", agendado: "agendado", realizado: "realizado", outra_data: "cliente pediu outra data", local_nao_pronto: "local não está pronto" };
+const MONTA: Record<string, string> = { projetado: "só projetado", pronta: "só linha pronta", ambos: "projetado e linha pronta" };
+const DIAS_SEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
 const hoje = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const maisDias = (d: string, n: number) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
-const CLASSE: Record<string, string> = { projetado: "🪵 Projetado", pronta: "📦 Linha pronta", misto: "🧩 Misto" };
-const TIPO: Record<string, string> = { normal: "Normal", assistencia: "Assistência", avulsa: "Avulsa" };
-const ETAPA: Record<string, string> = { aguardando: "aguardando o cliente confirmar", agendado: "agendado", realizado: "realizado", outra_data: "cliente pediu outra data", local_nao_pronto: "local não está pronto" };
-const DIAS_SEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const faixa = (dias: string[]) => !dias?.length ? "" : dias.length === 1 ? fmtDate(dias[0]) : fmtDate(dias[0]) + " a " + fmtDate(dias[dias.length - 1]) + " · " + dias.length + " dias";
+const soDig = (x: any) => String(x || "").replace(/\D/g, "");
 
-export default function MontagemAgendar() {
-  const { toast } = useApp() as any;
-  const [aba, setAba] = useState<"fila" | "agenda" | "montadores">("fila");
-  const [resumo, setResumo] = useState<any>(null);
-  const [montadores, setMontadores] = useState<any[]>([]);
-  const [erro, setErro] = useState("");
-
-  const recarregarTopo = async () => {
-    try { const [r, m] = await Promise.all([A.mtFilaResumo(), A.mtMontadores()]); setResumo(r || {}); setMontadores(m || []); setErro(""); }
-    catch (e: any) { setErro(e.message || "Não foi possível carregar"); }
-  };
-  useEffect(() => { recarregarTopo(); }, []);
-
-  return (
-    <section className="view active" id="view-mt-agendar">
-      <div className="view-head"><div><h2>🔧 Agendar montagem <span className="pill" style={{ background: "rgba(180,83,9,.14)", color: "#b45309" }}>fase de teste</span></h2>
-        <p>Fila do quadro do Exact e a agenda dos montadores, dentro do 360. <b>Nada é enviado ao Exact nem pela Kommo</b> — o que for marcado aqui fica só aqui até você liberar.</p></div></div>
-
-      {erro && <div className="aviso-anexo" style={{ marginBottom: 10 }}>{erro}</div>}
-
-      {resumo && <div className="chips" style={{ marginBottom: 12 }}>
-        <span className="lbl">A agendar:</span>
-        <span className="chip">Normais <span className="n">{resumo.normal || 0}</span></span>
-        <span className="chip">Assistências <span className="n">{resumo.assistencia || 0}</span></span>
-        <span className="chip">Avulsas <span className="n">{resumo.avulsa || 0}</span></span>
-        <span className="chip">Mais de um dia <span className="n">{resumo.varios_dias || 0}</span></span>
-        <span className="chip" title="o endereço do título do Exact não bate com o de entrega">⚠️ Endereço a conferir <span className="n">{resumo.conflito || 0}</span></span>
-        <span className="hint">espelho do Exact de {resumo.espelho ? fmtDate(String(resumo.espelho).slice(0, 10)) : "—"}</span>
-      </div>}
-
-      <div className="tabs" style={{ marginBottom: 12 }}>
-        {([["fila", "Fila a agendar"], ["agenda", "Agenda da montagem"], ["montadores", "Montadores, capacidade e bloqueios"]] as [any, string][])
-          .map(([k, l]) => <button key={k} className={"tab" + (aba === k ? " on" : "")} onClick={() => setAba(k)}>{l}</button>)}
-      </div>
-
-      {aba === "fila" && <Fila montadores={montadores} toast={toast} feito={recarregarTopo} />}
-      {aba === "agenda" && <AgendaMt montadores={montadores} toast={toast} feito={recarregarTopo} />}
-      {aba === "montadores" && <Montadores lista={montadores} toast={toast} recarregar={recarregarTopo} />}
-    </section>
-  );
+/** o selo colorido da classe — é o que separa projetado de linha pronta na tela inteira */
+export function SeloClasse({ c, pequeno }: { c?: string; pequeno?: boolean }) {
+  if (!c) return <span className="pill" title="o Exact não trouxe produto nesta O.S.">classe não identificada</span>;
+  const cor = COR[c] || "var(--ink-faint)";
+  return <span className="pill" style={{ background: cor + "22", color: cor, border: "1px solid " + cor + "66", fontWeight: 800, fontSize: pequeno ? 11 : 12 }}>
+    {c === "projetado" ? "🪵 " : c === "misto" ? "🧩 " : "📦 "}{CLASSE[c] || c}</span>;
 }
 
-/* ─────────────────────────────────────────────────────────── fila a agendar */
-function Fila({ montadores, toast, feito }: any) {
+/* ══════════════════════════════════════════════════════ 1 · FILA A AGENDAR */
+export function MtFila() {
+  const { toast } = useApp() as any;
   const [tipo, setTipo] = useState("normal");
   const [classe, setClasse] = useState("");
   const [q, setQ] = useState("");
   const [lista, setLista] = useState<any[] | null>(null);
-  const [aberta, setAberta] = useState<number | null>(null);
+  const [resumo, setResumo] = useState<any>(null);
+  const [ficha, setFicha] = useState<number | null>(null);
+  const [sinc, setSinc] = useState("");
 
   const carregar = async () => {
     setLista(null);
-    try { setLista(await A.mtFila(tipo, classe, q, 300) || []); } catch (e: any) { toast(e.message); setLista([]); }
+    try { const [l, r] = await Promise.all([A.mtFila(tipo, classe, q, 300), A.mtFilaResumo()]); setLista(l || []); setResumo(r || {}); }
+    catch (e: any) { toast(e.message); setLista([]); }
   };
   useEffect(() => { const t = setTimeout(carregar, q ? 400 : 0); return () => clearTimeout(t); }, [tipo, classe, q]);
 
-  return <>
+  const atualizarDoExact = async () => {
+    setSinc("Lendo o quadro do Exact… isso leva até um minuto.");
+    try {
+      const req = await A.mtSincronizar();
+      for (let i = 0; i < 60; i++) {
+        await new Promise(r => setTimeout(r, 3000));
+        const r = await A.mtExactResultado(req);
+        if (!r) continue;
+        if (r.erro) { setSinc("Não deu: " + r.erro); return; }
+        setSinc(`Fila atualizada: ${r.lidos} O.S. no Exact · ${r.novos} novas aqui · ${r.saiu} saíram da fila.`);
+        carregar(); return;
+      }
+      setSinc("O Exact demorou demais para responder. Tente de novo daqui a pouco.");
+    } catch (e: any) { setSinc("Não deu: " + e.message); }
+  };
+
+  return <section className="view active" id="view-mt-fila">
+    <div className="view-head"><div><h2>🔧 Fila a agendar <span className="pill" style={{ background: "rgba(180,83,9,.14)", color: "#b45309" }}>fase de teste</span></h2>
+      <p>A coluna <b>Pendente agendamento</b> do Exact. Clique no cliente para abrir a ficha com endereço de entrega, valor do montador, produtos e imagens. <b>Nada é enviado ao Exact nem pela Kommo.</b></p></div></div>
+
+    {resumo && <div className="chips" style={{ marginBottom: 10 }}>
+      <span className="chip">Normais <span className="n">{resumo.normal || 0}</span></span>
+      <span className="chip">Assistências <span className="n">{resumo.assistencia || 0}</span></span>
+      <span className="chip">Avulsas <span className="n">{resumo.avulsa || 0}</span></span>
+      <span className="chip" style={{ color: COR.projetado }}>🪵 Projetado <span className="n">{resumo.projetado || 0}</span></span>
+      <span className="chip" style={{ color: COR.pronta }}>📦 Linha pronta <span className="n">{resumo.pronta || 0}</span></span>
+      <span className="chip" style={{ color: COR.misto }}>🧩 Misto <span className="n">{resumo.misto || 0}</span></span>
+      <span className="chip">⚠️ Endereço a conferir <span className="n">{resumo.conflito || 0}</span></span>
+      <span className="hint">espelho de {resumo.espelho ? fmtDateTime(resumo.espelho) : "—"}</span>
+    </div>}
+
     <div className="toolbar">
       <div className="search"><input placeholder="Cliente, venda, cidade, bairro ou nº da O.S." value={q} onChange={e => setQ(e.target.value)} /></div>
-      <select value={tipo} onChange={e => setTipo(e.target.value)} style={{ maxWidth: 190 }}>
+      <select value={tipo} onChange={e => setTipo(e.target.value)} style={{ maxWidth: 180 }}>
         <option value="normal">Normais</option><option value="assistencia">Assistências</option>
         <option value="avulsa">Avulsas</option><option value="">Todos os tipos</option>
       </select>
-      <select value={classe} onChange={e => setClasse(e.target.value)} style={{ maxWidth: 190 }}>
+      <select value={classe} onChange={e => setClasse(e.target.value)} style={{ maxWidth: 210 }}>
         <option value="">Projetado e linha pronta</option><option value="projetado">Só projetado</option>
         <option value="pronta">Só linha pronta</option><option value="misto">Só misto</option>
       </select>
+      <button className="btn sm" onClick={atualizarDoExact}>↻ Atualizar do Exact agora</button>
     </div>
+    {sinc && <div className="aviso-anexo" style={{ marginBottom: 10 }}>{sinc}</div>}
 
     {lista === null ? <div className="empty">Carregando a fila…</div>
       : !lista.length ? <div className="empty"><div className="big">Nada nesta gaveta</div>Troque o tipo ou a busca.</div>
       : <div className="list">
-        {lista.map((o: any) => <div key={o.id} className="cli-row" style={{ display: "block", cursor: "default" }}>
-          <div style={{ display: "flex", gap: 12, alignItems: "flex-start", cursor: "pointer" }} onClick={() => setAberta(aberta === o.id ? null : o.id)}>
-            <div style={{ flex: 1 }}>
-              <div className="nome">{o.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {o.id}{o.venda ? " · venda " + o.venda : ""}</small></div>
-              <div className="meta">📍 {o.endereco || "sem endereço de entrega"} {o.conflito ? <b style={{ color: "#b45309" }}>· ⚠️ endereço do título diferente — confirme antes</b> : null}</div>
-              <div className="meta">
-                {TIPO[o.tipo] || o.tipo} · {CLASSE[o.classe] || "classe não identificada"} · ⏱ {o.horas} h{Number(o.horas) > 8 ? " (mais de um dia)" : ""}
-                {o.valor ? " · " + fmtMoeda(o.valor) : ""} · parada há {o.idade} dia(s)
-                {o.tel1 ? " · " + fmtTel(o.tel1) : ""}{o.tel2 ? " / " + fmtTel(o.tel2) : ""}
-                {o.indisponivel ? " · 🚫 marcada como indisponível no Exact" : ""}
-              </div>
-            </div>
-            <button className="btn sm">{aberta === o.id ? "fechar" : "Agendar"}</button>
+        {lista.map((o: any) => <div key={o.id} className="cli-row" onClick={() => setFicha(o.id)}
+          style={{ borderLeft: "4px solid " + (COR[o.classe] || "transparent") }}>
+          <div>
+            <div className="nome">{o.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {o.id}{o.venda ? " · venda " + o.venda : ""}</small></div>
+            <div className="meta">📍 {o.endereco || "sem endereço de entrega"}{o.conflito ? <b style={{ color: "#b45309" }}> · ⚠️ endereço do título diferente</b> : null}</div>
+            <div className="meta">{TIPO[o.tipo] || o.tipo} · ⏱ {o.horas} h{Number(o.horas) > 8 ? " (mais de um dia)" : ""} · 💰 {fmtMoeda(o.valor)} ao montador · parada há {o.idade} dia(s){o.indisponivel ? " · 🚫 indisponível no Exact" : ""}</div>
           </div>
-          {aberta === o.id && <Agendar os={o} montadores={montadores} toast={toast} pronto={() => { setAberta(null); carregar(); feito(); }} />}
+          <div className="dir"><SeloClasse c={o.classe} /><div className="venda">{o.tel1 ? fmtTel(o.tel1) : ""}</div></div>
         </div>)}
       </div>}
-  </>;
+
+    {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
+  </section>;
 }
 
-/* escolher montador → ver as datas possíveis → marcar */
-function Agendar({ os, montadores, toast, pronto }: any) {
+/* ══════════════════════════════════════════════════════ ficha do cliente (o "ticket") */
+export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void; mudou?: () => void }) {
+  const { toast } = useApp() as any;
+  const [f, setF] = useState<any>(null);
+  const [erro, setErro] = useState("");
+  const [arq, setArq] = useState<any>(null);
+  const [modelo, setModelo] = useState("");
+
+  const carregar = async () => {
+    try { const d = await A.mtFicha(os); if (!d || !d.os) { setErro("O.S. não encontrada"); return; } setF(d); }
+    catch (e: any) { setErro(e.message); }
+  };
+  useEffect(() => { carregar(); }, [os]);
+  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") fechar(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, []);
+
+  const buscarArquivos = async () => {
+    setArq({ carregando: true });
+    try {
+      const req = await A.mtArquivosVenda(f.os.venda);
+      for (let i = 0; i < 20; i++) {
+        await new Promise(r => setTimeout(r, 2000));
+        const r = await A.mtExactResultado(req);
+        if (!r) continue;
+        setArq(r.erro ? { erro: r.erro } : r); return;
+      }
+      setArq({ erro: "o Exact demorou demais" });
+    } catch (e: any) { setArq({ erro: e.message }); }
+  };
+
+  const verModelo = async (qual: string) => { try { setModelo(await A.mtModelo(os, qual) || ""); } catch (e: any) { toast(e.message); } };
+
+  const o = f?.os, en = f?.endereco, ag = f?.agendamento;
+  return <div style={{ position: "fixed", inset: 0, background: "rgba(15,20,35,.55)", zIndex: 220, display: "flex", justifyContent: "center", alignItems: "flex-start", overflow: "auto", padding: "24px 12px" }}
+    onClick={e => { if (e.target === e.currentTarget) fechar(); }}>
+    <div className="card" style={{ width: "min(1000px,100%)", padding: 18 }}>
+      {erro ? <><div className="aviso-anexo">{erro}</div><button className="btn sm" onClick={fechar}>fechar</button></>
+        : !f ? <div className="empty">Abrindo a ficha…</div>
+        : <>
+          <div style={{ display: "flex", gap: 12, alignItems: "flex-start", borderBottom: "1px solid var(--line)", paddingBottom: 10, marginBottom: 12 }}>
+            <div style={{ flex: 1 }}>
+              <h2 style={{ margin: 0, fontSize: 20 }}>{o.cliente}</h2>
+              <div className="meta">O.S. {o.externo || o.id} · {TIPO[o.tipo] || o.tipo} · {o.venda ? "venda " + o.venda : "sem venda"} · aberta há {o.idade} dia(s){o.doc ? " · CPF/CNPJ " + o.doc : ""}</div>
+            </div>
+            <SeloClasse c={o.classe} />
+            <button className="btn sm ghost" onClick={fechar}>✕</button>
+          </div>
+
+          {/* o que não existia em lugar nenhum: o mesmo cliente com outra montagem em aberto */}
+          {(f.outras || []).length > 0 && <div style={{ border: "2px solid #b45309", background: "rgba(180,83,9,.10)", borderRadius: 12, padding: "10px 12px", marginBottom: 12 }}>
+            <div style={{ fontWeight: 900, color: "#b45309" }}>⚠️ Este cliente tem mais {(f.outras || []).length === 1 ? "uma montagem" : (f.outras || []).length + " montagens"} em aberto</div>
+            <div className="hint" style={{ marginBottom: 6 }}>Confirme antes de mandar o montador: pode faltar produto a entregar.</div>
+            {f.outras.map((x: any) => <div key={x.id} className="meta" style={{ marginTop: 3 }}>
+              • O.S. {x.externo || x.id} · <SeloClasse c={x.classe} pequeno /> · {TIPO[x.tipo] || x.tipo} · {x.horas} h · {fmtMoeda(x.valor)} · <b>{String(x.status).replace("ASSEMBLE_", "").toLowerCase()}</b>{x.agendada ? " · " + (ETAPA[x.agendada] || x.agendada) : ""}
+            </div>)}
+          </div>}
+
+          {o.indisponivel && <div className="aviso-anexo" style={{ marginBottom: 12 }}>🚫 Marcada como indisponível no Exact{o.motivoIndisp ? ": " + o.motivoIndisp : ""}</div>}
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 12 }}>
+            <div className="panel">
+              <h3>📍 Endereço da montagem</h3>
+              <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.35 }}>{en.entrega || "— o Exact não trouxe endereço de entrega —"}</div>
+              {en.conflito && <div className="aviso-anexo" style={{ marginTop: 8 }}>
+                ⚠️ O título da O.S. no Exact diz <b>{en.doTitulo}</b>, que é o endereço de <b>cadastro</b>. O que vale é o de entrega, acima. Confirme com o cliente.</div>}
+              {en.entrega && <a className="btn sm" style={{ marginTop: 8, display: "inline-block" }} target="_blank" rel="noreferrer"
+                href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(en.entrega)}>Abrir no mapa</a>}
+              <div className="meta" style={{ marginTop: 8 }}>
+                {o.tel1 ? <a href={"https://wa.me/55" + soDig(o.tel1)} target="_blank" rel="noreferrer">💬 {fmtTel(o.tel1)}</a> : null}
+                {o.tel2 ? <> · <a href={"https://wa.me/55" + soDig(o.tel2)} target="_blank" rel="noreferrer">💬 {fmtTel(o.tel2)}</a></> : null}
+              </div>
+            </div>
+
+            <div className="panel">
+              <h3>💰 O que vai ser pago ao montador</h3>
+              <div style={{ fontSize: 26, fontWeight: 900 }}>{fmtMoeda(o.valorMontador)}</div>
+              <div className="meta">⏱ {o.horas} h previstas{Number(o.horas) > 8 ? " — não cabe em um dia" : ""}</div>
+              <div className="hint" style={{ marginTop: 6 }}>Conferido contra o relatório de pagamento do Exact: é este o valor que entra no fechamento do montador.</div>
+            </div>
+          </div>
+
+          <div className="panel" style={{ marginTop: 12 }}>
+            <h3>🧱 Produtos</h3>
+            <div className="list">
+              {(f.produtos || []).map((p: any, i: number) => <div key={i} className="cli-row" style={{ cursor: "default", borderLeft: "4px solid " + (COR[p.classe] || "transparent") }}>
+                <div><div className="nome" style={{ fontSize: 14 }}>{p.nome || "—"}</div>
+                  <div className="meta">{p.classe === "projetado" ? "🪵 projetado (Promob)" : "📦 linha pronta"} · {p.qtd} un · {p.horas} h</div></div>
+                <div className="dir"><span className="pill">{fmtMoeda(p.valor)}</span></div>
+              </div>)}
+              {!(f.produtos || []).length && <div className="hint">O Exact não trouxe produto nesta O.S.</div>}
+            </div>
+          </div>
+
+          <div className="panel" style={{ marginTop: 12 }}>
+            <h3>🖼 Imagens</h3>
+            {(f.imagens || []).length > 0 && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+              {f.imagens.map((im: any, i: number) => <a key={i} href={im.url} target="_blank" rel="noreferrer">
+                <img src={im.url} alt={im.nome} style={{ width: 120, height: 120, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }} /></a>)}
+            </div>}
+            {!arq ? <>
+              <div className="hint">As imagens do projeto ficam anexadas à <b>venda</b>, não à O.S. — são as mesmas que o projetista usa.</div>
+              <button className="btn sm" style={{ marginTop: 6 }} disabled={!o.venda} onClick={buscarArquivos}>
+                {o.venda ? "Buscar as imagens do projeto (venda " + o.venda + ")" : "O.S. sem número de venda"}</button>
+            </> : arq.carregando ? <div className="hint">Procurando no Exact…</div>
+              : arq.erro ? <div className="aviso-anexo">{arq.erro}</div>
+              : <>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {(arq.imagens || []).map((im: any, i: number) => <a key={i} href={im.url} target="_blank" rel="noreferrer">
+                    <img src={im.url} alt={im.nome} style={{ width: 120, height: 120, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }} /></a>)}
+                </div>
+                {!(arq.imagens || []).length && <div className="hint">Nenhuma imagem anexada a esta venda no Exact.</div>}
+                {(arq.outros || []).length > 0 && <div className="meta" style={{ marginTop: 6 }}>
+                  Outros arquivos: {arq.outros.map((x: any, i: number) => <a key={i} href={x.url} target="_blank" rel="noreferrer" style={{ marginRight: 8 }}>{x.nome}</a>)}</div>}
+              </>}
+          </div>
+
+          <div className="panel" style={{ marginTop: 12 }}>
+            <h3>📅 Agendamento</h3>
+            {ag && ag.etapa && ag.etapa !== "a_agendar"
+              ? <>
+                <div style={{ fontSize: 15, fontWeight: 700 }}>{ETAPA[ag.etapa] || ag.etapa} · {ag.montadorNome} · {faixa(ag.dias || [])}</div>
+                <div className="meta">{ag.canal ? "combinado por " + ag.canal : ""}{ag.obs ? " · " + ag.obs : ""}</div>
+                <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+                  <button className="btn sm ghost" onClick={async () => { const m = prompt("Desagendar. Motivo (opcional):", ""); if (m === null) return; try { await A.mtDesagendar(os, m); toast("Desagendada"); carregar(); mudou?.(); } catch (e: any) { toast(e.message); } }}>Desagendar</button>
+                  <button className="btn sm" onClick={() => verModelo("agendamento")}>Ver o texto do WhatsApp</button>
+                  <button className="btn sm" onClick={() => verModelo("lembrete")}>Lembrete D-1</button>
+                  <button className="btn sm" onClick={() => verModelo("pos")}>Pós-montagem</button>
+                </div>
+              </>
+              : <Agendar os={o} toast={toast} pronto={() => { carregar(); mudou?.(); }} />}
+            {modelo && <div style={{ marginTop: 10, border: "1px dashed var(--line)", borderRadius: 10, padding: 10, whiteSpace: "pre-wrap", fontSize: 13.5 }}>
+              <div className="hint" style={{ marginBottom: 6 }}>Modelo pronto para quando a Kommo for ligada — <b>nada é enviado</b>.</div>{modelo}</div>}
+          </div>
+        </>}
+    </div>
+  </div>;
+}
+
+/* escolher montador (só quem monta aquela classe) → ver as datas que cabem → marcar */
+function Agendar({ os, toast, pronto }: any) {
+  const [monts, setMonts] = useState<any[] | null>(null);
   const [mont, setMont] = useState("");
   const [de, setDe] = useState("");
   const [ops, setOps] = useState<any[] | null>(null);
@@ -128,42 +266,41 @@ function Agendar({ os, montadores, toast, pronto }: any) {
   const [obs, setObs] = useState("");
   const [indo, setIndo] = useState(false);
 
-  const buscar = async (m = mont, d = de) => {
-    if (!m) { setOps(null); return; }
+  useEffect(() => { A.mtMontadores(undefined, undefined, os.classe || "").then(setMonts).catch(() => setMonts([])); }, [os.classe]);
+  useEffect(() => {
+    if (!mont) { setOps(null); return; }
     setOps(null); setEscolha(null);
-    try { setOps(await A.mtSugerir(os.id, m, d || null, 8) || []); } catch (e: any) { toast(e.message); setOps([]); }
-  };
-  useEffect(() => { buscar(); }, [mont, de]);
+    A.mtSugerir(os.id, mont, de || null, 8).then(r => setOps(r || [])).catch((e: any) => { toast(e.message); setOps([]); });
+  }, [mont, de]);
 
   const marcar = async (aguardando: boolean) => {
     if (!mont || !escolha) { toast("Escolha o montador e a data"); return; }
     setIndo(true);
     try {
       const r = await A.mtAgendar(os.id, mont, escolha.dias, hora, aguardando, canal, obs);
-      toast(aguardando ? "Data reservada — aguardando o cliente confirmar" : "Montagem agendada ✓ (" + r.montador + ")");
-      pronto();
+      toast(aguardando ? "Data reservada — aguardando o cliente confirmar" : "Montagem agendada ✓ (" + r.montador + ")"); pronto();
     } catch (e: any) { toast(e.message); } finally { setIndo(false); }
   };
 
-  return <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
+  return <>
     <div className="toolbar" style={{ marginBottom: 8 }}>
-      <select value={mont} onChange={e => setMont(e.target.value)} style={{ maxWidth: 280 }}>
-        <option value="">Escolha o montador…</option>
-        {montadores.map((m: any) => <option key={m.id} value={m.id}>{m.nome} — {m.horasDia} h/dia{m.regiao ? " · " + m.regiao : ""}</option>)}
+      <select value={mont} onChange={e => setMont(e.target.value)} style={{ maxWidth: 300 }}>
+        <option value="">{monts === null ? "carregando montadores…" : "Escolha o montador…"}</option>
+        {(monts || []).map((m: any) => <option key={m.id} value={m.id}>{m.nome} — {m.horasDia} h/dia · {MONTA[m.monta]}</option>)}
       </select>
       <input type="date" value={de} onChange={e => setDe(e.target.value)} min={hoje()} title="a partir de" style={{ maxWidth: 160 }} />
       <input type="time" value={hora} onChange={e => setHora(e.target.value)} title="hora de começar" style={{ maxWidth: 120 }} />
-      <select value={canal} onChange={e => setCanal(e.target.value)} style={{ maxWidth: 170 }}>
+      <select value={canal} onChange={e => setCanal(e.target.value)} style={{ maxWidth: 180 }}>
         <option value="telefone">Combinado por telefone</option><option value="whatsapp">Combinado por WhatsApp</option>
       </select>
     </div>
-
-    {!mont ? <div className="hint">Escolha o montador para ver as datas que cabem — a conta já desconta o que ele tem marcado, os dias que ele não trabalha e os bloqueios.</div>
+    {monts !== null && !monts.length && <div className="aviso-anexo">Nenhum montador ativo monta <b>{CLASSE[os.classe] || "esta classe"}</b>. Ajuste em Montadores.</div>}
+    {!mont ? <div className="hint">A lista traz só quem monta <b>{CLASSE[os.classe] || "esta classe"}</b>. A data já desconta o que ele tem marcado, os dias que não trabalha e os bloqueios.</div>
       : ops === null ? <div className="hint">Procurando datas…</div>
-      : !ops.length ? <div className="aviso-anexo" style={{ marginBottom: 8 }}>Nenhuma data livre para {os.horas} h com esse montador nos próximos 4 meses. Veja a capacidade dele na aba “Montadores” ou escolha outro.</div>
+      : !ops.length ? <div className="aviso-anexo">Nenhuma data livre para {os.horas} h com esse montador nos próximos 4 meses.</div>
       : <>
         <div className="hint" style={{ marginBottom: 6 }}>
-          {ops[0].n > 1 ? <>Esta O.S. tem <b>{os.horas} h</b> e não cabe num dia: são <b>{ops[0].n} dias seguidos</b>, sempre com o mesmo montador.</> : <>Cabe em um dia ({os.horas} h de {ops[0].horasDia} h).</>}
+          {ops[0].n > 1 ? <>São <b>{ops[0].n} dias seguidos</b> ({os.horas} h a {ops[0].horasDia} h por dia), sempre com o mesmo montador.</> : <>Cabe em um dia.</>}
         </div>
         <div className="chips" style={{ marginBottom: 8 }}>
           {ops.map((o: any, i: number) => <button key={i} className={"chip" + (escolha && escolha.inicio === o.inicio ? " on" : "")} onClick={() => setEscolha(o)}>
@@ -176,95 +313,116 @@ function Agendar({ os, montadores, toast, pronto }: any) {
           <button className="btn sm" disabled={!escolha || indo} onClick={() => marcar(true)}>⏳ Reservar e aguardar o cliente confirmar</button>
         </div>
       </>}
-  </div>;
+  </>;
 }
 
-/* ─────────────────────────────────────────────────────────── agenda */
-function AgendaMt({ montadores, toast, feito }: any) {
+/* ══════════════════════════════════════════════════════ 2 · AGENDA */
+export function MtAgenda() {
+  const { toast } = useApp() as any;
+  const [modo, setModo] = useState<"dia" | "montador">("dia");
   const [de, setDe] = useState(hoje());
   const [ate, setAte] = useState(maisDias(hoje(), 13));
   const [mont, setMont] = useState("");
+  const [monts, setMonts] = useState<any[]>([]);
   const [lista, setLista] = useState<any[] | null>(null);
+  const [ficha, setFicha] = useState<number | null>(null);
 
   const carregar = async () => {
     setLista(null);
     try { setLista(await A.mtAgenda(de, ate, mont || null) || []); } catch (e: any) { toast(e.message); setLista([]); }
   };
+  useEffect(() => { A.mtMontadores(de, ate).then(setMonts).catch(() => setMonts([])); }, [de, ate]);
   useEffect(() => { carregar(); }, [de, ate, mont]);
 
-  const acao = async (fn: () => Promise<any>, msg: string) => {
-    try { await fn(); toast(msg); carregar(); feito(); } catch (e: any) { toast(e.message); }
-  };
+  const acao = async (fn: () => Promise<any>, msg: string) => { try { await fn(); toast(msg); carregar(); } catch (e: any) { toast(e.message); } };
 
-  // agrupa por dia de início
+  const cartao = (a: any) => <div className="cli-row" key={a.os} style={{ display: "block", cursor: "pointer", borderLeft: "4px solid " + (COR[a.classe] || "transparent") }}
+    onClick={e => { if ((e.target as HTMLElement).tagName !== "BUTTON") setFicha(a.os); }}>
+    <div className="nome">{a.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {a.os}</small></div>
+    <div className="meta">🔧 {a.montadorNome} · ⏱ {a.horas} h · {faixa(a.dias || [])} · {TIPO[a.tipo] || a.tipo}</div>
+    <div className="meta">📍 {a.endereco || "—"}{a.conflito ? " · ⚠️ endereço a conferir" : ""}{a.tel1 ? " · " + fmtTel(a.tel1) : ""}</div>
+    <div className="meta"><b>{ETAPA[a.etapa] || a.etapa}</b>{a.obs ? " · " + a.obs : ""}</div>
+    <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+      {a.etapa === "aguardando" && <>
+        <button className="btn primary sm" onClick={() => acao(() => A.mtResposta(a.os, "confirmou"), "Cliente confirmou ✓")}>Cliente confirmou</button>
+        <button className="btn sm" onClick={() => acao(() => A.mtResposta(a.os, "outra_data"), "Voltou para a fila")}>Pediu outra data</button>
+        <button className="btn sm" onClick={() => acao(() => A.mtResposta(a.os, "em_obra"), "Voltou para a fila")}>Local não está pronto</button>
+      </>}
+      <button className="btn sm ghost" onClick={() => { const m = prompt("Desagendar. Motivo (opcional):", ""); if (m === null) return; acao(() => A.mtDesagendar(a.os, m), "Desagendada"); }}>Desagendar</button>
+    </div>
+  </div>;
+
   const porDia: Record<string, any[]> = {};
-  (lista || []).forEach(a => { const d = (a.dias || [])[0] || String(a.inicio || "").slice(0, 10); (porDia[d] = porDia[d] || []).push(a); });
-  const dias = Object.keys(porDia).sort();
+  const porMont: Record<string, any[]> = {};
+  (lista || []).forEach(a => {
+    (a.dias || []).forEach((d: string) => { if (d >= de && d <= ate) (porDia[d] = porDia[d] || []).push(a); });
+    (porMont[a.montadorNome || "—"] = porMont[a.montadorNome || "—"] || []).push(a);
+  });
 
-  return <>
+  return <section className="view active" id="view-mt-agenda">
+    <div className="view-head"><div><h2>📅 Agenda da montagem</h2>
+      <p>O que está marcado, por dia ou por montador. Clique no cliente para abrir a ficha.</p></div></div>
     <div className="toolbar">
+      <div className="chips">
+        <button className={"chip" + (modo === "dia" ? " on" : "")} onClick={() => setModo("dia")}>Por dia</button>
+        <button className={"chip" + (modo === "montador" ? " on" : "")} onClick={() => setModo("montador")}>Por montador</button>
+      </div>
       <input type="date" value={de} onChange={e => setDe(e.target.value)} style={{ maxWidth: 160 }} />
       <input type="date" value={ate} onChange={e => setAte(e.target.value)} style={{ maxWidth: 160 }} />
       <select value={mont} onChange={e => setMont(e.target.value)} style={{ maxWidth: 280 }}>
         <option value="">Todos os montadores</option>
-        {montadores.map((m: any) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+        {monts.map((m: any) => <option key={m.id} value={m.id}>{m.nome}</option>)}
       </select>
-      <button className="btn ghost sm" onClick={() => { setDe(hoje()); setAte(maisDias(hoje(), 13)); }}>Próximas duas semanas</button>
+      <button className="btn ghost sm" onClick={() => { setDe(hoje()); setAte(maisDias(hoje(), 13)); }}>Duas semanas</button>
     </div>
 
     {lista === null ? <div className="empty">Carregando a agenda…</div>
-      : !dias.length ? <div className="empty"><div className="big">Nada marcado neste período</div>As montagens que você agendar aparecem aqui.</div>
-      : dias.map(d => <div className="panel" key={d} style={{ marginBottom: 12 }}>
-        <h3>{DIAS_SEM[new Date(d + "T12:00").getDay()]} · {fmtDate(d)} <span className="pill">{porDia[d].length}</span></h3>
-        <div className="list">
-          {porDia[d].map((a: any) => <div className="cli-row" key={a.os} style={{ display: "block", cursor: "default" }}>
-            <div className="nome">{a.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {a.os}{a.venda ? " · venda " + a.venda : ""}</small></div>
-            <div className="meta">🔧 {a.montadorNome} · ⏱ {a.horas} h · {faixa(a.dias || [])} · {TIPO[a.tipo] || a.tipo} · {CLASSE[a.classe] || ""}</div>
-            <div className="meta">📍 {a.endereco || "—"}{a.conflito ? " · ⚠️ endereço a conferir" : ""}{a.tel1 ? " · " + fmtTel(a.tel1) : ""}</div>
-            <div className="meta"><b>{ETAPA[a.etapa] || a.etapa}</b>{a.canal ? " · " + a.canal : ""}{a.obs ? " · " + a.obs : ""}</div>
-            <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
-              {a.etapa === "aguardando" && <>
-                <button className="btn primary sm" onClick={() => acao(() => A.mtResposta(a.os, "confirmou"), "Cliente confirmou ✓")}>Cliente confirmou</button>
-                <button className="btn sm" onClick={() => acao(() => A.mtResposta(a.os, "outra_data"), "Volta para a fila — pediu outra data")}>Pediu outra data</button>
-                <button className="btn sm" onClick={() => acao(() => A.mtResposta(a.os, "em_obra"), "Volta para a fila — local não está pronto")}>Local não está pronto</button>
-              </>}
-              <button className="btn sm ghost" onClick={() => { const m = prompt("Desagendar esta O.S. Motivo (opcional):", ""); if (m === null) return; acao(() => A.mtDesagendar(a.os, m), "Desagendada — voltou para a fila"); }}>Desagendar</button>
-            </div>
+      : !lista.length ? <div className="empty"><div className="big">Nada marcado neste período</div>O que você agendar na fila aparece aqui.</div>
+      : modo === "dia"
+        ? Object.keys(porDia).sort().map(d => <div className="panel" key={d} style={{ marginBottom: 12 }}>
+            <h3>{DIAS_SEM[new Date(d + "T12:00").getDay()]} · {fmtDate(d)} <span className="pill">{porDia[d].length}</span>
+              <span className="hint" style={{ marginLeft: 8 }}>{porDia[d].reduce((s, a) => s + Number(a.horas || 0), 0)} h no total</span></h3>
+            <div className="list">{porDia[d].map(cartao)}</div>
+          </div>)
+        : Object.keys(porMont).sort().map(n => <div className="panel" key={n} style={{ marginBottom: 12 }}>
+            <h3>🔧 {n} <span className="pill">{porMont[n].length}</span>
+              <span className="hint" style={{ marginLeft: 8 }}>{porMont[n].reduce((s, a) => s + Number(a.horas || 0), 0)} h no período</span></h3>
+            <div className="list">{porMont[n].map(cartao)}</div>
           </div>)}
-        </div>
-      </div>)}
-  </>;
+
+    {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
+  </section>;
 }
 
-/* ─────────────────────────────────────────────────────────── montadores */
-function Montadores({ lista, toast, recarregar }: any) {
+/* ══════════════════════════════════════════════════════ 3 · MONTADORES */
+export function MtMontadores() {
+  const { toast } = useApp() as any;
+  const [lista, setLista] = useState<any[] | null>(null);
   const [q, setQ] = useState("");
   const [edit, setEdit] = useState<string | null>(null);
   const [horas, setHoras] = useState(8);
   const [dias, setDias] = useState<number[]>([1, 2, 3, 4, 5, 6]);
   const [bl, setBl] = useState<{ m: string; de: string; ate: string; motivo: string } | null>(null);
 
+  const carregar = async () => { try { setLista(await A.mtMontadores() || []); } catch (e: any) { toast(e.message); setLista([]); } };
+  useEffect(() => { carregar(); }, []);
+
   const arr = (lista || []).filter((m: any) => !q.trim() || m.nome.toLowerCase().includes(q.trim().toLowerCase()));
   const abrir = (m: any) => { setEdit(m.id); setHoras(Number(m.horasDia) || 8); setDias(m.dias || [1, 2, 3, 4, 5, 6]); };
-  const salvar = async () => {
-    try { await A.mtCapacidade(edit!, horas, dias); toast("Capacidade salva ✓"); setEdit(null); recarregar(); }
-    catch (e: any) { toast(e.message); }
-  };
+  const salvar = async () => { try { await A.mtCapacidade(edit!, horas, dias); toast("Capacidade salva ✓"); setEdit(null); carregar(); } catch (e: any) { toast(e.message); } };
   const salvarBloqueio = async () => {
     if (!bl || !bl.de || !bl.ate || !bl.motivo.trim()) { toast("Preencha o período e o motivo"); return; }
-    try { await A.mtBloqueioAdd(bl.m || null, bl.de, bl.ate, bl.motivo); toast("Bloqueio salvo ✓"); setBl(null); recarregar(); }
-    catch (e: any) { toast(e.message); }
+    try { await A.mtBloqueioAdd(bl.m || null, bl.de, bl.ate, bl.motivo); toast("Bloqueio salvo ✓"); setBl(null); carregar(); } catch (e: any) { toast(e.message); }
   };
 
-  return <>
+  return <section className="view active" id="view-mt-montadores">
+    <div className="view-head"><div><h2>🧰 Montadores, capacidade e bloqueios</h2>
+      <p>O que cada um monta, quantas horas faz por dia e em que dias. É isso que decide as datas que a fila oferece.</p></div></div>
     <div className="toolbar">
       <div className="search"><input placeholder="Buscar montador" value={q} onChange={e => setQ(e.target.value)} /></div>
       <button className="btn sm" onClick={() => setBl({ m: "", de: hoje(), ate: hoje(), motivo: "" })}>＋ Bloqueio (feriado, férias, atestado)</button>
     </div>
-    <p className="hint" style={{ marginBottom: 10 }}>
-      Enquanto ninguém mexer, vale o padrão: <b>8 h por dia, de segunda a sábado</b>. É esse número que decide quantos dias
-      cada O.S. ocupa e quais datas a tela oferece.
-    </p>
+    <p className="hint" style={{ marginBottom: 10 }}>Padrão de quem nunca foi mexido: <b>8 h por dia, de segunda a sábado</b>, montando <b>projetado e linha pronta</b>.</p>
 
     {bl && <div className="panel" style={{ marginBottom: 12 }}>
       <h3>Novo bloqueio</h3>
@@ -281,22 +439,22 @@ function Montadores({ lista, toast, recarregar }: any) {
       </div>
     </div>}
 
-    <div className="list">
+    {lista === null ? <div className="empty">Carregando…</div> : <div className="list">
       {arr.map((m: any) => <div className="cli-row" key={m.id} style={{ display: "block", cursor: "default" }}>
-        <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-          <div style={{ flex: 1 }}>
+        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
             <div className="nome">{m.nome}{m.telefone ? <small style={{ color: "var(--ink-faint)" }}> · {fmtTel(m.telefone)}</small> : null}</div>
-            <div className="meta">
-              ⏱ {m.horasDia} h/dia · {(m.dias || []).map((d: number) => DIAS_SEM[d]).join(", ")}
-              {!m.temCap ? " (padrão)" : ""} · {m.agendadas} montagem(ns) marcada(s) no 360
-            </div>
-            {(m.bloqueios || []).length > 0 && <div className="meta">
-              {m.bloqueios.map((b: any) => <span key={b.id} className="pill" style={{ marginRight: 6 }}>
-                🚫 {fmtDate(b.de)}–{fmtDate(b.ate)} {b.motivo}
-                <button className="btn ghost sm" style={{ marginLeft: 4, padding: "0 4px" }}
-                  onClick={async () => { try { await A.mtBloqueioRemover(b.id); toast("Bloqueio removido"); recarregar(); } catch (e: any) { toast(e.message); } }}>✕</button>
-              </span>)}
-            </div>}
+            <div className="meta">⏱ {m.horasDia} h/dia · {(m.dias || []).map((d: number) => DIAS_SEM[d]).join(", ")}{!m.temCap ? " (padrão)" : ""} · {m.agendadas} marcada(s) no 360</div>
+            {(m.bloqueios || []).length > 0 && <div className="meta">{m.bloqueios.map((b: any) => <span key={b.id} className="pill" style={{ marginRight: 6 }}>
+              🚫 {fmtDate(b.de)}–{fmtDate(b.ate)} {b.motivo}
+              <button className="btn ghost sm" style={{ marginLeft: 4, padding: "0 4px" }}
+                onClick={async () => { try { await A.mtBloqueioRemover(b.id); toast("Bloqueio removido"); carregar(); } catch (e: any) { toast(e.message); } }}>✕</button></span>)}</div>}
+          </div>
+          <div className="chips">
+            {(["projetado", "pronta", "ambos"] as const).map(k => <button key={k} className={"chip" + (m.monta === k ? " on" : "")}
+              style={m.monta === k && k !== "ambos" ? { background: COR[k], borderColor: COR[k], color: "#fff" } : undefined}
+              onClick={async () => { try { await A.mtMontadorMonta(m.id, k); carregar(); } catch (e: any) { toast(e.message); } }}>
+              {k === "projetado" ? "🪵 Projetado" : k === "pronta" ? "📦 Linha pronta" : "Os dois"}</button>)}
           </div>
           <button className="btn sm" onClick={() => edit === m.id ? setEdit(null) : abrir(m)}>{edit === m.id ? "fechar" : "Capacidade"}</button>
         </div>
@@ -307,6 +465,6 @@ function Montadores({ lista, toast, recarregar }: any) {
           <button className="btn primary sm" onClick={salvar}>Salvar</button>
         </div>}
       </div>)}
-    </div>
-  </>;
+    </div>}
+  </section>;
 }

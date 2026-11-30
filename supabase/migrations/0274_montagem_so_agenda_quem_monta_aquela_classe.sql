@@ -1,0 +1,8 @@
+-- Não adianta ter a classe na tela se a função deixa marcar assim mesmo:
+-- projetado só vai para quem faz projetado; misto exige quem faz os dois.
+-- mt_agendar passa a validar _mt_serve(montador.monta, os.classe) antes de qualquer coisa.
+--
+-- E os modelos de WhatsApp da montagem entram em montagem_cfg, DESLIGADOS:
+--   mt_modelo_agendamento · mt_modelo_lembrete · mt_modelo_pos
+-- mt_modelo(p_os, p_qual) devolve o texto já preenchido com cliente, data, montador e
+-- endereço — só para ver na tela. Nada envia enquanto a Kommo não for ligada.

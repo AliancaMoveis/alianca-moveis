@@ -74,7 +74,16 @@ export const A = {
   // Nada aqui escreve no Exact nem dispara Kommo: grava só nas tabelas mt_* do 360.
   mtFila: (tipo = "", classe = "", q = "", limite = 200) => rpc<any[]>("mt_fila", { p_tipo: tipo, p_classe: classe, p_q: q, p_limite: limite }),
   mtFilaResumo: () => rpc<any>("mt_fila_resumo"),
-  mtMontadores: (de?: string, ate?: string) => rpc<any[]>("mt_montadores", { p_de: nz(de), p_ate: nz(ate) }),
+  mtMontadores: (de?: string, ate?: string, classe = "") => rpc<any[]>("mt_montadores", { p_de: nz(de), p_ate: nz(ate), p_classe: classe }),
+  /** a ficha do cliente: endereço de entrega, valor ao montador, produtos, imagens e as outras montagens dele */
+  mtFicha: (os: number) => rpc<any>("mt_ficha", { p_os: os }),
+  mtMontadorMonta: (montador: string, monta: "projetado" | "pronta" | "ambos") => rpc("mt_montador_monta", { p_montador: montador, p_monta: monta }),
+  /** texto do WhatsApp já preenchido — só para ver; nada é enviado enquanto a Kommo não for ligada */
+  mtModelo: (os: number, qual = "agendamento") => rpc<string>("mt_modelo", { p_os: os, p_qual: qual }),
+  // leitura do Exact: dispara e lê o resultado depois (mesmo desenho das outras telas de montagem)
+  mtSincronizar: () => rpc<number>("mt_exact_sincronizar"),
+  mtArquivosVenda: (venda: string) => rpc<number>("mt_exact_arquivos", { p_venda: venda }),
+  mtExactResultado: (req: number) => rpc<any>("mt_exact_resultado", { p_req: req }),
   mtAgenda: (de: string, ate: string, montador?: string | null) => rpc<any[]>("mt_agenda", { p_de: de, p_ate: ate, p_montador: montador || null }),
   /** datas possíveis para a O.S. com aquele montador — já em dias seguidos quando não cabe num dia */
   mtSugerir: (os: number, montador: string, de?: string | null, quantos = 8) => rpc<any[]>("mt_sugerir", { p_os: os, p_montador: montador, p_de: nz(de), p_quantos: quantos }),
