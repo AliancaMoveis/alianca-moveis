@@ -32,10 +32,28 @@ export function lerNotas(notas: string) {
   if (!ini) for (let i = 0; i < Math.min(linhas.length, 6); i++) if (/-\s*[A-Z]{2}\s*$/.test(linhas[i])) ini = i + 1;
   const resto = linhas.slice(ini).filter(l => l && !/^-+$/.test(l));
   let qtd = "", ambientes = ""; const livres: string[] = [];
+  // O vendedor escreve o recado grudado na resposta do formulário:
+  //   "Qual é a quantidade de ambientes que serão medidos?: 1 - REMEDIR A COZINHA COMPLETA POR FALTA DE INFORMAÇÕES"
+  // A resposta é "1" e o recado é o resto. Antes só o "1" era guardado e o recado — que é o que quem mede
+  // precisa saber — se perdia. Aqui a sobra vai para a observação.
+  const sobra = (txt: string) => { const s = txt.replace(/^[\s\-–—·.:)/|]+/, "").trim(); return s.length >= 4 ? s : ""; };
   for (const l of resto) {
     const resp = l.includes(":") ? l.slice(l.indexOf(":") + 1).trim() : "";
-    if (/quantidade de ambientes/i.test(l)) { qtd = (resp.match(/\d+/) || [""])[0]; continue; }
-    if (/quais ambientes/i.test(l)) { ambientes = resp; continue; }
+    if (/quantidade de ambientes/i.test(l)) {
+      const m = resp.match(/^\s*(\d+)(.*)$/);
+      qtd = m ? m[1] : (resp.match(/\d+/) || [""])[0];
+      const s = m ? sobra(m[2]) : "";
+      if (s) livres.push(s);
+      continue;
+    }
+    if (/quais ambientes/i.test(l)) {
+      // "Cozinha" fica como ambiente; "Cozinha - REMEDIR TUDO" vira ambiente + observação
+      const m = resp.match(/^([^-–—]{1,60}?)\s*[-–—]\s*(.+)$/);
+      ambientes = (m ? m[1] : resp).trim();
+      const s = m ? sobra(m[2]) : "";
+      if (s) livres.push(s);
+      continue;
+    }
     if (/data do checklist/i.test(l)) continue; // o 360 tem a data do checklist por conta própria
     livres.push(l);
   }
@@ -66,7 +84,7 @@ async function uma(sb: any, token: string, id: string, exactId: string) {
     .filter((a: any) => /^https?:\/\//.test(a.url) && ehImagem(a.nome, a.mime));
   const { data, error } = await sb.rpc("medida_exact_detalhe_ok", { p_id: id, p: { ...n, endereco, fotos } });
   if (error) throw new Error(error.message);
-  return { id, fotos: fotos.length, novas: data?.novas ?? 0, endereco: !!data?.endereco, ambientes: n.ambientes, qtd: n.qtd, obs: n.obs };
+  return { id, fotos: fotos.length, novas: data?.novas ?? 0, endereco: !!data?.endereco, obsNova: !!data?.obs, ambientes: n.ambientes, qtd: n.qtd, obs: n.obs };
 }
 
 Deno.serve(async (req: Request) => {
@@ -133,6 +151,15 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, ...out });
     }
 
+    // Diagnóstico da observação: mostra o `notes` cru do cartão e o que o 360 entendeu dele.
+    if (b.acao === "notas") {
+      const { data: c } = await sb.from("chamados").select("id,cliente,tratativa").eq("id", String(b.id || "")).maybeSingle();
+      const ex = c?.tratativa?.medida?.exactId;
+      if (!ex) return json({ erro: "medida sem cartão no Exact" }, 400);
+      const t = await exact(token, `/ticket/measuring/${ex}`);
+      return json({ ok: true, id: c.id, cliente: c.cliente, cru: String(t?.notes || ""), lido: lerNotas(String(t?.notes || "")) });
+    }
+
     if (b.acao === "um") {
       const { data: c } = await sb.from("chamados").select("id,tratativa").eq("id", String(b.id || "")).maybeSingle();
       const ex = c?.tratativa?.medida?.exactId;
@@ -148,7 +175,7 @@ Deno.serve(async (req: Request) => {
       catch (x: any) { erros.push(m.id + ": " + String(x?.message || x).slice(0, 120)); }
     }
     return json({ ok: true, vistos: (fila || []).length, novas: feitos.reduce((s, f) => s + f.novas, 0),
-      enderecos: feitos.filter(f => f.endereco).length, feitos, erros });
+      enderecos: feitos.filter(f => f.endereco).length, obs: feitos.filter(f => f.obsNova).length, feitos, erros });
   } catch (e: any) {
     await sb.from("exact_log").insert({ tipo: "detalhes", chamado_id: b.id ?? null, ok: false, detalhe: String(e?.message || e).slice(0, 2000) });
     return json({ erro: String(e?.message || e) }, 500);

@@ -12,6 +12,7 @@ import { Modal } from "../comp/Modal";
 import { tipoMedida, SeloTipo, prazoMedida, rotPrazo, DataLimite } from "../movel/Medidas";
 import { ETAPA_MEDIDA, fmtDate, fmtDateTime, grupoMedida, hojeISO, itensVenda } from "../lib/regras";
 import { tipoPlanilha } from "../lib/cruzarVendas";
+import { obsMedida } from "../comp/ObsMedida";
 
 type Linha = Record<string, string>;
 type Arq = { nome: string; linhas: Linha[] };
@@ -300,6 +301,8 @@ function ListaMedidas({ aba }: { aba: string }) {
   // medida antes da venda (Pendentes / Medidas do 360), tipo e atraso (Aguardando medição), e as repetidas do 360
   const [antes, setAntes] = useState<"" | "comfoto" | "semfoto" | "sem">("");
   const [fSit, setFSit] = useState<"" | "confirmacao" | "pos" | "atrasadas" | "semlimite">("");
+  // só as que têm observação esperando a Supervisão de Medidas liberar
+  const [soObs, setSoObs] = useState(false);
   const [verRepetidas, setVerRepetidas] = useState(false);
   const [t, d] = ABAS_MD[aba] || ABAS_MD.pendentes;
   const eu = R.currentUserId;
@@ -350,7 +353,11 @@ function ListaMedidas({ aba }: { aba: string }) {
   if (fQuem) lista = lista.filter((c: any) => quemMede(c) === fQuem);
   if (dDe || dAte) lista = lista.filter((c: any) => { const x = dataMed(c); return !!x && (!dDe || x >= dDe) && (!dAte || x <= dAte); });
   if (cDe || cAte) lista = lista.filter((c: any) => { const x = diaCk(c).slice(0, 10); return !!x && (!cDe || x >= cDe) && (!cAte || x <= cAte); });
-  const temFiltro = !!(fQuem || dDe || dAte || cDe || cAte || antes || fSit);
+  // a fila de observações: a liberar (decisão da Supervisão) e as liberadas que quem mede ainda não leu
+  const nObsPend = lista.filter((c: any) => obsMedida(c).pendentes.length > 0).length;
+  const nObsNaoLidas = lista.filter((c: any) => obsMedida(c).naoLidas.length > 0).length;
+  if (soObs) lista = lista.filter((c: any) => obsMedida(c).pendentes.length > 0);
+  const temFiltro = !!(fQuem || dDe || dAte || cDe || cAte || antes || fSit || soObs);
   // a medir: o checklist mais próximo (limite = 5 dias antes) vem primeiro; depois a data marcada da medição
   // sem checklist marcado: a venda mais antiga primeiro
   const ckOuExact = (c: any) => diaCk(c) || String(c.tratativa?.medida?.dataChecklistExact || "").slice(0, 16);
@@ -379,7 +386,11 @@ function ListaMedidas({ aba }: { aba: string }) {
         <div className="md-cli">{c.cliente} <Selo360 c={c} /></div>
         <span className="md-end" title={c.endereco || ""}>{c.endereco ? "📍 " + c.endereco : "sem endereço"}</span>
         {/* o que o vendedor escreveu na venda: quantos e quais ambientes serão medidos (vem do cartão do Exact) */}
-        {(amb || m.obsVenda) && <span className="md-obs" title={[amb, m.obsVenda].filter(Boolean).join(" — ")}>🧩 {[amb, m.obsVenda].filter(Boolean).join(" — ")}</span>}</>; } },
+        {(amb || m.obsVenda) && <span className="md-obs" title={[amb, m.obsVenda].filter(Boolean).join(" — ")}>🧩 {[amb, m.obsVenda].filter(Boolean).join(" — ")}</span>}
+        {/* observação para quem vai medir: a liberar (a Supervisão decide) ou liberada e ainda não lida */}
+        {(() => { const o = obsMedida(c); return <>
+          {o.pendentes.length > 0 && <span className="md-obs" style={{ color: "#1d6fd1", fontWeight: 800 }} title={o.pendentes.map((x: any) => x.texto).join(" · ")}>📝 {o.pendentes.length} observação(ões) a liberar</span>}
+          {o.naoLidas.length > 0 && <span className="md-obs" style={{ color: "#b45309", fontWeight: 800 }} title={o.naoLidas.map((x: any) => x.texto).join(" · ")}>⚠️ observação não lida por quem mede</span>}</>; })()}</>; } },
     { k: "venda", t: "Venda", w: "84px", cel: (c: any) => { const out = irmas(c);
       return <>{c.pedido || <span className="md-vazio">—</span>}
         {out.length > 0 && <span className="md-obs" style={{ color: "#6a2f9e" }} title={"Este cliente tem outra(s) venda(s) com medida: " + out.map(x => x.pedido).join(", ") + " — são medidas diferentes, não é repetição"}>+{out.length} venda{out.length > 1 ? "s" : ""}</span>}</>; } },
@@ -449,7 +460,7 @@ function ListaMedidas({ aba }: { aba: string }) {
         <div className="field" style={{ margin: 0 }}><label>até</label><input type="date" value={dAte} onChange={e => setDAte(e.target.value)} /></div>
         <div className="field" style={{ margin: 0 }}><label>Data do checklist — de</label><input type="date" value={cDe} onChange={e => setCDe(e.target.value)} /></div>
         <div className="field" style={{ margin: 0 }}><label>até</label><input type="date" value={cAte} onChange={e => setCAte(e.target.value)} /></div>
-        {temFiltro && <button className="btn sm" onClick={() => { setFQuem(""); setDDe(""); setDAte(""); setCDe(""); setCAte(""); setAntes(""); setFSit(""); }}>Limpar filtros</button>}
+        {temFiltro && <button className="btn sm" onClick={() => { setFQuem(""); setDDe(""); setDAte(""); setCDe(""); setCAte(""); setAntes(""); setFSit(""); setSoObs(false); }}>Limpar filtros</button>}
       </div>}
       {temAntes && <div className="md-chips">
         <span className="lbl">Medida antes da venda:</span>
@@ -469,6 +480,12 @@ function ListaMedidas({ aba }: { aba: string }) {
       {aba === "no360" && repetidas > 0 && <div className="md-chips">
         <span className="hint">{repetidas} desta fila já {repetidas === 1 ? "tem" : "têm"} medida oficial aprovada na mesma venda{verRepetidas ? "" : " — escondidas"}.</span>
         <button className="chip" onClick={() => setVerRepetidas(!verRepetidas)}>{verRepetidas ? "Esconder as já aprovadas" : "Mostrar as já aprovadas"}</button>
+      </div>}
+      {(nObsPend > 0 || nObsNaoLidas > 0) && <div className="md-chips">
+        <span className="lbl">Observação da medição:</span>
+        {nObsPend > 0 && <button className={"chip" + (soObs ? " on" : "")} onClick={() => setSoObs(!soObs)}>📝 {nObsPend} a liberar para quem mede</button>}
+        {nObsNaoLidas > 0 && <span className="hint">⚠️ {nObsNaoLidas} já liberada(s) e ainda não lida(s) por quem vai medir.</span>}
+        <span className="hint">o recado escrito na venda (Exact) ou aqui dentro só chega a quem mede depois que a Supervisão de Medidas libera.</span>
       </div>}
       {!lista.length ? <div className="card" style={{ padding: 20, textAlign: "center", color: "var(--ink-faint)" }}>Nenhum cliente aqui.</div> :
         <div className="card md-tab" style={{ padding: 0 }}>

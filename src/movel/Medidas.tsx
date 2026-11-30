@@ -1,6 +1,7 @@
 // App de campo: medidas (medidor e consultor) e pedidos de reembolso (pedágio, estacionamento…).
 import { useEffect, useState } from "react";
 import { ImagensVenda, Anteriores } from "../comp/MedidaArquivos";
+import { ObsMedida, temObsNaoLida } from "../comp/ObsMedida";
 import { useApp } from "../estado";
 import { A, comprimir } from "../lib/acoes";
 import { DataCalendario } from "../comp/DataCalendario";
@@ -124,6 +125,7 @@ export function CartaoMedida({ c, abrir }: any) {
     <button className={"mv-card med" + (estourou ? " atras" : "")} onClick={() => abrir(c.id)}>
       <div className="mv-card-h"><b>{hora(c.dataMedida)}</b><small>{c.dataMedida ? diaCurto(c.dataMedida) : aFazer ? "combine a data" : "sem data"}</small></div>
       <div className="mv-card-c"><div className="nm"><SeloTipo tipo={tipoMedida(c, st)} /> {c.cliente}{!(c.anexos || []).length && aFazer ? " ⚠️" : ""}</div>
+        {temObsNaoLida(c) && <div className="sb" style={{ color: "#b45309", fontWeight: 800 }}>⚠️ Tem observação — leia antes de ir</div>}
         <div className="sb">{pz ? (pz.ck ? "Checklist " + fmtDate(pz.ck).slice(0, 5) + " · " : "") + "medir até " + fmtDate(pz.limite).slice(0, 5) : "sem data limite · venda " + (c.dataVenda ? fmtDate(c.dataVenda).slice(0, 5) : "—")}</div>
         <div className="sb">🧾 venda {c.pedido || "—"}{(() => { const a = [m.qtdAmbientes ? m.qtdAmbientes + (m.qtdAmbientes === 1 ? " ambiente" : " ambientes") : "", m.ambientes].filter(Boolean).join(" · "); return a ? " · " + a : ""; })()}</div>
         <div className="sb">📍 {c.endereco || "sem endereço"}</div>
@@ -196,7 +198,6 @@ export function VendaMedida({ c }: { c: any }) {
   const linhas: [string, any][] = [
     ["Venda", c.pedido || "—"],
     ["Ambientes", amb],
-    ["O que o vendedor pediu", m.obsVenda],
     ["Vendedor", m.vendedor],
     ["Data da venda", c.dataVenda ? fmtDate(c.dataVenda) : ""],
   ].filter(([, v]) => v) as [string, any][];
@@ -221,6 +222,7 @@ export function FolhaMedida({ c, Contato, Anexar }: any) {
     <div className="mv-cli">📐 {c.cliente}</div>
     <SeloTipo tipo={tipoMedida(c, R.state)} grande />
     <div className="mv-cli-s">Medida · {c.produto || "—"} · <b>{ETAPA_MEDIDA[etapa] || etapa}</b></div>
+    <ObsMedida c={c} compacto />
     <VendaMedida c={c} />
     <div className="mv-info">
       {c.dataMedida && <div><span>Medida</span><b>{fmtDateTime(c.dataMedida)}</b></div>}

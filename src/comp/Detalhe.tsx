@@ -2,6 +2,7 @@
 import { jaResolvido } from "../lib/resolvido";
 import { FotoAnexo } from "./FotoAnexo";
 import { ImagensVenda, Anteriores } from "./MedidaArquivos";
+import { ObsMedida } from "./ObsMedida";
 import { DataCalendario } from "./DataCalendario";
 import { confirmarConsultor, marcaConsultor, sugestaoConsultor, textoConflito } from "../lib/agendaConsultor";
 import { EditarCliente, RemarcarData } from "./Remarcar";
@@ -1003,6 +1004,8 @@ function MedidaBloco({ c }: any) {
         <b>🧩 O que vai ser medido</b> <span style={{ fontSize: 12, opacity: .75 }}>· escrito pelo vendedor na venda</span>
         <div style={{ marginTop: 3 }}>{[m.qtdAmbientes ? m.qtdAmbientes + (m.qtdAmbientes === 1 ? " ambiente" : " ambientes") : "", m.ambientes].filter(Boolean).join(" · ") || "—"}</div>
         {m.obsVenda && <div style={{ marginTop: 3 }}>{m.obsVenda}</div>}</div>}
+      {/* o recado que quem vai medir precisa ler — a Supervisão de Medidas libera e o medidor marca que leu */}
+      <ObsMedida c={c} />
       {m.consultorVisita && <RowSb k="Consultor que visitou" pb="4px 0">{R.nomeUser(m.consultorVisita)}{venda ? " · " + anexosConsultor + " anexo(s) na visita" : ""}</RowSb>}
       {(m.medidasConsultor || m.obsConsultor) && <RowSb k="Medidas do consultor" pb="4px 0">{[m.medidasConsultor, m.obsConsultor].filter(Boolean).join(" · ")}</RowSb>}
       {c.medidorId && <RowSb k="Quem mede" pb="4px 0"><b>{R.nomeUser(c.medidorId)}</b>{c.dataMedida ? " · " + fmtDateTime(c.dataMedida) : ""}</RowSb>}

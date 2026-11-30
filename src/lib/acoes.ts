@@ -68,6 +68,13 @@ export const A = {
   medidaDevolver: (id: string, itens: string[], motivo: string) => rpc("medida_devolver", { p_id: id, p_itens: itens, p_motivo: motivo }),
   medidaFaltandoMarcar: (id: string, idx: number, ok: boolean) => rpc("medida_faltando_marcar", { p_id: id, p_idx: idx, p_ok: ok }),
   medidaDataLimite: (id: string, data: string | null) => rpc("medida_data_limite", { p_id: id, p_data: data }),
+  /** observação que quem vai medir precisa ler (vem da venda no Exact ou escrita aqui).
+   *  Supervisão de Medidas / Gestão escrevem já liberada; os outros entram pendentes de liberação. */
+  medidaObsAdd: (id: string, texto: string) => rpc<{ ok: boolean; idx?: number; status?: string; repetida?: boolean }>("medida_obs_add", { p_id: id, p_texto: texto }),
+  /** só a Supervisão de Medidas / Gestão: libera (ou recusa) a observação para quem vai medir */
+  medidaObsDecidir: (id: string, idx: number, ok: boolean, motivo = "") => rpc<{ ok: boolean; status: string }>("medida_obs_decidir", { p_id: id, p_idx: idx, p_ok: ok, p_motivo: motivo }),
+  /** quem está medindo confirma que leu a observação */
+  medidaObsLida: (id: string, idx: number) => rpc("medida_obs_lida", { p_id: id, p_idx: idx }),
   /** imagens do projeto da venda para quem vai medir (só imagens) — função medida-arquivos */
   medidaImagens: async (id: string) => {
     const r = await chamarFuncao("medida-arquivos", JSON.stringify({ acao: "imagens", id }), "application/json");
