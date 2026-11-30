@@ -29,6 +29,7 @@ import Agenda from "../telas/Agenda";
 import PainelDono from "../telas/PainelDono";
 import { GestAcao, GestEquipe, GestResumo, GestTime } from "./Gestor";
 import { GerChamar, GerClientes, GerHoje } from "./Gerente";
+import ClientesVisitados from "../telas/ClientesVisitados";
 import { Distribuir, podeDistribuir } from "./Distribuir";
 import { Juridico } from "../telas/Setores";
 import ControleVendedores, { podeGerirVendedores } from "../telas/ControleVendedores";
@@ -60,6 +61,17 @@ export function perfilMovel(R: any): Perfil | null {
   if (s.includes("atendente_cliente") && s.every((x: string) => ["atendente_cliente", "presenca"].includes(x))) return "vendedor";
   if (s.includes("marketing_operadora")) return "marketing";
   return null;
+}
+
+/** Gerente no celular: a aba "Clientes" tem a busca de sempre e, ao lado, os clientes visitados.
+ *  Vira uma aba só porque a barra de baixo do gerente já está cheia. */
+function GerCliAbas() {
+  const [a, setA] = useState<"busca" | "visitados">("busca");
+  return <>
+    <div className="mv-seg">{([["busca", "🔎 Buscar cliente"], ["visitados", "📍 Visitados"]] as [any, string][]).map(([k, l]) =>
+      <button key={k} className={a === k ? "on" : ""} onClick={() => setA(k)}>{l}</button>)}</div>
+    {a === "busca" ? <GerClientes /> : <ClientesVisitados movel />}
+  </>;
 }
 
 // Jurídico no celular: casos em andamento, prazos dos próximos 15 dias e novo caso (mesmas telas do computador)
@@ -110,6 +122,9 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   if (R.temAcesso("painel_geral") && !abas.some(x => x[0] === "geral")) abas.unshift(["geral", "Geral", "📊"]);
   // dono: o Painel controle geral substitui o "Resumo" (Painel do dono), que ficava repetido
   if (perfil === "dono" && R.temAcesso("painel_geral")) { for (const k of ["painel", "resumo"]) { const i = abas.findIndex(x => x[0] === k); if (i >= 0) abas.splice(i, 1); } } // e o "Ver tudo"
+  // 📍 Clientes visitados: quem acompanha pela agenda offline (donos e Gestão) acha o cliente visitado
+  // pelo nome ou pelo telefone direto no celular. O gerente tem o mesmo dentro da aba "Clientes".
+  if ((perfil === "dono" || perfil === "gestor") && !abas.some(x => x[0] === "visitados")) abas.splice(Math.max(0, abas.length - 1), 0, ["visitados", "Visitados", "📍"]);
   // 🏷 Consulta de produto (teste, só o Bruno): aba antes da última
   if (R.podeConsultaProduto() && !abas.some(x => x[0] === "produto")) abas.splice(Math.max(0, abas.length - 1), 0, ["produto", "Produto", "🏷"]);
   // 📣 perfil "só anúncios" (ex.: Lucas Santana): só a aba dos anúncios e o "Eu"
@@ -151,7 +166,8 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
         {perfil === "dono" && aba === "resumo" && <GestResumo ir={k => abas.some(x => x[0] === k) && setAba(k)} />}
         {perfil === "gerente" && aba === "hoje" && <GerHoje ir={setAba} />}
         {perfil === "gerente" && aba === "chamar" && <GerChamar />}
-        {perfil === "gerente" && aba === "clientes" && <GerClientes />}
+        {perfil === "gerente" && aba === "clientes" && <GerCliAbas />}
+        {aba === "visitados" && <ClientesVisitados movel />}
         {perfil === "gerente" && aba === "chamado" && <div className="mv-nova"><div className="mv-sec">Abrir solicitação no call center</div><Nova escopo="cc" pronto={id => { setAba("hoje"); abrirDetalhe(id); }} /></div>}
         {perfil === "medidor" && aba === "hoje" && <MedHoje abrir={setAberto} ir={setAba} />}
         {perfil === "medidor" && aba === "medidas" && <MedLista abrir={setAberto} />}

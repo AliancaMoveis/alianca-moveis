@@ -1021,6 +1021,10 @@ export function criarRegras(state: Estado, currentUserId: string) {
     // dono com o Painel controle geral: ele é a tela inicial (substitui o "Painel do dono")
     const pessoal: string[][] = ehProprietario() ? [["dashboard", temAcesso("painel_geral") ? "📊 Painel controle geral" : "Painel do dono"]] : [["dashboard", "Dashboard"], ["pendencias", "Minhas pendências"]];
     if (temAcesso("painel_geral") && !ehProprietario()) pessoal.splice(1, 0, ["painel_geral", "📊 Painel controle geral"]);
+    // 📍 Clientes visitados: consulta de quem teve a visita do consultor (com ou sem agendamento de loja).
+    // Fica logo abaixo do Painel controle geral porque quem acompanha pela agenda offline (os donos,
+    // a Gestão e os gerentes) precisa achar o cliente pelo nome ou pelo telefone, sem passar pelo Marketing.
+    if (ehProprietario() || ehGestao() || ehGerenteLoja()) pessoal.push(["cli_visitados", "📍 Clientes visitados"]);
     if (!ehProprietario()) {
       if (ehGestao()) pessoal.push(["aprovacoes", "Aprovações (vendas e transferências)"]);
       if (defineVend) pessoal.push(["definir", "Definir vendedor"]);
