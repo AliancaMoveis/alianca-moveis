@@ -199,7 +199,22 @@ async function confirmarParaCliente(chamado: string, lead_id: number | null): Pr
     const run = await kommo(`/api/v4/bots/${bot}/run`, {
       method: "POST", body: JSON.stringify({ entity_id: alvo, entity_type: "leads" }),
     });
-    return run.st >= 200 && run.st < 300 ? "confirmacao enviada" : `confirmacao recusada (${run.st})`;
+    const ok = run.st >= 200 && run.st < 300;
+    // Registra o envio em kommo_eventos. É daqui que o painel de conversa do 360 monta a lista
+    // de mensagens enviadas ("📨 Confirmação de presença"). Sem esta linha a confirmação saía
+    // de verdade mas NÃO aparecia no painel, e a equipe achava que não tinha sido enviada —
+    // aconteceu três vezes em 26/11/2026. Quem envia pelo app já registrava; o webhook não.
+    try {
+      await fetch(`${SB()}/rest/v1/kommo_eventos`, {
+        method: "POST", headers: cab(),
+        body: JSON.stringify([{
+          chamado_id: chamado, tipo: ok ? "enviado" : "falhou", modelo: "confirmacao", canal: "kommo",
+          por: "Confirmação automática", data_oferecida: v?.envio_data_oferecida || null,
+          erro: ok ? null : `a Kommo recusou o disparo (${run.st})`,
+        }]),
+      });
+    } catch { /* o registro é para a tela; não pode derrubar o envio */ }
+    return ok ? "confirmacao enviada" : `confirmacao recusada (${run.st})`;
   } catch (e) {
     return `confirmacao falhou (${String((e as Error).message || e)})`;
   }
