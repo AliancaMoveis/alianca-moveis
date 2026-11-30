@@ -318,7 +318,12 @@ function ConsClientes({ abrir, inicio }: any) {
       <button key={k} className={ctF === k ? "on" : ""} onClick={() => setCtF(k)}>{l}<i>{n}</i></button>)}</div>}
     {!q && f === "resgatar" && <div className="mv-resg-dica">Clientes que cancelaram, não vieram ou não responderam. Eles continuam com você até a supervisão passar para outro consultor — tente resgatar e atualize o status.</div>}
     {!q && f === "todas" && <div className="mv-resg-dica" style={{ background: "var(--surface-2)", borderColor: "var(--line)" }}>Todos os clientes que já foram direcionados para você, com o status atual.</div>}
-    {f === "rota" && !q ? <RotaVisitas clientes={d.meus.filter((c: any) => !c.venda && !["visita_cancelada", "loja_cancelada", "nao_vai_comprar"].includes(R.statusClienteDe(c)))} abrir={abrir} /> : f === "medidas" && !q ? <MedLista abrir={abrir} /> : lista.length ? lista.map((c: any) => c.tipo === "medidas" ? <CartaoMedida key={c.id} c={c} abrir={abrir} /> : <Cartao key={c.id} c={c} abrir={abrir} linha={{ hora: hora(c.dataVisita), dia: diaCurto(c.dataVisita), sub: sub(c) }} />) : <Vazio t={q ? "Nenhum cliente encontrado." : "Nada aqui."} />}
+    {f === "rota" && !q ? <RotaVisitas clientes={[
+      ...d.meus.filter((c: any) => !c.venda && !["visita_cancelada", "loja_cancelada", "nao_vai_comprar"].includes(R.statusClienteDe(c))),
+      // as medidas do checklist entram na MESMA rota: o consultor faz visita e medida no mesmo
+      // dia, e vê-las em listas separadas quebrava o roteiro dele
+      ...md.aFazer,
+    ]} abrir={abrir} /> : f === "medidas" && !q ? <MedLista abrir={abrir} /> : lista.length ? lista.map((c: any) => c.tipo === "medidas" ? <CartaoMedida key={c.id} c={c} abrir={abrir} /> : <Cartao key={c.id} c={c} abrir={abrir} linha={{ hora: hora(c.dataVisita), dia: diaCurto(c.dataVisita), sub: sub(c) }} />) : <Vazio t={q ? "Nenhum cliente encontrado." : "Nada aqui."} />}
   </>;
 }
 

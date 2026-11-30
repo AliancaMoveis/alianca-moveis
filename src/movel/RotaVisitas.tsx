@@ -32,8 +32,13 @@ export function RotaVisitas({ clientes, abrir }: { clientes: any[]; abrir: (id: 
   const [data, setData] = useState(h);
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string[]>([]); // ordem da rota
-  const doDia = useMemo(() => clientes.filter(c => dia(c.dataVisita) === data).sort((a, b) => hora(a.dataVisita).localeCompare(hora(b.dataVisita))), [clientes, data]);
-  const outros = clientes.filter(c => dia(c.dataVisita) !== data && (!q.trim() || semAc(c.cliente + " " + (c.endereco || "") + " " + (c.produto || "")).includes(semAc(q.trim()))));
+  // O dia do consultor mistura visita e medida: separar os dois escondia metade do roteiro dele,
+  // porque a rota só olhava dataVisita e a medida mora em dataMedida. Aqui tudo entra na mesma
+  // lista, na ordem do relógio — é assim que ele atende de verdade.
+  const quando = (c: any) => c.tipo === "medidas" ? c.dataMedida : c.dataVisita;
+  const doDia = useMemo(() => clientes.filter(c => dia(quando(c)) === data)
+    .sort((a, b) => hora(quando(a)).localeCompare(hora(quando(b)))), [clientes, data]);
+  const outros = clientes.filter(c => dia(quando(c)) !== data && (!q.trim() || semAc(c.cliente + " " + (c.endereco || "") + " " + (c.produto || "")).includes(semAc(q.trim()))));
   const porId = (id: string) => clientes.find(c => c.id === id);
   const rota = sel.map(porId).filter(Boolean) as any[];
   const alterna = (id: string) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
@@ -50,7 +55,7 @@ export function RotaVisitas({ clientes, abrir }: { clientes: any[]; abrir: (id: 
     autoTable(doc, {
       startY: 26,
       head: [["#", "Hora", "Cliente", "Telefone", "Endereço", "Ambientes"]],
-      body: rota.map((c, i) => [String(i + 1), dia(c.dataVisita) === data ? hora(c.dataVisita) : (c.dataVisita ? brD(dia(c.dataVisita)).slice(0, 5) + " " + hora(c.dataVisita) : "—"), c.cliente, c.telefone ? fmtTel(String(c.telefone).split(/[\/,;]/)[0]) : "", c.endereco || "SEM ENDEREÇO", c.produto || ""]),
+      body: rota.map((c, i) => [String(i + 1), dia(quando(c)) === data ? hora(quando(c)) : (quando(c) ? brD(dia(quando(c))).slice(0, 5) + " " + hora(quando(c)) : "—"), c.cliente, c.telefone ? fmtTel(String(c.telefone).split(/[\/,;]/)[0]) : "", c.endereco || "SEM ENDEREÇO", c.produto || ""]),
       styles: { fontSize: 9, cellPadding: 2, valign: "middle" }, headStyles: { fillColor: [31, 56, 100], textColor: 255 },
       columnStyles: { 0: { cellWidth: 7, halign: "center" }, 1: { cellWidth: 14 }, 2: { cellWidth: 38, fontStyle: "bold" }, 3: { cellWidth: 28 }, 4: { cellWidth: 68, textColor: [20, 70, 160] }, 5: { cellWidth: 27 } },
       didDrawCell: (d: any) => { if (d.section === "body" && d.column.index === 4) { const c = rota[d.row.index]; if (c && c.endereco) doc.link(d.cell.x, d.cell.y, d.cell.width, d.cell.height, { url: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(endMapa(c.endereco)) }); } },
@@ -65,12 +70,12 @@ export function RotaVisitas({ clientes, abrir }: { clientes: any[]; abrir: (id: 
   const Item = ({ c, marcado }: { c: any; marcado: boolean }) => <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "8px 10px", borderBottom: "1px solid var(--line)" }}>
     <input type="checkbox" style={{ width: 20, height: 20 }} checked={marcado} onChange={() => alterna(c.id)} />
     <div style={{ flex: 1, minWidth: 0 }} onClick={() => alterna(c.id)}>
-      <b>{c.dataVisita ? (dia(c.dataVisita) === data ? hora(c.dataVisita) : brD(dia(c.dataVisita)).slice(0, 5) + " " + hora(c.dataVisita)) + " · " : ""}{c.cliente}</b>
+      <b>{quando(c) ? (dia(quando(c)) === data ? hora(quando(c)) : brD(dia(quando(c))).slice(0, 5) + " " + hora(quando(c))) + " · " : ""}{c.cliente}</b>
       <div style={{ fontSize: 12.5, color: c.endereco ? "var(--ink-soft)" : "var(--danger)" }}>{c.endereco || "⚠️ sem endereço"}</div></div>
     <button className="mv-mini" onClick={() => abrir(c.id)}>ver</button></div>;
   return <div>
     <div className="mv-resg-dica" style={{ background: "var(--surface-2)", borderColor: "var(--line)" }}>Escolha o dia, marque os clientes que vai visitar (na ordem da rota) e toque em <b>Abrir rota</b> — o Google Maps sai de onde você está. O <b>PDF</b> fica no celular com os endereços clicáveis.</div>
-    <div className="mv-seg">{[[h, "Hoje"], [somaDia(h, 1), "Amanhã"], [somaDia(h, 2), brD(somaDia(h, 2)).slice(0, 5)]].map(([d, l]) => <button key={d} className={data === d ? "on" : ""} onClick={() => { setData(d); setSel([]); }}>{l}<i>{clientes.filter(c => dia(c.dataVisita) === d).length}</i></button>)}
+    <div className="mv-seg">{[[h, "Hoje"], [somaDia(h, 1), "Amanhã"], [somaDia(h, 2), brD(somaDia(h, 2)).slice(0, 5)]].map(([d, l]) => <button key={d} className={data === d ? "on" : ""} onClick={() => { setData(d); setSel([]); }}>{l}<i>{clientes.filter(c => dia(quando(c)) === d).length}</i></button>)}
       <input type="date" value={data} onChange={e => { setData(e.target.value || h); setSel([]); }} style={{ maxWidth: 150 }} /></div>
     <div className="mv-sec">Visitas marcadas para {brD(data)} <i>{doDia.length}</i>{doDia.length > 0 && <button className="mv-mini" style={{ marginLeft: 8 }} onClick={usarDia}>marcar todas</button>}</div>
     {doDia.length ? doDia.map(c => <Item key={c.id} c={c} marcado={sel.includes(c.id)} />) : <div className="mv-dica">Nenhuma visita marcada para este dia. Busque abaixo os clientes para incluir na rota.</div>}
