@@ -643,7 +643,18 @@ function PassosConsultor({ c }: any) {
   const t = c.tratativa || {};
   const etapa = c.setorDestino === "consultor_externo";
   const [dl, setDl] = useState(""); const [qp, setQp] = useState(""); const [obs, setObs] = useState(t.obs || ""); const [med, setMed] = useState(t.medidas || "");
-  if (!etapa) return c.dataLoja ? <div className="mv-ok">✓ Agendado na loja para {fmtDateTime(c.dataLoja)}</div> : null;
+  // Depois de agendar na loja o cliente sai do setor do consultor e a tela virava só um aviso.
+  // Só que o consultor é quem continua falando com o cliente, e o cliente pede coisa depois de
+  // agendar. Então a observação continua aberta — é a única coisa que fica, e é dele.
+  if (!etapa) return c.dataLoja ? <div className="mv-bloco">
+    <div className="mv-ok">✓ Agendado na loja para {fmtDateTime(c.dataLoja)}</div>
+    <div className="mv-passo col"><div className="mv-passo-l"><span>📝</span><div>Observações para a loja</div></div>
+      <div className="mv-dica" style={{ margin: "2px 0 4px" }}>O cliente pediu mais alguma coisa depois de agendar? Escreva aqui — o vendedor vê antes do atendimento.</div>
+      <textarea value={obs} onChange={e => setObs(e.target.value)} placeholder="O que o cliente pediu, mudou de ideia, trouxe de novo…" rows={3} />
+      <input value={med} onChange={e => setMed(e.target.value)} placeholder="Complemento de medidas (opcional)" />
+      <button className="btn sm" disabled={obs === (t.obs || "") && med === (t.medidas || "")}
+        onClick={() => ex(() => A.salvarTratativa(c.id, { obs, medidas: med }), "Observação salva ✓")}>Salvar observação</button></div>
+  </div> : null;
   const marcar = (campo: string, ok: string) => ex(() => A.alternarMarcacao(c.id, campo), ok);
   return (
     <div className="mv-bloco">

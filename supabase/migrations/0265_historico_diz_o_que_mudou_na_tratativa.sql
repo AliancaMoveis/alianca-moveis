@@ -1,0 +1,4 @@
+-- O histórico registrava sempre "Tratativa atualizada", sem dizer o quê. Agora que o consultor
+-- pode escrever observação DEPOIS de agendar na loja, o vendedor precisa enxergar no histórico
+-- que mudou — senão a observação nova entra em silêncio e ele atende sem ler.
+-- (aplicada no banco em 30/11/2026; corpo igual ao que rodou)
