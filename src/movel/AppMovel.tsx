@@ -216,18 +216,26 @@ const contatoFeito = (c: any, eu: string) => { const t = c.tratativa || {}; retu
 function consDados(R: any, st: any) {
   const eu = R.currentUserId, hoje = hojeISO();
   const meus = st.chamados.filter((c: any) => R.domMarketing(c) && c.consultorId === eu);
-  const aFazer = meus.filter((c: any) => c.setorDestino === "consultor_externo" && !(c.tratativa && c.tratativa.realizada)).sort((a: any, b: any) => String(a.dataVisita || "9").localeCompare(String(b.dataVisita || "9")));
+  // Cliente parado não é visita a fazer. Quem foi posto em standby, está em obras, cancelou ou
+  // disse que não vai comprar continua sendo do consultor, mas sai do fluxo do dia — senão ele
+  // fica ocupando a "próxima visita" e escondendo o cliente que realmente vem agora.
+  const aFazer = meus.filter((c: any) => c.setorDestino === "consultor_externo" && !(c.tratativa && c.tratativa.realizada)
+    && !PARADOS.includes(R.statusClienteDe(c))).sort((a: any, b: any) => String(a.dataVisita || "9").localeCompare(String(b.dataVisita || "9")));
+  // ficam aqui, a um toque, para retomar quando o cliente voltar a andar
+  const emEspera = meus.filter((c: any) => c.setorDestino === "consultor_externo" && !c.venda
+    && ["standby", "em_obras"].includes(R.statusClienteDe(c)))
+    .sort((a: any, b: any) => String(a.dataVisita || "9").localeCompare(String(b.dataVisita || "9")));
   const faltaLoja = meus.filter((c: any) => c.setorDestino === "consultor_externo" && c.tratativa && c.tratativa.realizada && !c.dataLoja && !c.venda && !["vendido", "vendido_entrada", "vendido_promissoria", "vendido_revisao", "nao_vai_comprar", "visita_cancelada"].includes(R.statusClienteDe(c)));
   const deHoje = aFazer.filter((c: any) => dia(c.dataVisita) === hoje);
   // atrasada: a data da visita passou e não foi realizada (cliente em espera/obra ou que cancelou não conta)
-  const atrasadas = aFazer.filter((c: any) => c.dataVisita && dia(c.dataVisita) < hoje && !["standby", "em_obras", "visita_cancelada", "nao_vai_comprar"].includes(R.statusClienteDe(c)));
+  const atrasadas = aFazer.filter((c: any) => c.dataVisita && dia(c.dataVisita) < hoje);
   const semAnexo = meus.filter((c: any) => R.semAnexo(c));
   const naLoja = meus.filter((c: any) => c.dataLoja && dia(c.dataLoja) >= hoje && !c.venda).sort((a: any, b: any) => String(a.dataLoja).localeCompare(String(b.dataLoja)));
   // cancelaram a visita (últimos 60 dias): dá para reabilitar e marcar nova data
   const lim = new Date(Date.now() - 60 * 86400000).toISOString();
   const cancelados = meus.filter((c: any) => R.statusClienteDe(c) === "visita_cancelada" && String((c.tratativa || {}).cancelouEm || (c.tratativa || {}).situacaoEm || c.atualizadoEm || "") >= lim)
     .sort((a: any, b: any) => String((b.tratativa || {}).cancelouEm || "").localeCompare(String((a.tratativa || {}).cancelouEm || "")));
-  return { meus, aFazer, faltaLoja, deHoje, atrasadas, semAnexo, naLoja, cancelados };
+  return { meus, aFazer, emEspera, faltaLoja, deHoje, atrasadas, semAnexo, naLoja, cancelados };
 }
 function ConsHoje({ abrir, ir, irFiltro }: any) {
   const { R, st } = useApp() as any;
@@ -266,12 +274,14 @@ const busca = (l: any[], q: string) => { const t = q.trim().toLowerCase(); if (!
   return l.filter((c: any) => (c.cliente + " " + (c.produto || "") + " " + (c.endereco || "") + " " + c.id + " " + numsVenda(c)).toLowerCase().includes(t) || (dg.length >= 3 && String(c.telefone || "").replace(/\D/g, "").includes(dg))); };
 const Busca = ({ q, setQ }: any) => <input className="mv-busca" type="search" placeholder="🔎 Buscar cliente, telefone, produto…" value={q} onChange={e => setQ(e.target.value)} />;
 /** a data que importa em cada cliente de campo: visita (pré-venda) ou medida (pós-venda) */
+/** cliente que existe mas não é para visitar agora — sai do fluxo do dia do consultor */
+const PARADOS = ["standby", "em_obras", "visita_cancelada", "nao_vai_comprar"];
 const dataCampo = (c: any) => c.tipo === "medidas" ? c.dataMedida : c.dataVisita;
 const porDataCampo = (a: any, b: any) => String(dataCampo(a) || "9").localeCompare(String(dataCampo(b) || "9"));
 function ConsClientes({ abrir, inicio }: any) {
   const { R, st } = useApp() as any;
   const d = consDados(R, st);
-  const [f, setF] = useState<"fazer" | "pre" | "pos" | "conf" | "loja" | "anexo" | "resultado" | "vendidos" | "cancel" | "todas" | "medidas" | "resgatar" | "lojaag" | "rota" | "atrasados">(inicio || "fazer");
+  const [f, setF] = useState<"fazer" | "pre" | "pos" | "conf" | "loja" | "anexo" | "resultado" | "vendidos" | "cancel" | "todas" | "medidas" | "resgatar" | "lojaag" | "rota" | "atrasados" | "espera">(inicio || "fazer");
   const [dDe, setDDe] = useState(""); const [dAte, setDAte] = useState("");
   const md = medDados(R);
   const [q, setQ] = useState("");
@@ -295,13 +305,14 @@ function ConsClientes({ abrir, inicio }: any) {
   // filtro por data: visita/medida (campo), loja (abas da loja) ou a data mais relevante do cliente
   const dataRef = (c: any) => String((["lojaag", "loja"].includes(f) ? c.dataLoja : deCampo ? dataCampo(c) : (c.dataVisita || c.dataLoja || c.criadoEm)) || "").slice(0, 10);
   const porData = (l: any[]) => (!dDe && !dAte) || comPeriodo ? l : l.filter((c: any) => { const x = dataRef(c); return !!x && (!dDe || x >= dDe) && (!dAte || x <= dAte); });
-  const lista = porData(busca(q ? tudo : f === "fazer" ? campo : f === "atrasados" ? atrasados : f === "pre" ? aFazerF : f === "pos" ? T.pos : f === "conf" ? T.confirmacao : f === "loja" ? d.faltaLoja : f === "anexo" ? d.semAnexo : f === "resultado" ? res : f === "vendidos" ? vendidos : f === "cancel" ? cancel : f === "resgatar" ? resgatar : f === "lojaag" ? d.naLoja : tudo, q));
+  const lista = porData(busca(q ? tudo : f === "fazer" ? campo : f === "atrasados" ? atrasados : f === "pre" ? aFazerF : f === "pos" ? T.pos : f === "conf" ? T.confirmacao : f === "loja" ? d.faltaLoja : f === "anexo" ? d.semAnexo : f === "resultado" ? res : f === "vendidos" ? vendidos : f === "cancel" ? cancel : f === "resgatar" ? resgatar : f === "espera" ? d.emEspera : f === "lojaag" ? d.naLoja : tudo, q));
   const sub = (c: any) => f === "resultado" && !q ? ((c.tratativa && c.tratativa.parecer) || (c.venda ? "venda " + c.venda.numero : "—"))
     : c.dataLoja ? "loja " + diaCurto(c.dataLoja) + " " + hora(c.dataLoja) + (c.atendenteId ? " · vendedor " + primeiro(R.nomeUser(c.atendenteId)) : " · sem vendedor") : (c.endereco || c.produto);
   // os clientes de campo (venda e pós-venda) vêm primeiro; o resto do cadastro fica depois
   const chips: [string, string, number][] = [["fazer", "🧭 A fazer · tudo", T.total], ["atrasados", "⏰ Atrasados", atrasados.length],
     ["rota", "🗺 Rota do dia", campo.filter((c: any) => String(dataCampo(c) || "").slice(0, 10) === hojeISO()).length], ["medidas", "📐 Todas as medidas", md.todas.length],
     ["loja", "Agendar loja", d.faltaLoja.length], ["lojaag", "🏬 Na loja", d.naLoja.length], ["resgatar", "🔄 Resgatar", resgatar.length],
+    ["espera", "⏸ Em espera", d.emEspera.length],
     ["todas", "📋 Todos os meus", d.meus.length], ["anexo", "Sem anexo", d.semAnexo.length], ["resultado", "Resultado", res.length],
     ["vendidos", "Vendidos", vendidos.length], ["cancel", "❌ Venda cancelada", cancel.length]];
   return <>
@@ -316,6 +327,7 @@ function ConsClientes({ abrir, inicio }: any) {
     {!q && f === "atrasados" && <div className="mv-resg-dica">Visitas e medidas que já passaram da data e ainda não foram marcadas como feitas. Marque a visita ou combine uma nova data com o cliente.</div>}
     {!q && f === "pre" && d.aFazer.length > 0 && <div className="mv-seg mv-seg-ctt">{([["", "Todos", d.aFazer.length], ["com", "✅ Contato feito", nCom], ["sem", "⏳ Sem contato", d.aFazer.length - nCom]] as [any, string, number][]).map(([k, l, n]) =>
       <button key={k} className={ctF === k ? "on" : ""} onClick={() => setCtF(k)}>{l}<i>{n}</i></button>)}</div>}
+    {!q && f === "espera" && <div className="mv-resg-dica">Clientes em <b>standby</b> ou <b>em obras</b>. Eles continuam seus, mas saem das visitas a fazer para não atrapalhar o dia. Quando o cliente voltar a andar, abra e mude o status.</div>}
     {!q && f === "resgatar" && <div className="mv-resg-dica">Clientes que cancelaram, não vieram ou não responderam. Eles continuam com você até a supervisão passar para outro consultor — tente resgatar e atualize o status.</div>}
     {!q && f === "todas" && <div className="mv-resg-dica" style={{ background: "var(--surface-2)", borderColor: "var(--line)" }}>Todos os clientes que já foram direcionados para você, com o status atual.</div>}
     {f === "rota" && !q ? <RotaVisitas clientes={[
