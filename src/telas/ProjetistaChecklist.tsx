@@ -281,6 +281,24 @@ export default function ProjetistaChecklist() {
       .catch(() => { if (vivo) setFicha({ id: sel, falhou: true }); });
     return () => { vivo = false; };
   }, [sel]);
+  /**
+   * Recarregar DE VERDADE: a lista E o termo do cliente aberto.
+   *
+   * Desde 25/11 a lista vem leve, sem o termo — ele é buscado uma vez só, ao abrir o cliente
+   * (`ficha`). Como `recarregar` só recarregava a lista, nada do que a ficha grava no termo
+   * voltava para a tela: gerar o "Contrato assinado em PDF" guardava o documento no banco,
+   * mas o botão verde "💬 Enviar ao cliente" não aparecia — ele depende de termo.docsCliente.
+   * Só reaparecia saindo do cliente e entrando de novo (aí a busca da ficha rodava).
+   *
+   * Isto não mexe nos campos que a pessoa está preenchendo: os estados da ficha são semeados
+   * uma vez no mount (key = id do cliente) e não são remontados quando o termo chega.
+   */
+  const recarregarFicha = async () => {
+    const id = sel; if (!id) return;
+    try { const f = await A.ckProjetistaFicha(id); setFicha((x: any) => (x && x.id === id ? f : x)); }
+    catch { /* mantém na tela o que já estava carregado */ }
+  };
+  const recarregarTudo = async () => { await Promise.all([carregar(), recarregarFicha()]); };
   const abrir = (id: string) => { sujo.current = false; setSel(id); window.scrollTo({ top: 0 }); };
   const voltar = () => { if (sujo.current && !confirm("Há alterações no checklist que não foram salvas. Voltar para a lista mesmo assim?")) return; sujo.current = false; ultimoAberto.current = null; setSel(null); carregar(); };
 
@@ -314,7 +332,7 @@ export default function ProjetistaChecklist() {
       </div>
       {foraDoFiltro && <div className="alert" style={{ marginBottom: 10 }}>⚠️ Este cliente não aparece no filtro atual{eu.podeTodos && proj !== "*" ? " (projetista " + proj + ")" : ""} — o checklist dele continua aberto aqui e pode ser preenchido normalmente.{eu.podeTodos && proj !== "*" && <> <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => { try { localStorage.setItem("a360-ck-proj", "*"); } catch { /* */ } setProj("*"); }}>Ver todos os projetistas</button></>}</div>}
       {fichaPronta
-        ? <Ficha key={atual.id} c={atual} proj={proj} recarregar={carregar} setSujo={(v: boolean) => (sujo.current = v)} toast={toast} termoCarregado={termoCarregado} />
+        ? <Ficha key={atual.id} c={atual} proj={proj} recarregar={recarregarTudo} setSujo={(v: boolean) => (sujo.current = v)} toast={toast} termoCarregado={termoCarregado} />
         : <div className="card" style={{ padding: 24, textAlign: "center" }}>Carregando a ficha de {atual.cliente}…</div>}
     </section>
   );
