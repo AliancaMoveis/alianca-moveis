@@ -111,6 +111,13 @@ Deno.serve(async (req: Request) => {
       return json(res);
     }
 
+    // as agendas do checklist no Exact (uma por projetista) com a cor que o time já conhece
+    if (b.acao === "agendas") {
+      const r = await fetch(API + "/agenda", { headers: { Authorization: "Bearer " + token } });
+      let d: any = await r.json(); if (d && !Array.isArray(d) && "data" in d) d = d.data;
+      return json({ ok: r.ok, agendas: (Array.isArray(d) ? d : []).map((x: any) => ({ id: x.id, title: x.title, color: x.color })) });
+    }
+
     if (b.acao === "sonda") {
       const rota = String(b.rota || "");
       if (!PERMITIDA.test(rota)) return json({ erro: "rota não permitida" }, 400);

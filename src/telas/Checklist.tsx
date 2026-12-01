@@ -663,7 +663,9 @@ const CORES_PROJ = ["#2f6fd6", "#c2410c", "#0f8a5f", "#8b3fd1", "#b8860b", "#d63
 export const cfgAgenda = (st: any) => ({ ...AGENDA_PADRAO, ...(st.config.checklistAgenda || {}) });
 let _projs: string[] = AGENDA_PADRAO.projetistas;
 // cor fixa de cada projetista (não muda quando a ordem das colunas muda)
-const COR_FIXA: Record<string, string> = { Angela: "#2f6fd6", Cleberson: "#c2410c", Eduardo: "#0f8a5f", Giovanni: "#8b3fd1", Gislaine: "#b8860b", Juliana: "#d6336c", Rafael: "#0e7490", Silvane: "#4d5b7c", Wagner: "#7c2d12" };
+// As cores são as da agenda de cada projetista no Exact (GET /agenda → color): o time já se guia por elas
+// e pediu para o 360 ficar igual. Conferido em 01/12/2026.
+const COR_FIXA: Record<string, string> = { Angela: "#a9a9a9", Silvane: "#8b0000", Cleberson: "#2f4f4f", Gislaine: "#556b2f", Juliana: "#a0522d", Rafael: "#191970", Eduardo: "#237490", Giovanni: "#2a7be5", Wagner: "#725cad" };
 export const corProj = (n?: string) => (n ? COR_FIXA[n] || CORES_PROJ[Math.max(0, _projs.indexOf(n)) % CORES_PROJ.length] : "var(--ink-faint)");
 const isoDia = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 /** quem está ocupado: agendados (com ou sem projetista) + datas oferecidas que ainda esperam o cliente (reservam o projetista por alguns dias) */
