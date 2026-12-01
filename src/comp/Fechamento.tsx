@@ -167,6 +167,34 @@ export function FechamentoGestao({ de, ate, pessoas }: { de: string; ate: string
   );
 }
 
+// ---------- Financeiro: o fechamento como está, só para ver e baixar o Excel (sem gerar, refazer ou desfazer) ----------
+export function FechamentoLeitura() {
+  const [l, setL] = useState<any[] | null>(null); const [erro, setErro] = useState(""); const [ym, setYm] = useState(""); const [ver, setVer] = useState("");
+  useEffect(() => { lerFech().then(r => { setL(r); setYm(r[0]?.ciclo || ""); }).catch(e => { setErro(e.message || "Sem acesso"); setL([]); }); }, []);
+  if (l === null) return <div className="empty">Carregando…</div>;
+  if (erro) return <div className="empty">{erro}</div>;
+  if (!l.length) return <div className="panel"><div className="hint">Nenhum fechamento de consultores e medidores enviado ainda.</div></div>;
+  const ciclos = Array.from(new Set(l.map(x => x.ciclo as string)));
+  const sel = l.filter(x => x.ciclo === ym); const lista = sel.map(x => x.dados as Fech).sort((a, b) => a.nome.localeCompare(b.nome));
+  const total = lista.reduce((t, f) => t + f.total, 0); const s0 = sel[0];
+  return (
+    <div className="panel">
+      <div className="subnav" style={{ margin: "0 0 12px" }}>{ciclos.map(c => <button key={c} className={ym === c ? "on" : ""} onClick={() => { setYm(c); setVer(""); }}>{nomeCicloGrande(c)}</button>)}</div>
+      <h3>🔒 Fechamento de {nomeCicloGrande(ym)} <span className="hint" style={{ fontWeight: 400 }}>ciclo {fmtDate(lista[0]?.de)} a {fmtDate(lista[0]?.ate)}</span></h3>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", margin: "6px 0 12px" }}>
+        <span className="pill" style={{ background: "var(--tn-green)", color: "var(--tn-green-i)", fontWeight: 800 }}>✅ Fechado em {new Date(s0.gerado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span>
+        <b>{lista.length} pessoa(s) · {fmtMoeda(total)}</b>
+        <button className="btn" onClick={() => excelFechamento(lista, `Fechamento consultores ${ym}.xlsx`)}>📥 Excel para o Financeiro</button>
+      </div>
+      <table className="dl-tab"><thead><tr><th>Nome</th><th>Visitas/medidas</th><th>Vendas</th><th>Comissão</th><th>Ajuda de custo</th><th>Reembolso</th><th>Total a pagar</th></tr></thead>
+        <tbody>{lista.map(f => [<tr key={f.nome} onClick={() => setVer(ver === f.nome ? "" : f.nome)} style={{ cursor: "pointer" }}>
+          <td><b>{f.nome}</b> <span className="hint">{ver === f.nome ? "▾" : "▸"}</span></td><td>{fmtMoeda(f.totalVisitas + f.totalMedidas)} <small className="hint">({f.qtdVisitas + f.qtdMedidas})</small></td><td>{fmtMoeda(f.totalVendas)}</td>
+          <td>{fmtMoeda(f.comissao)}</td><td>{fmtMoeda(f.auxilio)}</td><td>{fmtMoeda(f.reembolso)}</td><td style={{ fontWeight: 800 }}>{fmtMoeda(f.total)}</td></tr>,
+          ver === f.nome && <tr key={f.nome + "d"}><td colSpan={7}><RelFech f={f} /></td></tr>])}</tbody></table>
+    </div>
+  );
+}
+
 // ---------- a própria pessoa (ou a Gestão olhando o extrato de alguém): relatórios dos ciclos fechados ----------
 export function FechamentoMeu({ uid, movel }: { uid: string; movel?: boolean }) {
   const [lista, setLista] = useState<any[] | null>(null); const [ab, setAb] = useState("");

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
 import { MOCK } from "../lib/chat";
+import { FechamentoLeitura } from "../comp/Fechamento";
 import { Historico } from "./MontagemPagamento";
 import { pdfFretes, type LinhaFrete } from "./FretesFechamento";
 
@@ -23,7 +24,7 @@ export default function FinPagamentos() {
       <button className={aba === "cons" ? "on" : ""} onClick={() => setAba("cons")}>🧭 Consultores e medidores</button>
       <button onClick={() => irPara?.("montagem_agend")}>📅 Agendadoras da montagem</button>
     </div>
-    {aba === "mont" ? <Historico soEnviados /> : aba === "frete" ? <Fretes /> : <Consultores />}
+    {aba === "mont" ? <Historico soEnviados /> : aba === "frete" ? <Fretes /> : <FechamentoLeitura />}
   </section>;
 }
 
@@ -51,27 +52,5 @@ function Fretes() {
             <td className="n">{moeda(x.total)}</td><td className="n">{x.tDesc ? moeda(x.tDesc) : "—"}</td><td className="n"><b>{moeda(x.pagar)}</b></td></tr>)}
             <tr style={{ fontWeight: 700 }}><td>Total</td><td></td><td className="n">{moeda(linhas.reduce((s, x) => s + x.total, 0))}</td><td className="n">{moeda(linhas.reduce((s, x) => s + x.tDesc, 0))}</td><td className="n">{moeda(linhas.reduce((s, x) => s + x.pagar, 0))}</td></tr></tbody></table>}
     </div>}
-  </>;
-}
-
-// Consultores externos e medidores: só o nome e o total a pagar de cada ciclo fechado pela Gestão.
-function Consultores() {
-  const [l, setL] = useState<any[] | null>(null); const [erro, setErro] = useState(""); const [ciclo, setCiclo] = useState("");
-  useEffect(() => { if (MOCK) { setL([]); return; }
-    sb.rpc("fin_consultores_a_pagar").then(({ data, error }) => { if (error) setErro(error.message); else { setL(data || []); setCiclo((data || [])[0]?.ciclo || ""); } }); }, []);
-  if (erro) return <div className="empty">{erro}</div>;
-  if (!l) return <div className="empty">Carregando…</div>;
-  if (!l.length) return <div className="empty" style={{ padding: 24 }}>Nenhum fechamento de consultores e medidores enviado ainda.</div>;
-  const ciclos = Array.from(new Set(l.map(x => x.ciclo as string)));
-  const linhas = l.filter(x => x.ciclo === ciclo); const total = linhas.reduce((t, x) => t + Number(x.total), 0);
-  const dia = (ym: string) => { const [y, m] = ym.split("-").map(Number); const ant = new Date(y, m - 2, 29); const fim = new Date(y, m - 1, 28); const f = (d: Date) => d.toLocaleDateString("pt-BR"); return f(ant) + " a " + f(fim); };
-  return <>
-    <div className="subnav" style={{ margin: "0 0 12px" }}>{ciclos.map(c => <button key={c} className={ciclo === c ? "on" : ""} onClick={() => setCiclo(c)}>{nomeMes(c + "-01")}</button>)}</div>
-    <div className="card" style={{ padding: 0, overflowX: "auto" }}>
-      <div className="ma-cab"><b>Consultores e medidores · {nomeMes(ciclo + "-01")}</b><small>ciclo {dia(ciclo)}</small></div>
-      <table className="ma-tab"><thead><tr><th>Nome</th><th className="n">Total a pagar</th></tr></thead>
-        <tbody>{linhas.map(x => <tr key={x.nome}><td><b>{x.nome}</b></td><td className="n"><b>{moeda(Number(x.total))}</b></td></tr>)}
-          <tr style={{ fontWeight: 800 }}><td>Total</td><td className="n">{moeda(total)}</td></tr></tbody></table>
-    </div>
   </>;
 }
