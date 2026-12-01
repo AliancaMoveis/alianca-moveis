@@ -19,6 +19,7 @@ import { parseData, primeiroNome, sanitizeWhats } from "../lib/regras";
 import {
   ck, etapaCk, cfgAgenda, ocupacoes, livresNoHorario, atendeNoDia, diaComAgenda,
   durSugeridaCk, modeloAprovado, conflitosProj, bloqueiosEm, rotuloBloq, cabeNoDia, durRelogio, maiorAtendimento,
+  irmaosCk, principalCk,
 } from "./Checklist";
 import { SeloMedidaVenda } from "./Medidas";
 import { Selo360 } from "../comp/Visita360";
@@ -99,10 +100,23 @@ type Linha = { c: any; dur: number; slot: string; proj: string; manual: boolean;
 /** Mesma checagem da tela de agendamento individual, aplicada linha a linha enquanto a pessoa
  *  mexe na data, no horário, no projetista ou no tempo. Acrescenta só uma verificação que lá
  *  não existe: o choque com OUTRA linha desta mesma rodada, que ainda não está no banco. */
-function problemas(st: any, l: Linha, outras: Linha[]): { duro: string[]; leve: string[] } {
+function problemas(st: any, l: Linha, outras: Linha[]): { duro: string[]; leve: string[]; dup?: string } {
   const duro: string[] = [], leve: string[] = [];
-  if (!l.slot || l.slot.length < 16) return { duro: ["sem data"], leve: [] };
-  if (!l.proj) return { duro: ["sem projetista"], leve: [] };
+  // Mesmo cliente em dois tickets: fica FORA de duro de propósito. duro é zerado pelo
+  // "confirmo o encaixe", que é sobre caber na agenda; isto é sobre ser a mesma pessoa, e
+  // nenhuma confirmação de agenda deveria liberar uma segunda data para ela. Numa rodada
+  // em massa o estrago seria multiplicado, então a linha simplesmente não dispara.
+  const dup = (() => {
+    const kk = ck(l.c);
+    if (kk.duplicadoLiberado) return "";
+    const irm = irmaosCk(l.c, st.chamados);
+    if (!irm.length) return "";
+    if (kk.duplicadoDe) return String(kk.duplicadoDe);
+    const p = principalCk(l.c, irm);
+    return p?.id && p.id !== l.c.id ? p.id : "";
+  })();
+  if (!l.slot || l.slot.length < 16) return { duro: ["sem data"], leve: [], dup };
+  if (!l.proj) return { duro: ["sem projetista"], leve: [], dup };
   const cfg = cfgAgenda(st), dia = l.slot.slice(0, 10);
   const cabe = cabeNoDia(cfg, l.slot.slice(0, 16), l.dur);
   if (!cabe.ok) duro.push(cabe.motivo);
@@ -119,7 +133,7 @@ function problemas(st: any, l: Linha, outras: Linha[]): { duro: string[]; leve: 
     if (oi < fim && ini < oi + durRelogio(cfg, o.slot.slice(0, 16), o.dur) * 6e4) duro.push("choca com " + o.c.cliente + " desta mesma rodada");
   });
   if (!cfg.horarios.includes(l.slot.slice(11, 16))) leve.push("horário fora da grade");
-  return { duro, leve };
+  return { duro, leve, dup };
 }
 
 /** Distribui os clientes nos horários livres, reservando dentro da própria rodada.
@@ -328,13 +342,15 @@ export default function ChecklistEmMassa() {
   };
   // recalculado a cada tecla: a linha reage igual à tela de agendamento
   const probs = useMemo(() => {
-    const m: Record<string, { duro: string[]; leve: string[] }> = {};
+    const m: Record<string, { duro: string[]; leve: string[]; dup?: string }> = {};
     linhas.forEach(l => { m[l.c.id] = problemas(st, l, linhas); });
     return m;
   }, [linhas, st]);
 
   const travadas = linhas.filter(l => l.estado !== "ok" && (probs[l.c.id]?.duro.length || 0) > 0 && !l.encaixe);
-  const prontas = linhas.filter(l => l.slot && l.proj && l.estado !== "ok" && !travadas.includes(l));
+  // duplicados saem da rodada e NÃO voltam pelo "confirmo o encaixe"
+  const duplicadas = linhas.filter(l => !!probs[l.c.id]?.dup && l.estado !== "ok");
+  const prontas = linhas.filter(l => l.slot && l.proj && l.estado !== "ok" && !travadas.includes(l) && !duplicadas.includes(l));
   const horas = linhas.reduce((s, l) => s + l.dur, 0) / 60;
 
   async function disparar() {
@@ -476,7 +492,10 @@ export default function ChecklistEmMassa() {
                   {l?.estado === "erro" && <span style={{ color: "var(--danger)", fontWeight: 700 }}>✖ {l.msg}</span>}
                   {l && !l.estado && !l.slot && <span style={{ color: "var(--danger)" }}>{l.msg || "sem horário"}</span>}
                   {l && !l.estado && l.slot && (() => {
-                    const p = probs[c.id] || { duro: [], leve: [] };
+                    const p = probs[c.id] || { duro: [], leve: [], dup: "" };
+                    if (p.dup) return <span style={{ color: "var(--danger)", fontWeight: 700, fontSize: 12.5 }}
+                      title={"Este cliente tem outro ticket de checklist (" + p.dup + "). Mandar daqui propõe uma segunda data para a mesma pessoa. Trate pelo " + p.dup + " e finalize este."}>
+                      ⛔ mesmo cliente no ticket {p.dup} — não dispara</span>;
                     if (!p.duro.length && !p.leve.length) return <span style={{ color: "var(--st-concluida)", fontWeight: 700 }}>✓ livre</span>;
                     return <span style={{ display: "inline-block" }}>
                       {p.duro.map((x, i) => <span key={"d" + i} style={{ display: "block", color: "var(--danger)", fontWeight: 700, fontSize: 12.5 }}>⚠️ {x}</span>)}

@@ -517,6 +517,17 @@ export const A = {
     rpc<{ ok: true; ja: boolean; telefone: string }>("ck_telefone_incluir", { p_chamado: id, p_telefone: telefone, p_por: por }),
   /** marca que alguém leu (e vai responder) a mensagem que o cliente mandou */
   ckRespostaLida: (id: string, por = "") => rpc("ck_resposta_lida", { p_chamado: id, p_por: por }),
+  // Dois tickets do mesmo cliente. O vendedor abre duas vendas, o Exact gera dois checklists,
+  // e os dois ficam agendáveis — foi assim que a Isabella Feronato recebeu três datas de três
+  // atendentes em 26/11. Marcar vincula os dois e cala o secundário; a trava de verdade está
+  // no servidor (ck_pode_enviar, dentro da função kommo), não só aqui na tela.
+  ckIrmaos: (id: string) => rpc<any[]>("ck_irmaos", { p_id: id }),
+  ckDuplicados: () => rpc<any[]>("ck_duplicados"),
+  ckDuplicadoMarcar: (id: string, principal: string, obs = "") =>
+    rpc("ck_duplicado_marcar", { p_id: id, p_principal: principal, p_obs: obs }),
+  /** desfaz a marcação; liberar=true deixa este ticket falar com o cliente mesmo tendo irmão */
+  ckDuplicadoDesmarcar: (id: string, liberar = false, obs = "") =>
+    rpc("ck_duplicado_desmarcar", { p_id: id, p_liberar: liberar, p_obs: obs }),
   /** abre a conversa do cliente na Kommo, para responder na mão */
   ckKommoConversa: (id: string) => rpc<{ leadId: number | null; contatoId: number | null; url: string | null } | null>("ck_kommo_conversa", { p_chamado: id }),
   /**

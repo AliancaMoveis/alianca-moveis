@@ -86,6 +86,32 @@ async function autorizado(req: Request): Promise<boolean> {
   return (await r.json()) === true;
 }
 
+/**
+ * TRAVA DO TICKET DUPLICADO.
+ *
+ * O vendedor às vezes abre duas vendas para o mesmo cliente e o Exact gera dois checklists.
+ * Os dois ficam disponíveis para agendar, duas pessoas agendam datas diferentes, e o cliente
+ * recebe duas propostas pelo mesmo WhatsApp. Aconteceu em 26/11 com a Isabella Feronato:
+ * três datas, três atendentes, dois tickets.
+ *
+ * A pergunta é feita ao banco (ck_pode_enviar), que elege um principal entre os irmãos
+ * abertos do mesmo cliente. Fica aqui, e não só na tela, porque daqui saem TODOS os envios —
+ * inclusive os automáticos do cron. Falha de rede não bloqueia: se a consulta não responde,
+ * o envio segue, porque travar por indisponibilidade seria pior que o problema.
+ */
+async function podeEnviarChecklist(chamado: string): Promise<{ pode: boolean; motivo?: string; principal?: string }> {
+  try {
+    const r = await fetch(`${SB()}/rest/v1/rpc/ck_pode_enviar`, {
+      method: "POST",
+      headers: { apikey: SR(), Authorization: `Bearer ${SR()}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_chamado: chamado }),
+    });
+    if (r.status !== 200) return { pode: true };
+    const d = await r.json();
+    return d && typeof d === "object" ? d : { pode: true };
+  } catch { return { pode: true }; }
+}
+
 let _tok = "", _base = "";
 async function kommo(caminho: string, init: RequestInit = {}): Promise<{ st: number; d: any }> {
   if (!_tok) { _tok = await segredo("kommo_token"); _base = await segredo("kommo_base"); }
@@ -259,6 +285,13 @@ Deno.serve(async (req) => {
     if (acao === "enviar") {
       const it = { id: b.chamado, cliente: b.cliente, telefone: b.telefone, pedido: b.pedido };
       if (!it.id || !b.data) return json({ erro: "faltou chamado ou data" }, 400);
+
+      // nada sai antes disto: dois tickets do mesmo cliente não falam com ele ao mesmo tempo
+      const trava = await podeEnviarChecklist(String(it.id));
+      if (!trava.pode) {
+        await registrarEvento({ chamado_id: it.id, tipo: "falhou", modelo: b.modelo === "nova_data" ? "retorno" : "primeiro", por: String(b.atendente || ""), erro: "ticket duplicado: " + (trava.motivo || "") });
+        return json({ ok: false, duplicado: true, principal: trava.principal || null, erro: trava.motivo || "Este cliente já é tratado em outro ticket de checklist." }, 200);
+      }
 
       const g = await garantirLead(it);
       if (!g.ok) {
