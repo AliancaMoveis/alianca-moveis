@@ -158,6 +158,12 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
     finally { indo.current = false; setBuscando(false); }
   };
   useEffect(() => { if (f?.os?.venda && !arq) buscarArquivos(); }, [f?.os?.venda]);
+  // o primeiro desenho já abre na tela; ela não precisa clicar para ver o projeto
+  useEffect(() => {
+    if (vendo) return;
+    const p = (arq?.outros || []).filter((x: any) => x.mime === "application/pdf");
+    if (p.length) setVendo(p.find((x: any) => /imagem|imagens|projeto/i.test(x.nome)) || p[0]);
+  }, [arq]);
 
   const verModelo = async (qual: string) => { try { setModelo(await A.mtModelo(os, qual) || ""); } catch (e: any) { toast(e.message); } };
 
@@ -166,7 +172,11 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
   /* O PROJETO. Imagem em miniatura, desenho em PDF abrindo aqui mesmo — a operadora não deveria
      precisar entrar no Exact para saber o que está mandando o montador montar. */
   const imgs = (arq?.imagens || []).concat((f?.imagens || []).filter((x: any) => x?.url));
-  const pdfs = (arq?.outros || []);
+  // Em muitas vendas o projeto não vem como foto: vem num PDF chamado "imagens …".
+  // Esse é o que a operadora quer ver, então vai na frente e já abre aberto.
+  const pdfs = (arq?.outros || []).filter((x: any) => x.mime === "application/pdf")
+    .sort((a: any, b: any) => (/imagem|imagens|projeto/i.test(b.nome) ? 1 : 0) - (/imagem|imagens|projeto/i.test(a.nome) ? 1 : 0));
+  const extras = (arq?.outros || []).filter((x: any) => x.mime !== "application/pdf");
   const projeto = <div className="panel" style={{ marginTop: 12 }}>
     <h3>🖼 O projeto {o?.venda ? <small style={{ fontWeight: 400, color: "var(--ink-faint)" }}>— anexos da venda {o.venda} no Exact</small> : null}</h3>
 
@@ -198,6 +208,7 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
       </>
       : <div className="meta">
         {buscando ? "trazendo o resto… " : ""}
+        {extras.length > 0 ? <>Listagem do Promob: {extras.map((x: any, i: number) => <a key={i} href={x.url} target="_blank" rel="noreferrer" style={{ marginRight: 8 }}>{x.nome}</a>)}<br /></> : null}
         {(arq?.fonte || []).length > 0 ? "No Exact há também " + arq.fonte.map((x: any) => x.nome).join(", ") + " — arquivo do projetista, o navegador não abre." : ""}
       </div>}
   </div>;
