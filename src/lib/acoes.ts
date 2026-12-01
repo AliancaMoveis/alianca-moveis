@@ -82,7 +82,8 @@ export const A = {
   mtModelo: (os: number, qual = "agendamento") => rpc<string>("mt_modelo", { p_os: os, p_qual: qual }),
   // leitura do Exact: dispara e lê o resultado depois (mesmo desenho das outras telas de montagem)
   mtSincronizar: () => rpc<number>("mt_exact_sincronizar"),
-  mtArquivosVenda: (venda: string) => rpc<number>("mt_exact_arquivos", { p_venda: venda }),
+  /** arquivos do projeto: lista no Exact, baixa o que falta e devolve link assinado de cada um */
+  mtArquivos: (os: number) => rpc<number>("mt_exact_arquivos", { p_os: os }),
   mtExactResultado: (req: number) => rpc<any>("mt_exact_resultado", { p_req: req }),
   mtAgenda: (de: string, ate: string, montador?: string | null) => rpc<any[]>("mt_agenda", { p_de: de, p_ate: ate, p_montador: montador || null }),
   /** datas possíveis para a O.S. com aquele montador — já em dias seguidos quando não cabe num dia */

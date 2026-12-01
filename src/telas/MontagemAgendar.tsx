@@ -10,7 +10,7 @@
 // do projeto, que ficam anexadas à venda.
 //
 // Cores, como ficou definido: projetado = roxo, linha pronta = verde.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { fmtDate, fmtDateTime, fmtMoeda } from "../lib/regras";
@@ -123,6 +123,8 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
   const [f, setF] = useState<any>(null);
   const [erro, setErro] = useState("");
   const [arq, setArq] = useState<any>(null);
+  const [buscando, setBuscando] = useState(false);
+  const [vendo, setVendo] = useState<any>(null);
   const [modelo, setModelo] = useState("");
 
   const carregar = async () => {
@@ -132,23 +134,73 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
   useEffect(() => { carregar(); }, [os]);
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") fechar(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, []);
 
+  // Os arquivos do projeto não chegam pela O.S.: ficam anexados à VENDA, e o Exact não devolve link
+  // nenhum — devolve o conteúdo do arquivo. Quem resolve isso é a exact-assemble, que baixa uma vez,
+  // guarda e devolve link assinado. Aqui isso roda SOZINHO ao abrir o cliente, agendado ou não,
+  // porque a operadora precisa ver o projeto justamente antes de decidir quem vai.
+  const indo = useRef(false);
   const buscarArquivos = async () => {
-    setArq({ carregando: true });
+    if (indo.current) return;
+    indo.current = true;
+    setBuscando(true);
     try {
-      const req = await A.mtArquivosVenda(f.os.venda);
-      for (let i = 0; i < 20; i++) {
-        await new Promise(r => setTimeout(r, 2000));
-        const r = await A.mtExactResultado(req);
-        if (!r) continue;
-        setArq(r.erro ? { erro: r.erro } : r); return;
+      // em voltas: a função baixa de 6 em 6 para não estourar o tempo dela
+      for (let volta = 0; volta < 4; volta++) {
+        const req = await A.mtArquivos(os);
+        let r: any = null;
+        for (let i = 0; i < 80 && !r; i++) { await new Promise(s => setTimeout(s, 2000)); r = await A.mtExactResultado(req); }
+        if (!r) { setArq((a: any) => a || { erro: "o Exact demorou demais" }); return; }
+        if (r.erro) { setArq((a: any) => a || { erro: r.erro }); return; }
+        setArq(r);
+        if (!Number(r.faltam)) return;
       }
-      setArq({ erro: "o Exact demorou demais" });
-    } catch (e: any) { setArq({ erro: e.message }); }
+    } catch (e: any) { setArq((a: any) => a || { erro: e.message }); }
+    finally { indo.current = false; setBuscando(false); }
   };
+  useEffect(() => { if (f?.os?.venda && !arq) buscarArquivos(); }, [f?.os?.venda]);
 
   const verModelo = async (qual: string) => { try { setModelo(await A.mtModelo(os, qual) || ""); } catch (e: any) { toast(e.message); } };
 
   const o = f?.os, en = f?.endereco, ag = f?.agendamento;
+
+  /* O PROJETO. Imagem em miniatura, desenho em PDF abrindo aqui mesmo — a operadora não deveria
+     precisar entrar no Exact para saber o que está mandando o montador montar. */
+  const imgs = (arq?.imagens || []).concat((f?.imagens || []).filter((x: any) => x?.url));
+  const pdfs = (arq?.outros || []);
+  const projeto = <div className="panel" style={{ marginTop: 12 }}>
+    <h3>🖼 O projeto {o?.venda ? <small style={{ fontWeight: 400, color: "var(--ink-faint)" }}>— anexos da venda {o.venda} no Exact</small> : null}</h3>
+
+    {imgs.length > 0 && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+      {imgs.map((im: any, i: number) => <a key={i} href={im.url} target="_blank" rel="noreferrer" title={im.nome}>
+        <img src={im.url} alt={im.nome} style={{ width: 132, height: 132, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }} /></a>)}
+    </div>}
+
+    {pdfs.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+      {pdfs.map((x: any, i: number) => <button key={i} className={"btn sm" + (vendo?.url === x.url ? "" : " ghost")}
+        onClick={() => setVendo(vendo?.url === x.url ? null : x)} title={x.nome}>
+        📄 {x.nome}{x.bytes ? " · " + Math.round(x.bytes / 1024) + " KB" : ""}</button>)}
+    </div>}
+
+    {vendo && <div style={{ marginBottom: 8 }}>
+      <iframe src={vendo.url} title={vendo.nome} style={{ width: "100%", height: 460, border: "1px solid var(--line)", borderRadius: 10, background: "#fff" }} />
+      <div className="meta" style={{ marginTop: 4 }}><a href={vendo.url} target="_blank" rel="noreferrer">abrir {vendo.nome} em outra aba</a></div>
+    </div>}
+
+    {!o?.venda ? <div className="hint">Esta O.S. veio do Exact sem número de venda, então não há onde buscar o projeto.</div>
+      : arq?.erro ? <>
+        <div className="aviso-anexo">{arq.erro}</div>
+        <button className="btn sm" style={{ marginTop: 6 }} onClick={() => { setArq(null); buscarArquivos(); }}>Tentar de novo</button>
+      </>
+      : buscando && !imgs.length && !pdfs.length ? <div className="hint">Buscando o projeto no Exact… na primeira vez demora, depois abre na hora.</div>
+      : !imgs.length && !pdfs.length ? <>
+        <div className="hint">Esta venda não tem imagem nem desenho anexado no Exact.</div>
+        <button className="btn sm" style={{ marginTop: 6 }} onClick={buscarArquivos}>Procurar de novo</button>
+      </>
+      : <div className="meta">
+        {buscando ? "trazendo o resto… " : ""}
+        {(arq?.fonte || []).length > 0 ? "No Exact há também " + arq.fonte.map((x: any) => x.nome).join(", ") + " — arquivo do projetista, o navegador não abre." : ""}
+      </div>}
+  </div>;
   return <div style={{ position: "fixed", inset: 0, background: "rgba(15,20,35,.55)", zIndex: 220, display: "flex", justifyContent: "center", alignItems: "flex-start", overflow: "auto", padding: "24px 12px" }}
     onClick={e => { if (e.target === e.currentTarget) fechar(); }}>
     <div className="card" style={{ width: "min(1000px,100%)", padding: 18 }}>
@@ -197,6 +249,9 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
             </div>
           </div>
 
+          {/* quando é projetado, o desenho é a informação principal: vem antes da lista */}
+          {o.classe !== "pronta" && projeto}
+
           <div className="panel" style={{ marginTop: 12 }}>
             <h3>🧱 Produtos</h3>
             <div className="list">
@@ -209,28 +264,7 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
             </div>
           </div>
 
-          <div className="panel" style={{ marginTop: 12 }}>
-            <h3>🖼 Imagens</h3>
-            {(f.imagens || []).length > 0 && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-              {f.imagens.map((im: any, i: number) => <a key={i} href={im.url} target="_blank" rel="noreferrer">
-                <img src={im.url} alt={im.nome} style={{ width: 120, height: 120, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }} /></a>)}
-            </div>}
-            {!arq ? <>
-              <div className="hint">As imagens do projeto ficam anexadas à <b>venda</b>, não à O.S. — são as mesmas que o projetista usa.</div>
-              <button className="btn sm" style={{ marginTop: 6 }} disabled={!o.venda} onClick={buscarArquivos}>
-                {o.venda ? "Buscar as imagens do projeto (venda " + o.venda + ")" : "O.S. sem número de venda"}</button>
-            </> : arq.carregando ? <div className="hint">Procurando no Exact…</div>
-              : arq.erro ? <div className="aviso-anexo">{arq.erro}</div>
-              : <>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {(arq.imagens || []).map((im: any, i: number) => <a key={i} href={im.url} target="_blank" rel="noreferrer">
-                    <img src={im.url} alt={im.nome} style={{ width: 120, height: 120, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }} /></a>)}
-                </div>
-                {!(arq.imagens || []).length && <div className="hint">Nenhuma imagem anexada a esta venda no Exact.</div>}
-                {(arq.outros || []).length > 0 && <div className="meta" style={{ marginTop: 6 }}>
-                  Outros arquivos: {arq.outros.map((x: any, i: number) => <a key={i} href={x.url} target="_blank" rel="noreferrer" style={{ marginRight: 8 }}>{x.nome}</a>)}</div>}
-              </>}
-          </div>
+          {o.classe === "pronta" && projeto}
 
           <div className="panel" style={{ marginTop: 12 }}>
             <h3>📅 Agendamento</h3>

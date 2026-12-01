@@ -1,19 +1,37 @@
-// Montagem · espelho do quadro operacional do Exact → mt_os
+// Montagem · espelho do quadro operacional do Exact → mt_os  +  arquivos do projeto
 //
-// Sondado em 23/11/2026: a listagem paginada /tickets/assemble?status=…&pageSize=100&page=N já traz
-// cliente, DOIS telefones, ENDEREÇO DE ENTREGA com CEP, produtos com assemblyTime (horas previstas),
-// anexos, owner e eventos — cerca de 3,9 KB por O.S. Ou seja, não é preciso buscar ticket a ticket
-// como o desenho de 18/11 previa: uma varredura paginada traz tudo.
+// A listagem paginada /tickets/assemble?status=…&pageSize=100&page=N já traz cliente, dois telefones,
+// endereço de entrega com CEP, produtos com assemblyTime, owner e eventos — ~3,9 KB por O.S.
 //
 // Vive separada da função `exact` de propósito: aquela é infraestrutura do checklist, em produção,
 // e um erro aqui não pode derrubar o agendamento de ninguém.
 //
-// Corpo: { acao:"varrer", status:"ASSEMBLE_PENDING_SCHEDULE", page?, paginas?, pageSize? }
+// 01/12/2026 — ARQUIVOS DO PROJETO. O 360 dizia "imagem não localizada" porque procurava uma URL
+// que não existe nessa rota. O caminho certo, lido no próprio front do Exact, são DUAS chamadas:
+//   1) GET /attachments-legacy/{venda}       → [{id, originalFileName, createdAt, pdfOrientation}]  SEM url
+//   2) GET /attachment/download-legacy/{id}  → {type:"Buffer",data:[bytes]}  ← o arquivo em si
+// O Exact não devolve link: devolve o conteúdo, e em JSON — um PDF de 370 KB chega como 1,3 MB de
+// números. Ler isso com JSON.parse estourava a memória nos arquivos grandes (era a causa das falhas),
+// então aqui os bytes são lidos em fluxo, dígito por dígito, direto para um Uint8Array.
+// Depois de baixado uma vez o arquivo fica no bucket "montagem" e é servido por URL assinada — abre
+// mesmo se o Exact estiver fora do ar. Não vai para o "anexos": lá só entram imagem, vídeo e PDF,
+// e o Exact também guarda XML do Promob.
+//
+// O que NÃO é baixado: .promob, .skp, .dwg e afins — o arquivo-fonte do projetista. São ~6,8 MB cada
+// (27 dos 39 MB de uma venda real), o navegador não abre e a operadora não usa. Ficam listados em
+// "fonte" para ninguém achar que o 360 esconde algo; quem precisa deles abre no Exact.
+//
+// Corpo: { acao:"sincronizar", status? } → varre a coluna INTEIRA e marca o que saiu dela
+//        { acao:"varrer", status, page?, paginas?, pageSize? } → varre por partes
 //        { acao:"colunas" }  → só lê o quadro e devolve o tamanho de cada coluna
+//        { acao:"arquivos", os:118244, lote? } → traz/renova os arquivos do projeto daquela O.S.
 // Cabeçalho: x-exact-segredo (exact_config.segredo). A chave do Exact fica no segredo EXACT_TOKEN.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const API = "https://alianca-api.ddnsking.com/api";
+const BUCKET = "montagem";
+const TETO = 20 * 1024 * 1024; // por arquivo; acima disso fica só no Exact
+const FONTE = /\.(promob|skp|dwg|dxf|3ds|max|zip|rar|7z|exe)$/i;
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
 
 // as 11 colunas do quadro, na ordem em que interessam para a operação
@@ -31,6 +49,61 @@ async function exact(token: string, rota: string) {
   // o Exact embrulha tudo em { data: … }; sem desembrulhar, a lista chega sempre vazia
   return d && typeof d === "object" && "data" in d ? d.data : d;
 }
+
+/**
+ * Baixa UM anexo legado. O Exact devolve {type:"Buffer",data:[123,45,…]} , não um link.
+ * Lê em fluxo: cada número do JSON vira um byte na hora, sem montar array de números em memória.
+ */
+async function baixarLegado(token: string, id: number): Promise<Uint8Array | null> {
+  const r = await fetch(`${API}/attachment/download-legacy/${id}`, { headers: { Authorization: "Bearer " + token } });
+  if (!r.ok || !r.body) return null;
+  let out = new Uint8Array(1 << 20), n = 0, num = -1, fase = 0; // 0=antes do "[", 1=lendo, 2=fim
+  const rd = r.body.getReader();
+  try {
+    while (true) {
+      const { done, value } = await rd.read();
+      if (done || !value) break;
+      for (let i = 0; i < value.length; i++) {
+        const c = value[i];
+        if (fase === 0) { if (c === 0x5b) fase = 1; continue; }        // '['
+        if (c >= 0x30 && c <= 0x39) { num = (num < 0 ? 0 : num) * 10 + (c - 0x30); continue; }
+        if (num >= 0) {
+          if (n === out.length) { const o = new Uint8Array(out.length * 2); o.set(out); out = o; }
+          out[n++] = num & 0xff; num = -1;
+        }
+        if (c === 0x5d) { fase = 2; break; }                            // ']'
+      }
+      if (fase === 2) break;
+      if (n > TETO) { await rd.cancel(); return null; }                 // grande demais: fica no Exact
+    }
+  } catch { return null; }
+  if (num >= 0) {
+    if (n === out.length) { const o = new Uint8Array(out.length + 1); o.set(out); out = o; }
+    out[n++] = num & 0xff;
+  }
+  return n ? out.subarray(0, n) : null;
+}
+
+const lista = (d: any): any[] => Array.isArray(d) ? d : Array.isArray(d?.data) ? d.data : Array.isArray(d?.items) ? d.items : Array.isArray(d?.attachments) ? d.attachments : [];
+const ext = (n: string) => (String(n || "").toLowerCase().match(/\.([a-z0-9]{2,6})(?:\?|$)/) || [])[1] || "";
+const MIMES: Record<string, string> = {
+  pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
+  gif: "image/gif", bmp: "image/bmp", xml: "application/xml", txt: "text/plain",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xls: "application/vnd.ms-excel",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", doc: "application/msword",
+};
+/** o nome do Exact nem sempre tem extensão confiável — confere pelos primeiros bytes também */
+function mimeDe(nome: string, b?: Uint8Array | null): string {
+  if (b && b.length > 4) {
+    if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return "application/pdf";
+    if (b[0] === 0xff && b[1] === 0xd8) return "image/jpeg";
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+    if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return "image/gif";
+  }
+  return MIMES[ext(nome)] || "application/octet-stream";
+}
+const ehImagem = (mime: string) => /^image\//.test(String(mime || ""));
+const limpo = (n: string) => String(n || "arquivo").split(/[\\/]/).pop()!.replace(/[^\w.\- ]+/g, "_").slice(0, 120);
 
 Deno.serve(async (req: Request) => {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -53,6 +126,58 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, colunas: out, soma: Object.values(out).reduce((s, n) => s + n, 0) });
     }
 
+    // ARQUIVOS DO PROJETO — os desenhos que a operadora precisa ver antes de mandar o montador.
+    // Ficam anexados à VENDA no Exact (não à O.S.), e só vêm em bytes: baixa, guarda, assina.
+    if (b.acao === "arquivos") {
+      const os = Number(b.os) || 0;
+      if (!os) return json({ erro: "informe a O.S." }, 400);
+      const { data: o } = await sb.from("mt_os").select("venda").eq("id", os).maybeSingle();
+      if (!o) return json({ erro: "O.S. não encontrada" }, 404);
+      const venda = String(o.venda || "").trim();
+      if (!venda) return json({ ok: true, os, venda: "", total: 0, imagens: [], outros: [], fonte: [], faltam: 0, aviso: "O.S. sem número de venda no Exact" });
+
+      const doExact = lista(await exact(token, `/attachments-legacy/${venda}`))
+        .map((x: any) => ({ id: Number(x?.id) || 0, nome: limpo(x?.originalFileName || x?.originalName || x?.fileName || x?.name || "arquivo"), em: x?.createdAt || null }))
+        .filter((x: any) => x.id > 0);
+      const fonte = doExact.filter((x) => FONTE.test(x.nome)).map((x) => ({ id: x.id, nome: x.nome }));
+      const uteis = doExact.filter((x) => !FONTE.test(x.nome));
+
+      const { data: jaTem } = await sb.from("mt_arquivo").select("legacy_id").eq("os_id", os);
+      const tem = new Set((jaTem || []).map((r: any) => Number(r.legacy_id)));
+      const faltando = uteis.filter((x) => !tem.has(x.id));
+      const lote = Math.max(1, Math.min(Number(b.lote) || 6, 12));
+      const falhou: number[] = [];
+      let baixados = 0;
+
+      for (const f of faltando.slice(0, lote)) {
+        const bytes = await baixarLegado(token, f.id);
+        if (!bytes) { falhou.push(f.id); continue; }
+        const mime = mimeDe(f.nome, bytes);
+        const path = `${os}/${f.id}-${f.nome}`;
+        const up = await sb.storage.from(BUCKET).upload(path, bytes, { contentType: mime, upsert: true });
+        if (up.error) { falhou.push(f.id); continue; }
+        await sb.from("mt_arquivo").upsert({
+          os_id: os, legacy_id: f.id, venda, nome: f.nome, mime, bucket: BUCKET, path,
+          bytes: bytes.byteLength, criado_exact: f.em,
+        }, { onConflict: "os_id,legacy_id" });
+        baixados++;
+      }
+
+      // devolve TODOS os arquivos da O.S. com link assinado (7 dias)
+      const { data: todos } = await sb.from("mt_arquivo").select("legacy_id, nome, mime, bucket, path, bytes").eq("os_id", os).order("nome");
+      const saida: any[] = [];
+      for (const r of todos || []) {
+        const { data: s } = await sb.storage.from(r.bucket || BUCKET).createSignedUrl(r.path, 60 * 60 * 24 * 7);
+        saida.push({ id: r.legacy_id, nome: r.nome, mime: r.mime, bytes: r.bytes, url: s?.signedUrl || "" });
+      }
+      return json({
+        ok: true, os, venda, noExact: doExact.length, baixados, falhou, fonte,
+        faltam: Math.max(0, faltando.length - lote), total: saida.length,
+        imagens: saida.filter((x) => ehImagem(x.mime)),
+        outros: saida.filter((x) => !ehImagem(x.mime)),
+      });
+    }
+
     // diagnóstico: mostra o que a função realmente recebe do Exact, sem gravar nada
     if (b.acao === "sonda") {
       const rota = `/tickets/assemble?status=${String(b.status || "ASSEMBLE_PENDING_SCHEDULE")}&pageSize=${Number(b.pageSize) || 2}&page=1`;
@@ -65,6 +190,38 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    // VARREDURA COMPLETA de uma coluna, numa chamada só, e — o que faltava — marcando
+    // como SAIU o que não apareceu mais nela. Sem isso a fila do 360 só crescia.
+    if (b.acao === "sincronizar") {
+      const col = String(b.status || "ASSEMBLE_PENDING_SCHEDULE").trim();
+      if (!/^ASSEMBLE_[A-Z_]+$/.test(col)) return json({ erro: "status inválido" }, 400);
+      const desde = new Date().toISOString();
+      const porPg = 100; let pg = 1, lidos = 0, totalExact = 0;
+      let r: any = { novos: 0, atualizados: 0, total: 0 };
+      while (pg <= 40) {
+        const d: any = await exact(token, `/tickets/assemble?status=${col}&pageSize=${porPg}&page=${pg}`);
+        const l = Array.isArray(d?.tickets) ? d.tickets : [];
+        totalExact = Number(d?.total) || totalExact;
+        if (!l.length) break;
+        const { data, error } = await sb.rpc("_mt_os_aplicar", { p: l });
+        if (error) throw new Error(error.message);
+        r = { novos: r.novos + data.novos, atualizados: r.atualizados + data.atualizados, total: data.total };
+        lidos += l.length; pg++;
+        if (l.length < porPg) break;
+      }
+      let saiu = 0;
+      // só fecha a coluna se a varredura realmente chegou ao fim: fechar no meio apagaria O.S. boas
+      const completa = lidos > 0 && lidos >= totalExact;
+      if (completa) {
+        const { data, error } = await sb.rpc("_mt_os_fechar_coluna", { p_col: col, p_desde: desde });
+        if (error) throw new Error(error.message);
+        saiu = Number(data) || 0;
+      }
+      const res = { ok: true, status: col, lidos, totalExact, completa, saiu, ...r };
+      await sb.from("exact_log").insert({ tipo: "assemble", ok: true, detalhe: JSON.stringify({ ...res, quem: b.quem || "" }) });
+      return json(res);
+    }
+
     // varre UMA coluna por chamada, para não estourar o tempo da função
     const col = String(b.status || "").trim();
     if (!/^ASSEMBLE_[A-Z_]+$/.test(col)) return json({ erro: "status inválido" }, 400);
@@ -75,14 +232,14 @@ Deno.serve(async (req: Request) => {
 
     while (paginas < maxPg) {
       const d: any = await exact(token, `/tickets/assemble?status=${col}&pageSize=${porPg}&page=${pg}`);
-      const lista = Array.isArray(d?.tickets) ? d.tickets : [];
+      const l = Array.isArray(d?.tickets) ? d.tickets : [];
       totalExact = Number(d?.total) || totalExact;
-      if (!lista.length) break;
-      const { data, error } = await sb.rpc("_mt_os_aplicar", { p: lista });
+      if (!l.length) break;
+      const { data, error } = await sb.rpc("_mt_os_aplicar", { p: l });
       if (error) throw new Error(error.message);
       r = { novos: r.novos + data.novos, atualizados: r.atualizados + data.atualizados, total: data.total };
-      lidos += lista.length; paginas++;
-      if (lista.length < porPg) { pg++; break; }
+      lidos += l.length; paginas++;
+      if (l.length < porPg) { pg++; break; }
       pg++;
     }
     // proxima: null quando acabou a coluna; o banco usa isso para saber se precisa chamar de novo
