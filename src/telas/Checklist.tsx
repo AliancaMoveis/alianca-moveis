@@ -381,7 +381,7 @@ function CartaoCk({ c, aba }: any) {
             {g !== "agendado" && (e === "aguardando" && k.proposta ? (k.propostaProjetista || k.projetista) && <span style={{ fontWeight: 700, fontSize: 12.5, padding: "1px 8px", borderRadius: 6, background: corProj(k.propostaProjetista || k.projetista), color: "#fff" }}>👤 {k.propostaProjetista || k.projetista}</span>
               : k.projetista && <span style={{ fontSize: 12, color: "var(--ink-faint)" }} title="Projetista de um agendamento que foi desmarcado — o cliente NÃO está agendado">agendamento anterior{k.agendaAnterior ? " " + fmtDateTime(k.agendaAnterior) : ""} com {k.projetista}</span>)}</div>
           <DadosCk c={c} />
-          <AvisoDuplicado c={c} />
+          <AvisoVariosTickets c={c} />
           {(g === "aguardando" || e === "outra_data") && <div style={{ marginTop: 7, padding: "7px 10px", borderRadius: 8, background: "var(--st-tratativa-bg)", border: "1px solid var(--st-tratativa)", fontSize: 13.5 }}>
             <b>⏸ Motivo:</b> {motivoCk(c) || "—"}
             {k.retornarEm ? <span style={{ marginLeft: 10, ...(atrasado ? { color: "var(--danger)", fontWeight: 700 } : {}) }}>· retornar em {fmtDate(String(k.retornarEm).slice(0, 10))}{atrasado ? " (hoje/atrasado)" : ""}</span> : <span style={{ marginLeft: 10, color: "var(--ink-faint)" }}>· sem data de retorno</span>}
@@ -615,7 +615,9 @@ function PainelDuplicados() {
   const { st, setModal } = useApp() as any;
   const grupos = gruposDuplicados(st.chamados);
   if (!grupos.length) return null;
-  const pendentes = grupos.filter(g => !g.some((x: any) => ck(x).duplicadoDe || ck(x).duplicadoLiberado));
+  const decidido = (g: any[]) => g.some((x: any) => ck(x).duplicadoDe || ck(x).unificadoEm || ck(x).unificados)
+    || g.every((x: any) => ck(x).duplicadoLiberado);
+  const pendentes = grupos.filter(g => !decidido(g));
   return (
     <div className="card" style={{ padding: "10px 14px", margin: "14px 0 0", borderLeft: "5px solid " + (pendentes.length ? "var(--danger)" : "var(--line)") }}>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -623,7 +625,7 @@ function PainelDuplicados() {
           👥 {grupos.length} cliente{grupos.length > 1 ? "s" : ""} com mais de um checklist aberto
         </b>
         <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>
-          {pendentes.length ? pendentes.length + " ainda sem decidir qual ticket fala com o cliente" : "todos já resolvidos"}
+          {pendentes.length ? pendentes.length + " sem dizer se é a mesma visita, vendas diferentes ou lançamento repetido" : "todos já resolvidos"}
         </span>
         <button className="btn sm" onClick={() => setModal(<ModalDuplicados grupos={grupos} />)}>Resolver</button>
       </div>
@@ -631,45 +633,46 @@ function PainelDuplicados() {
   );
 }
 
+/**
+ * Painel da gestão: cada cliente com mais de um checklist aberto, e o que já foi decidido.
+ * Abre a mesma escolha do cartão, grupo por grupo — não decide nada sozinho, porque unificar
+ * ou separar depende de saber se é a mesma obra, e isso só a operação sabe.
+ */
 function ModalDuplicados({ grupos }: { grupos: any[][] }) {
-  const { executar, setModal } = useApp() as any;
-  const linha = (x: any, principal: any) => {
-    const k = ck(x), v = numBRL(k.planilha?.valor), dup = String(k.duplicadoDe || "");
-    const eu = x.id === principal?.id && !dup;
-    return (
-      <div key={x.id} style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap", padding: "4px 0", opacity: dup ? .6 : 1 }}>
-        <b style={{ minWidth: 92 }}>{x.id}</b>
-        <span style={{ fontSize: 12.5, color: "var(--ink-soft)", flex: 1, minWidth: 190 }}>
-          {x.pedido ? "venda " + x.pedido : "sem venda"}
-          {k.agendadoPara ? " · agendado " + fmtDateTime(k.agendadoPara) : " · " + ((ETAPA_CK[etapaCk(x)] || [])[0] || etapaCk(x))}
-          {v ? " · " + fmtBRL(v) : ""}
-        </span>
-        {dup ? <span className="pill" style={{ background: "var(--ink-faint)", color: "#fff" }}>duplicado de {dup}</span>
-          : eu ? <span className="pill" style={{ background: "var(--st-concluida)", color: "#fff", fontWeight: 700 }}>fala com o cliente</span>
-          : <span className="pill" style={{ background: "var(--danger)", color: "#fff", fontWeight: 700 }}>não dispara</span>}
-      </div>
-    );
+  const { setModal } = useApp() as any;
+  const etiqueta = (g: any[]) => {
+    if (g.some((x: any) => ck(x).unificados)) return ["🔗 mesma visita", "var(--st-concluida)"];
+    if (g.every((x: any) => ck(x).duplicadoLiberado)) return ["✅ atendidos em separado", "var(--st-concluida)"];
+    if (g.some((x: any) => ck(x).duplicadoDe)) return ["🔁 lançamento repetido", "var(--ink-faint)"];
+    return ["⏳ falta decidir", "var(--danger)"];
   };
   return (
     <Modal titulo="Clientes com mais de um checklist" onFechar={() => setModal(null)}>
       <p className="hint" style={{ marginTop: 0 }}>
-        Duas vendas da mesma pessoa viram dois tickets, e o WhatsApp é o mesmo. Só um fala com o cliente —
-        o que já está agendado, ou o de maior valor. Marcar o outro como duplicado silencia o envio e deixa
-        os dois vinculados; depois disso você pode finalizar o duplicado.
+        Mais de um ticket não quer dizer duplicidade: pode ser a mesma obra lançada duas vezes, podem ser
+        vendas diferentes (uma empresa com vários apartamentos), ou pode ser engano do vendedor. Enquanto
+        ninguém diz o que é, só um ticket de cada cliente fala com ele — assim ninguém recebe duas datas.
       </p>
       <div className="grid">
         {grupos.map(g => {
-          const princ = principalCk(g[0], g.slice(1));
-          const sobrando = g.filter((x: any) => x.id !== princ?.id && !ck(x).duplicadoDe && !ck(x).duplicadoLiberado);
+          const [rot, cor] = etiqueta(g);
           return (
             <div key={g[0].id} className="full" style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid var(--line)", marginBottom: 8 }}>
-              <div style={{ fontWeight: 800, fontSize: 14 }}>{g[0].cliente}</div>
-              {g.map((x: any) => linha(x, princ))}
-              {sobrando.length > 0 && <button className="btn sm" style={{ marginTop: 6 }}
-                onClick={() => executar(async () => { for (const x of sobrando) await A.ckDuplicadoMarcar(x.id, princ.id); },
-                  "Vinculado: " + sobrando.map((x: any) => x.id).join(", ") + " → " + princ.id)}>
-                🔁 Marcar {sobrando.map((x: any) => x.id).join(", ")} como duplicado de {princ.id}
-              </button>}
+              <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+                <b style={{ fontSize: 14, flex: 1, minWidth: 160 }}>{g[0].cliente}</b>
+                <span className="pill" style={{ background: cor, color: "#fff", fontWeight: 700 }}>{rot}</span>
+                <button className="btn sm" onClick={() => setModal(<ModalResolverTickets grupo={g} />)}>Resolver</button>
+              </div>
+              <div style={{ fontSize: 12.5, color: "var(--ink-soft)", marginTop: 3 }}>
+                {g.map((x: any) => {
+                  const kk = ck(x);
+                  return x.id + (x.pedido ? " (venda " + x.pedido + ")" : "")
+                    + (cupomCk(x) ? " · " + fmtBRL(cupomCk(x)) : "")
+                    + (kk.agendadoPara ? " · agendado " + fmtDateTime(kk.agendadoPara) : "")
+                    + (kk.unificadoEm ? " · unificado em " + kk.unificadoEm : "")
+                    + (kk.duplicadoDe ? " · repetido de " + kk.duplicadoDe : "");
+                }).join("  |  ")}
+              </div>
             </div>
           );
         })}
@@ -679,62 +682,169 @@ function ModalDuplicados({ grupos }: { grupos: any[][] }) {
 }
 
 /**
- * Aviso de ticket duplicado no cartão do cliente.
- * Mostra o ticket irmão, qual dos dois fala com o cliente, e deixa marcar o secundário.
- * Quem é o principal segue a mesma ordem do servidor — a trava do envio está lá.
+ * Vários tickets do mesmo cliente — o aviso no cartão.
+ *
+ * Isto NÃO é necessariamente duplicidade. Uma empresa com 4 apartamentos tem 4 checklists
+ * de verdade, e quem compra a cozinha num mês e os quartos no outro também. A primeira versão
+ * tratava todo cliente repetido como duplicata e travava o envio: em 01/12 a Stela tentou
+ * cinco vezes mandar pelo ALM-9326 e foi barrada nas cinco, sem nenhuma saída na tela.
+ *
+ * Agora o aviso mostra os tickets e oferece os três caminhos: mesma visita (unificar),
+ * vendas diferentes (atender separado) ou lançamento repetido (duplicado). Até alguém
+ * decidir, só o principal fala com o cliente — é o que evita duas datas para a mesma pessoa.
  */
-function AvisoDuplicado({ c }: any) {
-  const { st, executar, toast, abrirDetalhe } = useApp() as any;
+function AvisoVariosTickets({ c }: any) {
+  const { st, setModal, executar, abrirDetalhe } = useApp() as any;
   const irmaos = irmaosCk(c, st.chamados);
-  if (!irmaos.length) return null;
   const k = ck(c);
-  const marcado = String(k.duplicadoDe || "");
-  const liberado = !!k.duplicadoLiberado;
-  const princ = marcado ? (st.chamados || []).find((x: any) => x.id === marcado) || { id: marcado } : principalCk(c, irmaos);
-  const souPrincipal = !marcado && princ?.id === c.id;
-  const outro = souPrincipal ? irmaos[0] : princ;
-  const resumo = (x: any) => {
-    const kk = ck(x), v = numBRL(kk.planilha?.valor);
-    return [x.pedido ? "venda " + x.pedido : null, kk.agendadoPara ? "agendado " + fmtDateTime(kk.agendadoPara) : (ETAPA_CK[etapaCk(x)] || [])[0],
-      v ? fmtBRL(v) : null].filter(Boolean).join(" · ");
-  };
-  // liberado pela supervisão: são mesmo dois projetos distintos, os dois podem falar
-  if (liberado) return <div style={{ marginTop: 7, padding: "6px 10px", borderRadius: 8, background: "var(--surface-2)", border: "1px dashed var(--line)", fontSize: 12.5, color: "var(--ink-soft)" }}>
-    👥 Este cliente tem {irmaos.length + 1} tickets, liberados para atender separado.
-    {irmaos.map((x: any) => <button key={x.id} type="button" className="lk" style={{ marginLeft: 8, textTransform: "none", letterSpacing: 0 }} onClick={() => abrirDetalhe(x.id)}>{x.id}</button>)}
+  const uniEm = String(k.unificadoEm || "");
+  const unificados: any[] = Array.isArray(k.unificados) ? k.unificados : [];
+  if (!irmaos.length && !uniEm && !unificados.length) return null;
+  const achar = (id: string) => (st.chamados || []).find((x: any) => x.id === id) || { id };
+  const cx = { marginTop: 7, padding: "8px 11px", borderRadius: 8, fontSize: 13 } as const;
+  const lk = { textTransform: "none", letterSpacing: 0 } as const;
+
+  // já decidido: mesma visita
+  if (uniEm) return <div style={{ ...cx, background: "var(--surface-2)", border: "1px solid var(--line)" }}>
+    <b>🔗 Mesma visita do ticket {uniEm}</b>
+    <div style={{ marginTop: 3, color: "var(--ink-soft)" }}>
+      O cliente recebe uma mensagem só, por lá, e o agendamento vale para os dois. Este ticket segue o principal.
+    </div>
+    <div style={{ marginTop: 6, display: "flex", gap: 10, flexWrap: "wrap" }}>
+      <button type="button" className="lk" style={lk} onClick={() => abrirDetalhe(uniEm)}>abrir {uniEm}</button>
+      <button type="button" className="lk" style={lk} onClick={() => executar(() => A.ckDesunificar(c.id), "Separado do " + uniEm + " — volta a ser agendado por si")}>separar deste</button>
+    </div>
   </div>;
 
-  const bloqueado = !souPrincipal;   // marcado como duplicado, ou o irmão é o principal
+  if (unificados.length) return <div style={{ ...cx, background: "var(--surface-2)", border: "1px solid var(--st-concluida)" }}>
+    <b>🔗 Esta visita atende {unificados.length + 1} vendas do mesmo cliente</b>
+    <div style={{ marginTop: 3, color: "var(--ink-soft)" }}>
+      {[c.pedido ? "venda " + c.pedido : "este ticket", ...unificados.map((u: any) => "venda " + (u.pedido || u.id))].join(" + ")}
+      {" "}· cupons {fmtBRL([cupomCk(c), ...unificados.map((u: any) => Number(u.cupom) || 0)].reduce((s, v) => s + (v || 0), 0))}
+      {" "}· tempo somado {fmtDur(Number(k.duracaoMin) || 0)}
+    </div>
+    <div style={{ marginTop: 6, display: "flex", gap: 10, flexWrap: "wrap" }}>
+      {unificados.map((u: any) => <button key={u.id} type="button" className="lk" style={lk} onClick={() => abrirDetalhe(u.id)}>{u.id}</button>)}
+    </div>
+  </div>;
+
+  if (k.duplicadoLiberado) return <div style={{ ...cx, background: "var(--surface-2)", border: "1px dashed var(--line)", color: "var(--ink-soft)" }}>
+    ✅ Vendas diferentes do mesmo cliente — este ticket é agendado em separado.
+    {irmaos.map((x: any) => <button key={x.id} type="button" className="lk" style={{ ...lk, marginLeft: 8 }} onClick={() => abrirDetalhe(x.id)}>{x.id}</button>)}
+    <button type="button" className="lk" style={{ ...lk, marginLeft: 10 }} onClick={() => setModal(<ModalResolverTickets grupo={[c, ...irmaos]} />)}>rever</button>
+  </div>;
+
+  if (k.duplicadoDe) return <div style={{ ...cx, background: "var(--surface-2)", border: "1px solid var(--line)" }}>
+    <b>🔁 Lançamento repetido de {String(k.duplicadoDe)}</b>
+    <div style={{ marginTop: 3, color: "var(--ink-soft)" }}>Este ticket não fala com o cliente. Pode finalizar.</div>
+    <div style={{ marginTop: 6, display: "flex", gap: 10, flexWrap: "wrap" }}>
+      <button type="button" className="lk" style={lk} onClick={() => abrirDetalhe(String(k.duplicadoDe))}>abrir {String(k.duplicadoDe)}</button>
+      <button type="button" className="lk" style={lk} onClick={() => executar(() => A.ckDuplicadoDesmarcar(c.id), "Deixou de ser duplicado")}>não é repetido</button>
+    </div>
+  </div>;
+
+  // ainda sem decisão: o principal fala, os outros esperam a escolha
+  const princ = principalCk(c, irmaos);
+  const souPrincipal = princ?.id === c.id;
   return (
-    <div style={{ marginTop: 7, padding: "8px 11px", borderRadius: 8, fontSize: 13,
-      background: bloqueado ? "var(--st-tratativa-bg, rgba(255,170,0,.1))" : "var(--surface-2)",
-      border: "1px solid " + (bloqueado ? "var(--danger)" : "var(--line)") }}>
-      <div style={{ fontWeight: 800, color: bloqueado ? "var(--danger)" : "var(--ink)" }}>
-        {bloqueado ? "⛔ Mesmo cliente em outro ticket — não mande mensagem por aqui" : "👥 Este cliente tem " + (irmaos.length + 1) + " tickets — este é o que fala com ele"}
-      </div>
+    <div style={{ ...cx, background: souPrincipal ? "var(--surface-2)" : "var(--st-tratativa-bg, rgba(255,170,0,.1))",
+      border: "1px solid " + (souPrincipal ? "var(--warn)" : "var(--danger)") }}>
+      <b style={{ color: souPrincipal ? "var(--ink)" : "var(--danger)" }}>
+        👥 Este cliente tem {irmaos.length + 1} tickets de checklist — falta dizer o que são
+      </b>
       <div style={{ marginTop: 3, color: "var(--ink-soft)" }}>
-        {bloqueado
-          ? <>A conversa vai pelo <b>{outro?.id}</b>{resumo(outro) ? " (" + resumo(outro) + ")" : ""}. Mandar daqui propõe uma segunda data para a mesma pessoa.</>
-          : <>O outro é <b>{outro?.id}</b>{resumo(outro) ? " (" + resumo(outro) + ")" : ""}{ck(outro || {}).duplicadoDe ? " — já marcado como duplicado" : " — marque como duplicado para silenciar"}.</>}
+        {[c, ...irmaos].map((x: any) => (x.pedido ? "venda " + x.pedido : x.id) + (ck(x).agendadoPara ? " (agendado " + fmtDateTime(ck(x).agendadoPara) + ")" : "")).join(" · ")}.
+        {souPrincipal
+          ? " Pode mandar mensagem por este; os outros ficam parados até a escolha."
+          : " Por enquanto a conversa vai pelo " + princ?.id + ", para o cliente não receber duas datas."}
       </div>
-      <div style={{ marginTop: 6, display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {outro?.id && <button type="button" className="lk" style={{ textTransform: "none", letterSpacing: 0 }} onClick={() => abrirDetalhe(outro.id)}>abrir {outro.id}</button>}
-        {bloqueado && !marcado && outro?.id && <button type="button" className="lk" style={{ textTransform: "none", letterSpacing: 0 }}
-          onClick={() => executar(() => A.ckDuplicadoMarcar(c.id, outro.id), "Marcado como duplicado de " + outro.id + " — não recebe mais mensagem")}>marcar este como duplicado</button>}
-        {souPrincipal && outro?.id && !ck(outro).duplicadoDe && <button type="button" className="lk" style={{ textTransform: "none", letterSpacing: 0 }}
-          onClick={() => executar(() => A.ckDuplicadoMarcar(outro.id, c.id), "Marcado: " + outro.id + " é duplicado deste")}>marcar {outro.id} como duplicado</button>}
-        {marcado && <button type="button" className="lk" style={{ textTransform: "none", letterSpacing: 0 }}
-          onClick={() => executar(() => A.ckDuplicadoDesmarcar(c.id), "Deixou de ser duplicado")}>não é duplicado</button>}
-        {/* são mesmo dois projetos diferentes: a supervisão libera e os dois voltam a falar */}
-        {bloqueado && <button type="button" className="lk" style={{ textTransform: "none", letterSpacing: 0, color: "var(--ink-faint)" }}
-          onClick={() => { const o = prompt("São dois projetos diferentes do mesmo cliente?\n\nEscreva o motivo para liberar o envio por este ticket:", ""); if (o === null) return;
-            if (!o.trim()) { toast("Escreva o motivo para liberar"); return; }
-            executar(() => A.ckDuplicadoDesmarcar(c.id, true, o), "Liberado — este ticket volta a falar com o cliente"); }}>
-          são projetos diferentes, liberar</button>}
+      <div style={{ marginTop: 6 }}>
+        <button className="btn sm" onClick={() => setModal(<ModalResolverTickets grupo={[c, ...irmaos]} />)}>Resolver os {irmaos.length + 1} tickets</button>
       </div>
     </div>
   );
 }
+
+/**
+ * A escolha: mesma visita, vendas diferentes, ou lançamento repetido.
+ * Mostra cupom e tempo de cada ticket e o total de quem unificar, porque é o tempo somado
+ * que decide se a visita cabe na agenda do projetista.
+ */
+function ModalResolverTickets({ grupo }: { grupo: any[] }) {
+  const { setModal, executar, toast } = useApp() as any;
+  const abertos = grupo.filter((x: any) => x.status !== "concluida");
+  const sugerido = principalCk(abertos[0], abertos.slice(1));
+  const [princ, setPrinc] = useState<string>(sugerido?.id || abertos[0]?.id || "");
+  const [obs, setObs] = useState("");
+  const outros = abertos.filter((x: any) => x.id !== princ);
+  const minutos = (x: any) => Number(ck(x).duracaoMin) || durSugeridaCk(x).min;
+  const somaMin = Math.min(660, abertos.reduce((s, x) => s + minutos(x), 0));
+  const somaCupom = abertos.reduce((s, x) => s + (cupomCk(x) || 0), 0);
+  const fechar = () => setModal(null);
+  return (
+    <Modal titulo={"Tickets de " + (abertos[0]?.cliente || "cliente")} onFechar={fechar}>
+      <div className="grid">
+        <div className="full" style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid var(--line)" }}>
+          {abertos.map((x: any) => {
+            const kk = ck(x);
+            return (
+              <label key={x.id} style={{ display: "flex", gap: 8, alignItems: "baseline", padding: "4px 0", cursor: "pointer", flexWrap: "wrap" }}>
+                <input type="radio" name="princ" checked={princ === x.id} onChange={() => setPrinc(x.id)} />
+                <b style={{ minWidth: 88 }}>{x.id}</b>
+                <span style={{ fontSize: 12.5, color: "var(--ink-soft)", flex: 1, minWidth: 180 }}>
+                  {x.pedido ? "venda " + x.pedido : "sem venda"}
+                  {cupomCk(x) ? " · cupom " + fmtBRL(cupomCk(x)) : " · sem cupom"}
+                  {" · " + fmtDur(minutos(x))}
+                  {kk.agendadoPara ? " · agendado " + fmtDateTime(kk.agendadoPara) : " · " + ((ETAPA_CK[etapaCk(x)] || [])[0] || etapaCk(x))}
+                </span>
+              </label>
+            );
+          })}
+          <div className="hint" style={{ marginTop: 4 }}>Marque qual ticket conduz o atendimento. O escolhido é quem fala com o cliente.</div>
+        </div>
+
+        <div className="field full"><label>Observação (vai para o histórico dos tickets)</label>
+          <input value={obs} onChange={e => setObs(e.target.value)} placeholder="opcional — ex.: apartamentos 301 e 302 do mesmo contrato" /></div>
+
+        <div className="full" style={{ display: "grid", gap: 8 }}>
+          <button className="btn primary" disabled={!outros.length}
+            onClick={() => executar(async () => { await A.ckUnificar(princ, outros.map(x => x.id), obs); fechar(); },
+              "Unificado em " + princ + " — tempo somado para " + fmtDur(somaMin) + ", uma mensagem só")}>
+            🔗 Mesma visita — unificar no {princ}
+          </button>
+          <div className="hint" style={{ marginTop: -4 }}>
+            Uma visita atende as {abertos.length} vendas: cupons somam {fmtBRL(somaCupom)} e a agenda reserva {fmtDur(somaMin)}
+            {somaMin >= 660 ? " (teto de um dia — use “dias de atendimento” se precisar de mais)" : ""}.
+            O cliente recebe uma mensagem e os {abertos.length} tickets ficam agendados juntos.
+          </div>
+
+          <button className="btn" onClick={() => executar(async () => { await A.ckSeparados(abertos.map(x => x.id), obs); fechar(); },
+            "Liberados: cada ticket é agendado por si")}>
+            ✅ Vendas diferentes — atender cada uma em separado
+          </button>
+          <div className="hint" style={{ marginTop: -4 }}>
+            Cada ticket volta a mandar a sua própria mensagem e a ocupar o seu horário. Use quando são obras ou
+            endereços diferentes e a visita não pode ser a mesma.
+          </div>
+
+          <button className="btn ghost" disabled={!outros.length}
+            onClick={() => { if (!confirm("Marcar " + outros.map(x => x.id).join(", ") + " como lançamento repetido de " + princ + "?\n\nEsses tickets param de falar com o cliente e você pode finalizá-los.")) return;
+              executar(async () => { for (const x of outros) await A.ckDuplicadoMarcar(x.id, princ, obs); fechar(); },
+                "Marcado como repetido — pode finalizar " + outros.map(x => x.id).join(", ")); }}>
+            🔁 É o mesmo serviço lançado duas vezes
+          </button>
+          <div className="hint" style={{ marginTop: -4 }}>
+            O vendedor abriu a venda duas vezes por engano. {outros.map(x => x.id).join(", ")} ficam calados;
+            depois finalize por “Finalizar atendimento” no cartão.
+          </div>
+          {!outros.length && <div className="hint" style={{ color: "var(--danger)" }}>Só há um ticket aberto neste grupo.</div>}
+          <button className="btn ghost" onClick={() => { toast("Nada mudou"); fechar(); }}>Decidir depois</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 
 function DadosCk({ c }: any) {
   const { R, st } = useApp() as any;
@@ -903,6 +1013,10 @@ export function ocupacoes(st: any, excluirId?: string): Ocup[] {
   st.chamados.forEach((c: any) => {
     if (c.tipo !== "checklist" || c.status === "concluida" || c.id === excluirId) return;
     const k = ck(c), e = etapaCk(c);
+    // ticket unificado em outro acompanha o agendamento do principal, que já reserva o bloco
+    // inteiro (tempo somado). Contar os dois marcaria o mesmo horário duas vezes e a agenda
+    // acusaria choque do projetista consigo mesmo.
+    if (k.unificadoEm) return;
     if (e === "agendado" && k.agendadoPara) atendimentos(c, cfg).forEach(a => { const ini = +parseData(a.slot); out.push({ proj: a.proj, ini, fim: ini + durRelogio(cfg, String(a.slot).slice(0, 16), a.dur) * 6e4, cliente: c.cliente, aguardando: false }); });
     // data oferecida segura o horário mesmo depois do prazo: vencida só sai da agenda quando alguém libera (ou renova)
     else if (e === "aguardando" && k.proposta) {
@@ -1894,11 +2008,13 @@ export function ModalWhats({ c, inicial }: any) {
   // Outro ticket do mesmo cliente já conduz a conversa. Avisa aqui para a pessoa não tentar;
   // quem recusa de verdade é o servidor (ck_pode_enviar, dentro da função kommo).
   const irmaosAqui = irmaosCk(c, st.chamados);
-  const travadoPor: string = (() => {
-    if (!peloKommo || k.duplicadoLiberado || !irmaosAqui.length) return "";
-    if (k.duplicadoDe) return String(k.duplicadoDe);
+  const trava: { id: string; por: "unificado" | "repetido" | "decidir" } | null = (() => {
+    if (!peloKommo || k.duplicadoLiberado) return null;
+    if (k.unificadoEm) return { id: String(k.unificadoEm), por: "unificado" };
+    if (k.duplicadoDe) return { id: String(k.duplicadoDe), por: "repetido" };
+    if (!irmaosAqui.length) return null;
     const p = principalCk(c, irmaosAqui);
-    return p?.id && p.id !== c.id ? p.id : "";
+    return p?.id && p.id !== c.id ? { id: p.id, por: "decidir" } : null;
   })();
   // a confirmação é do horário já agendado, então não abre escolha de data nem reserva agenda
   const comData = tipo !== "confirmacao";
@@ -1995,18 +2111,26 @@ export function ModalWhats({ c, inicial }: any) {
           {peloKommo && <span className="hint">Sai do número do checklist (41 3316-9095), com os botões <b>Confirmo o horário</b> · <b>Outra data</b> · <b>Ainda em obra</b>. O texto é o modelo aprovado pela Meta: alterar aqui faria a mensagem não ser entregue, por isso ele vem travado.</span>}
         </div>
       </div>
-      {travadoPor && <div style={{ marginTop: 12, padding: "9px 12px", borderRadius: 8, background: "var(--st-tratativa-bg, rgba(255,170,0,.1))", border: "1px solid var(--danger)", fontSize: 13 }}>
-        <b style={{ color: "var(--danger)" }}>⛔ Este cliente já é tratado no ticket {travadoPor}</b>
+      {trava && <div style={{ marginTop: 12, padding: "9px 12px", borderRadius: 8, background: "var(--st-tratativa-bg, rgba(255,170,0,.1))", border: "1px solid var(--danger)", fontSize: 13 }}>
+        <b style={{ color: "var(--danger)" }}>
+          {trava.por === "unificado" ? "🔗 A mensagem deste cliente sai pelo ticket " + trava.id
+            : trava.por === "repetido" ? "🔁 Este ticket é um lançamento repetido de " + trava.id
+            : "👥 Este cliente tem mais de um ticket — falta dizer o que são"}
+        </b>
         <div style={{ marginTop: 3, color: "var(--ink-soft)" }}>
-          São duas vendas da mesma pessoa, e o WhatsApp é o mesmo. Mandar daqui propõe uma segunda data
-          para ela — foi assim que um cliente recebeu três datas de três atendentes. Trate pelo {travadoPor}
-          {" "}e finalize este ticket. Se forem mesmo dois projetos diferentes, libere no aviso do cartão do cliente.
+          {trava.por === "unificado"
+            ? <>Os tickets foram unificados: uma visita, uma mensagem, e o agendamento feito no {trava.id} vale para este também.</>
+            : trava.por === "repetido"
+            ? <>A conversa acontece no {trava.id}. Este ticket pode ser finalizado.</>
+            : <>Enquanto ninguém decide, a conversa vai pelo {trava.id}, para o cliente não receber duas datas.
+                Se são a mesma visita, unifique; se são vendas diferentes, libere para atender em separado —
+                no aviso do cartão do cliente, em “Resolver os tickets”.</>}
         </div>
       </div>}
       <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
-        <button className="btn primary" disabled={enviando || !!travadoPor} onClick={enviar}
-          title={travadoPor ? "Bloqueado: o cliente já é tratado no ticket " + travadoPor : ""}>
-          {!peloKommo ? "Abrir WhatsApp" : travadoPor ? "⛔ Bloqueado — ticket duplicado" : enviando ? "Disparando…" : "📨 Disparar pelo WhatsApp do checklist"}
+        <button className="btn primary" disabled={enviando || !!trava} onClick={enviar}
+          title={trava ? "A conversa deste cliente está no ticket " + trava.id : ""}>
+          {!peloKommo ? "Abrir WhatsApp" : trava ? (trava.por === "decidir" ? "👥 Resolva os tickets primeiro" : "🔗 Sai pelo " + trava.id) : enviando ? "Disparando…" : "📨 Disparar pelo WhatsApp do checklist"}
         </button>
         <button className="btn ghost" disabled={enviando} onClick={fechar}>Cancelar</button>
       </div>

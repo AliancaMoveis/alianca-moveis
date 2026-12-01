@@ -522,6 +522,12 @@ export const A = {
   // atendentes em 26/11. Marcar vincula os dois e cala o secundário; a trava de verdade está
   // no servidor (ck_pode_enviar, dentro da função kommo), não só aqui na tela.
   ckIrmaos: (id: string) => rpc<any[]>("ck_irmaos", { p_id: id }),
+  /** mesma visita: um ticket carrega as outras vendas, o tempo soma e todos ficam agendados juntos */
+  ckUnificar: (principal: string, ids: string[], obs = "") =>
+    rpc<{ ok: true; principal: string; unificados: number; minutos: number }>("ck_unificar", { p_principal: principal, p_ids: ids, p_obs: obs }),
+  ckDesunificar: (id: string) => rpc("ck_desunificar", { p_id: id }),
+  /** vendas diferentes do mesmo cliente: cada ticket é agendado por si */
+  ckSeparados: (ids: string[], obs = "") => rpc<number>("ck_separados", { p_ids: ids, p_obs: obs }),
   ckDuplicados: () => rpc<any[]>("ck_duplicados"),
   ckDuplicadoMarcar: (id: string, principal: string, obs = "") =>
     rpc("ck_duplicado_marcar", { p_id: id, p_principal: principal, p_obs: obs }),

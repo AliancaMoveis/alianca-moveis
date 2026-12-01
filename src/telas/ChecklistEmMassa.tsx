@@ -108,10 +108,11 @@ function problemas(st: any, l: Linha, outras: Linha[]): { duro: string[]; leve: 
   // em massa o estrago seria multiplicado, então a linha simplesmente não dispara.
   const dup = (() => {
     const kk = ck(l.c);
-    if (kk.duplicadoLiberado) return "";
+    if (kk.duplicadoLiberado) return "";          // vendas diferentes: dispara normal
+    if (kk.unificadoEm) return String(kk.unificadoEm);  // mesma visita: a mensagem sai pelo principal
+    if (kk.duplicadoDe) return String(kk.duplicadoDe);
     const irm = irmaosCk(l.c, st.chamados);
     if (!irm.length) return "";
-    if (kk.duplicadoDe) return String(kk.duplicadoDe);
     const p = principalCk(l.c, irm);
     return p?.id && p.id !== l.c.id ? p.id : "";
   })();
@@ -494,8 +495,8 @@ export default function ChecklistEmMassa() {
                   {l && !l.estado && l.slot && (() => {
                     const p = probs[c.id] || { duro: [], leve: [], dup: "" };
                     if (p.dup) return <span style={{ color: "var(--danger)", fontWeight: 700, fontSize: 12.5 }}
-                      title={"Este cliente tem outro ticket de checklist (" + p.dup + "). Mandar daqui propõe uma segunda data para a mesma pessoa. Trate pelo " + p.dup + " e finalize este."}>
-                      ⛔ mesmo cliente no ticket {p.dup} — não dispara</span>;
+                      title={"A conversa deste cliente está no ticket " + p.dup + ". Se são a mesma visita, unifique; se são vendas diferentes, libere para atender em separado — no aviso do cartão do cliente, na tela de checklist."}>
+                      👥 conversa no ticket {p.dup} — não dispara daqui</span>;
                     if (!p.duro.length && !p.leve.length) return <span style={{ color: "var(--st-concluida)", fontWeight: 700 }}>✓ livre</span>;
                     return <span style={{ display: "inline-block" }}>
                       {p.duro.map((x, i) => <span key={"d" + i} style={{ display: "block", color: "var(--danger)", fontWeight: 700, fontSize: 12.5 }}>⚠️ {x}</span>)}
