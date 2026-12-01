@@ -72,8 +72,12 @@ export const A = {
    *  Supervisão de Medidas / Gestão escrevem já liberada; os outros entram pendentes de liberação. */
   // ───────────── montagem no 360 (fase de teste, só quem tem o acesso "montagem_360")
   // Nada aqui escreve no Exact nem dispara Kommo: grava só nas tabelas mt_* do 360.
-  mtFila: (tipo = "", classe = "", q = "", limite = 200) => rpc<any[]>("mt_fila", { p_tipo: tipo, p_classe: classe, p_q: q, p_limite: limite }),
+  mtFila: (tipo = "", classe = "", q = "", limite = 200, ordem = "antigas", de: string | null = null, ate: string | null = null) =>
+    rpc<any[]>("mt_fila", { p_tipo: tipo, p_classe: classe, p_q: q, p_limite: limite, p_ordem: ordem, p_de: de, p_ate: ate }),
   mtFilaResumo: () => rpc<any>("mt_fila_resumo"),
+  mtCalendario: (de: string, ate: string, montador: number | null = null) => rpc<any[]>("mt_calendario", { p_de: de, p_ate: ate, p_montador: montador }),
+  mtCalendarioResumo: () => rpc<any>("mt_calendario_resumo"),
+  mtCalendarioSincronizar: () => rpc<number>("mt_exact_calendario"),
   mtMontadores: (de?: string, ate?: string, classe = "") => rpc<any[]>("mt_montadores", { p_de: nz(de), p_ate: nz(ate), p_classe: classe }),
   /** a ficha do cliente: endereço de entrega, valor ao montador, produtos, imagens e as outras montagens dele */
   mtFicha: (os: number) => rpc<any>("mt_ficha", { p_os: os }),
