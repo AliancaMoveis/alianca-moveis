@@ -191,6 +191,13 @@ export const A = {
   erroVendaDefinir: (id: string, p: any) => rpc("erro_venda_definir", { p_id: id, p }),
   erroVendaResponder: (id: string, texto: string) => rpc("erro_venda_responder", { p_id: id, p_texto: texto }),
   medidaSolicitacaoEncaminhar: (id: string, obs: string) => rpc<string>("medida_solicitacao_encaminhar", { p_id: id, p_obs: obs }),
+  /** abre uma ordem de medida na mão (cliente que apareceu na loja, sem venda ainda) */
+  medidaCriar: (p: { cliente: string; telefone?: string; endereco?: string; doc?: string; pedido?: string; motivo?: string; quemPediu?: string; urgente?: boolean; medidor?: string | null; data?: string | null }) =>
+    rpc<string>("medida_criar", {
+      p_cliente: p.cliente, p_telefone: p.telefone || "", p_endereco: p.endereco || "", p_doc: p.doc || "",
+      p_pedido: p.pedido || "", p_motivo: p.motivo || "", p_quem_pediu: p.quemPediu || "", p_urgente: !!p.urgente,
+      p_medidor: p.medidor || null, p_data: p.data ? (p.data.length === 10 ? p.data + "T09:00" : p.data) : null,
+    }),
   juridicoCriar: (p: any) => rpc<string>("juridico_criar", { p }),
   juridicoSalvar: (id: string, p: any) => rpc("juridico_salvar", { p_id: id, p }),
   minhasMedidasChecklist: () => rpc<Record<string, string>>("minhas_medidas_checklist"),

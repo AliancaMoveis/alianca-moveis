@@ -187,22 +187,105 @@ function Visitados360() {
 
 // ---------- solicitações que o call center abriu para o setor de Medidas (não são ordens de medida) ----------
 function FilaCallcenter() {
-  const { R, st, abrirDetalhe } = useApp() as any;
+  const { R, st, abrirDetalhe, recarregar, toast, setModal } = useApp() as any;
   const [f, setF] = useState<"abertas" | "finalizadas">("abertas");
   const todas = st.chamados.filter((c: any) => c.tipo === "solicitacao_medida" && R.podeVer(c));
   const abertas = todas.filter((c: any) => c.status !== "concluida"), fin = todas.filter((c: any) => c.status === "concluida");
   const lista = (f === "abertas" ? R.ordenar(abertas) : fin.slice().sort((a: any, b: any) => String(b.criadoEm).localeCompare(String(a.criadoEm))));
+  const podeSup = R.ehSupMedidas() || R.ehGestao();
+  // encaminhar sem precisar abrir o ticket: é o caminho de todo dia da fila
+  const encaminhar = async (c: any) => {
+    const obs = prompt("Encaminhar " + c.cliente + " para medir?\n\nVai nascer uma ordem de medida em \"Pendentes para medir\".\nRecado para quem vai medir (opcional):", "");
+    if (obs === null) return;
+    try { const id = await A.medidaSolicitacaoEncaminhar(c.id, obs.trim()); await recarregar(); toast("📐 Encaminhado para medir — ordem " + id); }
+    catch (e: any) { toast(e.message); }
+  };
   return (
     <section className="view active">
-      <div className="view-head"><div><h2>📞 Fila do call center</h2><p>Solicitações de medida abertas pelo call center. Trate cada uma e finalize o ticket com a resposta — o call center vê. Só use “Encaminhar para medir” quando o cliente precisar de medição; se foi só uma tratativa, finalize direto.</p></div></div>
+      <div className="view-head"><div><h2>📞 Fila do call center</h2><p>Solicitações de medida abertas pelo call center e pelos gerentes. Trate cada uma e finalize o ticket com a resposta — o call center vê. Só use “Encaminhar para medir” quando o cliente precisar de medição; se foi só uma tratativa, finalize direto.</p></div></div>
       <div className="subnav" style={{ marginBottom: 12 }}>
         <button className={f === "abertas" ? "on" : ""} onClick={() => setF("abertas")}>Em aberto ({abertas.length})</button>
         <button className={f === "finalizadas" ? "on" : ""} onClick={() => setF("finalizadas")}>Finalizadas ({fin.length})</button>
+        {podeSup && <button style={{ marginLeft: "auto" }} onClick={() => setModal(<ModalCriarMedida />)}>➕ Criar medida</button>}
       </div>
       {!lista.length ? <div className="card" style={{ padding: 20, textAlign: "center", color: "var(--ink-faint)" }}>{f === "abertas" ? "Nenhuma solicitação do call center em aberto. 👍" : "Nenhuma finalizada ainda."}</div> :
-        <div className="list">{lista.map((c: any) => <Ticket key={c.id} c={c} resposta />)}</div>}
+        <div className="list">{lista.map((c: any) => {
+          const ja = (c.tratativa || {}).ordemMedida;
+          return <div key={c.id}>
+            <Ticket c={c} resposta />
+            {podeSup && !ja && c.status !== "concluida" && <div style={{ margin: "-6px 0 10px", paddingLeft: 12 }}>
+              <button className="btn sm primary" onClick={() => encaminhar(c)}>📐 Encaminhar para medir</button>
+              <span className="hint" style={{ marginLeft: 8 }}>vira uma ordem em “Pendentes para medir”</span>
+            </div>}
+            {ja && <div style={{ margin: "-6px 0 10px", paddingLeft: 12 }} className="hint">
+              📐 já encaminhado — ordem <a href="#" onClick={e => { e.preventDefault(); abrirDetalhe(ja); }}><b>{ja}</b></a>
+            </div>}
+          </div>;
+        })}</div>}
     </section>
   );
+}
+
+/**
+ * Abrir uma ordem de medida NA MÃO, sem venda.
+ *
+ * O caso real: o cliente aparece na loja, ainda não comprou, e o gerente pede uma medição
+ * especial. Antes isso só virava um chamado do call center que ficava parado na fila, sem
+ * virar trabalho para ninguém.
+ *
+ * A medida nasce em "Pendentes para medir", igual às que vêm do Exact, e segue o caminho
+ * normal. Fica marcada como origem "manual" para o relatório não misturar medida pedida na
+ * loja com medida que veio de venda. Se o nº da venda informado já tiver ordem, o banco
+ * recusa e diz qual é — é a mesma defesa contra duplicidade que usamos no resto.
+ */
+function ModalCriarMedida() {
+  const { R, st, recarregar, toast, abrirDetalhe, setModal } = useApp() as any;
+  const fechar = () => setModal(null);
+  const [v, setV] = useState({ cliente: "", telefone: "", endereco: "", doc: "", pedido: "", motivo: "", quemPediu: "", urgente: false, medidor: "", data: "" });
+  const [indo, setIndo] = useState(false);
+  const [erro, setErro] = useState("");
+  const s = (k: string) => (e: any) => setV(x => ({ ...x, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
+  // quem pode receber: medidores e consultores externos, como no direcionamento normal
+  const quemMede = (st.usuarios as any[]).filter(u => u.ativo && ((u.setores || []).includes("medidas") || (u.setores || []).includes("consultor_externo")))
+    .sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt-BR"));
+
+  const salvar = async () => {
+    if (v.cliente.trim().length < 3) { setErro("Escreva o nome do cliente."); return; }
+    if (!v.telefone.trim() && !v.endereco.trim()) { setErro("Informe o telefone ou o endereço — sem um dos dois não há como medir."); return; }
+    setIndo(true); setErro("");
+    try {
+      const id = await A.medidaCriar({ ...v, cliente: v.cliente.trim(), medidor: v.medidor || null, data: v.data || null });
+      await recarregar();
+      toast("📐 Medida aberta — " + id + (v.medidor ? " · direcionada para " + R.nomeUser(v.medidor) : " · em Pendentes para medir"));
+      fechar(); abrirDetalhe(id);
+    } catch (e: any) { setErro(e.message); } finally { setIndo(false); }
+  };
+
+  return <Modal titulo="➕ Criar medida na mão" onFechar={fechar}>
+    <div className="hint" style={{ marginBottom: 12 }}>
+      Para o cliente que apareceu na loja e ainda não comprou, ou qualquer medição pedida fora da
+      planilha do Exact. Cai em <b>Pendentes para medir</b> e segue igual às outras.
+    </div>
+    {erro && <div className="aviso-anexo" style={{ marginBottom: 10 }}>{erro}</div>}
+    <div className="grid">
+      <div className="field full"><label>Cliente *</label><input value={v.cliente} onChange={s("cliente")} placeholder="Nome de quem vai ser medido" autoFocus /></div>
+      <div className="field"><label>Telefone</label><input value={v.telefone} onChange={s("telefone")} placeholder="(41) 99999-9999" /></div>
+      <div className="field"><label>CPF/CNPJ <span className="hint">(opcional)</span></label><input value={v.doc} onChange={s("doc")} /></div>
+      <div className="field full"><label>Endereço da medição</label><input value={v.endereco} onChange={s("endereco")} placeholder="Rua, nº, complemento, bairro, cidade" /></div>
+      <div className="field"><label>Nº da venda <span className="hint">(se já existir)</span></label><input value={v.pedido} onChange={s("pedido")} placeholder="deixe vazio se ainda não vendeu" /></div>
+      <div className="field"><label>Quem pediu</label><input value={v.quemPediu} onChange={s("quemPediu")} placeholder="Ex.: Adriel — gerente de loja" /></div>
+      <div className="field full"><label>O que precisa ser medido</label><textarea value={v.motivo} onChange={s("motivo")} placeholder="Ex.: cozinha e dormitório do casal; cliente trouxe medidas da loja mas precisa conferir no local" /></div>
+      <div className="field"><label>Direcionar já para <span className="hint">(opcional)</span></label>
+        <select value={v.medidor} onChange={s("medidor")}><option value="">Deixar em Pendentes para medir</option>{quemMede.map((u: any) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select></div>
+      <div className="field"><label>Data da medição <span className="hint">(se já for direcionar)</span></label><input type="date" value={v.data} onChange={s("data")} min={hojeISO()} disabled={!v.medidor} /></div>
+      <div className="field full"><label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <input type="checkbox" checked={v.urgente} onChange={s("urgente")} style={{ width: "auto" }} /> Marcar como urgente</label></div>
+    </div>
+    <div style={{ display: "flex", gap: 9, marginTop: 12 }}>
+      <button className="btn primary" onClick={salvar} disabled={indo}>{indo ? "Abrindo…" : "Abrir a medida"}</button>
+      <button className="btn" onClick={fechar} disabled={indo}>Cancelar</button>
+    </div>
+  </Modal>;
 }
 
 /**
@@ -292,7 +375,10 @@ const ABAS_MD: Record<string, [string, string]> = {
   busca: ["Buscar cliente", "Procura em TODAS as medidas, em qualquer etapa — por nome, CPF, nº da venda, telefone ou nº do chamado. A coluna Situação mostra em que etapa cada uma está."],
 };
 function ListaMedidas({ aba }: { aba: string }) {
-  const { R, st, abrirDetalhe, executar: ex, recarregar, toast } = useApp() as any;
+  const { R, st, abrirDetalhe, executar: ex, recarregar, toast, setModal, irPara } = useApp() as any;
+  // solicitações do call center ainda não encaminhadas: a fila que ficava esquecida
+  const nSolic = st.chamados.filter((c: any) => c.tipo === "solicitacao_medida" && c.status !== "concluida"
+    && !(c.tratativa || {}).ordemMedida && R.podeVer(c)).length;
   // aprovar direto da lista (quando a análise foi feita em outro sistema)
   const aprovar = (c: any) => { if (!confirm("Aprovar a medida de " + c.cliente + " (venda " + (c.pedido || "—") + ") como medida oficial?")) return; ex(() => A.medidaLiberar(c.id, "Aprovada pela lista"), "Medida aprovada — medida oficial"); };
   const [q, setQ] = useState("");
@@ -451,6 +537,8 @@ function ListaMedidas({ aba }: { aba: string }) {
         <span className="pill">{lista.length} cliente(s)</span>
         {aba === "aprovados" && <div className="chips" style={{ margin: 0 }}>{([["", "Todas"], ["no360", "📎 Medidas no 360"], ["visita", "📷 Visita do consultor"], ["exact", "📷 Fotos no Exact"], ["fora", "🗂 Sem foto em lugar nenhum"]] as [any, string][]).map(([k, l]) =>
           <button key={k} className={"chip" + (onde === k ? " on" : "")} onClick={() => setOnde(k)}>{l}{k ? " (" + (contaOnde[k] || 0) + ")" : ""}</button>)}</div>}
+        {aba === "pendentes" && podeSup && <button className="btn sm primary" onClick={() => setModal(<ModalCriarMedida />)}>➕ Criar medida</button>}
+        {aba === "pendentes" && podeSup && nSolic > 0 && <button className="btn sm" onClick={() => irPara("md_callcenter")}>📞 {nSolic} solicitação(ões) do call center a encaminhar</button>}
         {aba !== "minhas" && aba !== "minhasfeitas" && R.ehSupMedidas() && <ImportarExact />}
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar nome, venda, telefone ou quem mede" style={{ marginLeft: "auto", maxWidth: 320 }} />
       </div>
