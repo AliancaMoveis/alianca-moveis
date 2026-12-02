@@ -124,7 +124,7 @@ export function MtFila() {
                 {dias === 0 ? "entrou hoje" : dias === 1 ? "1 dia parado" : dias + " dias parados"}</div>
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="nome">{o.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {o.id}{o.venda ? " · venda " + o.venda : ""}</small></div>
+              <div className="nome">{o.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {o.externo || o.id}{o.venda ? " · venda " + o.venda : ""}</small></div>
               <div className="meta">📍 {o.endereco || "sem endereço de entrega"}{o.conflito ? <b style={{ color: "#b45309" }}> · ⚠️ endereço do título diferente</b> : null}</div>
               <div className="meta">{TIPO[o.tipo] || o.tipo} · ⏱ {o.horas} h{Number(o.horas) > 8 ? " (mais de um dia)" : ""} · 💰 {fmtMoeda(o.valor)} ao montador{o.indisponivel ? " · 🚫 indisponível no Exact" : ""}</div>
             </div>
@@ -537,10 +537,13 @@ export function MtAgenda() {
 
   const cartao = (a: any) => <div className="cli-row" key={a.os} style={{ display: "block", cursor: "pointer", borderLeft: "4px solid " + (COR[a.classe] || "transparent") }}
     onClick={e => { if ((e.target as HTMLElement).tagName !== "BUTTON") setFicha(a.os); }}>
-    <div className="nome">{a.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {a.os}</small></div>
+    <div className="nome">{a.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {a.externo || a.os}</small></div>
     <div className="meta">🔧 {a.montadorNome} · ⏱ {a.horas} h · {faixa(a.dias || [])} · {TIPO[a.tipo] || a.tipo}</div>
     <div className="meta">📍 {a.endereco || "—"}{a.conflito ? " · ⚠️ endereço a conferir" : ""}{a.tel1 ? " · " + fmtTel(a.tel1) : ""}</div>
     <div className="meta"><b>{ETAPA[a.etapa] || a.etapa}</b>{a.obs ? " · " + a.obs : ""}</div>
+    {a.exactLiberado && <div className="meta" style={{ color: a.exact === "ok" ? "var(--st-concluida)" : a.exact === "erro" ? "#c0392b" : "#b45309" }}>
+      <b>Exact: </b>{a.exact === "ok" ? "✓ na agenda do Exact" + ((a.exactEventos || []).length ? " (" + a.exactEventos.length + " evento(s))" : "") + (a.exactEm ? " · " + fmtDateTime(a.exactEm) : "")
+        : a.exact === "erro" ? "✗ " + (a.exactErro || "não gravou") : a.exact === "enviando" ? "⏳ enviando…" : a.etapa === "aguardando" ? "vai para o Exact quando o cliente confirmar" : "—"}</div>}
     <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
       {a.etapa === "aguardando" && <>
         <button className="btn primary sm" onClick={() => acao(() => A.mtResposta(a.os, "confirmou"), "Cliente confirmou ✓")}>Cliente confirmou</button>
