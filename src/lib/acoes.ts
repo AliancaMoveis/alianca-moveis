@@ -99,6 +99,13 @@ export const A = {
   mtCapacidade: (montador: string, horas: number, dias: number[]) => rpc("mt_capacidade_set", { p_montador: montador, p_horas: horas, p_dias: dias }),
   mtBloqueioAdd: (montador: string | null, de: string, ate: string, motivo: string, obs = "") => rpc<number>("mt_bloqueio_add", { p_montador: montador, p_de: de, p_ate: ate, p_motivo: motivo, p_obs: obs }),
   mtBloqueioRemover: (id: number) => rpc("mt_bloqueio_remover", { p_id: id }),
+  /** "dias disponíveis" como no checklist: os próximos dias e, em cada um, quem pode ir (360 + Exact já descontados) */
+  mtDisponiveis: (os: number, de?: string | null, dias = 21) => rpc<any>("mt_disponiveis", { p_os: os, p_de: nz(de), p_dias: dias }),
+  /** montagem realizada pelo cliente: finaliza no 360 e — se a O.S. estiver liberada — no Exact (status FINALIZADO) */
+  mtFinalizarCliente: (os: number, obs = "") => rpc<any>("mt_finalizar_cliente", { p_os: os, p_obs: obs }),
+  mtFinalizarReenviar: (os: number) => rpc<any>("mt_finalizar_reenviar", { p_os: os }),
+  mtFinalizacao: (os: number) => rpc<any>("mt_finalizacao_get", { p_os: os }),
+  mtFinalizados: (q = "", limite = 300) => rpc<any[]>("mt_finalizados", { p_q: q, p_limite: limite }),
 
   medidaObsAdd: (id: string, texto: string) => rpc<{ ok: boolean; idx?: number; status?: string; repetida?: boolean }>("medida_obs_add", { p_id: id, p_texto: texto }),
   /** só a Supervisão de Medidas / Gestão: libera (ou recusa) a observação para quem vai medir */

@@ -5,10 +5,11 @@
 //   · Agenda da montagem  → por dia (como a agenda do checklist) e por montador
 //   · Calendário          → espelho do calendário de montagem do Exact (só leitura) + o que o 360 agendou, em Dia/Semana/Mês
 //   · Montadores          → o que cada um monta, capacidade e bloqueios
+//   · Tickets finalizados → o que o 360 finalizou (ex.: montagem realizada pelo próprio cliente)
 //
-// O que esta tela NÃO faz: não escreve no Exact e não dispara nada pela Kommo. As duas
-// chamadas ao Exact que existem aqui são de leitura — atualizar a fila e buscar as imagens
-// do projeto, que ficam anexadas à venda.
+// Escrita no Exact: só para as O.S. liberadas no banco (mt_exact_escrever ou mt_exact_teste_os).
+// Agendar vira evento na agenda da montagem do Exact; "montagem realizada pelo cliente" muda a
+// O.S. para FINALIZADO lá. Nada dispara pela Kommo.
 //
 // Cores, como ficou definido: projetado = roxo, linha pronta = verde.
 import { useEffect, useRef, useState } from "react";
@@ -16,6 +17,7 @@ import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { fmtDate, fmtDateTime, fmtMoeda } from "../lib/regras";
 import { fmtTel } from "../lib/baseClientes";
+import { FotoViewer } from "../comp/Fotos";
 
 export const COR: Record<string, string> = { projetado: "#7a5bb5", pronta: "#1f9c7a", misto: "#b45309" };
 const CLASSE: Record<string, string> = { projetado: "Projetado", pronta: "Linha pronta", misto: "Projetado + linha pronta" };
@@ -76,7 +78,7 @@ export function MtFila() {
 
   return <section className="view active" id="view-mt-fila">
     <div className="view-head"><div><h2>🔧 Fila a agendar <span className="pill" style={{ background: "rgba(180,83,9,.14)", color: "#b45309" }}>fase de teste</span></h2>
-      <p>A coluna <b>Pendente agendamento</b> do Exact. Clique no cliente para abrir a ficha com endereço de entrega, valor do montador, produtos e imagens. <b>Nada é enviado ao Exact nem pela Kommo.</b></p></div></div>
+      <p>A coluna <b>Pendente agendamento</b> do Exact. Clique no cliente para abrir a ficha com endereço de entrega, valor do montador, produtos e imagens. <b>Nada dispara pela Kommo</b>; ao Exact só vai o que estiver liberado para teste.</p></div></div>
 
     {resumo && <div className="chips" style={{ marginBottom: 10 }}>
       {([["", "Todas", resumo.total], ["normal", "Normais", resumo.normal], ["assistencia", "Assistências", resumo.assistencia], ["avulsa", "Avulsas", resumo.avulsa]] as [string, string, number][]).map(([k, nome, n]) =>
@@ -144,10 +146,34 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
   const [buscando, setBuscando] = useState(false);
   const [vendo, setVendo] = useState<any>(null);
   const [modelo, setModelo] = useState("");
+  const [foto, setFoto] = useState<{ lista: { url: string; nome?: string }[]; i: number } | null>(null);
+  const [fin, setFin] = useState<any>(null);
+  const [finalizando, setFinalizando] = useState(false);
 
   const carregar = async () => {
-    try { const d = await A.mtFicha(os); if (!d || !d.os) { setErro("O.S. não encontrada"); return; } setF(d); }
-    catch (e: any) { setErro(e.message); }
+    try {
+      const [d, fz] = await Promise.all([A.mtFicha(os), A.mtFinalizacao(os).catch(() => null)]);
+      if (!d || !d.os) { setErro("O.S. não encontrada"); return; }
+      setF(d); setFin(fz || null);
+    } catch (e: any) { setErro(e.message); }
+  };
+  // enquanto o Exact não responde a finalização, a ficha confere sozinha a cada 3 s
+  useEffect(() => {
+    if (fin?.exact !== "enviando") return;
+    const t = setTimeout(async () => { try { setFin(await A.mtFinalizacao(os)); } catch { /* tenta de novo no próximo */ } }, 3000);
+    return () => clearTimeout(t);
+  }, [fin]);
+
+  const finalizarCliente = async () => {
+    const obs = prompt("Montagem realizada pelo próprio cliente.\n\nO ticket será FINALIZADO no 360 e no Exact, sem montador e sem pagamento a ninguém." +
+      "\n\nObservação (opcional — ex.: cliente avisou por WhatsApp que montou):", "");
+    if (obs === null) return;
+    setFinalizando(true);
+    try {
+      const r = await A.mtFinalizarCliente(os, obs);
+      toast(r?.exact ? "Finalizada no 360 — enviando ao Exact…" : "Finalizada no 360 (envio ao Exact desligado para esta O.S.)");
+      await carregar(); mudou?.();
+    } catch (e: any) { toast(e.message); } finally { setFinalizando(false); }
   };
   useEffect(() => { carregar(); }, [os]);
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") fechar(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, []);
@@ -189,7 +215,11 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
 
   /* O PROJETO. Imagem em miniatura, desenho em PDF abrindo aqui mesmo — a operadora não deveria
      precisar entrar no Exact para saber o que está mandando o montador montar. */
-  const imgs = (arq?.imagens || []).concat((f?.imagens || []).filter((x: any) => x?.url));
+  const imgs = (arq?.imagens || []).filter((x: any) => x?.url);
+  // anexos da própria O.S. no Exact (foto da agendadora, do montador, recado do cliente…)
+  const ehPdf = (x: any) => /pdf/i.test(x?.mime || "") || /\.pdf($|\?)/i.test(x?.url || "");
+  const osImgs = (f?.imagens || []).filter((x: any) => x?.url && !ehPdf(x));
+  const osPdfs = (f?.imagens || []).filter((x: any) => x?.url && ehPdf(x));
   // Em muitas vendas o projeto não vem como foto: vem num PDF chamado "imagens …".
   // Esse é o que a operadora quer ver, então vai na frente e já abre aberto.
   const pdfs = (arq?.outros || []).filter((x: any) => x.mime === "application/pdf")
@@ -199,8 +229,10 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
     <h3>🖼 O projeto {o?.venda ? <small style={{ fontWeight: 400, color: "var(--ink-faint)" }}>— anexos da venda {o.venda} no Exact</small> : null}</h3>
 
     {imgs.length > 0 && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
-      {imgs.map((im: any, i: number) => <a key={i} href={im.url} target="_blank" rel="noreferrer" title={im.nome}>
-        <img src={im.url} alt={im.nome} style={{ width: 132, height: 132, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }} /></a>)}
+      {imgs.map((im: any, i: number) => <button key={i} type="button" title={"ver " + (im.nome || "imagem") + " na tela"}
+        onClick={() => setFoto({ lista: imgs.map((x: any) => ({ url: x.url, nome: x.nome })), i })}
+        style={{ padding: 0, border: "none", background: "none", cursor: "zoom-in" }}>
+        <img src={im.url} alt={im.nome} style={{ width: 132, height: 132, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }} /></button>)}
     </div>}
 
     {pdfs.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
@@ -256,6 +288,32 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
 
           {o.indisponivel && <div className="aviso-anexo" style={{ marginBottom: 12 }}>🚫 Marcada como indisponível no Exact{o.motivoIndisp ? ": " + o.motivoIndisp : ""}</div>}
 
+          {fin && <div style={{ border: "2px solid var(--st-concluida)", background: "var(--st-concluida-bg)", borderRadius: 12, padding: "10px 12px", marginBottom: 12 }}>
+            <div style={{ fontWeight: 900, color: "var(--st-concluida)" }}>✅ Ticket finalizado — montagem realizada pelo cliente</div>
+            <div className="meta">por {fin.por || "—"} em {fmtDateTime(fin.em)}{fin.obs ? " · " + fin.obs : ""} · sem montador e sem pagamento</div>
+            <div className="meta" style={{ marginTop: 4 }}>
+              <b>No Exact: </b>{fin.exact === "ok" ? <span style={{ color: "var(--st-concluida)" }}>✓ finalizado ({fin.exactStatus}) em {fmtDateTime(fin.exactEm)}</span>
+                : fin.exact === "enviando" ? "⏳ enviando…"
+                : fin.exact === "erro" ? <span style={{ color: "#c0392b" }}>✗ não finalizou: {fin.exactErro}</span>
+                : "envio desligado para esta O.S. — finalizado só no 360"}
+              {(fin.exact === "erro" || (fin.exact === "desligado" && fin.liberado)) && <button className="btn sm" style={{ marginLeft: 8 }}
+                onClick={async () => { try { await A.mtFinalizarReenviar(os); toast("Enviando ao Exact…"); carregar(); } catch (e: any) { toast(e.message); } }}>Enviar ao Exact de novo</button>}
+            </div>
+          </div>}
+
+          {(osImgs.length > 0 || osPdfs.length > 0) && <div className="panel" style={{ marginBottom: 12 }}>
+            <h3>📷 Fotos e anexos da O.S. <small style={{ fontWeight: 400, color: "var(--ink-faint)" }}>— no ticket do Exact · clique para ver na tela</small></h3>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {osImgs.map((im: any, i: number) => <button key={i} type="button" title={"ver " + (im.nome || "foto") + " na tela"}
+                onClick={() => setFoto({ lista: osImgs.map((x: any) => ({ url: x.url, nome: x.nome })), i })}
+                style={{ padding: 0, border: "none", background: "none", cursor: "zoom-in" }}>
+                <img src={im.url} alt={im.nome} loading="lazy" style={{ width: 120, height: 120, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }} /></button>)}
+              {osPdfs.map((x: any, i: number) => <button key={"p" + i} className={"btn sm" + (vendo?.url === x.url ? "" : " ghost")}
+                onClick={() => setVendo(vendo?.url === x.url ? null : x)} title={x.nome}>📄 {x.nome}</button>)}
+            </div>
+            {vendo && osPdfs.some((x: any) => x.url === vendo.url) && <iframe src={vendo.url} title={vendo.nome} style={{ width: "100%", height: 460, marginTop: 8, border: "1px solid var(--line)", borderRadius: 10, background: "#fff" }} />}
+          </div>}
+
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 12 }}>
             <div className="panel">
               <h3>📍 Endereço da montagem</h3>
@@ -308,12 +366,24 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
                   <button className="btn sm" onClick={() => verModelo("pos")}>Pós-montagem</button>
                 </div>
               </>
+              : fin ? <div className="hint">Ticket finalizado — não há o que agendar.</div>
               : <Agendar os={o} toast={toast} pronto={() => { carregar(); mudou?.(); }} />}
             {modelo && <div style={{ marginTop: 10, border: "1px dashed var(--line)", borderRadius: 10, padding: 10, whiteSpace: "pre-wrap", fontSize: 13.5 }}>
               <div className="hint" style={{ marginBottom: 6 }}>Modelo pronto para quando a Kommo for ligada — <b>nada é enviado</b>.</div>{modelo}</div>}
           </div>
+
+          {!fin && (!ag || !["aguardando", "agendado"].includes(ag.etapa)) && ["ASSEMBLE_PENDING_SCHEDULE", "ASSEMBLE_PENDING"].includes(o.status) &&
+            <div className="panel" style={{ marginTop: 12 }}>
+              <h3>🏁 Finalizar sem montagem</h3>
+              <div className="hint" style={{ marginBottom: 8 }}>Para quando <b>o próprio cliente montou</b>: o ticket é finalizado no 360 e no Exact (status <b>FINALIZADO</b>),
+                sem montador e sem pagamento a ninguém. Vai para <b>Tickets finalizados</b>.</div>
+              <button className="btn sm" disabled={finalizando} onClick={finalizarCliente}
+                style={{ background: "var(--st-concluida)", borderColor: "var(--st-concluida)", color: "#fff" }}>
+                ✅ Montagem realizada pelo cliente — finalizar ticket</button>
+            </div>}
         </>}
     </div>
+    {foto && <FotoViewer fotos={foto.lista} inicio={foto.i} onFechar={() => setFoto(null)} />}
   </div>;
 }
 
@@ -328,13 +398,23 @@ function Agendar({ os, toast, pronto }: any) {
   const [canal, setCanal] = useState("telefone");
   const [obs, setObs] = useState("");
   const [indo, setIndo] = useState(false);
+  // escolha feita no quadro "Dias disponíveis": vale assim que as datas do montador chegarem
+  const pego = useRef<string[] | null>(null);
 
   useEffect(() => { A.mtMontadores(undefined, undefined, os.classe || "").then(setMonts).catch(() => setMonts([])); }, [os.classe]);
   useEffect(() => {
     if (!mont) { setOps(null); return; }
     setOps(null); setEscolha(null);
-    A.mtSugerir(os.id, mont, de || null, 8).then(r => setOps(r || [])).catch((e: any) => { toast(e.message); setOps([]); });
+    A.mtSugerir(os.id, mont, de || null, 8).then(r => {
+      setOps(r || []);
+      if (pego.current) { const d = pego.current; pego.current = null; setEscolha({ inicio: d[0], dias: d, n: d.length }); }
+    }).catch((e: any) => { toast(e.message); setOps([]); });
   }, [mont, de]);
+
+  const pegarDisponivel = (m: any) => {
+    if (m.id === mont) { setEscolha({ inicio: m.dias[0], dias: m.dias, n: m.dias.length }); return; }
+    pego.current = m.dias; setMont(m.id);
+  };
 
   const marcar = async (aguardando: boolean) => {
     if (!mont || !escolha) { toast("Escolha o montador e a data"); return; }
@@ -346,8 +426,10 @@ function Agendar({ os, toast, pronto }: any) {
   };
 
   return <>
+    <Disponiveis os={os} toast={toast} mont={mont} escolha={escolha} onPick={pegarDisponivel} />
+    <div className="hint" style={{ margin: "10px 0 6px" }}>Ou escolha o montador direto:</div>
     <div className="toolbar" style={{ marginBottom: 8 }}>
-      <select value={mont} onChange={e => setMont(e.target.value)} style={{ maxWidth: 300 }}>
+      <select value={mont} onChange={e => { pego.current = null; setMont(e.target.value); }} style={{ maxWidth: 300 }}>
         <option value="">{monts === null ? "carregando montadores…" : "Escolha o montador…"}</option>
         {(monts || []).map((m: any) => <option key={m.id} value={m.id}>{m.nome} — {m.horasDia} h/dia · {MONTA[m.monta]}</option>)}
       </select>
@@ -377,6 +459,56 @@ function Agendar({ os, toast, pronto }: any) {
         </div>
       </>}
   </>;
+}
+
+/* "Dias disponíveis", como no checklist: os próximos dias e, em cada um, quem pode ir.
+   Já desconta o que o montador tem no 360 e no calendário do Exact, os dias que não trabalha e os bloqueios.
+   Um clique escolhe o dia e o montador de uma vez. */
+function Disponiveis({ os, toast, mont, escolha, onPick }: any) {
+  const [d, setD] = useState<any>(null);
+  const [de, setDe] = useState("");
+  const [q, setQ] = useState("");
+  const [abertos, setAbertos] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    setD(null);
+    A.mtDisponiveis(os.id, de || null, 21).then(r => setD(r || { dias: [] })).catch((e: any) => { toast(e.message); setD({ dias: [] }); });
+  }, [os.id, de]);
+  const filtro = q.trim().toLowerCase();
+  const dias = (d?.dias || []).map((x: any) => ({ ...x, montadores: (x.montadores || []).filter((m: any) => !filtro || m.nome.toLowerCase().includes(filtro) || (m.regiao || "").toLowerCase().includes(filtro)) }))
+    .filter((x: any) => x.montadores.length);
+  const pn = (n: string) => String(n || "").split(" ")[0];
+  return <div style={{ border: "1px solid var(--line)", borderRadius: 12, padding: 10 }}>
+    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
+      <b>📅 Dias disponíveis</b>
+      <span className="hint">{os.horas} h de montagem{Number(os.horas) > 8 ? " — vários dias seguidos com o mesmo montador" : ""} · só quem monta {CLASSE[os.classe] || "esta classe"}</span>
+      <input type="date" value={de} onChange={e => setDe(e.target.value)} min={hoje()} title="a partir de" style={{ maxWidth: 150, marginLeft: "auto" }} />
+      <input placeholder="filtrar montador ou região" value={q} onChange={e => setQ(e.target.value)} style={{ maxWidth: 200 }} />
+    </div>
+    {d === null ? <div className="hint">Procurando os dias livres…</div>
+      : !dias.length ? <div className="aviso-anexo">Nenhum dia livre nas próximas 3 semanas{filtro ? " com esse filtro" : ""}.</div>
+      : <div style={{ maxHeight: 320, overflowY: "auto", paddingRight: 6 }}>
+        {dias.map((x: any) => {
+          const dd = new Date(x.dia + "T12:00");
+          const lista = abertos[x.dia] ? x.montadores : x.montadores.slice(0, 10);
+          return <div key={x.dia} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "6px 0", borderTop: "1px solid var(--line-soft)" }}>
+            <span style={{ minWidth: 92, fontWeight: 700, fontSize: 13 }}>{DIAS_SEM[dd.getDay()]}<br />
+              <span style={{ fontWeight: 400, opacity: .8 }}>{fmtDate(x.dia)}</span><br />
+              <span className="hint" style={{ fontSize: 11 }}>{x.montadores.length} livre(s)</span></span>
+            <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {lista.map((m: any) => {
+                const on = mont === m.id && escolha?.inicio === x.dia;
+                return <button key={m.id} type="button" className={"chip" + (on ? " on" : "")} onClick={() => onPick(m)}
+                  title={m.nome + (m.regiao ? " · " + m.regiao : "") + " · " + m.livre + " h livres neste dia" + (m.dias.length > 1 ? "\n" + faixa(m.dias) : "")}>
+                  {pn(m.nome)}<span style={{ display: "block", fontSize: 11, opacity: .8, fontWeight: 400 }}>{m.livre} h livres{m.dias.length > 1 ? " · " + m.dias.length + " dias" : ""}</span>
+                </button>;
+              })}
+              {x.montadores.length > 10 && <button type="button" className="btn ghost sm" onClick={() => setAbertos(a => ({ ...a, [x.dia]: !a[x.dia] }))}>
+                {abertos[x.dia] ? "menos" : "+" + (x.montadores.length - 10) + " montadores"}</button>}
+            </span>
+          </div>;
+        })}
+      </div>}
+  </div>;
 }
 
 /* ══════════════════════════════════════════════════════ 2 · AGENDA */
@@ -714,6 +846,42 @@ export function MtCalendario() {
       <div className="hint" style={{ marginTop: 8 }}>Clique na marcação para abrir a ficha do cliente (quando a O.S. está na fila do 360). Na semana e no mês, clique no dia para abrir.</div>
     </div>
 
+    {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
+  </section>;
+}
+
+/* ══════════════════════════════════════════════════════ 5 · TICKETS FINALIZADOS */
+// O que o 360 finalizou — hoje, "montagem realizada pelo cliente" — e se o Exact confirmou o FINALIZADO.
+export function MtFinalizados() {
+  const { toast } = useApp() as any;
+  const [q, setQ] = useState("");
+  const [lista, setLista] = useState<any[] | null>(null);
+  const [ficha, setFicha] = useState<number | null>(null);
+  const carregar = async () => { try { setLista(await A.mtFinalizados(q, 300) || []); } catch (e: any) { toast(e.message); setLista([]); } };
+  useEffect(() => { const t = setTimeout(carregar, q ? 400 : 0); return () => clearTimeout(t); }, [q]);
+  const EX: Record<string, [string, string]> = { ok: ["✓ finalizado no Exact", "var(--st-concluida)"], enviando: ["⏳ enviando ao Exact", "#b45309"],
+    erro: ["✗ Exact não finalizou", "#c0392b"], desligado: ["só no 360 (envio desligado)", "var(--ink-faint)"] };
+  return <section className="view active" id="view-mt-finalizados">
+    <div className="view-head"><div><h2>✅ Tickets finalizados</h2>
+      <p>Tickets de montagem finalizados pelo 360 sem montador e sem pagamento — hoje, quando <b>o próprio cliente montou</b>. Clique para abrir a ficha.</p></div></div>
+    <div className="toolbar">
+      <div className="search"><input placeholder="Cliente, venda ou nº da O.S." value={q} onChange={e => setQ(e.target.value)} /></div>
+      <button className="btn sm" onClick={carregar}>↻ Atualizar</button>
+    </div>
+    {lista === null ? <div className="empty">Carregando…</div>
+      : !lista.length ? <div className="empty"><div className="big">Nenhum ticket finalizado pelo 360</div>Na ficha da O.S., use “Montagem realizada pelo cliente — finalizar ticket”.</div>
+      : <div className="list">{lista.map((x: any) => {
+        const [txt, cor] = EX[x.exact] || [x.exact || "—", "var(--ink-faint)"];
+        return <div key={x.os} className="cli-row" onClick={() => setFicha(x.os)} style={{ borderLeft: "4px solid " + (COR[x.classe] || "transparent") }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="nome">{x.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {x.externo || x.os}{x.venda ? " · venda " + x.venda : ""}</small></div>
+            <div className="meta">🏁 montagem realizada pelo cliente · {fmtDateTime(x.em)} · por {x.por || "—"}{x.obs ? " · " + x.obs : ""}</div>
+            <div className="meta">📍 {x.endereco || "—"} · {TIPO[x.tipo] || x.tipo} · ⏱ {x.horas} h · {fmtMoeda(x.valor)} que <b>não</b> serão pagos</div>
+            {x.exact === "erro" && x.exactErro && <div className="meta" style={{ color: "#c0392b" }}>{x.exactErro}</div>}
+          </div>
+          <div className="dir"><SeloClasse c={x.classe} /><div style={{ fontWeight: 800, fontSize: 12, color: cor, marginTop: 4 }}>{txt}</div></div>
+        </div>;
+      })}</div>}
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
   </section>;
 }

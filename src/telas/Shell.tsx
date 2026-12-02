@@ -59,7 +59,7 @@ import ChecklistEmMassa from "./ChecklistEmMassa";
 import ProjetistaChecklist from "./ProjetistaChecklist";
 import BaseClientes from "./BaseClientes";
 import ClientesVisitados from "./ClientesVisitados";
-import { MtFila, MtAgenda, MtMontadores, MtCalendario } from "./MontagemAgendar";
+import { MtFila, MtAgenda, MtMontadores, MtCalendario, MtFinalizados } from "./MontagemAgendar";
 import { SETORES_MENU } from "../lib/regras";
 import { Cadastros, Admin } from "./Cadastros";
 import Detalhe from "../comp/Detalhe";
@@ -229,6 +229,7 @@ export default function Shell() {
             {atual === "mt_agenda" && <MtAgenda />}
             {atual === "mt_calendario" && <MtCalendario />}
             {atual === "mt_montadores" && <MtMontadores />}
+            {atual === "mt_finalizados" && <MtFinalizados />}
             {(atual === "checklist" || (atual.startsWith("ck_") && !["ck_produtividade", "ck_mensagens", "ck_recuperacao", "ck_validacoes", "ck_agenda_geral", "ck_massa"].includes(atual))) && <Checklist key={atual} aba={atual === "checklist" ? "agendar" : atual.slice(3)} />}
             {atual.startsWith("md_") && <Medidas key={atual} aba={atual.slice(3)} />}
             {atual === "encontrar_vendas" && R.podeEncontrarVendas() && <EncontrarVendas />}
