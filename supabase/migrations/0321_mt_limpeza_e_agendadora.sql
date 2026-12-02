@@ -1,0 +1,8 @@
+-- MONTAGEM · 02/12/2026
+-- 0321_mt_limpeza_finalizar_lote: limpeza em lote (assistências pendentes de agendamento até 30/07 e avulsas até 30/09,
+--   decisão do Bruno; 395 O.S.) → mt_finalizacao motivo 'limpeza' + exact-montagem-valores "finalizar-lote".
+--   O banco do Exact aceita só 9 conexões: lotes grandes em paralelo dão P2024. Reenvio: cron 'montagem-limpeza-reenvio'
+--   (*/2 min, 15 por vez, mt_limpeza_reenviar) — pode ser removido quando não houver mais pendência.
+-- 0322_mt_agendadora_no_relatorio + 0322b: agendamento feito pelo 360 e confirmado no Exact entra em montagem_agend
+--   (relatório de Agendamentos) com o nome da agendadora do Exact (usuarios.nome_exact → _mt_lider_canonico); desagendado → CANCELADO.
+-- Texto completo das funções no banco.
