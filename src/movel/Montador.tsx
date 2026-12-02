@@ -124,7 +124,8 @@ function Execucao({ os, mudou }: { os: number; mudou?: () => void }) {
   };
   const remover = async (p: string) => { try { await A.mtFotoRemover(p); await lerFotos(); } catch (e: any) { toast(e.message); } };
   const hoje = hojeIso();
-  const deHoje = x && x.dia === hoje ? x : null;
+  // já finalizada (hoje ou antes): mostra como finalizada; senão vale só a execução de hoje
+  const deHoje = x && (x.dia === hoje || x.finalizado_em) ? x : null;
   const iniciar = async () => {
     setIndo("Pegando a localização…");
     const g = await pegarGps();
@@ -158,7 +159,7 @@ function Execucao({ os, mudou }: { os: number; mudou?: () => void }) {
           ✅ Finalizar montagem{fotos.length ? " (" + fotos.length + " foto" + (fotos.length > 1 ? "s" : "") + ")" : ""}</button>
       </>
       : <div style={{ textAlign: "center", fontWeight: 900, color: "var(--st-concluida)", fontSize: 17 }}>
-        ✅ Montagem finalizada às {horaLocal(deHoje.finalizado_em)}
+        ✅ Montagem finalizada {deHoje.dia !== hoje ? "em " + dataBR(deHoje.dia) + " " : ""}às {horaLocal(deHoje.finalizado_em)}
         <div style={{ ...suave, fontWeight: 600, fontSize: 12.5, marginTop: 6 }}>
           {deHoje.exact === "ok" ? "Fotos enviadas · a O.S. foi para Aguardando análise ✓"
             : deHoje.exact === "enviando" ? "⏳ Enviando as fotos para a análise…"
@@ -458,7 +459,7 @@ export function MontFinanceiro() {
 }
 
 /* ═══════════════ 🧾 HISTÓRICO */
-export function MontHistorico() {
+export function MontHistorico({ abrir }: { abrir?: (os: number) => void } = {}) {
   const [dias, setDias] = useState(30);
   const [l, setL] = useState<any[] | null>(null);
   const [erro, setErro] = useState("");
@@ -472,11 +473,12 @@ export function MontHistorico() {
         <div style={{ ...suave, margin: "2px 2px 8px" }}>{l.length} montagem(ns) · {moeda(total)}</div>
         {l.map((x, i) => {
           const pago = /PAGAMENTO EFETUADO/i.test(x.status);
-          return <div key={i} style={{ ...card, borderLeft: "4px solid " + (pago ? "var(--st-concluida)" : "#b45309") }}>
+          return <div key={i} onClick={() => x.app && x.osId && abrir?.(x.osId)} style={{ ...card, borderLeft: "4px solid " + (pago ? "var(--st-concluida)" : x.app ? "var(--primary)" : "#b45309"), cursor: x.app ? "pointer" : "default" }}>
             <div style={{ display: "flex", gap: 8 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <b>{x.cliente || x.desc || x.os}</b>
-                <div style={{ ...suave, fontSize: 12 }}>{x.os} · montada {dataBR(x.montagem)}{x.finalizada && x.finalizada !== x.montagem ? " · finalizada " + dataBR(x.finalizada) : ""}</div>
+                <div style={{ ...suave, fontSize: 12 }}>O.S. {x.os} · montada {dataBR(x.montagem)}{x.app && x.hora ? " às " + horaLocal(x.hora) : ""}{x.finalizada && x.finalizada !== x.montagem ? " · finalizada " + dataBR(x.finalizada) : ""}</div>
+                {x.app && <div style={{ fontSize: 12, fontWeight: 800, color: "var(--primary)", marginTop: 2 }}>📱 finalizada por você no app · 📷 {x.fotos} foto{x.fotos === 1 ? "" : "s"}</div>}
               </div>
               <div style={{ textAlign: "right" }}><b>{moeda(x.total)}</b>
                 <div style={{ fontSize: 11, fontWeight: 800, color: pago ? "var(--st-concluida)" : "#b45309" }}>{pago ? "paga" : String(x.status || "").toLowerCase()}</div></div>

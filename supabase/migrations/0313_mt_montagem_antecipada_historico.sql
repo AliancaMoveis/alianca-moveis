@@ -1,0 +1,7 @@
+-- MONTAGEM · 02/12/2026 — montador finalizou (inclusive antes do dia marcado):
+-- agendamento vira "realizado" no dia em que montou, sai da agenda do app e entra no histórico.
+-- Aplicada no banco como 0313_mt_montagem_antecipada_historico (texto completo lá):
+--   _mt_exec_realizada(os, dia); mt_finalizar_montagem chama _mt_exec_realizada;
+--   mt_minhas_montagens esconde O.S. já finalizada pelo montador em outro dia;
+--   mt_meu_historico inclui as finalizadas no app (app, fotos, status do Exact) antes do relatório de pagamento.
+-- O evento do Exact é trazido para o dia/hora reais pela ação "concluir" de exact-montagem-push (versão 6).

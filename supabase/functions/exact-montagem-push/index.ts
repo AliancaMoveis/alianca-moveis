@@ -109,6 +109,27 @@ Deno.serve(async (req: Request) => {
         await exact(token, "PUT", `/ticket/assemble/${os}`, { status: "ASSEMBLE_WAITING_ANALYSIS" });
         feitos.push({ op: "status", de: antes.status, para: "ASSEMBLE_WAITING_ANALYSIS" });
       }
+      // montou antes do dia marcado: o evento vem para o dia/hora em que ele realmente montou (libera a agenda dele)
+      try {
+        const { data: ex } = await sb.from("mt_execucao").select("dia, iniciado_em, finalizado_em").eq("id", exec).maybeSingle();
+        if (ex?.dia && ex.iniciado_em) {
+          const atual = await lerTicket(token, os);
+          const noDia = atual.eventos.find((e) => e.dia === ex.dia);
+          const fora = atual.eventos.filter((e) => e.dia !== ex.dia && e.dia > ex.dia);
+          const ini = new Date(ex.iniciado_em);
+          let fim = new Date(ex.finalizado_em || Date.now());
+          if (fim.getTime() - ini.getTime() < 60 * 60e3) fim = new Date(ini.getTime() + 60 * 60e3);   // o Exact pede 1 h no mínimo
+          for (const [i, e] of fora.entries()) {
+            if (i === 0 && !noDia) {
+              await exact(token, "PUT", `/events/assemble/${e.id}`, { start: ini.toISOString(), end: fim.toISOString(), assemblerId: e.assemblerId });
+              feitos.push({ op: "antecipar", id: e.id, de: e.dia, para: ex.dia });
+            } else {
+              try { await exact(token, "DELETE", `/events/assemble/${e.id}`); feitos.push({ op: "excluir", id: e.id, dia: e.dia }); }
+              catch (x: any) { if (!sumiu(String(x.message || x))) throw x; }
+            }
+          }
+        }
+      } catch (x: any) { feitos.push({ op: "antecipar", erro: String(x.message || x).slice(0, 300) }); }
       const depois = await lerTicket(token, os);
       const erro = depois.status === "ASSEMBLE_WAITING_ANALYSIS" ? "" : `o Exact respondeu, mas a O.S. ficou em ${depois.status}`;
       await sb.rpc("_mt_exec_ok", { p_exec: exec, p: { status: depois.status, erro } });

@@ -161,7 +161,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
         {perfil === "montador" && aba === "magenda" && <MontAgenda abrir={setOsAberta} />}
         {perfil === "montador" && aba === "mpainel" && <MontPainel ir={setAba} />}
         {perfil === "montador" && aba === "mfin" && <MontFinanceiro />}
-        {perfil === "montador" && aba === "mhist" && <MontHistorico />}
+        {perfil === "montador" && aba === "mhist" && <MontHistorico abrir={setOsAberta} />}
         {perfil === "montador" && aba === "massist" && <MontAssistencias abrir={setOsAberta} />}
         {perfil === "consultor" && aba === "hoje" && <ConsHoje abrir={setAberto} ir={setAba} irFiltro={(k: string) => { setFCli(k); setAba("clientes"); }} />}
         {perfil === "consultor" && aba === "clientes" && <ConsClientes abrir={setAberto} inicio={fCli} />}
