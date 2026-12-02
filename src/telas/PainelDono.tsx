@@ -71,7 +71,7 @@ export default function PainelDono() {
   // visitas e medidas pagas: nº oficial do ciclo lançado pela Gestão quando o período é o ciclo/mês fechado; senão, o que o 360 registrou
   const idsCons = R.consultores().map((u: any) => u.id);
   const idsMed = st.usuarios.filter((u: any) => (u.setores || []).includes("medidas") && u.somenteAtribuidos).map((u: any) => u.id);
-  const visTot = R.totalVisitasPeriodo(P.de, P.ate, (id: string) => mkt.filter((c: any) => c.consultorId === id && c.tratativa && c.tratativa.realizada && c.dataLoja && noMes(c.dataVisita || c.dataLoja)).length, idsCons, "consultor");
+  const visTot = R.totalVisitasPeriodo(P.de, P.ate, (id: string) => mkt.filter((c: any) => c.consultorId === id && c.tratativa && c.tratativa.realizada && (c.dataLoja || String(c.dataVisita || "").slice(0, 10) >= "2026-11-29") && noMes(c.dataVisita || c.dataLoja)).length, idsCons, "consultor");
   const medTot = R.totalVisitasPeriodo(P.de, P.ate, (id: string) => st.chamados.filter((c: any) => c.tipo === "medidas" && c.medidorId === id && c.tratativa && c.tratativa.medida && c.tratativa.medida.realizadaEm && noMes(c.tratativa.medida.realizadaEm)).length, idsMed, "medidor");
   const visitas = visTot.total;
   const medidas = medTot.oficial ? medTot.total : st.chamados.filter((c: any) => c.tipo === "medidas" && c.tratativa && c.tratativa.medida && c.tratativa.medida.realizadaEm && noMes(c.tratativa.medida.realizadaEm)).length;
