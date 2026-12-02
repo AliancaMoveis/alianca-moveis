@@ -27,12 +27,21 @@ async function exact(token: string, metodo: string, rota: string, corpo?: unknow
   return d && typeof d === "object" && !Array.isArray(d) && "data" in d ? d.data : d;
 }
 
+/** Na O.S. sozinha (GET /ticket/assemble/{id}) o Exact devolve o status como o NÚMERO da etapa — a mesma
+ *  régua da tela dele: 1 Pendente Agendamento … 9 Finalizados. Na listagem vem o nome. Aqui vira sempre o nome. */
+const ETAPA_EXACT: Record<number, string> = {
+  1: "ASSEMBLE_PENDING_SCHEDULE", 2: "ASSEMBLE_PENDING", 3: "ASSEMBLE_WAITING_ANALYSIS", 4: "ASSEMBLE_REJECTED",
+  5: "ASSEMBLE_TECHNICAL_ASSISTANCE", 6: "ASSEMBLE_WAITING_PARTS", 7: "ASSEMBLE_APPROVED", 8: "ASSEMBLE_PAYMENT_APPROVED", 9: "ASSEMBLE_FINALIZED",
+};
+const nomeStatus = (s: any): string | undefined =>
+  s === null || s === undefined || s === "" ? undefined : /^\d+$/.test(String(s)) ? (ETAPA_EXACT[Number(s)] || "etapa " + s) : String(s);
+
 /** a O.S. como está no Exact agora: status e eventos de hoje em diante */
 async function lerTicket(token: string, os: number) {
   const t = await exact(token, "GET", `/ticket/assemble/${os}`);
   const hoje = diaLocal(new Date().toISOString());
   const evs: any[] = t?.EventsAssemble || t?.eventsAssemble || t?.events || [];
-  return { status: t?.status as string | undefined, eventos: evs.filter((e: any) => e?.start && diaLocal(e.start) >= hoje)
+  return { status: nomeStatus(t?.status), statusCru: t?.status, eventos: evs.filter((e: any) => e?.start && diaLocal(e.start) >= hoje)
     .map((e: any) => ({ id: e.id, dia: diaLocal(e.start), start: e.start, end: e.end, assemblerId: e.assemblerId })) };
 }
 
@@ -45,6 +54,18 @@ Deno.serve(async (req: Request) => {
   const b: any = await req.json().catch(() => ({}));
   const os = Number(b.os);
   if (!(os > 0)) return json({ erro: "informe a O.S." }, 400);
+
+  /* ───────── diagnóstico: só a FORMA da resposta do ticket (chaves e campos de status), sem dados de pessoas ───────── */
+  if (b.acao === "forma") {
+    const r = await fetch(API + `/ticket/assemble/${os}`, { headers: { Authorization: "Bearer " + token } });
+    const d: any = await r.json().catch(() => null);
+    const resumo = (o: any) => o && typeof o === "object" && !Array.isArray(o)
+      ? { chaves: Object.keys(o).slice(0, 60), status: Object.fromEntries(Object.entries(o).filter(([k, v]) => /status/i.test(k) && (v === null || typeof v !== "object"))) }
+      : { tipo: Array.isArray(o) ? "array" : typeof o };
+    const filhos: any = {};
+    if (d && typeof d === "object") for (const [k, v] of Object.entries(d)) if (v && typeof v === "object" && !Array.isArray(v)) filhos[k] = resumo(v);
+    return json({ http: r.status, topo: resumo(d), filhos });
+  }
 
   /* ───────── montagem realizada pelo cliente: finaliza o ticket, sem montador e sem pagamento ───────── */
   if (b.acao === "finalizar") {

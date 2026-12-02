@@ -195,3 +195,20 @@ grant execute on function public.mt_finalizados(text, int) to authenticated;
 update public.montagem_cfg set valor = (
   select to_jsonb(array(select distinct v from (select jsonb_array_elements(coalesce(valor, '[]'::jsonb)) v union select to_jsonb(88635)) s)))
 where chave = 'mt_exact_teste_os';
+
+-- desfazer a finalização no 360 (só enquanto o Exact NÃO finalizou): a O.S. volta para a fila como estava
+create or replace function public.mt_finalizacao_desfazer(p_os bigint) returns jsonb
+language plpgsql security definer set search_path to '' as $$
+declare f public.mt_finalizacao;
+begin
+  if not public.pode_mt_agendar() then raise exception 'Sem acesso ao agendamento da montagem'; end if;
+  select * into f from public.mt_finalizacao where os_id = p_os;
+  if not found then raise exception 'Esta O.S. não foi finalizada no 360'; end if;
+  if f.exact_estado = 'ok' then raise exception 'O Exact já finalizou esta O.S.: desfazer aqui deixaria os dois sistemas diferentes'; end if;
+  if f.exact_estado = 'enviando' and f.exact_em > now() - interval '2 minutes' then raise exception 'O envio ao Exact ainda está em andamento — espere um minuto'; end if;
+  update public.mt_os set status = coalesce(f.status_antes, 'ASSEMBLE_PENDING_SCHEDULE'), saiu_em = null where id = p_os;
+  delete from public.mt_finalizacao where os_id = p_os;
+  return jsonb_build_object('ok', true, 'status', coalesce(f.status_antes, 'ASSEMBLE_PENDING_SCHEDULE'));
+end $$;
+revoke all on function public.mt_finalizacao_desfazer(bigint) from public, anon;
+grant execute on function public.mt_finalizacao_desfazer(bigint) to authenticated;

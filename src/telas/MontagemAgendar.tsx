@@ -298,6 +298,10 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
                 : "envio desligado para esta O.S. — finalizado só no 360"}
               {(fin.exact === "erro" || (fin.exact === "desligado" && fin.liberado)) && <button className="btn sm" style={{ marginLeft: 8 }}
                 onClick={async () => { try { await A.mtFinalizarReenviar(os); toast("Enviando ao Exact…"); carregar(); } catch (e: any) { toast(e.message); } }}>Enviar ao Exact de novo</button>}
+              {fin.exact !== "ok" && <button className="btn sm ghost" style={{ marginLeft: 8 }}
+                onClick={async () => { if (!confirm("Desfazer a finalização no 360? A O.S. volta para a fila a agendar.")) return;
+                  try { await A.mtFinalizacaoDesfazer(os); toast("Finalização desfeita — a O.S. voltou para a fila"); carregar(); mudou?.(); } catch (e: any) { toast(e.message); } }}>
+                ↩ Desfazer (voltar para a fila)</button>}
             </div>
           </div>}
 

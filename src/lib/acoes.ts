@@ -105,6 +105,8 @@ export const A = {
   mtFinalizarCliente: (os: number, obs = "") => rpc<any>("mt_finalizar_cliente", { p_os: os, p_obs: obs }),
   mtFinalizarReenviar: (os: number) => rpc<any>("mt_finalizar_reenviar", { p_os: os }),
   mtFinalizacao: (os: number) => rpc<any>("mt_finalizacao_get", { p_os: os }),
+  /** desfaz a finalização no 360 — só enquanto o Exact não finalizou (para testar de novo) */
+  mtFinalizacaoDesfazer: (os: number) => rpc<any>("mt_finalizacao_desfazer", { p_os: os }),
   mtFinalizados: (q = "", limite = 300) => rpc<any[]>("mt_finalizados", { p_q: q, p_limite: limite }),
 
   medidaObsAdd: (id: string, texto: string) => rpc<{ ok: boolean; idx?: number; status?: string; repetida?: boolean }>("medida_obs_add", { p_id: id, p_texto: texto }),
