@@ -689,12 +689,13 @@ export function criarRegras(state: Estado, currentUserId: string) {
     const auxilio = datasAux.length * valAux;
     // complemento: visitas/medidas do ciclo anterior que não entraram no pagamento dele; só quando o período é o ciclo inteiro de destino e já foi publicado
     const ymDest = de && ate ? cicloDe(ate) : "";
-    const comps = ymDest && de === cicloDoMes(ymDest)[0] ? (state.complementos || []).filter(x => x.usuarioId === consultorId && x.cicloDestino === ymDest && x.publicado) : [];
+    const comps = ymDest && de === cicloDoMes(ymDest)[0] ? (state.complementos || []).filter(x => x.usuarioId === consultorId && x.cicloDestino === ymDest && (x.publicado || ehGestao())) : [];
+    const complRascunho = comps.some(x => !x.publicado);
     const complemento = comps.reduce((t, x) => t + x.valor, 0), complVisitas = comps.reduce((t, x) => t + x.qtdVisitas, 0), complMedidas = comps.reduce((t, x) => t + x.qtdMedidas, 0), complOrigem = comps[0]?.cicloOrigem || "";
     return { visitas, vendas, pagamentos, pendentes, comissaoFutura, pagamentoVisitas, totalVendido, comissao, medidas, pagamentoMedidas, reembolsos, totalReembolsos,
       qtdVisitas, qtdMedidas, oficial,
       totalFace, qtdFace: faceItens.length, totalPromFace, totalPromAberta, qtdPromAberta: promAberta.length, totalPagtoProm, qtdPagtoProm: pagamentos.filter((p: any) => p.tipo === "promissoria").length,
-      auxilio, datasAuxilio: datasAux, valorAuxilio: valAux, complemento, complVisitas, complMedidas, complOrigem, total: pagamentoVisitas + comissao + pagamentoMedidas + totalReembolsos + auxilio + complemento };
+      auxilio, datasAuxilio: datasAux, valorAuxilio: valAux, complemento, complVisitas, complMedidas, complOrigem, complRascunho, total: pagamentoVisitas + comissao + pagamentoMedidas + totalReembolsos + auxilio + complemento };
   }
 
   // ---------- funil do marketing: visita → loja → venda ----------

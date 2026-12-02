@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
 import { MOCK } from "../lib/chat";
-import { fmtDate, fmtMoeda } from "../lib/regras";
+import { fmtDate, fmtMoeda, hojeISO } from "../lib/regras";
 import { cicloDe, cicloDoMes } from "../lib/ciclo";
 import { baixarXlsxGrade, type CelGrade } from "../lib/planilha";
 
@@ -19,7 +19,9 @@ export type Fech = {
   qtdVisitas: number; valorVisita: number; totalVisitas: number; qtdMedidas: number; totalMedidas: number;
   totalVendas: number; comissaoPct: number; comissao: number; auxilio: number; reembolso: number; total: number; oficial: boolean;
   /** visitas/medidas do ciclo anterior pagas neste (só quantidade e valor) */
-  complemento?: number; complVisitas?: number; complMedidas?: number; complOrigem?: string;
+  complemento?: number; complVisitas?: number; complMedidas?: number; complOrigem?: string; complRascunho?: boolean;
+  /** ciclo ainda aberto: é previsão, não o que foi pago */
+  previsto?: boolean;
 };
 
 /** o período é exatamente um ciclo (29 → 28)? devolve o aaaa-mm */
@@ -38,7 +40,7 @@ export function montarFech(R: any, uid: string, ym: string): Fech {
     uid, nome: R.nomeUser(uid), ciclo: ym, de, ate, linhas,
     qtdVisitas: e.qtdVisitas, valorVisita: Number(cfg.pagamentoVisita) || 0, totalVisitas: e.pagamentoVisitas, qtdMedidas: e.qtdMedidas, totalMedidas: e.pagamentoMedidas,
     totalVendas: e.totalVendido, comissaoPct: Number(cfg.comissaoPct) || 0, comissao: e.comissao, auxilio: e.auxilio, reembolso: e.totalReembolsos, total: e.total, oficial: !!e.oficial,
-    ...(e.complemento ? { complemento: e.complemento, complVisitas: e.complVisitas, complMedidas: e.complMedidas, complOrigem: e.complOrigem } : {}),
+    ...(e.complemento ? { complemento: e.complemento, complVisitas: e.complVisitas, complMedidas: e.complMedidas, complOrigem: e.complOrigem, complRascunho: !!e.complRascunho } : {}),
   };
 }
 
@@ -47,8 +49,8 @@ function resumo(f: Fech): [string, number, "num" | "moeda", boolean?][] {
   const l: [string, number, "num" | "moeda", boolean?][] = [];
   if (f.qtdVisitas || !f.qtdMedidas) l.push(["TOTAL VISITAS", f.qtdVisitas, "num"], ["TOTAL EM VISITAS", f.totalVisitas, "moeda"]);
   if (f.qtdMedidas) l.push(["TOTAL MEDIDAS", f.qtdMedidas, "num"], ["TOTAL EM MEDIDAS", f.totalMedidas, "moeda"]);
-  if (f.complemento) l.push([`COMPLEMENTO DE VISITAS DE ${String(f.complOrigem ? MESES[Number(f.complOrigem.slice(5, 7)) - 1] : "").toUpperCase()} (${(f.complVisitas || 0) + (f.complMedidas || 0)} visitas/medidas)`, f.complemento, "moeda"]);
-  l.push(["TOTAL VENDAS", f.totalVendas, "moeda"], ["AJUDA DE CUSTO FIXA", f.auxilio, "moeda"], ["COMISSÃO VENDAS", f.comissao, "moeda"], ["REEMBOLSO", f.reembolso, "moeda"], ["TOTAL A SER PAGO NO MÊS", f.total, "moeda", true]);
+  if (f.complemento) l.push([`COMPLEMENTO DE VISITAS DE ${String(f.complOrigem ? MESES[Number(f.complOrigem.slice(5, 7)) - 1] : "").toUpperCase()} (${(f.complVisitas || 0) + (f.complMedidas || 0)} visitas/medidas)${f.complRascunho ? " · RASCUNHO, ainda não publicado" : ""}`, f.complemento, "moeda"]);
+  l.push(["TOTAL VENDAS", f.totalVendas, "moeda"], ["AJUDA DE CUSTO FIXA", f.auxilio, "moeda"], ["COMISSÃO VENDAS", f.comissao, "moeda"], ["REEMBOLSO", f.reembolso, "moeda"], [f.previsto ? "TOTAL PREVISTO (a confirmar)" : "TOTAL A SER PAGO NO MÊS", f.total, "moeda", true]);
   return l;
 }
 
@@ -87,7 +89,7 @@ export async function pdfFech(f: Fech, ver = false) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.text(f.nome.toUpperCase(), 14, 15);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.text(nomeCicloGrande(f.ciclo) + " · ciclo " + fmtDate(f.de) + " a " + fmtDate(f.ate), 14, 21);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.text(nomeCicloGrande(f.ciclo) + " · ciclo " + fmtDate(f.de) + " a " + fmtDate(f.ate) + (f.previsto ? "  ·  PREVISÃO (ciclo aberto, a confirmar)" : ""), 14, 21);
   autoTable(doc, { startY: 26, head: [["Cliente", "Valor", "Data", "Venda"]],
     body: f.linhas.length ? f.linhas.map(l => [l.cliente, fmtMoeda(l.valor), fmtDate(l.data), l.venda]) : [["Sem vendas no ciclo", "", "", ""]],
     styles: { fontSize: 8, cellPadding: 1.6 }, headStyles: { fillColor: [31, 56, 100], textColor: 255 }, columnStyles: { 1: { halign: "right" } } });
@@ -97,7 +99,7 @@ export async function pdfFech(f: Fech, ver = false) {
     didParseCell: (d: any) => { const t = resumo(f)[d.row.index]; if (t && t[3]) { d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [230, 236, 245]; } } });
   const h = doc.internal.pageSize.getHeight(), n = doc.getNumberOfPages();
   for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text("Aliança Móveis · ALIANÇA 360 · página " + i + " de " + n, 14, h - 6); }
-  const nome = `Fechamento ${f.nome} ${f.ciclo}.pdf`;
+  const nome = `${f.previsto ? "Previsao" : "Fechamento"} ${f.nome} ${f.ciclo}.pdf`;
   if (ver) { const u = doc.output("bloburl"); window.open(String(u), "_blank"); } else doc.save(nome);
 }
 
@@ -227,18 +229,24 @@ export function FechamentoLeitura() {
 
 // ---------- a própria pessoa (ou a Gestão olhando o extrato de alguém): relatórios dos ciclos fechados ----------
 export function FechamentoMeu({ uid, movel }: { uid: string; movel?: boolean }) {
+  const { R } = useApp() as any;
   const [lista, setLista] = useState<any[] | null>(null); const [ab, setAb] = useState("");
   useEffect(() => { let vivo = true; lerFech(undefined, uid).then(l => { if (vivo) { setLista(l); setAb(l[0]?.ciclo || ""); } }).catch(() => vivo && setLista([])); return () => { vivo = false; }; }, [uid]);
-  if (!lista || !lista.length) return null;
-  const f = lista.find(x => x.ciclo === ab)?.dados as Fech | undefined;
+  if (!lista) return null;
+  // ciclo em aberto aparece junto, marcado como previsão (a confirmar)
+  const ymAberto = cicloDe(hojeISO());
+  const todos = lista.some(x => x.ciclo === ymAberto) ? lista : [{ ciclo: ymAberto, previsto: true, dados: { ...montarFech(R, uid, ymAberto), previsto: true } }, ...lista];
+  const sel = ab || todos[0]?.ciclo;
+  const f = todos.find(x => x.ciclo === sel)?.dados as Fech | undefined;
   return (
     <div className={movel ? "mv-bloco" : "panel"} style={movel ? undefined : { marginBottom: 16 }}>
       {movel ? <div className="mv-bloco-t">Fechamento</div> : <h3>🔒 Fechamento do ciclo</h3>}
-      <div className="fc-hist" style={{ marginBottom: 8 }}>{lista.map(x => <button key={x.ciclo} className={"fc-h" + (ab === x.ciclo ? " on" : "")} onClick={() => setAb(ab === x.ciclo ? "" : x.ciclo)}>{mesPt(x.ciclo + "-01")}: <b>{fmtMoeda(x.dados.total)}</b></button>)}</div>
+      <div className="fc-hist" style={{ marginBottom: 8 }}>{todos.map(x => <button key={x.ciclo} className={"fc-h" + (sel === x.ciclo ? " on" : "")} onClick={() => setAb(sel === x.ciclo ? "-" : x.ciclo)}>{x.previsto ? "⏳ " : ""}{mesPt(x.ciclo + "-01")}{x.previsto ? " (previsto)" : ""}: <b>{fmtMoeda(x.dados.total)}</b></button>)}</div>
+      {f && f.previsto && <div className="hint" style={{ marginBottom: 6 }}>⏳ Ciclo ainda aberto: são os clientes e valores previstos até hoje. Só vira pagamento depois que a Gestão confirmar e fechar (dia 28).</div>}
       {f && <><RelFech f={f} /><div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
         <button className="btn sm" onClick={() => pdfFech(f, true).catch(e => alert("Não foi possível abrir o PDF: " + e.message))}>👁 Ver PDF</button>
         <button className="btn sm primary" onClick={() => pdfFech(f).catch(e => alert("Não foi possível gerar o PDF: " + e.message))}>⬇ Baixar PDF</button>
-        <button className="btn sm" onClick={() => excelFechamento([f], `Fechamento ${f.nome} ${f.ciclo}.xlsx`)}>📥 Excel</button></div></>}
+        <button className="btn sm" onClick={() => excelFechamento([f], `${f.previsto ? "Previsao" : "Fechamento"} ${f.nome} ${f.ciclo}.xlsx`)}>📥 Excel</button></div></>}
     </div>
   );
 }
