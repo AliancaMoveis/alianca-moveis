@@ -1128,7 +1128,7 @@ export function criarRegras(state: Estado, currentUserId: string) {
     if (mySetores().includes("gestao")) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Montagem", ic: "🔧", itens: [
       // piloto do agendamento dentro do 360: só quem tem o acesso "montagem_360" (hoje, o Bruno).
       // Nada aqui escreve no Exact nem dispara Kommo — é um ensaio antes de liberar para as agendadoras.
-      ...(temAcesso("montagem_360") ? [["mt_buscar", "🔎 Buscar cliente"], ["mt_analise", "🔍 Análise de montagens"], ["mt_adicionais", "➕ Adicionais a aprovar"], ["mt_fila", "🔧 Fila a agendar (teste)"], ["mt_agenda", "📅 Agenda da montagem"], ["mt_calendario", "🗓 Calendário (Exact)"], ["mt_finalizados", "✅ Tickets finalizados"], ["mt_montadores", "🧰 Montadores e capacidade"]] as [string, string][] : []),
+      ...(temAcesso("montagem_360") ? [["mt_buscar", "🔎 Buscar cliente"], ["mt_analise", "🔍 Análise de montagens"], ["mt_adicionais", "➕ Adicionais a aprovar"], ["mt_fila", "🔧 Fila a agendar (teste)"], ["mt_agenda", "📅 Agenda da montagem"], ["mt_finalizados", "✅ Tickets finalizados"], ["mt_montadores", "🧰 Montadores e capacidade"]] as [string, string][] : []),
       ["montagem_agend", "Agendamentos (Exact)"], ["montagem_pag", "Montagens efetivadas e pagamento"]] });
     // acesso extra "montagem" (ex.: Patrícia do controle): só montagens efetivadas e pagamento — os agendamentos do Exact ficam com a Gestão
     else if (temAcesso("montagem")) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Montagem", ic: "🔧", itens: [["montagem_pag", "Montagens efetivadas e pagamento"]] });

@@ -685,9 +685,10 @@ function corEv(e: EvCal) {
 
 export function MtCalendario() {
   const { toast } = useApp() as any;
-  const [modo, setModo] = useState<"dia" | "semana" | "mes">("semana");
+  const [modo, setModo] = useState<"dia" | "semana" | "mes" | "lista">("semana");
   const [ref, setRef] = useState(hoje());
   const [mont, setMont] = useState("");
+  const [busca, setBusca] = useState("");
   const [cat, setCat] = useState<"" | "projetado" | "pronta" | "assistencia">("");
   const [com360, setCom360] = useState(true);
   const [exact, setExact] = useState<any[] | null>(null);
@@ -703,7 +704,7 @@ export function MtCalendario() {
   const seg = new Date(r); seg.setDate(r.getDate() - ((r.getDay() + 6) % 7));
   const iniMes = new Date(r.getFullYear(), r.getMonth(), 1); const g0 = new Date(iniMes); g0.setDate(1 - ((iniMes.getDay() + 6) % 7));
   const de = modo === "mes" ? iso(g0) : modo === "semana" ? iso(seg) : ref;
-  const ate = modo === "mes" ? iso(new Date(g0.getTime() + 41 * 864e5)) : modo === "semana" ? maisDias(iso(seg), 6) : ref;
+  const ate = modo === "mes" ? iso(new Date(g0.getTime() + 41 * 864e5)) : modo === "semana" ? maisDias(iso(seg), 6) : modo === "lista" ? maisDias(ref, 13) : ref;
 
   const carregar = async () => {
     setExact(null);
@@ -760,7 +761,8 @@ export function MtCalendario() {
   }));
 
   const nomes = Array.from(new Set((exact || []).map((e: any) => e.montadorNome).filter(Boolean))).sort() as string[];
-  const vis = evs.filter(e => (!mont || e.montador === mont)
+  const bq = busca.trim().toLowerCase();
+  const vis = evs.filter(e => (!mont || e.montador === mont) && (!bq || (e.cliente + " " + e.titulo + " " + (e.os || "") + " " + e.montador).toLowerCase().includes(bq))
     && (!cat || (cat === "assistencia" ? (e.tipo === "assistencia" || e.tipo === "avulsa" || e.manutencao) && !e.semOS
         : !e.semOS && e.tipo !== "assistencia" && e.tipo !== "avulsa" && !e.manutencao && (e.classe === cat || (e.classe === "misto")))));
   const porDia: Record<string, EvCal[]> = {};
@@ -769,10 +771,10 @@ export function MtCalendario() {
 
   const mover = (k: number) => {
     const d = dataDe(ref);
-    if (modo === "mes") d.setMonth(d.getMonth() + k, 1); else d.setDate(d.getDate() + (modo === "semana" ? 7 : 1) * k);
+    if (modo === "mes") d.setMonth(d.getMonth() + k, 1); else d.setDate(d.getDate() + (modo === "semana" ? 7 : modo === "lista" ? 14 : 1) * k);
     setRef(iso(d));
   };
-  const titulo = modo === "dia" ? `${NOME_DIA[r.getDay()]}, ${fmtDate(ref)}` : modo === "semana" ? `Semana de ${fmtDate(iso(seg))} a ${fmtDate(maisDias(iso(seg), 6))}`
+  const titulo = modo === "lista" ? `De ${fmtDate(ref)} a ${fmtDate(maisDias(ref, 13))}` : modo === "dia" ? `${NOME_DIA[r.getDay()]}, ${fmtDate(ref)}` : modo === "semana" ? `Semana de ${fmtDate(iso(seg))} a ${fmtDate(maisDias(iso(seg), 6))}`
     : r.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
 
   const Chip = ({ e, compacto }: { e: EvCal; compacto?: boolean }) => {
@@ -796,8 +798,9 @@ export function MtCalendario() {
   const diasSemana = Array.from({ length: 7 }, (_, i) => { const d = new Date(seg); d.setDate(seg.getDate() + i); return d; });
 
   return <section className="view active" id="view-mt-calendario">
-    <div className="view-head"><div><h2>🗓 Calendário da montagem <span className="pill" style={{ background: "rgba(180,83,9,.14)", color: "#b45309" }}>espelho do Exact · só leitura</span></h2>
-      <p>É o calendário de montagem do Exact, desenhado como o do checklist. O que o 360 agendar aparece com <b>borda tracejada</b>; <b>nada é enviado ao Exact</b> por aqui.</p></div></div>
+    <div className="view-head"><div><h2>📅 Agenda da montagem</h2>
+      <p>A mesma agenda do Exact (Agenda de montagem e Calendário de lá), com o que foi agendado pelo 360 e pelo Exact. Agendar no 360 grava no Exact; o que é marcado no Exact aparece aqui em até 15 minutos.
+        Borda tracejada = agendado no 360 e ainda não confirmado no Exact. Veja por dia, semana, mês ou em lista.</p></div></div>
 
     <div className="card" style={{ padding: "12px 14px", margin: "6px 0 14px" }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
@@ -813,7 +816,9 @@ export function MtCalendario() {
             <button className={modo === "dia" ? "on" : ""} onClick={() => setModo("dia")}>Dia</button>
             <button className={modo === "semana" ? "on" : ""} onClick={() => setModo("semana")}>Semana</button>
             <button className={modo === "mes" ? "on" : ""} onClick={() => setModo("mes")}>Mês</button>
+            <button className={modo === "lista" ? "on" : ""} onClick={() => setModo("lista")}>☰ Lista</button>
           </div>
+          <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="cliente, O.S., montador" style={{ padding: "6px 8px", borderRadius: 8, width: 170 }} />
           <button className="btn sm" disabled={lendo} onClick={atualizar}>↻ Atualizar do Exact agora</button>
         </div>
       </div>
@@ -849,7 +854,23 @@ export function MtCalendario() {
         </div>;
       })()}
 
-      {exact === null ? <div className="empty">Carregando o calendário…</div>
+      {exact === null ? <div className="empty">Carregando a agenda…</div>
+      : modo === "lista" ? (() => {
+        const dias = Object.keys(porDia).filter(d => d >= de && d <= ate).sort();
+        if (!dias.length) return <div className="empty"><div className="big">Nada nestes 14 dias</div>Use ‹ › para andar no tempo.</div>;
+        return <div>{dias.map(d => <div key={d} style={{ marginBottom: 12 }}>
+          <div style={{ fontWeight: 900, padding: "6px 2px", borderBottom: "2px solid var(--line)", color: d === hojeIso ? "var(--st-concluida)" : undefined }}>
+            {d === hojeIso ? "Hoje · " : ""}{NOME_DIA[dataDe(d).getDay()]}, {fmtDate(d)} <span className="pill">{porDia[d].length}</span></div>
+          {porDia[d].map(e => { const c = corEv(e); const clicavel = e.ficha && e.os;
+            return <div key={e.key} className="cli-row" onClick={() => clicavel && setFicha(Number(e.os))} style={{ cursor: clicavel ? "pointer" : "default", borderLeft: "5px " + (e.origem === "360" ? "dashed " : "solid ") + c.borda, opacity: e.est === "finalizada" ? .65 : 1 }}>
+              <div style={{ minWidth: 92, fontWeight: 800 }}>{e.hora || "dia todo"}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="nome">{e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 " : ""}{e.cliente.split(" - ")[0]} {e.os ? <small style={{ color: "var(--ink-faint)" }}>O.S. {e.os}</small> : null}{e.total > 1 ? <b> · dia {e.n}/{e.total}</b> : null}</div>
+                <div className="meta">🧰 {e.montador}{e.semOS ? " · aviso sem O.S." : ""}{e.origem === "360" ? " · agendado no 360 (aguardando o Exact)" : ""}{e.estHora ? " · " + e.estHora : ""}</div>
+              </div>
+            </div>; })}
+        </div>)}</div>;
+      })()
       : modo === "dia" ? (
         !(porDia[ref] || []).length ? <div className="empty"><div className="big">Nada neste dia</div>{resumo?.eventos ? "Nenhum montador com agenda." : "O calendário do Exact ainda não foi lido: toque em “Atualizar do Exact agora”."}</div>
         : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 10 }}>

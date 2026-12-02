@@ -226,7 +226,7 @@ export default function Shell() {
             {atual === "cli_base" && <BaseClientes />}
             {atual === "cli_visitados" && <ClientesVisitados />}
             {atual === "mt_fila" && <MtFila />}
-            {atual === "mt_agenda" && <MtAgenda />}
+            {atual === "mt_agenda" && <MtCalendario />}
             {atual === "mt_calendario" && <MtCalendario />}
             {atual === "mt_montadores" && <MtMontadores />}
             {atual === "mt_finalizados" && <MtFinalizados />}
