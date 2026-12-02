@@ -28,10 +28,12 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
   const [link, setLink] = useState("");
   const [dups, setDups] = useState<any[]>([]);
   const [enviando, setEnviando] = useState(false);
+  const [buscaMotivo, setBuscaMotivo] = useState("");
+  const semAcento = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const tDup = useRef<any>();
   const set = (k: string) => (e: any) => setF((x: any) => ({ ...x, [k]: e.target.value }));
 
-  const tipos = Object.entries(R.TIPOS).filter(([k, t]: any) => R.podeCriarTipo(k) && (escopo === "pv" ? ["posvenda", "assistencia", "vistoria", "montagem"].includes(k) : escopo === "mkt" ? !!t.presale : !t.presale)).sort((a: any, b: any) => 0);
+  const tipos = Object.entries(R.TIPOS).filter(([k, t]: any) => R.podeCriarTipo(k) && (escopo === "pv" ? ["posvenda", "assistencia", "vistoria", "montagem"].includes(k) : escopo === "mkt" ? !!t.presale : !t.presale)).sort((a: any, b: any) => String(a[1].nome || a[0]).localeCompare(String(b[1].nome || b[0]), "pt-BR", { sensitivity: "base" }));
   const t = f.tipo ? R.TIPOS[f.tipo] : null;
   const ehMkt = t ? !!t.presale : escopo === "mkt";
   const presale = !!(t && t.presale), direto = !!(t && t.direto);
@@ -237,9 +239,10 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
         <div className="sec-label">Motivo do contato</div>
         <div className="grid">
           <div className="field full"><label>Motivo <span className="req-star">*</span></label>
-            <select name="tipo" id="selTipoForm" required value={f.tipo} onChange={set("tipo")}>
+            {tipos.length > 8 && <input value={buscaMotivo} onChange={e => setBuscaMotivo(e.target.value)} placeholder="🔎 Digite para achar o motivo (ex.: montagem, previsão, troca)" style={{ marginBottom: 6 }} />}
+            <select name="tipo" id="selTipoForm" required value={f.tipo} onChange={set("tipo")} size={buscaMotivo.trim() ? Math.min(8, Math.max(2, tipos.filter(([k, tt]: any) => semAcento(tt.nome || k).includes(semAcento(buscaMotivo.trim()))).length + 1)) : undefined}>
               <option value="">Selecione o motivo…</option>
-              {tipos.map(([k, tt]: any) => <option key={k} value={k}>{tt.nome}</option>)}
+              {tipos.filter(([k, tt]: any) => !buscaMotivo.trim() || k === f.tipo || semAcento(tt.nome || k).includes(semAcento(buscaMotivo.trim()))).map(([k, tt]: any) => <option key={k} value={k}>{tt.nome}</option>)}
             </select>
             <div className="rota" id="rotaAviso">{dest ? <>Será encaminhada para: <b>{R.setorNome(dest)}</b></> : null}</div>
           </div>
