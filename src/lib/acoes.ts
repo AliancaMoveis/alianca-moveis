@@ -108,6 +108,12 @@ export const A = {
   /** desfaz a finalização no 360 — só enquanto o Exact não finalizou (para testar de novo) */
   mtFinalizacaoDesfazer: (os: number) => rpc<any>("mt_finalizacao_desfazer", { p_os: os }),
   mtFinalizados: (q = "", limite = 300) => rpc<any[]>("mt_finalizados", { p_q: q, p_limite: limite }),
+  // app do montador: só o que é dele (calendário do Exact no nome dele + o que o 360 agendou para ele)
+  mtMinhasMontagens: (de: string, ate: string | null = null, dias = 7) => {
+    const fim = ate || (() => { const x = new Date(de + "T12:00"); x.setDate(x.getDate() + Math.max(1, dias) - 1); return x.toISOString().slice(0, 10); })();
+    return rpc<any>("mt_minhas_montagens", { p_de: de, p_ate: fim });
+  },
+  mtMinhaOs: (os: number) => rpc<any>("mt_minha_os", { p_os: os }),
 
   medidaObsAdd: (id: string, texto: string) => rpc<{ ok: boolean; idx?: number; status?: string; repetida?: boolean }>("medida_obs_add", { p_id: id, p_texto: texto }),
   /** só a Supervisão de Medidas / Gestão: libera (ou recusa) a observação para quem vai medir */
