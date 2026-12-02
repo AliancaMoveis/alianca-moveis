@@ -1,0 +1,3 @@
+-- MONTAGEM · 02/12/2026 — Checklist de conclusão de montagem no app do montador, assinado pelo cliente (assinatura + selfie).
+-- Aplicada no banco como 0315_mt_checklist_conclusao_cliente (texto completo lá): tabela mt_conclusao,
+-- mt_conclusao_salvar, mt_minha_conclusao, mt_analise_conclusao; mt_finalizar_montagem passa a exigir o checklist.

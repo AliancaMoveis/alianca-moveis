@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "../estado";
 import { A, comprimir } from "../lib/acoes";
 import { sb } from "../lib/supabase";
+import { ChecklistConclusao } from "./ChecklistConclusao";
 import { FotoViewer } from "../comp/Fotos";
 
 const COR: Record<string, string> = { projetado: "#7a5bb5", pronta: "#1f9c7a", misto: "#b45309" };
@@ -103,13 +104,17 @@ function FotosCampo({ paths, links, onAdd, onRemover, travado, titulo }: { paths
 }
 
 /** os dois botões grandes do montador: Iniciar e Finalizar */
-function Execucao({ os, mudou }: { os: number; mudou?: () => void }) {
+function Execucao({ os, mudou, info }: { os: number; mudou?: () => void; info?: any }) {
   const { toast } = useApp() as any;
   const { R } = useApp() as any;
   const [x, setX] = useState<any>(undefined);
   const [indo, setIndo] = useState("");
   const [fotos, setFotos] = useState<string[]>([]);
   const [links, setLinks] = useState<Record<string, string>>({});
+  const [conc, setConc] = useState<any>(null);
+  const [checklist, setChecklist] = useState(false);
+  const lerConc = () => A.mtMinhaConclusao(os).then(c => setConc(c || null)).catch(() => {});
+  useEffect(() => { lerConc(); }, [os]);
   const ler = () => A.mtMinhaExecucao(os).then(r => setX(r || null)).catch(() => setX(null));
   const lerFotos = async () => { try { const l = (await A.mtMinhasFotos(os) || []).map((f: any) => f.path); setFotos(l); setLinks(await linksDe(l)); } catch { /* sem fotos */ } };
   useEffect(() => { ler(); lerFotos(); }, [os]);
@@ -134,8 +139,8 @@ function Execucao({ os, mudou }: { os: number; mudou?: () => void }) {
     catch (e: any) { toast(e.message); } finally { setIndo(""); }
   };
   const finalizar = async () => {
-    const obs = prompt("Finalizar a montagem?\n\nSe ficou alguma pendência (peça faltando, avaria, cliente pediu algo), escreva aqui. Se está tudo certo, deixe em branco.", "");
-    if (obs === null) return;
+    if (!confirm("Finalizar a montagem e enviar para a análise da loja?")) return;
+    const obs = conc?.obs || "";
     setIndo("Pegando a localização…");
     const g = await pegarGps();
     setIndo("Registrando…");
@@ -172,8 +177,19 @@ function Execucao({ os, mudou }: { os: number; mudou?: () => void }) {
         <b>📷 Fotos da montagem pronta</b>
         <div style={{ ...suave, fontSize: 12 }}>Tire fotos de cada ambiente montado. Sem foto não finaliza — é o que a análise usa para aprovar o pagamento.</div>
         <FotosCampo paths={fotos} links={links} onAdd={addFotos} onRemover={remover} titulo="Tirar foto" />
-        <button style={{ ...grande(AZ), marginTop: 12, opacity: fotos.length ? 1 : .45 }} disabled={!fotos.length} onClick={finalizar}>
+        <div style={{ marginTop: 14, padding: 10, borderRadius: 12, border: "2px solid " + (conc ? "var(--st-concluida)" : "#d97706"), background: conc ? "var(--st-concluida-bg)" : "rgba(217,119,6,.08)" }}>
+          <b>📋 Checklist de conclusão com o cliente</b>
+          {conc ? <div style={{ fontSize: 13.5, marginTop: 4 }}>✍️ Assinado por <b>{conc.cliente_nome}</b> às {horaLocal(conc.criado_em)}{conc.assistencia ? " · com assistência/pendência" : ""}
+            <button onClick={() => setChecklist(true)} style={{ marginLeft: 8, background: "none", border: "1px solid var(--line)", borderRadius: 8, padding: "3px 8px", cursor: "pointer" }}>refazer</button></div>
+            : <>
+              <div style={{ ...suave, fontSize: 12.5, margin: "4px 0 8px" }}>Confira os itens, assine e passe o celular para o cliente assinar e tirar a selfie. Sem isso não finaliza.</div>
+              <button style={{ ...bt("#d97706"), width: "100%", minHeight: 50 }} onClick={() => setChecklist(true)}>Preencher e colher a assinatura do cliente</button>
+            </>}
+        </div>
+        <button style={{ ...grande(AZ), marginTop: 12, opacity: fotos.length && conc ? 1 : .45 }} disabled={!fotos.length || !conc} onClick={finalizar}>
           ✅ Finalizar montagem{fotos.length ? " (" + fotos.length + " foto" + (fotos.length > 1 ? "s" : "") + ")" : ""}</button>
+        {checklist && <ChecklistConclusao info={{ ...(info || {}), os }} montador={(R.me() as any)?.nome || ""} gps={pegarGps}
+          fechar={() => setChecklist(false)} salvo={() => { setChecklist(false); lerConc(); lerFotos(); }} />}
       </>
       : <div style={{ textAlign: "center", fontWeight: 900, color: "var(--st-concluida)", fontSize: 17 }}>
         ✅ Montagem finalizada {deHoje.dia !== hoje ? "em " + dataBR(deHoje.dia) + " " : ""}às {horaLocal(deHoje.finalizado_em)}
@@ -281,7 +297,7 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
           </div>) : <div style={{ ...suave, marginTop: 4 }}>Data ainda não definida.</div>}
           <div style={{ ...suave, fontSize: 12.5, marginTop: 6 }}>⏱ {ag?.horas || d.horas} h de montagem{ag?.por ? " · agendado por " + ag.por : ""}{ag?.em ? " em " + dataBR(ag.em) : ""}</div>
         </div>
-        <Execucao os={os} mudou={mudou} />
+        <Execucao os={os} mudou={mudou} info={d} />
         <div style={card}>
           <div style={{ fontSize: 19, fontWeight: 900 }}>{d.cliente}</div>
           <div style={suave}>{d.venda ? "venda " + d.venda + " · " : ""}{CLASSE[d.classe] || ""} · ⏱ {d.horas} h</div>

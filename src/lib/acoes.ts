@@ -129,6 +129,9 @@ export const A = {
   mtAssistAbrir: (os: number, tipo: "assistencia" | "peca" | "avaria", produto: string, descricao: string, fotos: string[]) =>
     rpc<any>("mt_assist_abrir", { p_os: os, p_tipo: tipo, p_produto: produto, p_descricao: descricao, p_fotos: fotos }),
   mtMeuPainel: () => rpc<any>("mt_meu_painel"),
+  mtConclusaoSalvar: (os: number, p: any) => rpc<any>("mt_conclusao_salvar", { p_os: os, p }),
+  mtMinhaConclusao: (os: number) => rpc<any>("mt_minha_conclusao", { p_os: os }),
+  mtAnaliseConclusao: (exec: number) => rpc<any>("mt_analise_conclusao", { p_exec: exec }),
   mtMinhasDevolvidas: () => rpc<any[]>("mt_minhas_devolvidas"),
   mtReenviarAnalise: (os: number, obs = "") => rpc<any>("mt_reenviar_analise", { p_os: os, p_obs: obs }),
   mtAnaliseLista: (estado = "pendente", lim = 100) => rpc<any[]>("mt_analise_lista", { p_estado: estado, p_lim: lim }),

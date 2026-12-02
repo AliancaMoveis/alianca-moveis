@@ -992,7 +992,13 @@ function CartaoAnalise({ x, links, mudou }: { x: any; links: Record<string, stri
   const [devolvendo, setDevolvendo] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [indo, setIndo] = useState(false);
-  const fotos = (x.fotos || []).map((f: any) => ({ url: links[f.path] || "", nome: fmtDateTime(f.em) }));
+  const [conc, setConc] = useState<any>(undefined);
+  const [selfie, setSelfie] = useState("");
+  useEffect(() => { A.mtAnaliseConclusao(x.exec).then(async (c: any) => { setConc(c || null);
+    if (c?.selfie) { const { data } = await sb.storage.from("montagem").createSignedUrl(c.selfie, 3600); setSelfie(data?.signedUrl || ""); } }).catch(() => setConc(null)); }, [x.exec]);
+  const fotos = (x.fotos || []).map((f: any) => ({ url: links[f.path] || "", nome: /checklist/.test(f.path) ? "Checklist assinado" : fmtDateTime(f.em) }));
+  const BOM = [1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 1];
+  const probl = (conc?.itens || []).filter((it: any, i: number) => it.r !== "na" && (it.r === "sim" ? 1 : 0) !== BOM[i]);
   const aprovar = async () => {
     setIndo(true);
     try { const r = await A.mtAnaliseAprovar(x.exec); toast(r?.exact ? "✅ Aprovada — enviando ao Exact (Aguardando aprovação de pagamento)" : "✅ Aprovada no 360"); mudou(); }
@@ -1020,6 +1026,16 @@ function CartaoAnalise({ x, links, mudou }: { x: any; links: Record<string, stri
         <div className="meta">Exact: {x.exact === "ok" ? <b>{String(x.exactStatus || "").replace("ASSEMBLE_", "").toLowerCase().replace(/_/g, " ")}</b> : x.exact === "enviando" ? "⏳ enviando…" : x.exact === "erro" ? <span style={{ color: "#c0392b" }}>✗ {x.exactErro}</span> : "—"}</div>
       </div>
     </div>
+    {conc === null ? <div className="aviso-anexo" style={{ marginTop: 8 }}>Sem checklist de conclusão assinado (finalizada antes da regra nova)</div>
+      : conc && <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 8, padding: 10, borderRadius: 10, background: probl.length || conc.assistencia ? "rgba(192,57,43,.07)" : "var(--st-concluida-bg)" }}>
+        {selfie && <img src={selfie} alt="" style={{ width: 70, height: 88, objectFit: "cover", borderRadius: 8 }} />}
+        <div className="meta" style={{ flex: 1 }}>
+          📋 <b>Checklist assinado por {conc.cliente_nome}</b> em {fmtDateTime(conc.criado_em)} · {conc.satisfeito ? "✅ satisfeito(a)" : "não marcou satisfeito"}{conc.ciente_pendencia ? " · ciente de pendência" : ""}<br />
+          {probl.length ? <span style={{ color: "#c0392b", fontWeight: 700 }}>⚠ {probl.map((p: any) => p.p.replace("?", "") + ": " + (p.r === "sim" ? "sim" : "não")).join(" · ")}</span> : "Todos os 13 itens conferidos sem problema"}
+          {conc.assistencia && <><br /><span style={{ color: "#c0392b", fontWeight: 700 }}>🛠 Assistência: {conc.assistencia_desc}</span></>}
+          {conc.obs && <><br />📝 {conc.obs}</>}
+        </div>
+      </div>}
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "10px 0" }}>
       {fotos.length ? fotos.map((f: any, i: number) => <button key={i} type="button" onClick={() => setVer(i)} style={{ padding: 0, border: "none", background: "none", cursor: "zoom-in" }}>
         {f.url ? <img src={f.url} alt="" loading="lazy" style={{ width: 190, height: 190, objectFit: "cover", borderRadius: 10, border: "1px solid var(--line)" }} />

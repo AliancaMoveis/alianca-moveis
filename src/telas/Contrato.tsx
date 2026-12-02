@@ -380,7 +380,7 @@ export default function Contrato() {
 }
 
 /** quadro para assinar com o dedo / mouse */
-function Quadro({ onMudar }: { onMudar: (png: string) => void }) {
+export function Quadro({ onMudar }: { onMudar: (png: string) => void }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const des = useRef(false), traco = useRef(0);
   const [vazio, setVazio] = useState(true);
@@ -417,7 +417,7 @@ function Quadro({ onMudar }: { onMudar: (png: string) => void }) {
  *
  *  E quando mesmo assim a câmera não abrir — aparelho antigo, câmera ocupada por outro app,
  *  permissão negada no sistema —, aparece a saída pela galeria em vez de silêncio. */
-function Selfie({ valor, onMudar }: { valor: string; onMudar: (s: string) => void }) {
+export function Selfie({ valor, onMudar }: { valor: string; onMudar: (s: string) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   const refGaleria = useRef<HTMLInputElement>(null);
   const [proc, setProc] = useState(false); const [erro, setErro] = useState("");
