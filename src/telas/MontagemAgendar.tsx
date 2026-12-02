@@ -681,7 +681,9 @@ const NOME_DIA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "
 const hhmmBR = (t: string) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
 type EvCal = { key: string; os?: number | null; ficha: boolean; dia: string; n: number; total: number; montador: string; cliente: string; titulo: string;
-  tipo?: string; classe?: string | null; manutencao?: boolean; origem: "exact" | "360"; etapa?: string; hora?: string; status?: string; semOS: boolean };
+  tipo?: string; classe?: string | null; manutencao?: boolean; origem: "exact" | "360"; etapa?: string; hora?: string; status?: string; semOS: boolean;
+  est?: "andamento" | "finalizada"; estHora?: string };
+const hhmm = (iso: string) => iso ? new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "";
 
 function corEv(e: EvCal) {
   if (e.semOS) return { bg: "#e5e7eb", fg: "#374151", borda: "#9ca3af" };
@@ -703,6 +705,7 @@ export function MtCalendario() {
   const [ficha, setFicha] = useState<number | null>(null);
   const [sinc, setSinc] = useState("");
   const [lendo, setLendo] = useState(false);
+  const [exec, setExec] = useState<Record<string, any>>({});   // o.s.|dia → iniciada / finalizada pelo montador no app
 
   // período visível: o mês inteiro com as semanas das pontas; a semana; o dia
   const r = dataDe(ref);
@@ -716,9 +719,13 @@ export function MtCalendario() {
     try {
       const [a, b, c] = await Promise.all([A.mtCalendario(de, ate, null), A.mtAgenda(de, ate, null), A.mtCalendarioResumo()]);
       setExact(a || []); setDo360(b || []); setResumo(c || {});
+      lerExec();
     } catch (e: any) { toast(e.message); setExact([]); }
   };
+  const lerExec = () => { const di = de < hoje() ? de : hoje(); A.mtExecucoes(di, ate > hoje() ? ate : hoje()).then(l => { const m: Record<string, any> = {}; (l || []).forEach((x: any) => { m[x.os + "|" + x.dia] = x; }); setExec(m); }).catch(() => { /* fica o que tinha */ }); };
   useEffect(() => { carregar(); }, [de, ate]);
+  // o que os montadores marcam no app aparece sozinho: confere a cada minuto
+  useEffect(() => { const t = setInterval(lerExec, 60e3); return () => clearInterval(t); }, [de, ate]);
 
   const atualizar = async () => {
     setLendo(true); setSinc("Lendo o calendário do Exact… leva cerca de um minuto.");
@@ -744,15 +751,21 @@ export function MtCalendario() {
     while (d <= e.ate && n < 60) {
       n++;
       const curto = (new Date(e.fim).getTime() - new Date(e.inicio).getTime()) < 11 * 3600e3;
+      const xe = exec[e.os + "|" + d];
       evs.push({ key: "x" + e.id + d, os: e.os, ficha: !!e.ficha, dia: d, n, total, montador: e.montadorNome || "—", cliente: e.cliente || e.descricao || "—",
-        titulo: e.descricao || "", tipo: e.tipo, classe: e.classe, manutencao: e.manutencao, origem: "exact", hora: curto ? hhmmBR(e.inicio) + "–" + hhmmBR(e.fim) : "", status: e.status, semOS });
+        titulo: e.descricao || "", tipo: e.tipo, classe: e.classe, manutencao: e.manutencao, origem: "exact", hora: curto ? hhmmBR(e.inicio) + "–" + hhmmBR(e.fim) : "", status: e.status, semOS,
+        est: xe?.estado || undefined, estHora: xe ? (xe.finalizado ? "finalizada " + hhmm(xe.finalizado) : "iniciada " + hhmm(xe.iniciado)) : "" });
       d = maisDias(d, 1);
     }
   });
   if (com360) do360.forEach((a: any) => (a.dias || []).forEach((d: string, i: number) => {
     if (d < de || d > ate) return;
+    const xe = exec[a.os + "|" + d];
+    // já está no calendário do Exact (o 360 gravou lá): não desenha duas vezes
+    if ((exact || []).some((e: any) => e.os === a.os && d >= e.de && d <= e.ate)) return;
     evs.push({ key: "p" + a.os + d, os: a.os, ficha: true, dia: d, n: i + 1, total: (a.dias || []).length, montador: a.montadorNome || "—", cliente: a.cliente, titulo: a.cliente,
-      tipo: a.tipo, classe: a.classe, origem: "360", etapa: a.etapa, semOS: false });
+      tipo: a.tipo, classe: a.classe, origem: "360", etapa: a.etapa, semOS: false,
+      est: xe?.estado || undefined, estHora: xe ? (xe.finalizado ? "finalizada " + hhmm(xe.finalizado) : "iniciada " + hhmm(xe.iniciado)) : "" });
   }));
 
   const nomes = Array.from(new Set((exact || []).map((e: any) => e.montadorNome).filter(Boolean))).sort() as string[];
@@ -775,11 +788,12 @@ export function MtCalendario() {
     const c = corEv(e);
     const clicavel = e.ficha && e.os;
     return <div onClick={ev => { ev.stopPropagation(); if (clicavel) setFicha(Number(e.os)); }}
-      title={`${e.montador}\n${e.titulo}${e.hora ? "\n" + e.hora : ""}${e.total > 1 ? "\ndia " + e.n + " de " + e.total : ""}${e.origem === "360" ? "\nagendado no 360 (ainda não está no Exact)" : ""}${!clicavel && e.os ? "\n(esta O.S. não está na fila do 360)" : ""}`}
+      title={`${e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 em andamento · " : ""}${e.estHora ? e.estHora + "\n" : ""}${e.montador}\n${e.titulo}${e.hora ? "\n" + e.hora : ""}${e.total > 1 ? "\ndia " + e.n + " de " + e.total : ""}${e.origem === "360" ? "\nagendado no 360 (ainda não está no Exact)" : ""}${!clicavel && e.os ? "\n(esta O.S. não está na fila do 360)" : ""}`}
       style={{ cursor: clicavel ? "pointer" : "default", borderRadius: 7, padding: compacto ? "2px 6px" : "5px 8px", marginBottom: 4, fontSize: compacto ? 11.5 : 12.5, lineHeight: 1.25,
         background: e.origem === "360" ? "#fff" : c.bg, color: e.origem === "360" ? c.borda : c.fg, border: (e.origem === "360" ? "2px dashed " : "1px solid ") + c.borda,
+        outline: e.est === "andamento" ? "3px solid #f59e0b" : undefined, outlineOffset: e.est === "andamento" ? 1 : undefined, opacity: e.est === "finalizada" ? .6 : 1,
         whiteSpace: compacto ? "nowrap" : undefined, overflow: "hidden", textOverflow: "ellipsis" }}>
-      {e.origem === "360" && <b>360 · </b>}<b>{e.montador.split(" ")[0]}</b> · {e.cliente.split(" - ")[0]}{e.total > 1 && <b> · {e.n}/{e.total}</b>}
+      {e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 " : ""}{e.origem === "360" && <b>360 · </b>}<b>{e.montador.split(" ")[0]}</b> · {e.cliente.split(" - ")[0]}{e.total > 1 && <b> · {e.n}/{e.total}</b>}
       {!compacto && e.hora ? <span style={{ opacity: .85 }}> · {e.hora}</span> : null}
       {!compacto && e.origem === "360" && e.etapa ? <span style={{ opacity: .85 }}> · {ETAPA[e.etapa] || e.etapa}</span> : null}
     </div>;
@@ -823,6 +837,26 @@ export function MtCalendario() {
         <span className="hint" style={{ marginLeft: "auto" }}>espelho de {resumo?.espelho ? fmtDateTime(resumo.espelho) : "— ainda não lido"}</span>
       </div>
       {sinc && <div className="aviso-anexo" style={{ marginBottom: 10 }}>{sinc}</div>}
+
+      {exact !== null && (() => {
+        // placar do dia: o dia aberto (no modo Dia) ou hoje
+        const dP = modo === "dia" ? ref : hojeIso;
+        const porOs = new Map<number, EvCal>();
+        vis.filter(e => e.dia === dP && !e.semOS && e.os).forEach(e => { const k = Number(e.os); const ja = porOs.get(k); if (!ja || (e.est && !ja.est)) porOs.set(k, e); });
+        const l = Array.from(porOs.values());
+        const and = l.filter(e => e.est === "andamento").length, fin = l.filter(e => e.est === "finalizada").length;
+        const caixa = (n: number, t: string, cor: string) => <div style={{ flex: "1 1 140px", border: "1px solid " + cor + "66", background: cor + "14", borderRadius: 12, padding: "8px 12px" }}>
+          <div style={{ fontSize: 24, fontWeight: 900, color: cor, lineHeight: 1.1 }}>{n}</div><div style={{ fontSize: 12.5, fontWeight: 700 }}>{t}</div></div>;
+        return <div style={{ marginBottom: 12 }}>
+          <div className="hint" style={{ marginBottom: 6 }}>{dP === hojeIso ? "Hoje" : NOME_DIA[dataDe(dP).getDay()]} · {fmtDate(dP)}{mont ? " · " + mont : ""} — conta cada O.S. uma vez; atualiza sozinho a cada minuto</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {caixa(l.length - and - fin, "a realizar", "#64748b")}
+            {caixa(and, "🔧 em andamento", "#d97706")}
+            {caixa(fin, "✅ finalizadas pelo montador", "#16a34a")}
+            {caixa(l.length, "no total do dia", "#2b5aa8")}
+          </div>
+        </div>;
+      })()}
 
       {exact === null ? <div className="empty">Carregando o calendário…</div>
       : modo === "dia" ? (
@@ -889,6 +923,61 @@ export function MtFinalizados() {
           <div className="dir"><SeloClasse c={x.classe} /><div style={{ fontWeight: 800, fontSize: 12, color: cor, marginTop: 4 }}>{txt}</div></div>
         </div>;
       })}</div>}
+    {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
+  </section>;
+}
+
+/* ═══════════════ 🔎 BUSCAR CLIENTE — todas as O.S. de montagem, com a situação de cada uma */
+const SIT: Record<string, [string, string]> = {
+  a_agendar: ["⏳ A agendar", "var(--ink-soft)"], agendada: ["📅 Agendada", "var(--primary)"], andamento: ["🔧 Em andamento", "#b45309"],
+  montada: ["✅ Montada · análise/pagamento", "var(--st-concluida)"], finalizada: ["🏁 Finalizada", "var(--st-concluida)"],
+  assistencia: ["🛠 Assistência / peça", "#d97706"], rejeitada: ["✗ Rejeitada", "#c0392b"], cancelada: ["Cancelada / saiu", "var(--ink-faint)"],
+};
+export function MtBuscar() {
+  const { toast } = useApp() as any;
+  const [q, setQ] = useState("");
+  const [filtro, setFiltro] = useState("todos");
+  const [lista, setLista] = useState<any[] | null>(null);
+  const [cont, setCont] = useState<Record<string, number>>({});
+  const [ficha, setFicha] = useState<number | null>(null);
+  const carregar = async () => {
+    setLista(null);
+    try { setLista(await A.mtBuscar(q, filtro, q ? 150 : 80) || []); } catch (e: any) { toast(e.message); setLista([]); }
+  };
+  useEffect(() => { A.mtBuscarContagem().then(c => setCont(c || {})).catch(() => {}); }, []);
+  useEffect(() => { const t = setTimeout(carregar, q ? 400 : 0); return () => clearTimeout(t); }, [q, filtro]);
+  const total = Object.values(cont).reduce((a, b) => a + Number(b || 0), 0);
+  const ETQ: Record<string, string> = { ASSEMBLE_PENDING_SCHEDULE: "pendente de agendamento", ASSEMBLE_PENDING: "aguardando montagem", ASSEMBLE_WAITING_ANALYSIS: "aguardando análise",
+    ASSEMBLE_REJECTED: "rejeitada", ASSEMBLE_TECHNICAL_ASSISTANCE: "assistência técnica", ASSEMBLE_WAITING_PARTS: "aguardando peça", ASSEMBLE_APPROVED: "aprovada",
+    ASSEMBLE_PAYMENT_APPROVED: "pagamento aprovado", ASSEMBLE_FINALIZED: "finalizada", ASSEMBLE_CANCELLED: "cancelada" };
+  return <section className="view active" id="view-mt-buscar">
+    <div className="view-head"><div><h2>🔎 Buscar cliente</h2>
+      <p>Todas as O.S. de montagem, em qualquer situação. Busque pelo <b>nº da O.S.</b> (o do Exact ou o interno), <b>venda</b>, <b>nome</b>, <b>telefone</b> ou <b>CPF</b>. Clique para abrir a ficha.</p></div></div>
+    <div className="toolbar">
+      <div className="search"><input autoFocus placeholder="O.S., venda, nome, telefone ou CPF" value={q} onChange={e => setQ(e.target.value)} /></div>
+      <button className="btn sm" onClick={carregar}>↻ Atualizar</button>
+    </div>
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "4px 0 12px" }}>
+      <button className={"btn sm" + (filtro === "todos" ? "" : " ghost")} onClick={() => setFiltro("todos")}>Todas {total ? "· " + total : ""}</button>
+      {Object.entries(SIT).map(([k, [l]]) => <button key={k} className={"btn sm" + (filtro === k ? "" : " ghost")} onClick={() => setFiltro(k)}>{l}{cont[k] ? " · " + cont[k] : ""}</button>)}
+    </div>
+    {lista === null ? <div className="empty">Buscando…</div>
+      : !lista.length ? <div className="empty"><div className="big">Nada encontrado</div>{q ? "Confira o número ou tente pelo nome do cliente." : "Nenhuma O.S. nesta situação."}</div>
+      : <>{!q && <div className="hint" style={{ marginBottom: 6 }}>Mostrando as {lista.length} mais recentes{filtro !== "todos" ? " desta situação" : ""}. Digite para achar qualquer uma.</div>}
+        <div className="list">{lista.map((x: any) => {
+        const [txt, cor] = SIT[x.situacao] || [x.situacao, "var(--ink-faint)"];
+        return <div key={x.os} className="cli-row" onClick={() => setFicha(x.os)} style={{ borderLeft: "4px solid " + (COR[x.classe] || "transparent") }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="nome">{x.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {x.numero}{x.numero !== x.os ? " (" + x.os + ")" : ""}{x.venda ? " · venda " + x.venda : ""}</small></div>
+            <div className="meta">
+              {x.dias?.length ? <>📅 <b>{faixa(x.dias)}</b>{x.hora ? " às " + String(x.hora).slice(11, 16) : ""} · 🧰 {x.montador || "—"}{x.agendadoPor ? " · agendou " + x.agendadoPor : ""}</> : "sem agendamento no 360"}
+              {x.iniciado && !x.concluido ? " · 🔧 iniciada " + fmtDateTime(x.iniciado) : ""}{x.concluido ? " · ✅ montador finalizou " + fmtDateTime(x.concluido) : ""}
+            </div>
+            <div className="meta">{x.cidade || "—"} · {TIPO[x.tipo] || x.tipo} · ⏱ {x.horas} h · {fmtMoeda(x.valor)} · Exact: <b>{ETQ[x.status] || x.status}</b>{x.pai ? " · assistência da O.S. " + x.pai : ""}</div>
+          </div>
+          <div className="dir"><SeloClasse c={x.classe} /><div style={{ fontWeight: 800, fontSize: 12, color: cor, marginTop: 4 }}>{txt}</div></div>
+        </div>;
+      })}</div></>}
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
   </section>;
 }

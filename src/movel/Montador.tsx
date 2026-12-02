@@ -9,7 +9,8 @@
 // Próxima etapa: finalizar a montagem com fotos e GPS, e abrir assistência por aqui.
 import { useEffect, useState } from "react";
 import { useApp } from "../estado";
-import { A } from "../lib/acoes";
+import { A, comprimir } from "../lib/acoes";
+import { sb } from "../lib/supabase";
 import { FotoViewer } from "../comp/Fotos";
 
 const COR: Record<string, string> = { projetado: "#7a5bb5", pronta: "#1f9c7a", misto: "#b45309" };
@@ -23,6 +24,8 @@ const AZ = "#2b5aa8", VD = "#1F6B3E";
 const hojeIso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const dataBR = (d: string) => d ? String(d).slice(8, 10) + "/" + String(d).slice(5, 7) : "";
 const hora = (t: string) => t ? String(t).slice(11, 16) : "";
+const dataLocal = (iso: string) => iso ? new Date(new Date(iso).getTime() - 3 * 3600e3).toISOString().slice(0, 10) : "";
+const horaLocal = (iso: string) => iso ? new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "";
 const dig = (x: any) => String(x || "").replace(/\D/g, "");
 const tel = (x: any) => { const d = dig(x); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : String(x || ""); };
 const moeda = (v: any) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -54,14 +57,195 @@ function Rota({ endereco }: { endereco: string }) {
   </div>;
 }
 
+/** localização do celular, se ele deixar (8 s no máximo); sem permissão, segue sem */
+function pegarGps(): Promise<{ lat: number; lng: number; prec: number } | null> {
+  return new Promise(res => {
+    if (!navigator.geolocation) return res(null);
+    const t = setTimeout(() => res(null), 9000);
+    navigator.geolocation.getCurrentPosition(p => { clearTimeout(t); res({ lat: p.coords.latitude, lng: p.coords.longitude, prec: p.coords.accuracy }); },
+      () => { clearTimeout(t); res(null); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+  });
+}
+
+/** sobe uma foto do celular para o 360 (bucket "montagem", pasta do próprio usuário) e devolve o caminho */
+async function subirFoto(uid: string, os: number, pasta: string, file: File): Promise<string> {
+  const blob = (await comprimir(file)) || file;
+  const path = `campo/${uid}/${os}/${pasta}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+  const { error } = await sb.storage.from("montagem").upload(path, blob, { contentType: "image/jpeg", upsert: false });
+  if (error) throw new Error("A foto não subiu: " + error.message);
+  return path;
+}
+async function linksDe(paths: string[]): Promise<Record<string, string>> {
+  if (!paths.length) return {};
+  const { data } = await sb.storage.from("montagem").createSignedUrls(paths, 3600);
+  const m: Record<string, string> = {}; (data || []).forEach((x: any) => { if (x.signedUrl) m[x.path] = x.signedUrl; });
+  return m;
+}
+
+/** fotos tiradas agora: botão de câmera + miniaturas (toque para ver; ✕ para tirar enquanto não finalizou) */
+function FotosCampo({ paths, links, onAdd, onRemover, travado, titulo }: { paths: string[]; links: Record<string, string>; onAdd: (f: FileList) => void; onRemover?: (p: string) => void; travado?: boolean; titulo: string }) {
+  const [ver, setVer] = useState<number | null>(null);
+  const lista = paths.map(p => ({ url: links[p] || "", nome: p.split("/").pop() }));
+  return <div>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+      {paths.map((p, i) => <div key={p} style={{ position: "relative" }}>
+        {links[p] ? <img src={links[p]} onClick={() => setVer(i)} style={{ width: 84, height: 84, objectFit: "cover", borderRadius: 10, border: "1px solid var(--line)", cursor: "zoom-in" }} />
+          : <div style={{ width: 84, height: 84, borderRadius: 10, background: "var(--surface-2)", display: "grid", placeItems: "center" }}>…</div>}
+        {!travado && onRemover && <button onClick={() => onRemover(p)} style={{ position: "absolute", top: -6, right: -6, width: 24, height: 24, borderRadius: 12, border: 0, background: "#c0392b", color: "#fff", fontWeight: 900, cursor: "pointer" }}>✕</button>}
+      </div>)}
+      {!travado && <label style={{ width: 84, height: 84, borderRadius: 10, border: "2px dashed var(--line)", display: "grid", placeItems: "center", cursor: "pointer", textAlign: "center", fontSize: 12, fontWeight: 800, color: "var(--ink-soft)" }}>
+        📷<br />{titulo}
+        <input type="file" accept="image/*" capture="environment" multiple style={{ display: "none" }} onChange={e => { if (e.target.files?.length) onAdd(e.target.files); e.target.value = ""; }} />
+      </label>}
+    </div>
+    {ver !== null && <FotoViewer fotos={lista} inicio={ver} onFechar={() => setVer(null)} />}
+  </div>;
+}
+
+/** os dois botões grandes do montador: Iniciar e Finalizar */
+function Execucao({ os, mudou }: { os: number; mudou?: () => void }) {
+  const { toast } = useApp() as any;
+  const { R } = useApp() as any;
+  const [x, setX] = useState<any>(undefined);
+  const [indo, setIndo] = useState("");
+  const [fotos, setFotos] = useState<string[]>([]);
+  const [links, setLinks] = useState<Record<string, string>>({});
+  const ler = () => A.mtMinhaExecucao(os).then(r => setX(r || null)).catch(() => setX(null));
+  const lerFotos = async () => { try { const l = (await A.mtMinhasFotos(os) || []).map((f: any) => f.path); setFotos(l); setLinks(await linksDe(l)); } catch { /* sem fotos */ } };
+  useEffect(() => { ler(); lerFotos(); }, [os]);
+  // enquanto o Exact não responde, confere sozinho
+  useEffect(() => { if (x?.exact !== "enviando") return; const t = setTimeout(ler, 4000); return () => clearTimeout(t); }, [x]);
+  const addFotos = async (fl: FileList) => {
+    setIndo("Enviando " + fl.length + " foto(s)…");
+    try {
+      for (const f of Array.from(fl)) { const p = await subirFoto(R.currentUserId, os, hojeIso(), f); await A.mtFotoAdd(os, p, f.name); }
+      await lerFotos();
+    } catch (e: any) { toast(e.message); } finally { setIndo(""); }
+  };
+  const remover = async (p: string) => { try { await A.mtFotoRemover(p); await lerFotos(); } catch (e: any) { toast(e.message); } };
+  const hoje = hojeIso();
+  const deHoje = x && x.dia === hoje ? x : null;
+  const iniciar = async () => {
+    setIndo("Pegando a localização…");
+    const g = await pegarGps();
+    setIndo("Registrando…");
+    try { await A.mtIniciarMontagem(os, g); toast("▶ Montagem iniciada" + (g ? "" : " (sem localização)")); await ler(); mudou?.(); }
+    catch (e: any) { toast(e.message); } finally { setIndo(""); }
+  };
+  const finalizar = async () => {
+    const obs = prompt("Finalizar a montagem?\n\nSe ficou alguma pendência (peça faltando, avaria, cliente pediu algo), escreva aqui. Se está tudo certo, deixe em branco.", "");
+    if (obs === null) return;
+    setIndo("Pegando a localização…");
+    const g = await pegarGps();
+    setIndo("Registrando…");
+    try { await A.mtFinalizarMontagem(os, g, obs); toast("✅ Montagem finalizada"); await ler(); mudou?.(); }
+    catch (e: any) { toast(e.message); } finally { setIndo(""); }
+  };
+  if (x === undefined) return null;
+  const grande = (cor: string): any => ({ ...bt(cor), width: "100%", minHeight: 64, fontSize: 20, borderRadius: 16, boxShadow: "0 4px 14px rgba(0,0,0,.18)" });
+  return <div style={{ ...card, padding: 14 }}>
+    {indo ? <div style={{ textAlign: "center", fontWeight: 800, padding: 12 }}>{indo}</div>
+      : !deHoje?.iniciado_em ? <>
+        <button style={grande("#1f9c4d")} onClick={iniciar}>▶ Iniciar montagem</button>
+        <div style={{ ...suave, fontSize: 12, textAlign: "center", marginTop: 6 }}>Toque quando chegar e começar. A loja fica sabendo na hora.</div>
+      </>
+      : !deHoje.finalizado_em ? <>
+        <div style={{ textAlign: "center", fontWeight: 900, color: "#b45309", marginBottom: 8 }}>🔧 Em andamento desde {horaLocal(deHoje.iniciado_em)}</div>
+        <b>📷 Fotos da montagem pronta</b>
+        <div style={{ ...suave, fontSize: 12 }}>Tire fotos de cada ambiente montado. Sem foto não finaliza — é o que a análise usa para aprovar o pagamento.</div>
+        <FotosCampo paths={fotos} links={links} onAdd={addFotos} onRemover={remover} titulo="Tirar foto" />
+        <button style={{ ...grande(AZ), marginTop: 12, opacity: fotos.length ? 1 : .45 }} disabled={!fotos.length} onClick={finalizar}>
+          ✅ Finalizar montagem{fotos.length ? " (" + fotos.length + " foto" + (fotos.length > 1 ? "s" : "") + ")" : ""}</button>
+      </>
+      : <div style={{ textAlign: "center", fontWeight: 900, color: "var(--st-concluida)", fontSize: 17 }}>
+        ✅ Montagem finalizada às {horaLocal(deHoje.finalizado_em)}
+        <div style={{ ...suave, fontWeight: 600, fontSize: 12.5, marginTop: 6 }}>
+          {deHoje.exact === "ok" ? "Fotos enviadas · a O.S. foi para Aguardando análise ✓"
+            : deHoje.exact === "enviando" ? "⏳ Enviando as fotos para a análise…"
+            : deHoje.exact === "erro" ? <span style={{ color: "#c0392b" }}>A loja vai conferir o envio das fotos.</span>
+            : "A loja recebeu o aviso da finalização."}</div>
+        {fotos.length > 0 && <FotosCampo paths={fotos} links={links} onAdd={() => {}} travado titulo="" />}
+      </div>}
+  </div>;
+}
+
+/** o montador pede assistência / peça / avisa avaria — com produto, descrição e fotos */
+function PedirAssistencia({ os, produtos }: { os: number; produtos: any[] }) {
+  const { R, toast } = useApp() as any;
+  const [aberto, setAberto] = useState(false);
+  const [tipo, setTipo] = useState<"assistencia" | "peca" | "avaria">("peca");
+  const [produto, setProduto] = useState("");
+  const [desc, setDesc] = useState("");
+  const [fotos, setFotos] = useState<string[]>([]);
+  const [links, setLinks] = useState<Record<string, string>>({});
+  const [indo, setIndo] = useState("");
+  const add = async (fl: FileList) => {
+    setIndo("Enviando foto(s)…");
+    try { const novos: string[] = []; for (const f of Array.from(fl)) novos.push(await subirFoto(R.currentUserId, os, "assistencia", f));
+      const todas = [...fotos, ...novos]; setFotos(todas); setLinks(await linksDe(todas)); }
+    catch (e: any) { toast(e.message); } finally { setIndo(""); }
+  };
+  const enviar = async () => {
+    if (!desc.trim()) { toast("Escreva o que aconteceu"); return; }
+    setIndo("Enviando…");
+    try { await A.mtAssistAbrir(os, tipo, produto, desc, fotos); toast("🛠 Pedido enviado para a assistência"); setAberto(false); setDesc(""); setFotos([]); setProduto(""); }
+    catch (e: any) { toast(e.message); } finally { setIndo(""); }
+  };
+  if (!aberto) return <button style={{ ...bt("#b45309", false), width: "100%", marginBottom: 10 }} onClick={() => setAberto(true)}>🛠 Abrir assistência / pedir peça</button>;
+  return <div style={{ ...card, borderLeft: "4px solid #b45309" }}>
+    <b>🛠 Abrir assistência</b>
+    <div className="mv-seg" style={{ marginTop: 8 }}>{([["peca", "Peça faltando"], ["avaria", "Avaria / defeito"], ["assistencia", "Outra assistência"]] as [any, string][]).map(([k, l]) =>
+      <button key={k} className={tipo === k ? "on" : ""} onClick={() => setTipo(k)}>{l}</button>)}</div>
+    <select value={produto} onChange={e => setProduto(e.target.value)} style={{ width: "100%", minHeight: 42, marginTop: 8 }}>
+      <option value="">Qual produto? (opcional)</option>
+      {produtos.map((p: any, i: number) => <option key={i} value={p.nome}>{p.nome}</option>)}
+    </select>
+    <textarea value={desc} onChange={e => setDesc(e.target.value)} rows={3} placeholder="O que aconteceu? Ex.: faltou a porta do armário 2 · lateral chegou riscada"
+      style={{ width: "100%", marginTop: 8, fontSize: 15, padding: 8, borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)" }} />
+    <FotosCampo paths={fotos} links={links} onAdd={add} onRemover={p => setFotos(f => f.filter(x => x !== p))} titulo="Foto do problema" />
+    {indo ? <div style={{ fontWeight: 800, marginTop: 8 }}>{indo}</div>
+      : <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+        <button style={bt("#b45309")} onClick={enviar}>Enviar para a assistência</button>
+        <button style={{ ...bt("var(--ink-soft)", false), flex: "0 0 auto" }} onClick={() => setAberto(false)}>Cancelar</button>
+      </div>}
+    <div style={{ ...suave, fontSize: 12, marginTop: 6 }}>A equipe de assistência recebe na hora e abre o ticket de assistência no Exact.</div>
+  </div>;
+}
+
 /** a ficha da O.S. por cima do app */
-export function FichaMontador({ os, fechar }: { os: number; fechar: () => void }) {
+export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () => void; mudou?: () => void }) {
   const [d, setD] = useState<any>(null);
   const [erro, setErro] = useState("");
   const [foto, setFoto] = useState<number | null>(null);
+  const [arq, setArq] = useState<any>(null);
+  const [buscando, setBuscando] = useState(false);
+  const [vendo, setVendo] = useState<any>(null);
   useEffect(() => { A.mtMinhaOs(os).then(setD).catch((e: any) => setErro(e.message)); }, [os]);
-  const fotos = (d?.fotos || []).filter((x: any) => !/pdf/i.test(x.mime || ""));
-  const pdfs = (d?.fotos || []).filter((x: any) => /pdf/i.test(x.mime || ""));
+  // o projeto (imagens e desenhos da venda): a mesma busca da tela do escritório, sem o orçamento
+  const buscarProjeto = async () => {
+    setBuscando(true);
+    try {
+      for (let volta = 0; volta < 4; volta++) {
+        const req = await A.mtMeusArquivos(os);
+        let r: any = null;
+        for (let i = 0; i < 80 && !r; i++) { await new Promise(s => setTimeout(s, 2000)); r = await A.mtMeusArquivosResultado(req); }
+        if (!r) { setArq((a: any) => a || { erro: "O Exact demorou demais" }); return; }
+        if (r.erro) { setArq((a: any) => a || { erro: r.erro }); return; }
+        setArq(r);
+        if (!Number(r.faltam)) return;
+      }
+    } catch (e: any) { setArq((a: any) => a || { erro: e.message }); } finally { setBuscando(false); }
+  };
+  useEffect(() => { if (d?.venda && !arq) buscarProjeto(); }, [d?.venda]);
+  const ehPdf = (x: any) => /pdf/i.test(x?.mime || "") || /\.pdf($|\?)/i.test(x?.url || "");
+  const fotos = [...(arq?.imagens || []), ...(d?.fotos || [])].filter((x: any) => x?.url && !ehPdf(x));
+  const pdfs = [...(arq?.outros || []).filter((x: any) => x.mime === "application/pdf"), ...(d?.fotos || []).filter(ehPdf)]
+    .sort((a: any, b: any) => (/imagem|imagens|projeto/i.test(b.nome) ? 1 : 0) - (/imagem|imagens|projeto/i.test(a.nome) ? 1 : 0));
+  useEffect(() => { if (!vendo && pdfs.length) setVendo(pdfs[0]); }, [arq]);
+  const ag = d?.agendamento;
+  const diasAg: string[] = (ag?.dias?.length ? ag.dias : d?.dias) || [];
+  const horaDe = (dia: string) => { const h = (d?.horarios || []).find((x: any) => dataLocal(x.inicio) === dia);
+    return h ? horaLocal(h.inicio) + (h.fim ? " às " + horaLocal(h.fim) : "") : ag?.hora && String(ag.hora).slice(0, 10) === dia ? String(ag.hora).slice(11, 16) : ag?.hora ? String(ag.hora).slice(11, 16) : ""; };
   return <div style={{ position: "fixed", inset: 0, background: "var(--bg)", zIndex: 300, overflow: "auto" }}>
     <div style={{ position: "sticky", top: 0, background: "#15233f", color: "#fff", padding: "12px 14px", display: "flex", alignItems: "center", gap: 10, zIndex: 2 }}>
       <button onClick={fechar} style={{ background: "none", border: 0, color: "#fff", fontSize: 24, cursor: "pointer", lineHeight: 1 }}>‹</button>
@@ -69,6 +253,16 @@ export function FichaMontador({ os, fechar }: { os: number; fechar: () => void }
     </div>
     <div style={{ padding: 12, maxWidth: 640, margin: "0 auto" }}>
       {erro ? <div style={card}>{erro}</div> : !d ? <div style={card}>Carregando…</div> : <>
+        <div style={{ ...card, borderLeft: "5px solid var(--primary)", background: "var(--surface)" }}>
+          <b>📅 Seu agendamento</b>
+          {diasAg.length ? diasAg.map(dia => <div key={dia} style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 6 }}>
+            <span style={{ fontSize: 20, fontWeight: 900, color: "var(--primary)" }}>{dataBR(dia)}</span>
+            <span style={{ ...suave, textTransform: "capitalize" }}>{nomeDia(dia)}</span>
+            <span style={{ marginLeft: "auto", fontSize: 18, fontWeight: 900 }}>{horaDe(dia) ? "🕗 " + horaDe(dia) : ""}</span>
+          </div>) : <div style={{ ...suave, marginTop: 4 }}>Data ainda não definida.</div>}
+          <div style={{ ...suave, fontSize: 12.5, marginTop: 6 }}>⏱ {ag?.horas || d.horas} h de montagem{ag?.por ? " · agendado por " + ag.por : ""}{ag?.em ? " em " + dataBR(ag.em) : ""}</div>
+        </div>
+        <Execucao os={os} mudou={mudou} />
         <div style={card}>
           <div style={{ fontSize: 19, fontWeight: 900 }}>{d.cliente}</div>
           <div style={suave}>{d.venda ? "venda " + d.venda + " · " : ""}{CLASSE[d.classe] || ""} · ⏱ {d.horas} h</div>
@@ -89,19 +283,31 @@ export function FichaMontador({ os, fechar }: { os: number; fechar: () => void }
           </div>)}
           {!(d.produtos || []).length && <div style={{ ...suave, marginTop: 6 }}>O Exact não trouxe a lista de produtos.</div>}
         </div>
-        {(fotos.length > 0 || pdfs.length > 0) && <div style={card}>
-          <b>📷 Fotos e anexos</b>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+        <div style={card}>
+          <b>🖼 O projeto {d.venda ? <span style={{ ...suave, fontWeight: 400, fontSize: 12.5 }}>· venda {d.venda}</span> : null}</b>
+          {fotos.length > 0 && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
             {fotos.map((f: any, i: number) => <img key={i} src={f.url} alt={f.nome} loading="lazy" onClick={() => setFoto(i)}
-              style={{ width: 96, height: 96, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)", cursor: "zoom-in" }} />)}
-            {pdfs.map((f: any, i: number) => <a key={"p" + i} href={f.url} target="_blank" rel="noreferrer" style={bt(AZ, false)}>📄 {f.nome}</a>)}
-          </div>
-        </div>}
+              style={{ width: 104, height: 104, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)", cursor: "zoom-in" }} />)}
+          </div>}
+          {pdfs.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+            {pdfs.map((f: any, i: number) => <button key={"p" + i} onClick={() => setVendo(vendo?.url === f.url ? null : f)}
+              style={{ ...bt(AZ, vendo?.url === f.url), flex: "0 0 auto", fontSize: 13 }}>📄 {f.nome}</button>)}
+          </div>}
+          {vendo && <div style={{ marginTop: 8 }}>
+            <iframe src={vendo.url} title={vendo.nome} style={{ width: "100%", height: 420, border: "1px solid var(--line)", borderRadius: 10, background: "#fff" }} />
+            <a href={vendo.url} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>Abrir {vendo.nome} em tela cheia</a>
+          </div>}
+          {!d.venda && !fotos.length ? <div style={{ ...suave, marginTop: 6 }}>Esta O.S. não tem venda ligada, então não há projeto anexado.</div>
+            : arq?.erro && !fotos.length && !pdfs.length ? <div style={{ marginTop: 6 }}>{arq.erro} <button style={{ ...bt(AZ, false), flex: "0 0 auto" }} onClick={() => { setArq(null); buscarProjeto(); }}>Tentar de novo</button></div>
+            : buscando && !fotos.length && !pdfs.length ? <div style={{ ...suave, marginTop: 6 }}>⏳ Trazendo as imagens do projeto… na primeira vez demora um pouco.</div>
+            : !buscando && !fotos.length && !pdfs.length ? <div style={{ ...suave, marginTop: 6 }}>Esta venda não tem imagem nem desenho anexado.</div>
+            : buscando ? <div style={{ ...suave, fontSize: 12, marginTop: 6 }}>trazendo o resto…</div> : null}
+        </div>
         <div style={card}>
           <b>💰 O que você recebe por esta O.S.</b>
           <div style={{ fontSize: 24, fontWeight: 900, marginTop: 4 }}>{moeda(d.valor)}</div>
         </div>
-        <div style={{ ...card, ...suave }}>Em breve: <b>finalizar a montagem</b> com fotos e localização, e <b>abrir assistência</b> por aqui.</div>
+        <PedirAssistencia os={os} produtos={d.produtos || []} />
       </>}
     </div>
     {foto !== null && <FotoViewer fotos={fotos.map((f: any) => ({ url: f.url, nome: f.nome }))} inicio={foto} onFechar={() => setFoto(null)} />}
@@ -111,15 +317,67 @@ export function FichaMontador({ os, fechar }: { os: number; fechar: () => void }
 /* ═══════════════ 📅 AGENDA */
 export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
   const { toast } = useApp() as any;
+  const [modo, setModo] = useState<"lista" | "mes">("lista");
   const [dias, setDias] = useState(7);
   const [d, setD] = useState<any>(null);
   const [erro, setErro] = useState("");
-  const carregar = () => { setErro(""); A.mtMinhasMontagens(hojeIso(), null, dias).then(setD).catch((e: any) => setErro(e.message)); };
-  useEffect(() => { carregar(); const t = setInterval(carregar, 5 * 60e3); return () => clearInterval(t); }, [dias]);
+  const [mes, setMes] = useState(hojeIso().slice(0, 7));
+  const [diaSel, setDiaSel] = useState(hojeIso());
+  const iniMes = mes + "-01";
+  const fimMes = (() => { const x = new Date(iniMes + "T12:00"); x.setMonth(x.getMonth() + 1, 0); return x.toISOString().slice(0, 10); })();
+  const carregar = () => { setErro(""); (modo === "mes" ? A.mtMinhasMontagens(iniMes, fimMes) : A.mtMinhasMontagens(hojeIso(), null, dias)).then(setD).catch((e: any) => setErro(e.message)); };
+  useEffect(() => {
+    carregar(); const t = setInterval(carregar, 5 * 60e3);
+    const f = () => carregar(); window.addEventListener("mt-execucao", f);
+    return () => { clearInterval(t); window.removeEventListener("mt-execucao", f); };
+  }, [dias, modo, mes]);
   const itens: any[] = d?.itens || [];
   const porDia: Record<string, any[]> = {};
   itens.forEach(x => (porDia[x.dia] = porDia[x.dia] || []).push(x));
+  const cartao = (x: any, i: number) => <div key={x.os + "-" + i} style={{ ...card, borderLeft: "5px solid " + (COR[x.classe] || "var(--ink-faint)"), cursor: x.temFicha ? "pointer" : "default" }}
+    onClick={() => { if (x.temFicha) abrir(x.os); else toast("O 360 ainda não tem a ficha desta O.S. — veja no Exact."); }}>
+    <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
+      <b style={{ fontSize: 15, color: "var(--primary)" }}>{hora(x.inicio)}{x.fim ? "–" + hora(x.fim) : ""}</b>
+      <span style={{ ...suave, fontSize: 12 }}>O.S. {x.numero} · ⏱ {x.horas ?? "?"} h</span>
+    </div>
+    {x.finalizado ? <div style={{ fontSize: 12.5, fontWeight: 900, color: "var(--st-concluida)", marginTop: 4 }}>✅ Finalizada</div>
+      : x.iniciado ? <div style={{ fontSize: 12.5, fontWeight: 900, color: "#b45309", marginTop: 4 }}>🔧 Em andamento</div> : null}
+    <div style={{ fontSize: 16, fontWeight: 900, marginTop: 4 }}>{x.cliente}</div>
+    <div style={{ fontSize: 13.5, marginTop: 2 }}>📍 {x.endereco || "—"}</div>
+  </div>;
+  if (modo === "mes") {
+    const porD: Record<string, any[]> = {};
+    itens.forEach(x => (porD[x.dia] = porD[x.dia] || []).push(x));
+    const g0 = new Date(iniMes + "T12:00"); const pad = (g0.getDay() + 6) % 7;
+    const nDias = Number(fimMes.slice(8, 10));
+    const celulas = [...Array(pad).fill(null), ...Array.from({ length: nDias }, (_, i) => mes + "-" + String(i + 1).padStart(2, "0"))];
+    const mudarMes = (k: number) => { const x = new Date(iniMes + "T12:00"); x.setMonth(x.getMonth() + k, 1); setMes(x.toISOString().slice(0, 7)); };
+    return <div style={{ padding: "4px 2px" }}>
+      <Chips v={modo} set={setModo} ops={[["lista", "☰ Lista"], ["mes", "🗓 Calendário"]]} />
+      <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "4px 0 8px" }}>
+        <button className="mv-voltar" style={{ margin: 0 }} onClick={() => mudarMes(-1)}>‹</button>
+        <b style={{ flex: 1, textAlign: "center", textTransform: "capitalize" }}>{new Date(iniMes + "T12:00").toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</b>
+        <button className="mv-voltar" style={{ margin: 0 }} onClick={() => mudarMes(1)}>›</button>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4 }}>
+        {["seg", "ter", "qua", "qui", "sex", "sáb", "dom"].map(n => <div key={n} style={{ ...suave, fontSize: 11, textAlign: "center", fontWeight: 800 }}>{n}</div>)}
+        {celulas.map((dia, i) => {
+          if (!dia) return <div key={"v" + i} />;
+          const l = porD[dia] || [], n = new Set(l.map(x => x.os)).size, fin = l.filter(x => x.finalizado).length;
+          const sel = dia === diaSel, hj = dia === hojeIso();
+          return <button key={dia} onClick={() => setDiaSel(dia)} style={{ minHeight: 52, borderRadius: 10, border: sel ? "2px solid var(--primary)" : "1px solid var(--line)",
+            background: hj ? "var(--primary-soft, rgba(43,90,168,.1))" : "var(--surface)", color: "var(--ink)", cursor: "pointer", padding: 2 }}>
+            <div style={{ fontWeight: 800, fontSize: 13 }}>{Number(dia.slice(8))}</div>
+            {n > 0 && <div style={{ fontSize: 11, fontWeight: 900, color: fin && fin >= n ? "var(--st-concluida)" : "var(--primary)" }}>{n} 🔧</div>}
+          </button>;
+        })}
+      </div>
+      <div className="mv-sec" style={{ textTransform: "none", fontSize: 14 }}><span style={{ textTransform: "capitalize" }}>{nomeDia(diaSel)}</span> · {dataBR(diaSel)} <i>{(porD[diaSel] || []).length}</i></div>
+      {d === null ? <div style={card}>Carregando…</div> : (porD[diaSel] || []).length ? (porD[diaSel] || []).map(cartao) : <div style={{ ...card, ...suave }}>Nada marcado neste dia.</div>}
+    </div>;
+  }
   return <div style={{ padding: "4px 2px" }}>
+    <Chips v={modo} set={setModo} ops={[["lista", "☰ Lista"], ["mes", "🗓 Calendário"]]} />
     <Chips v={dias} set={setDias} ops={[[1, "Hoje"], [7, "7 dias"], [15, "15 dias"]]} />
     {erro ? <div style={card}>{erro}</div>
       : !d ? <div style={card}>Carregando suas montagens…</div>
@@ -135,6 +393,9 @@ export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
             <b style={{ fontSize: 15, color: "var(--primary)" }}>{hora(x.inicio)}{x.fim ? "–" + hora(x.fim) : ""}</b>
             <span style={{ ...suave, fontSize: 12 }}>O.S. {x.numero} · ⏱ {x.horas ?? "?"} h</span>
           </div>
+          {x.finalizado ? <div style={{ fontSize: 12.5, fontWeight: 900, color: "var(--st-concluida)", marginTop: 4 }}>✅ Finalizada</div>
+            : x.iniciado ? <div style={{ fontSize: 12.5, fontWeight: 900, color: "#b45309", marginTop: 4 }}>🔧 Em andamento</div>
+            : x.dia === hojeIso() && x.temFicha ? <div style={{ fontSize: 12.5, fontWeight: 800, color: "#1f9c4d", marginTop: 4 }}>▶ Toque para abrir e iniciar</div> : null}
           <div style={{ fontSize: 17, fontWeight: 900, marginTop: 4 }}>{x.cliente}</div>
           <div style={{ fontSize: 14, marginTop: 4, lineHeight: 1.35 }}>📍 {x.endereco || "—"}</div>
           {x.tipo && x.tipo !== "normal" && <div style={{ fontSize: 12, fontWeight: 800, color: "#a67c00", marginTop: 4 }}>🛠 {x.tipo === "assistencia" ? "Assistência" : "Avulsa"}</div>}
@@ -251,5 +512,44 @@ export function MontAssistencias({ abrir }: { abrir: (os: number) => void }) {
       {x.motivo && <div style={{ fontSize: 13.5, marginTop: 4 }}>{x.motivo}</div>}
     </div>) : <div style={{ ...card, ...suave }}>Nenhuma assistência aberta das suas montagens. 👏</div>}
     {feitas.length > 0 && <><div className="mv-sec">Últimos 30 dias <i>{feitas.length}</i></div>{feitas.reverse().map(linha)}</>}
+  </div>;
+}
+
+/* ═══════════════ 📊 PAINEL DO MONTADOR */
+export function MontPainel({ ir }: { ir: (aba: string) => void }) {
+  const [d, setD] = useState<any>(null);
+  const [erro, setErro] = useState("");
+  useEffect(() => { A.mtMeuPainel().then(setD).catch((e: any) => setErro(e.message)); }, []);
+  if (erro) return <div style={card}>{erro}</div>;
+  if (!d) return <div style={card}>Carregando seu painel…</div>;
+  if (!d.montador) return <div style={card}>Seu usuário ainda não está ligado a um montador. Fale com a Gestão.</div>;
+  const k = (n: any, t: string, cor = "var(--ink)", sub?: string, onClick?: () => void) => <div onClick={onClick} style={{ ...card, marginBottom: 0, cursor: onClick ? "pointer" : "default" }}>
+    <div style={{ fontSize: 24, fontWeight: 900, color: cor, lineHeight: 1.1 }}>{n}</div>
+    <div style={{ fontSize: 12.5, fontWeight: 700 }}>{t}</div>{sub && <div style={{ ...suave, fontSize: 11.5 }}>{sub}</div>}</div>;
+  const g = (c: any[]) => <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>{c}</div>;
+  const nomeMes = new Date().toLocaleDateString("pt-BR", { month: "long" });
+  const dif = Number(d.mes.valor) - Number(d.mesAnterior.valor);
+  const ST: Record<string, string> = { ASSEMBLE_PENDING_SCHEDULE: "voltou para você · a agendar", ASSEMBLE_WAITING_PARTS: "aguardando peça", ASSEMBLE_TECHNICAL_ASSISTANCE: "com a assistência técnica", ASSEMBLE_PENDING: "agendada" };
+  return <div style={{ padding: "4px 2px" }}>
+    <div className="mv-sec">Hoje</div>
+    {g([k(d.hoje.total - d.hoje.andamento - d.hoje.finalizadas, "a fazer", "var(--primary)", undefined, () => ir("magenda")),
+        k(d.hoje.andamento, "🔧 em andamento", "#b45309"), k(d.hoje.finalizadas, "✅ finalizadas", "var(--st-concluida)"), k(d.aFazer.os, "na agenda daqui pra frente", "var(--ink)", moeda(d.aFazer.valor))])}
+    <div className="mv-sec" style={{ textTransform: "none" }}>Seu mês ({nomeMes})</div>
+    {g([k(d.mes.n, "montagens finalizadas", "var(--ink)", moeda(d.mes.valor)),
+        k(d.mes.pagas, "já aprovadas/pagas", "var(--st-concluida)", d.mes.aguardando + " aguardando aprovação"),
+        k(d.mesAnterior.n, "no mês passado", "var(--ink-soft)", moeda(d.mesAnterior.valor)),
+        k((dif >= 0 ? "+" : "") + moeda(dif), "comparado ao mês passado", dif >= 0 ? "var(--st-concluida)" : "#c0392b", undefined, () => ir("mfin"))])}
+    <div className="mv-sec">Assistências</div>
+    {g([k(d.pedidos.total, "pedidas por você no app", "var(--ink)", d.pedidos.abertos + " aguardando a assistência", () => ir("massist")),
+        k(d.assist.voltaram, "voltaram para você", "#c0392b", "prontas para agendar e finalizar", () => ir("massist")),
+        k(d.assist.peca, "aguardando peça", "#b45309"),
+        k(d.assist.tecnica, "com a assistência técnica", "var(--ink-soft)")])}
+    {(d.assist.lista || []).length > 0 && <div style={{ marginTop: 10 }}>
+      {(d.assist.lista || []).map((x: any, i: number) => <div key={i} style={{ ...card, borderLeft: "4px solid " + (x.status === "ASSEMBLE_PENDING_SCHEDULE" ? "#c0392b" : "#d9a400") }}>
+        <b>{x.cliente || "—"}</b>
+        <div style={{ ...suave, fontSize: 12 }}>O.S. {x.numero} · aberta {dataBR(x.criada)} · <b>{ST[x.status] || x.status}</b></div>
+      </div>)}
+      <div style={{ ...suave, fontSize: 12 }}>As que "voltaram para você" já podem ser agendadas: combine com o cliente ou peça para a loja agendar.</div>
+    </div>}
   </div>;
 }

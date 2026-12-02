@@ -117,6 +117,27 @@ export const A = {
   mtMeuFinanceiro: (quinzenas = 8) => rpc<any>("mt_meu_financeiro", { p_quinzenas: quinzenas }),
   mtMeuHistorico: (dias = 90) => rpc<any[]>("mt_meu_historico", { p_dias: dias }),
   mtMinhasAssistencias: () => rpc<any>("mt_minhas_assistencias"),
+  /** o montador marca no app que começou / terminou a montagem (hora + localização, se o celular deixar) */
+  mtIniciarMontagem: (os: number, g: { lat: number; lng: number; prec: number } | null) =>
+    rpc<any>("mt_iniciar_montagem", { p_os: os, p_lat: g?.lat ?? null, p_lng: g?.lng ?? null, p_prec: g?.prec ?? null }),
+  mtFinalizarMontagem: (os: number, g: { lat: number; lng: number; prec: number } | null, obs = "") =>
+    rpc<any>("mt_finalizar_montagem", { p_os: os, p_lat: g?.lat ?? null, p_lng: g?.lng ?? null, p_prec: g?.prec ?? null, p_obs: obs }),
+  mtMinhaExecucao: (os: number) => rpc<any>("mt_minha_execucao", { p_os: os }),
+  mtFotoAdd: (os: number, path: string, nome = "") => rpc<any>("mt_foto_add", { p_os: os, p_path: path, p_nome: nome }),
+  mtFotoRemover: (path: string) => rpc("mt_foto_remover", { p_path: path }),
+  mtMinhasFotos: (os: number) => rpc<any[]>("mt_minhas_fotos", { p_os: os }),
+  mtAssistAbrir: (os: number, tipo: "assistencia" | "peca" | "avaria", produto: string, descricao: string, fotos: string[]) =>
+    rpc<any>("mt_assist_abrir", { p_os: os, p_tipo: tipo, p_produto: produto, p_descricao: descricao, p_fotos: fotos }),
+  mtMeuPainel: () => rpc<any>("mt_meu_painel"),
+  mtMeusArquivos: (os: number) => rpc<number>("mt_meus_arquivos", { p_os: os }),
+  mtMeusArquivosResultado: (req: number) => rpc<any>("mt_meus_arquivos_resultado", { p_req: req }),
+  mtBuscar: (q: string, filtro = "todos", lim = 80) => rpc<any[]>("mt_buscar", { p_q: q, p_filtro: filtro, p_lim: lim }),
+  mtBuscarContagem: () => rpc<Record<string, number>>("mt_buscar_contagem"),
+  /** escritório: o que o montador fez no campo nesta O.S. (início/fim, GPS, fotos, pedidos de assistência) */
+  mtCampoOs: (os: number) => rpc<any>("mt_campo_os", { p_os: os }),
+  mtAssistMarcar: (id: number, estado: "aberto" | "no_exact" | "resolvido" | "cancelado", obs = "") => rpc("mt_assist_marcar", { p_id: id, p_estado: estado, p_obs: obs }),
+  /** escritório: o que foi iniciado/finalizado pelos montadores no período */
+  mtExecucoes: (de: string, ate: string) => rpc<any[]>("mt_execucoes", { p_de: de, p_ate: ate }),
 
   medidaObsAdd: (id: string, texto: string) => rpc<{ ok: boolean; idx?: number; status?: string; repetida?: boolean }>("medida_obs_add", { p_id: id, p_texto: texto }),
   /** só a Supervisão de Medidas / Gestão: libera (ou recusa) a observação para quem vai medir */

@@ -45,7 +45,7 @@ import { ConviteNotif, Notificacoes } from "./Notif";
 import { MktClientes, MktGanhos, MktHoje, MktNovo } from "./Marketing";
 import ConsultaProduto from "../telas/ConsultaProduto";
 import AgendaVendedores from "../telas/AgendaVendedores";
-import { FichaMontador, MontAgenda, MontAssistencias, MontFinanceiro, MontHistorico } from "./Montador";
+import { FichaMontador, MontAgenda, MontAssistencias, MontFinanceiro, MontHistorico, MontPainel } from "./Montador";
 import { CartaoMedida, FolhaMedida, MedHoje, MedLista, QuadroTipos, Reembolsos, medDados, porTipo, tipoMedida, SeloTipo, TIPO_CLIENTE } from "./Medidas";
 
 export type Perfil = "montador" | "consultor" | "vendedor" | "gestor" | "gerente" | "marketing" | "medidor" | "dono" | "juridico" | "posvenda" | "produtos";
@@ -110,7 +110,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   const { R, detalheId, modal } = useApp() as any;
   // gerente de anúncios e distribuição (permissão "anuncios", ex.: Lucas Santana): não agenda cliente nem aprova o time
   const gerAnuncios = R.mySetores().includes("anuncios") && !R.ehGestao() && !R.ehProprietario();
-  const abas: [string, string, string][] = perfil === "montador" ? [["magenda", "Agenda", "📅"], ["mfin", "Financeiro", "💰"], ["mhist", "Histórico", "🧾"], ["massist", "Assistências", "🛠"], ["eu", "Eu", "👤"]]
+  const abas: [string, string, string][] = perfil === "montador" ? [["magenda", "Agenda", "📅"], ["mpainel", "Painel", "📊"], ["mfin", "Financeiro", "💰"], ["mhist", "Histórico", "🧾"], ["massist", "Assist.", "🛠"], ["eu", "Eu", "👤"]]
     : perfil === "marketing" ? [["hoje", "Hoje", "☀"], ["clientes", "Clientes", "👥"], ["novo", "Registrar", "＋"], ["ganhos", "Meu mês", "💰"], ["eu", "Eu", "👤"]]
     : perfil === "dono" ? [["resumo", "Ver tudo", "📈"], ["painel", "Resumo", "📊"], ["status", "Status", "🚦"], ...(R.veAnuncios() ? [["anuncios", "Anúncios", "📣"]] as [string, string, string][] : []), ["atend_vend", "Vendedores", "👔"], ["loja", "Loja", "🏬"], ["eu", "Conta", "🔑"]]
     : perfil === "gerente" ? [...(R.temPresenca() ? [["porta", "Novo cliente", "＋"], ["presenca", "Presença", "✅"]] as [string, string, string][] : []), ["hoje", "Hoje", "☀"], ["loja", "Agenda", "🏬"], ["chamar", "Chamar", "📣"], ["chamado", "Chamado", "＋"], ["clientes", "Clientes", "🔎"], ["eu", "Mais", "☰"]]
@@ -159,6 +159,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
       <main className="mv-corpo" key={aba}>
         {aba === abas[0][0] && <ConviteNotif irEu={() => setAba("eu")} />}
         {perfil === "montador" && aba === "magenda" && <MontAgenda abrir={setOsAberta} />}
+        {perfil === "montador" && aba === "mpainel" && <MontPainel ir={setAba} />}
         {perfil === "montador" && aba === "mfin" && <MontFinanceiro />}
         {perfil === "montador" && aba === "mhist" && <MontHistorico />}
         {perfil === "montador" && aba === "massist" && <MontAssistencias abrir={setOsAberta} />}
@@ -210,7 +211,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
         {abas.map(([k, l, ic]) => <button key={k} className={(aba === k ? "on" : "") + (k === "porta" ? " tab-porta" : "")} onClick={() => { setAba(k); if (k === "porta") setNPorta(n => n + 1); }}><span className={"ic" + (k === "novo" ? " mais" : "")}>{ic}</span>{l}{k === "clientes" && pend > 0 && <i className="mv-dot">{pend}</i>}{k === "urgente" && urg > 0 && <i className="mv-dot">{urg}</i>}{k === "acao" && apv > 0 && <i className="mv-dot">{apv}</i>}</button>)}
       </nav>
       {aberto && <Folha id={aberto} fechar={() => setAberto(null)} perfil={perfil} />}
-      {osAberta !== null && <FichaMontador os={osAberta} fechar={() => setOsAberta(null)} />}
+      {osAberta !== null && <FichaMontador os={osAberta} fechar={() => setOsAberta(null)} mudou={() => window.dispatchEvent(new Event("mt-execucao"))} />}
       {detalheId && <Detalhe id={detalheId} />}
       {modal}
     </div>

@@ -3,6 +3,8 @@
 //   remarcar   PUT    /events/assemble/{id}   { start, end, assemblerId }
 //   cancelar   DELETE /events/assemble/{id}   (+ PUT /ticket/assemble/{os} { status: ASSEMBLE_PENDING_SCHEDULE })
 //   finalizar  PUT    /ticket/assemble/{os}   { status: ASSEMBLE_FINALIZED }   ← "montagem realizada pelo cliente"
+//   concluir   POST   /attachments (fotos, fieldReportId) + PUT /ticket/assemble/{os} { status: ASSEMBLE_WAITING_ANALYSIS }
+//              ← montador finalizou no app 360
 // A Agenda de montagem e o Calendário do Exact leem os mesmos eventos (/events/assemble): gravando aqui,
 // aparece nas duas telas e na O.S.
 // Quem decide se pode escrever é o banco (_mt_exact_liberado): mt_exact_escrever ou a O.S. em mt_exact_teste_os.
@@ -65,6 +67,59 @@ Deno.serve(async (req: Request) => {
     const filhos: any = {};
     if (d && typeof d === "object") for (const [k, v] of Object.entries(d)) if (v && typeof v === "object" && !Array.isArray(v)) filhos[k] = resumo(v);
     return json({ http: r.status, topo: resumo(d), filhos });
+  }
+
+  /* ───────── montagem finalizada pelo montador no app 360: fotos como anexo da O.S. e "Aguardando análise" ─────────
+     Anexo: o mesmo POST /attachments (multipart) que a tela do Exact usa — file, referenceType, referenceId, fieldReportId.
+     Status: só muda se TODAS as fotos subiram (O.S. sem foto é rejeitada na análise). */
+  if (b.acao === "concluir") {
+    const exec = Number(b.execucao);
+    const feitos: any[] = [];
+    try {
+      const { data: lib } = await sb.rpc("_mt_exact_liberado", { p_os: os });
+      if (!lib) throw new Error("envio ao Exact desligado para esta O.S.");
+      const { data: fotos, error: ef } = await sb.rpc("_mt_exec_fotos", { p_exec: exec });
+      if (ef) throw new Error(ef.message);
+      const erros: string[] = [];
+      for (const f of (fotos || []) as any[]) {
+        if (f.exact) continue;                         // já subiu numa tentativa anterior
+        try {
+          const { data: blob, error: ed } = await sb.storage.from("montagem").download(f.path);
+          if (ed || !blob) throw new Error("não achei a foto no 360: " + (ed?.message || f.path));
+          const nome = (f.nome && /\.\w{2,4}$/.test(f.nome) ? f.nome : String(f.path).split("/").pop()) || "foto.jpg";
+          const fd = new FormData();
+          fd.append("file", new Blob([await blob.arrayBuffer()], { type: blob.type || "image/jpeg" }), nome);
+          fd.append("referenceType", "ASSEMBLE");
+          fd.append("referenceId", "0");
+          fd.append("fieldReportId", String(os));
+          const r = await fetch(API + "/attachments", { method: "POST", headers: { Authorization: "Bearer " + token }, body: fd });
+          const txt = await r.text();
+          if (!r.ok) throw new Error(`POST /attachments → ${r.status} ${txt.slice(0, 200)}`);
+          let d: any = null; try { d = JSON.parse(txt); } catch { /* sem corpo */ }
+          const idEx = Number((d && typeof d === "object" && "data" in d ? d.data : d)?.id) || 0;
+          await sb.rpc("_mt_exec_foto_ok", { p_foto: f.id, p_exact: idEx || -1 });
+          feitos.push({ op: "foto", id: idEx || null });
+        } catch (x: any) { erros.push(String(x.message || x)); }
+      }
+      if (erros.length) throw new Error("fotos que não subiram: " + erros.join(" | ").slice(0, 600));
+      const antes = await lerTicket(token, os);
+      if (antes.status !== "ASSEMBLE_WAITING_ANALYSIS") {
+        if (!["ASSEMBLE_PENDING", "ASSEMBLE_PENDING_SCHEDULE"].includes(String(antes.status)))
+          throw new Error(`fotos enviadas; no Exact a O.S. está em ${antes.status}, então o status não foi mexido`);
+        await exact(token, "PUT", `/ticket/assemble/${os}`, { status: "ASSEMBLE_WAITING_ANALYSIS" });
+        feitos.push({ op: "status", de: antes.status, para: "ASSEMBLE_WAITING_ANALYSIS" });
+      }
+      const depois = await lerTicket(token, os);
+      const erro = depois.status === "ASSEMBLE_WAITING_ANALYSIS" ? "" : `o Exact respondeu, mas a O.S. ficou em ${depois.status}`;
+      await sb.rpc("_mt_exec_ok", { p_exec: exec, p: { status: depois.status, erro } });
+      await sb.from("exact_log").insert({ tipo: "mt-concluir", ok: !erro, detalhe: JSON.stringify({ os, feitos, status: depois.status, erro }).slice(0, 2000) });
+      return json({ ok: !erro, status: depois.status, feitos });
+    } catch (e: any) {
+      const m = String(e?.message || e).slice(0, 1000);
+      await sb.rpc("_mt_exec_ok", { p_exec: exec, p: { erro: m } });
+      await sb.from("exact_log").insert({ tipo: "mt-concluir", ok: false, detalhe: JSON.stringify({ os, feitos, erro: m }).slice(0, 2000) });
+      return json({ ok: false, erro: m }, 500);
+    }
   }
 
   /* ───────── montagem realizada pelo cliente: finaliza o ticket, sem montador e sem pagamento ───────── */
