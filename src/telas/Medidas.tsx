@@ -339,10 +339,19 @@ function ModalReabrir({ c, fechar }: { c: any; fechar: () => void }) {
     </div>
 
     <div className="field"><label>Quem vai medir</label>
-      <select value={medidor} onChange={e => setMedidor(e.target.value)}>
-        {c.medidorId && <option value={c.medidorId}>{atual} (quem mediu antes)</option>}
-        {R.medidores().filter((u: any) => u.id !== c.medidorId).map((u: any) => <option key={u.id} value={u.id}>{u.nome}</option>)}
-      </select>
+      {/* Consultor externo também mede, e a remedição é trabalho de medida como qualquer outro.
+          Só os três do setor apareciam aqui, então remedição de cliente que um consultor mediu
+          não tinha para quem voltar. Mesma lista de quem direciona a medição na ficha. */}
+      {(() => { const { medidores, consultores } = R.quemMede();
+        const fora = (u: any) => u.id !== c.medidorId;
+        return (
+          <select value={medidor} onChange={e => setMedidor(e.target.value)}>
+            {c.medidorId && <option value={c.medidorId}>{atual} (quem mediu antes)</option>}
+            <optgroup label="Medidores">{medidores.filter(fora).map((u: any) => <option key={u.id} value={u.id}>{u.nome}</option>)}</optgroup>
+            <optgroup label="Consultores externos">{consultores.filter(fora).map((u: any) =>
+              <option key={u.id} value={u.id}>{u.nome}{u.id === (c.tratativa?.medida?.consultorVisita) ? " (fez a visita)" : ""}</option>)}</optgroup>
+          </select>
+        ); })()}
       <div className="hint">Por padrão volta para quem mediu — ele conhece a casa. Troque se fizer sentido.</div>
     </div>
 
