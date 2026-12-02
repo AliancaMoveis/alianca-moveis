@@ -1072,36 +1072,130 @@ function CartaoAnalise({ x, links, mudou }: { x: any; links: Record<string, stri
     {ver !== null && <FotoViewer fotos={fotos} inicio={ver} onFechar={() => setVer(null)} />}
   </div>;
 }
+/** fotos da análise de uma O.S.: as do app do Exact (por produto/categoria) + anexos do ticket */
+function FotosAnaliseOS({ os, exec }: { os: number; exec?: number }) {
+  const [f, setF] = useState<any[] | null>(null); const [anexos, setAnexos] = useState<any[]>([]); const [erro, setErro] = useState("");
+  const [ver, setVer] = useState<number | null>(null); const [conc, setConc] = useState<any>(null);
+  useEffect(() => { (async () => {
+    try {
+      const [req, fi] = await Promise.all([A.mtAnaliseFotos(os), A.mtFicha(os).catch(() => null)]);
+      setAnexos(((fi as any)?.imagens || []).filter((x: any) => x?.url && !/pdf/i.test(x.mime || "")));
+      if (exec) A.mtAnaliseConclusao(exec).then(setConc).catch(() => {});
+      for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 1200)); const r = await A.mtExactResultado(req); if (!r) continue;
+        if (r.erro) { setErro(r.erro); setF([]); return; } setF(r.fotos || []); return; }
+      setErro("O Exact demorou demais"); setF([]);
+    } catch (e: any) { setErro(e.message); setF([]); }
+  })(); }, [os]);
+  const imgs = [...(f || []).filter(x => !/video/.test(x.mime || "")).map(x => ({ url: x.url, nome: x.cat + (x.produto ? " · " + x.produto : "") })),
+    ...anexos.map((x: any) => ({ url: x.url, nome: "Anexo · " + (x.nome || "") }))];
+  const videos = (f || []).filter(x => /video/.test(x.mime || ""));
+  return <div style={{ padding: "8px 0 4px" }}>
+    {conc && <div className="meta" style={{ marginBottom: 6 }}>📋 Checklist assinado por <b>{conc.cliente_nome}</b> · {conc.satisfeito ? "satisfeito(a)" : "não marcou satisfeito"}{conc.assistencia ? " · 🛠 " + conc.assistencia_desc : ""}</div>}
+    {f === null ? <div className="hint">Buscando as fotos no Exact…</div> : erro && !imgs.length ? <div className="aviso-anexo">{erro}</div>
+      : !imgs.length && !videos.length ? <div className="aviso-anexo">Sem fotos nesta O.S.</div>
+      : <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {imgs.map((x, i) => <button key={i} type="button" onClick={() => setVer(i)} title={x.nome} style={{ padding: 0, border: "none", background: "none", cursor: "zoom-in", textAlign: "left" }}>
+          <img src={x.url} loading="lazy" alt="" style={{ width: 150, height: 150, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)", display: "block" }} />
+          <div style={{ fontSize: 11, width: 150, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--ink-soft)" }}>{x.nome}</div></button>)}
+        {videos.map((x, i) => <video key={"v" + i} src={x.url} controls preload="none" style={{ width: 220, height: 150, borderRadius: 8, background: "#000" }} />)}
+      </div>}
+    {ver !== null && <FotoViewer fotos={imgs} inicio={ver} onFechar={() => setVer(null)} />}
+  </div>;
+}
 export function MtAnalise() {
   const { toast } = useApp() as any;
-  const [estado, setEstado] = useState("pendente");
+  const [aba, setAba] = useState<"fila" | "decididas">("fila");
+  const [monts, setMonts] = useState<any[]>([]);
+  const [mont, setMont] = useState("");
+  const [q, setQ] = useState("");
   const [lista, setLista] = useState<any[] | null>(null);
-  const [cont, setCont] = useState<Record<string, number>>({});
-  const [links, setLinks] = useState<Record<string, string>>({});
+  const [sel, setSel] = useState<number[]>([]);
+  const [aberta, setAberta] = useState<number | null>(null);
+  const [ficha, setFicha] = useState<number | null>(null);
+  const [pode, setPode] = useState(false);
+  const [rejeitando, setRejeitando] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  const [indo, setIndo] = useState(false);
+  const [dec, setDec] = useState<any[] | null>(null);
   const carregar = async () => {
-    try {
-      const [l, c] = await Promise.all([A.mtAnaliseLista(estado, 100), A.mtAnaliseContagem()]);
-      setLista(l || []); setCont(c || {});
-      const paths = (l || []).flatMap((x: any) => (x.fotos || []).map((f: any) => f.path));
-      if (paths.length) {
-        const { data } = await sb.storage.from("montagem").createSignedUrls(paths, 3600);
-        const m: Record<string, string> = {}; (data || []).forEach((d: any) => { if (d.signedUrl && d.path) m[d.path] = d.signedUrl; });
-        setLinks(m);
-      }
-    } catch (e: any) { toast(e.message); setLista([]); }
+    try { const [m, l] = await Promise.all([A.mtAnaliseMontadores(), A.mtAnaliseFila(mont, q, 900)]); setMonts(m || []); setLista(l || []); setSel(s => s.filter(id => (l || []).some((x: any) => x.os === id))); }
+    catch (e: any) { toast(e.message); setLista([]); }
   };
-  useEffect(() => { setLista(null); carregar(); const t = setInterval(carregar, 60000); return () => clearInterval(t); }, [estado]);
+  useEffect(() => { sb.rpc("_mt_pode_valor").then(({ data }) => setPode(!!data)); }, []);
+  useEffect(() => { setLista(null); const t = setTimeout(carregar, q ? 400 : 0); return () => clearTimeout(t); }, [mont, q]);
+  useEffect(() => { if (aba !== "decididas") return; const f = () => A.mtAnaliseDecisoes(200).then(setDec).catch(() => {}); f(); const t = setInterval(f, 5000); return () => clearInterval(t); }, [aba]);
+  const total = (monts || []).reduce((s, m) => s + Number(m.n || 0), 0);
+  const selV = (lista || []).filter(x => sel.includes(x.os)).reduce((s, x) => s + Number(x.valor || 0), 0);
+  const decidir = async (acao: "aprovar" | "devolver") => {
+    if (acao === "aprovar" && !confirm(`Aprovar ${sel.length} O.S. (${fmtMoeda(selV)})? No Exact elas vão para "Aguardando aprovação de pagamento".`)) return;
+    setIndo(true);
+    try { const r = await A.mtAnaliseDecidir(sel, acao, motivo); toast((acao === "aprovar" ? "✅ " : "↩️ ") + r.n + " O.S. enviadas ao Exact"); setSel([]); setRejeitando(false); setMotivo(""); await carregar(); setAba("decididas"); }
+    catch (e: any) { toast(e.message); } finally { setIndo(false); }
+  };
+  const RAP = ["Faltam fotos obrigatórias", "Faltou a foto da placa / aprovação do cliente", "Fotos não mostram a montagem completa", "Faltou o checklist assinado", "Montagem com pendência"];
   return <section className="view active" id="view-mt-analise">
-    <div className="view-head"><div><h2>🔍 Análise de montagens</h2>
-      <p>O que o montador finalizou pelo app. Olhe as fotos (clique para ampliar) e <b>aprove</b> — segue para pagamento — ou <b>devolva</b> com a justificativa: o montador recebe o aviso, ajusta e reenvia, e a montagem volta para cá.</p></div></div>
-    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
-      {([["pendente", "⏳ Aguardando análise"], ["devolvida", "↩️ Devolvidas (com o montador)"], ["aprovada", "✅ Aprovadas"], ["todas", "Todas"]] as [string, string][]).map(([k, l]) =>
-        <button key={k} className={"btn sm" + (estado === k ? "" : " ghost")} onClick={() => setEstado(k)}>{l}{k !== "todas" && cont[k] ? " · " + cont[k] : ""}</button>)}
-      <button className="btn sm ghost" onClick={carregar}>↻</button>
+    <div className="view-head"><div><h2>🔍 Análise de montagens <span className="pill">{total} aguardando no Exact</span></h2>
+      <p>A coluna <b>Aguardando análise</b> do Exact (atualiza a cada 30 min). Escolha o montador, abra as fotos e aprove ou rejeite — uma ou várias de uma vez.
+        Aprovar → <b>Aguardando aprovação de pagamento</b> no Exact; rejeitar → <b>Rejeitados</b>, com o motivo no comentário da O.S.{!pode && " Só o gestor aprova e rejeita."}</p></div></div>
+    <div className="subnav" style={{ marginBottom: 10 }}>
+      <button className={aba === "fila" ? "on" : ""} onClick={() => setAba("fila")}>Aguardando análise</button>
+      <button className={aba === "decididas" ? "on" : ""} onClick={() => setAba("decididas")}>Decididas pelo 360</button>
     </div>
-    {lista === null ? <div className="empty">Carregando…</div>
-      : !lista.length ? <div className="empty"><div className="big">{estado === "pendente" ? "Nada aguardando análise" : "Nada aqui"}</div>Quando o montador finalizar pelo app, a montagem aparece aqui com as fotos.</div>
-      : lista.map((x: any) => <CartaoAnalise key={x.exec} x={x} links={links} mudou={carregar} />)}
+    {aba === "decididas" ? (dec === null ? <div className="empty">Carregando…</div> : !dec.length ? <div className="empty">Nenhuma decisão ainda.</div>
+      : <div className="list">{dec.map((x: any, i: number) => <div key={i} className="cli-row" style={{ cursor: "default", borderLeft: "4px solid " + (x.acao === "aprovar" ? "var(--st-concluida)" : "#c0392b") }}>
+        <div style={{ flex: 1 }}><div className="nome">{x.acao === "aprovar" ? "✅ Aprovada" : "↩️ Rejeitada"} · {x.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {x.numero}</small></div>
+          <div className="meta">🧰 {x.montador || "—"} · {fmtMoeda(x.valor)} · {x.por} · {fmtDateTime(x.em)}{x.motivo ? " · " + x.motivo : ""}</div></div>
+        <div className="dir" style={{ fontWeight: 800, fontSize: 12, color: x.exact === "ok" ? "var(--st-concluida)" : x.exact === "erro" ? "#c0392b" : "#b45309" }}>
+          {x.exact === "ok" ? "✓ no Exact" : x.exact === "erro" ? "✗ " + (x.erro || "erro") : "⏳ enviando"}</div>
+      </div>)}</div>)
+    : <div style={{ display: "grid", gridTemplateColumns: "minmax(200px, 260px) 1fr", gap: 14, alignItems: "start" }}>
+      <div className="panel" style={{ padding: 8, maxHeight: "75vh", overflow: "auto" }}>
+        <div onClick={() => setMont("")} className="cli-row" style={{ padding: "6px 8px", fontWeight: mont === "" ? 900 : 500, background: mont === "" ? "var(--surface-2)" : undefined }}>
+          <span style={{ flex: 1 }}>Todos</span><span className="pill">{total}</span></div>
+        {monts.map((m: any) => <div key={m.montador} onClick={() => setMont(m.montador)} className="cli-row" style={{ padding: "6px 8px", fontWeight: mont === m.montador ? 900 : 500, background: mont === m.montador ? "var(--surface-2)" : undefined }}>
+          <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{m.montador}</span><span className="pill">{m.n}</span></div>)}
+      </div>
+      <div>
+        <div className="toolbar" style={{ flexWrap: "wrap" }}>
+          <div className="search"><input placeholder="cliente, O.S. ou venda" value={q} onChange={e => setQ(e.target.value)} /></div>
+          {pode && <>
+            <button className="btn sm ghost" disabled={!lista?.length} onClick={() => setSel(sel.length === (lista || []).length ? [] : (lista || []).map(x => x.os))}>{sel.length && sel.length === (lista || []).length ? "Desmarcar todas" : "Marcar todas" + (mont ? " de " + mont.split(" ")[0] : "")}</button>
+            <button className="btn sm" disabled={!sel.length || indo} style={{ background: "var(--st-concluida)", borderColor: "var(--st-concluida)", color: "#fff" }} onClick={() => decidir("aprovar")}>✅ Aprovar {sel.length || ""}{sel.length ? " · " + fmtMoeda(selV) : ""}</button>
+            <button className="btn sm ghost" disabled={!sel.length || indo} style={{ color: "#c0392b", borderColor: "#c0392b" }} onClick={() => setRejeitando(true)}>↩️ Rejeitar {sel.length || ""}</button>
+          </>}
+          <button className="btn sm ghost" onClick={carregar}>↻</button>
+        </div>
+        {rejeitando && <div className="panel" style={{ marginBottom: 10, borderLeft: "4px solid #c0392b" }}>
+          <b>Rejeitar {sel.length} O.S. — o motivo vai para o comentário de cada uma no Exact{sel.length ? "" : ""}</b>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "6px 0" }}>{RAP.map(r => <button key={r} className="btn sm ghost" onClick={() => setMotivo(m => (m ? m + "; " : "") + r)}>{r}</button>)}</div>
+          <textarea value={motivo} onChange={e => setMotivo(e.target.value)} rows={2} autoFocus placeholder="Motivo da rejeição" style={{ width: "100%", padding: 8, borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)" }} />
+          <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+            <button className="btn" disabled={indo} style={{ background: "#c0392b", borderColor: "#c0392b", color: "#fff" }} onClick={() => decidir("devolver")}>Rejeitar com este motivo</button>
+            <button className="btn ghost" onClick={() => { setRejeitando(false); setMotivo(""); }}>Cancelar</button></div>
+        </div>}
+        {lista === null ? <div className="empty">Carregando…</div> : !lista.length ? <div className="empty"><div className="big">Nada aguardando análise{mont ? " de " + mont : ""}</div></div>
+          : <div className="list">{lista.map((x: any) => <div key={x.os} style={{ borderBottom: "1px solid var(--line-soft)" }}>
+            <div className="cli-row" style={{ borderLeft: "4px solid " + (COR[x.classe] || "transparent") }} onClick={() => setAberta(aberta === x.os ? null : x.os)}>
+              {pode && <input type="checkbox" checked={sel.includes(x.os)} onClick={e => e.stopPropagation()} onChange={e => setSel(s => e.target.checked ? [...s, x.os] : s.filter(i => i !== x.os))} style={{ width: 20, height: 20, marginRight: 10 }} />}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="nome">{x.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {x.numero}{x.venda ? " · venda " + x.venda : ""}</small></div>
+                <div className="meta">🧰 {x.montador} · {TIPO[x.tipo] || x.tipo} · {x.cidade || "—"}{x.finalizada ? " · finalizada " + fmtDateTime(x.finalizada) : ""}
+                  {x.app ? <b style={{ color: "var(--primary)" }}> · 📱 app 360 ({x.app.fotos} foto{x.app.fotos === 1 ? "" : "s"}{x.app.checklist ? ", checklist assinado" : ""})</b> : null}</div>
+              </div>
+              <div className="dir"><b>{fmtMoeda(x.valor)}</b><div style={{ fontSize: 12, color: "var(--primary)" }}>{aberta === x.os ? "▲ fechar" : "📷 ver fotos"}</div></div>
+            </div>
+            {aberta === x.os && <div style={{ padding: "0 10px 10px 34px" }}>
+              <FotosAnaliseOS os={x.os} exec={x.app?.exec} />
+              <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+                {pode && <><button className="btn sm" style={{ background: "var(--st-concluida)", borderColor: "var(--st-concluida)", color: "#fff" }} onClick={async () => { setSel([x.os]); if (!confirm("Aprovar esta O.S.?")) return; setIndo(true); try { await A.mtAnaliseDecidir([x.os], "aprovar"); toast("✅ Aprovada"); setSel([]); carregar(); } catch (e: any) { toast(e.message); } finally { setIndo(false); } }}>✅ Aprovar esta</button>
+                  <button className="btn sm ghost" style={{ color: "#c0392b", borderColor: "#c0392b" }} onClick={() => { setSel([x.os]); setRejeitando(true); window.scrollTo({ top: 0, behavior: "smooth" }); }}>↩️ Rejeitar esta</button></>}
+                <button className="btn sm ghost" onClick={() => setFicha(x.os)}>Abrir a ficha</button>
+              </div>
+            </div>}
+          </div>)}</div>}
+      </div>
+    </div>}
+    {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
   </section>;
 }
 

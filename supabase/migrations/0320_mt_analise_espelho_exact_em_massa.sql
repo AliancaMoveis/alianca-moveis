@@ -1,0 +1,4 @@
+-- MONTAGEM · 02/12/2026 — Análise de montagens = coluna "Aguardando análise" do Exact, aprovação/rejeição em massa por montador.
+-- Aplicada no banco como 0320_mt_analise_espelho_exact_em_massa, 0320b_mt_analise_decisoes e 0320c_mt_analise_nome_montador
+-- (texto completo lá): mt_analise_decisao, mt_analise_montadores, mt_analise_fila, mt_analise_fotos, mt_analise_decidir,
+-- mt_analise_decisoes, _mt_dono. Função de borda exact-montagem-valores v2 (ações "analise" e "fotos").
