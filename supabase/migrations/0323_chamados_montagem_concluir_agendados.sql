@@ -1,0 +1,6 @@
+-- CALL CENTER × MONTAGEM · 02/12/2026 — mt_chamados_concluir_agendados(p_executar): solicitação aberta/tratativa/respondida
+-- para o setor de montagem é concluída quando a montagem do PEDIDO (venda da O.S.; sem venda, o telefone) já está agendada
+-- ou já foi feita, e nenhuma O.S. do pedido está pendente de agendamento. Resposta "Montagem agendada para dd/mm com o
+-- montador X (O.S. n)" + registro no histórico (_reg). Rodado em 02/12 com o Bruno: 189 concluídas (172 agendadas,
+-- 17 montadas); abertas foram de 310 para 121, críticas de 204 para 52. Automático: cron 'montagem-concluir-solicitacoes'
+-- (minutos 12/27/42/57, 7h–21h). Texto completo no banco.
