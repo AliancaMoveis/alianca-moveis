@@ -18,6 +18,8 @@ export type Fech = {
   uid: string; nome: string; ciclo: string; de: string; ate: string; linhas: Linha[];
   qtdVisitas: number; valorVisita: number; totalVisitas: number; qtdMedidas: number; totalMedidas: number;
   totalVendas: number; comissaoPct: number; comissao: number; auxilio: number; reembolso: number; total: number; oficial: boolean;
+  /** visitas/medidas do ciclo anterior pagas neste (só quantidade e valor) */
+  complemento?: number; complVisitas?: number; complMedidas?: number; complOrigem?: string;
 };
 
 /** o período é exatamente um ciclo (29 → 28)? devolve o aaaa-mm */
@@ -36,6 +38,7 @@ export function montarFech(R: any, uid: string, ym: string): Fech {
     uid, nome: R.nomeUser(uid), ciclo: ym, de, ate, linhas,
     qtdVisitas: e.qtdVisitas, valorVisita: Number(cfg.pagamentoVisita) || 0, totalVisitas: e.pagamentoVisitas, qtdMedidas: e.qtdMedidas, totalMedidas: e.pagamentoMedidas,
     totalVendas: e.totalVendido, comissaoPct: Number(cfg.comissaoPct) || 0, comissao: e.comissao, auxilio: e.auxilio, reembolso: e.totalReembolsos, total: e.total, oficial: !!e.oficial,
+    ...(e.complemento ? { complemento: e.complemento, complVisitas: e.complVisitas, complMedidas: e.complMedidas, complOrigem: e.complOrigem } : {}),
   };
 }
 
@@ -44,6 +47,7 @@ function resumo(f: Fech): [string, number, "num" | "moeda", boolean?][] {
   const l: [string, number, "num" | "moeda", boolean?][] = [];
   if (f.qtdVisitas || !f.qtdMedidas) l.push(["TOTAL VISITAS", f.qtdVisitas, "num"], ["TOTAL EM VISITAS", f.totalVisitas, "moeda"]);
   if (f.qtdMedidas) l.push(["TOTAL MEDIDAS", f.qtdMedidas, "num"], ["TOTAL EM MEDIDAS", f.totalMedidas, "moeda"]);
+  if (f.complemento) l.push([`COMPLEMENTO DE VISITAS DE ${String(f.complOrigem ? MESES[Number(f.complOrigem.slice(5, 7)) - 1] : "").toUpperCase()} (${(f.complVisitas || 0) + (f.complMedidas || 0)} visitas/medidas)`, f.complemento, "moeda"]);
   l.push(["TOTAL VENDAS", f.totalVendas, "moeda"], ["AJUDA DE CUSTO FIXA", f.auxilio, "moeda"], ["COMISSÃO VENDAS", f.comissao, "moeda"], ["REEMBOLSO", f.reembolso, "moeda"], ["TOTAL A SER PAGO NO MÊS", f.total, "moeda", true]);
   return l;
 }
@@ -76,6 +80,32 @@ export async function excelFechamento(lista: Fech[], nomeArq: string) {
       { r, c: 3, v: s("auxilio"), tipo: "moeda", negrito: true, borda: B }, { r, c: 4, v: s("reembolso"), tipo: "moeda", negrito: true, borda: B }, { r, c: 6, v: s("total"), tipo: "moeda", negrito: true, borda: B });
   }
   await baixarXlsxGrade(nomeArq, "Fechamento", [42, 16, 13, 12, 3, 28, 18], cels, mesclas);
+}
+
+/** PDF do relatório de uma pessoa (vendas + resumo), igual ao da tela */
+export async function pdfFech(f: Fech, ver = false) {
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.text(f.nome.toUpperCase(), 14, 15);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.text(nomeCicloGrande(f.ciclo) + " · ciclo " + fmtDate(f.de) + " a " + fmtDate(f.ate), 14, 21);
+  autoTable(doc, { startY: 26, head: [["Cliente", "Valor", "Data", "Venda"]],
+    body: f.linhas.length ? f.linhas.map(l => [l.cliente, fmtMoeda(l.valor), fmtDate(l.data), l.venda]) : [["Sem vendas no ciclo", "", "", ""]],
+    styles: { fontSize: 8, cellPadding: 1.6 }, headStyles: { fillColor: [31, 56, 100], textColor: 255 }, columnStyles: { 1: { halign: "right" } } });
+  const y = ((doc as any).lastAutoTable?.finalY || 26) + 8;
+  autoTable(doc, { startY: y, body: resumo(f).map(([t, v, tipo, neg]) => [t, tipo === "num" ? String(v) : fmtMoeda(v)]),
+    styles: { fontSize: 9, cellPadding: 1.8 }, columnStyles: { 0: { fontStyle: "bold" }, 1: { halign: "right" } },
+    didParseCell: (d: any) => { const t = resumo(f)[d.row.index]; if (t && t[3]) { d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [230, 236, 245]; } } });
+  const h = doc.internal.pageSize.getHeight(), n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text("Aliança Móveis · ALIANÇA 360 · página " + i + " de " + n, 14, h - 6); }
+  const nome = `Fechamento ${f.nome} ${f.ciclo}.pdf`;
+  if (ver) { const u = doc.output("bloburl"); window.open(String(u), "_blank"); } else doc.save(nome);
+}
+
+/** o fechamento salvo (foto do que foi pago) de um ciclo da própria pessoa; null = ainda não fechado ou carregando */
+export function useFechSalvo(uid: string, ym: string, ativo = true): Fech | null {
+  const [f, setF] = useState<Fech | null>(null);
+  useEffect(() => { let vivo = true; setF(null); if (!ativo || !uid || !ym) return; lerFech(ym, uid).then(l => vivo && setF(l[0]?.dados || null)).catch(() => {}); return () => { vivo = false; }; }, [uid, ym, ativo]);
+  return f;
 }
 
 /** o relatório na tela (igual ao do Financeiro) */
@@ -205,7 +235,10 @@ export function FechamentoMeu({ uid, movel }: { uid: string; movel?: boolean }) 
     <div className={movel ? "mv-bloco" : "panel"} style={movel ? undefined : { marginBottom: 16 }}>
       {movel ? <div className="mv-bloco-t">Fechamento</div> : <h3>🔒 Fechamento do ciclo</h3>}
       <div className="fc-hist" style={{ marginBottom: 8 }}>{lista.map(x => <button key={x.ciclo} className={"fc-h" + (ab === x.ciclo ? " on" : "")} onClick={() => setAb(ab === x.ciclo ? "" : x.ciclo)}>{mesPt(x.ciclo + "-01")}: <b>{fmtMoeda(x.dados.total)}</b></button>)}</div>
-      {f && <><RelFech f={f} /><button className="btn sm" style={{ marginTop: 8 }} onClick={() => excelFechamento([f], `Fechamento ${f.nome} ${f.ciclo}.xlsx`)}>📥 Baixar em Excel</button></>}
+      {f && <><RelFech f={f} /><div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+        <button className="btn sm" onClick={() => pdfFech(f, true).catch(e => alert("Não foi possível abrir o PDF: " + e.message))}>👁 Ver PDF</button>
+        <button className="btn sm primary" onClick={() => pdfFech(f).catch(e => alert("Não foi possível gerar o PDF: " + e.message))}>⬇ Baixar PDF</button>
+        <button className="btn sm" onClick={() => excelFechamento([f], `Fechamento ${f.nome} ${f.ciclo}.xlsx`)}>📥 Excel</button></div></>}
     </div>
   );
 }

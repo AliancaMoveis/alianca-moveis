@@ -1,6 +1,7 @@
 // Regras de negócio portadas do protótipo (REFERENCIA-sistema-atual.html), mesma lógica e mesmos textos.
 // Aqui elas servem para a TELA (o que mostrar/esconder). A proteção de verdade está no banco (RLS + funções).
 import type { Estado, Chamado, Usuario } from "./dados";
+import { cicloDe, cicloDoMes } from "./ciclo";
 
 export const STATUS: Record<string, { label: string; cls: string }> = {
   aberta: { label: "Aberta", cls: "b-aberta" }, tratativa: { label: "Em tratativa", cls: "b-tratativa" },
@@ -667,7 +668,7 @@ export function criarRegras(state: Estado, currentUserId: string) {
     const comissaoFutura = pendentes.reduce((s, c) => s + valorPendente(c.venda), 0) * (pct / 100);
     const comissao = totalVendido * (pct / 100);
     // medidas feitas (R$ por visita, sem comissão) e reembolsos aprovados
-    const medidas = medidasDe(consultorId).filter(c => c.tratativa && c.tratativa.medida && c.tratativa.medida.realizadaEm && !c.tratativa.medida.semPagamento && (dentroPeriodo(c.tratativa.medida.realizadaEm, de, ate) || (!de && !ate)));
+    const medidas = medidasDe(consultorId).filter(c => c.tratativa && c.tratativa.medida && c.tratativa.medida.realizadaEm && (!c.tratativa.medida.semPagamento || String(c.tratativa.medida.realizadaEm).slice(0, 10) >= VISITA_SEM_LOJA_DESDE) && (dentroPeriodo(c.tratativa.medida.realizadaEm, de, ate) || (!de && !ate)));
     // nº oficial do consultor já soma as medidas que ele fez (a Gestão lança tudo junto) → não paga medida à parte
     const qtdMedidas = oficial ? (oficial.papel === "medidor" ? oficial.visitas : 0) : medidas.length;
     const pagamentoMedidas = qtdMedidas * pagamentoVisita;
@@ -686,10 +687,14 @@ export function criarRegras(state: Estado, currentUserId: string) {
       }
     }
     const auxilio = datasAux.length * valAux;
+    // complemento: visitas/medidas do ciclo anterior que não entraram no pagamento dele; só quando o período é o ciclo inteiro de destino e já foi publicado
+    const ymDest = de && ate ? cicloDe(ate) : "";
+    const comps = ymDest && de === cicloDoMes(ymDest)[0] ? (state.complementos || []).filter(x => x.usuarioId === consultorId && x.cicloDestino === ymDest && x.publicado) : [];
+    const complemento = comps.reduce((t, x) => t + x.valor, 0), complVisitas = comps.reduce((t, x) => t + x.qtdVisitas, 0), complMedidas = comps.reduce((t, x) => t + x.qtdMedidas, 0), complOrigem = comps[0]?.cicloOrigem || "";
     return { visitas, vendas, pagamentos, pendentes, comissaoFutura, pagamentoVisitas, totalVendido, comissao, medidas, pagamentoMedidas, reembolsos, totalReembolsos,
       qtdVisitas, qtdMedidas, oficial,
       totalFace, qtdFace: faceItens.length, totalPromFace, totalPromAberta, qtdPromAberta: promAberta.length, totalPagtoProm, qtdPagtoProm: pagamentos.filter((p: any) => p.tipo === "promissoria").length,
-      auxilio, datasAuxilio: datasAux, valorAuxilio: valAux, total: pagamentoVisitas + comissao + pagamentoMedidas + totalReembolsos + auxilio };
+      auxilio, datasAuxilio: datasAux, valorAuxilio: valAux, complemento, complVisitas, complMedidas, complOrigem, total: pagamentoVisitas + comissao + pagamentoMedidas + totalReembolsos + auxilio + complemento };
   }
 
   // ---------- funil do marketing: visita → loja → venda ----------
