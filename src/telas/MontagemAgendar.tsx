@@ -1252,6 +1252,8 @@ function ValoresOS({ os, produtosFicha, mudou }: { os: number; produtosFicha: an
       <span>Produtos: {fmtMoeda(v.total)}</span>{totAdic > 0 && <span>Adicionais: {fmtMoeda(totAdic)}</span>}<span>Total da O.S.: {fmtMoeda(Number(v.total || 0) + totAdic)}</span>
     </div>
 
+    {v.podeEditar && (v.produtos || []).length > 0 && <Recalculo os={os} v={v} depois={async () => { await ler(); mudou?.(); }} />}
+
     <h4 style={{ margin: "14px 0 6px" }}>➕ Adicionais <small style={{ fontWeight: 400, color: "var(--ink-faint)" }}>— auxílio viagem, quilometragem, peça extra… entram depois da aprovação do gestor</small></h4>
     {(v.adicionaisExact || []).filter((a: any) => !(v.adicionais360 || []).some((b: any) => b.exact === a.exact)).map((a: any) => <div key={"e" + a.exact} className="meta">
       • {a.descricao} · <b>{fmtMoeda(a.valor)}</b> · {a.status === "APPROVED" ? "✓ aprovado" : a.status === "PENDING_APPROVEMENT" ? "aguardando aprovação" : a.status} <small>(lançado no Exact)</small></div>)}
@@ -1306,4 +1308,66 @@ export function MtAdicionais() {
       </div>)}</div>}
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
   </section>;
+}
+
+/* 🧮 Recálculo do valor do montador (gestor): preço cheio do Tático − desconto aceitável × taxa (5,5% pronta · 9% projetado).
+   O preço cheio vem da própria conta do Exact desfeita: valor ÷ taxa ÷ (recebido ÷ total da venda). Dá para corrigir à mão. */
+function Recalculo({ os, v, depois }: { os: number; v: any; depois: () => Promise<void> }) {
+  const { toast } = useApp() as any;
+  const [aberto, setAberto] = useState(false);
+  const [desc, setDesc] = useState("35");
+  const [txPronta, setTxPronta] = useState("5,5");
+  const [txProj, setTxProj] = useState("9");
+  const [cheio, setCheio] = useState<Record<number, string>>({});
+  const [indo, setIndo] = useState(false);
+  const n = (s: string) => { const x = Number(String(s).replace(/\./g, "").replace(",", ".")); return isFinite(x) ? x : NaN; };
+  const br = (x: number) => x.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const vv = v.vendaValores || {}; const fator = Number(vv.recebido) > 0 && Number(vv.total) > 0 ? Number(vv.recebido) / Number(vv.total) : 0;
+  // valor original do Exact (antes de qualquer ajuste feito pelo 360) para desfazer a conta
+  const original = (p: any) => { const a = (v.ajustes || []).filter((x: any) => x.produto === p.nome).sort((a: any, b: any) => String(a.em).localeCompare(String(b.em)))[0]; return a ? Number(a.antes) : Number(p.valor); };
+  const taxaDe = (p: any) => n(p.classe === "projetado" ? txProj : txPronta) / 100;
+  const taxaOriginal = (p: any) => p.classe === "projetado" ? 0.09 : 0.055;
+  useEffect(() => { if (!aberto) return; const m: Record<number, string> = {};
+    (v.produtos || []).forEach((p: any) => { m[p.frp] = fator ? br(original(p) / taxaOriginal(p) / fator / (p.qtd || 1)) : ""; }); setCheio(m); }, [aberto]);
+  const linhas = (v.produtos || []).map((p: any) => { const c = n(cheio[p.frp] || ""); const d = n(desc) / 100; const t = taxaDe(p);
+    const liquido = isFinite(c) ? c * (p.qtd || 1) * (1 - (isFinite(d) ? d : 0)) : NaN; const novo = isFinite(liquido) && isFinite(t) ? liquido * t : NaN; return { p, c, liquido, t, novo }; });
+  const totNovo = linhas.reduce((s: number, l: any) => s + (isFinite(l.novo) ? l.novo : 0), 0);
+  const totAtual = (v.produtos || []).reduce((s: number, p: any) => s + Number(p.valor || 0), 0);
+  const aplicar = async () => {
+    const itens = linhas.filter((l: any) => isFinite(l.novo)).map((l: any) => ({ frp: l.p.frp, valor: Math.round(l.novo * 10000) / 10000,
+      conta: `cheio ${br(l.c)}${l.p.qtd > 1 ? " ×" + l.p.qtd : ""} − ${desc}% = ${br(l.liquido)} × ${br(l.t * 100)}%` }));
+    if (!itens.length) { toast("Preencha o preço cheio dos produtos"); return; }
+    const motivo = prompt(`Aplicar o recálculo em ${itens.length} produto(s)?\nTotal da O.S. passa de ${fmtMoeda(totAtual)} para ${fmtMoeda(totNovo)}.\n\nMotivo (fica no histórico):`, `Recálculo: venda com desconto fora do padrão — ${desc}% de desconto aceitável`);
+    if (motivo === null) return;
+    setIndo(true);
+    try { await A.mtValorRecalcular(os, itens, motivo); toast("💰 Recálculo aplicado — enviando ao Exact"); setAberto(false); await depois(); }
+    catch (e: any) { toast(e.message); } finally { setIndo(false); }
+  };
+  if (!aberto) return <button className="btn sm" style={{ marginTop: 10 }} onClick={() => setAberto(true)}>🧮 Recalcular valor do montador (preço cheio − desconto × taxa)</button>;
+  const inp: React.CSSProperties = { width: 70, textAlign: "right", padding: "4px 6px" };
+  return <div style={{ marginTop: 12, border: "2px solid var(--primary)", borderRadius: 12, padding: 12 }}>
+    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <b>🧮 Recálculo</b>
+      <label className="meta">Desconto aceitável <input value={desc} onChange={e => setDesc(e.target.value)} style={inp} />%</label>
+      <label className="meta">Taxa linha pronta <input value={txPronta} onChange={e => setTxPronta(e.target.value)} style={inp} />%</label>
+      <label className="meta">Taxa projetado <input value={txProj} onChange={e => setTxProj(e.target.value)} style={inp} />%</label>
+      <button className="btn sm ghost" style={{ marginLeft: "auto" }} onClick={() => setAberto(false)}>fechar</button>
+    </div>
+    <div className="hint" style={{ margin: "6px 0" }}>{fator ? <>Preço cheio puxado da venda {v.venda}: o Exact pagou sobre {fmtMoeda(vv.recebido)} recebidos de {fmtMoeda(vv.total)} ({br(fator * 100)}% do valor). Confira com o Tático e corrija se precisar.</>
+      : <>Não achei o total e o recebido da venda {v.venda || ""}: digite o preço cheio de cada produto (o valor unitário do Tático).</>}</div>
+    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+      <thead><tr style={{ textAlign: "left", color: "var(--ink-soft)" }}><th>Produto</th><th style={{ textAlign: "right" }}>Preço cheio (un.)</th><th style={{ textAlign: "right" }}>− {desc}%</th><th style={{ textAlign: "right" }}>Taxa</th><th style={{ textAlign: "right" }}>Novo p/ montador</th><th style={{ textAlign: "right" }}>Hoje</th></tr></thead>
+      <tbody>{linhas.map((l: any) => <tr key={l.p.frp} style={{ borderTop: "1px solid var(--line-soft)" }}>
+        <td style={{ padding: "5px 4px" }}>{l.p.qtd > 1 ? l.p.qtd + "× " : ""}{l.p.nome}</td>
+        <td style={{ textAlign: "right" }}><input value={cheio[l.p.frp] || ""} onChange={e => setCheio(c => ({ ...c, [l.p.frp]: e.target.value }))} style={{ width: 110, textAlign: "right", padding: "4px 6px" }} /></td>
+        <td style={{ textAlign: "right" }}>{isFinite(l.liquido) ? br(l.liquido) : "—"}</td>
+        <td style={{ textAlign: "right" }}>{br(l.t * 100)}%</td>
+        <td style={{ textAlign: "right", fontWeight: 800 }}>{isFinite(l.novo) ? fmtMoeda(l.novo) : "—"}</td>
+        <td style={{ textAlign: "right", color: "var(--ink-soft)" }}>{fmtMoeda(l.p.valor)}</td>
+      </tr>)}</tbody>
+      <tfoot><tr style={{ borderTop: "2px solid var(--line)", fontWeight: 900 }}><td colSpan={4} style={{ padding: "6px 4px" }}>Total para o montador</td><td style={{ textAlign: "right", color: "var(--st-concluida)" }}>{fmtMoeda(totNovo)}</td><td style={{ textAlign: "right", color: "var(--ink-soft)" }}>{fmtMoeda(totAtual)}</td></tr></tfoot>
+    </table>
+    <button className="btn" disabled={indo || !totNovo} style={{ marginTop: 10, background: "var(--st-concluida)", borderColor: "var(--st-concluida)", color: "#fff", fontWeight: 800 }} onClick={aplicar}>
+      ✅ Aplicar {fmtMoeda(totNovo)} ao montador (vai para o Exact)</button>
+  </div>;
 }

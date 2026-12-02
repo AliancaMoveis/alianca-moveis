@@ -1,0 +1,4 @@
+-- MONTAGEM · 02/12/2026 — recálculo do valor do montador (gestor). O Exact paga preço Tático × (recebido ÷ total) × taxa.
+-- _mt_venda_valores(venda): total e recebido (exact_vendas_rel, senão base_clientes_vendas); mt_valores devolve vendaValores e
+-- a classe de cada produto; mt_valor_recalcular(os, itens, motivo) aplica vários produtos numa chamada ao Exact (PUT /product).
+-- exact-montagem-valores v4 devolve "ajustes". Texto completo no banco.

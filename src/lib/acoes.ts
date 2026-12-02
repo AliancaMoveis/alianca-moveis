@@ -134,6 +134,7 @@ export const A = {
   mtAnaliseConclusao: (exec: number) => rpc<any>("mt_analise_conclusao", { p_exec: exec }),
   mtValores: (os: number) => rpc<any>("mt_valores", { p_os: os }),
   mtValorAlterar: (os: number, frp: number, valor: number, motivo: string) => rpc<any>("mt_valor_alterar", { p_os: os, p_frp: frp, p_valor: valor, p_motivo: motivo }),
+  mtValorRecalcular: (os: number, itens: { frp: number; valor: number; conta?: string }[], motivo: string) => rpc<any>("mt_valor_recalcular", { p_os: os, p_itens: itens, p_motivo: motivo }),
   mtAdicionalLancar: (os: number, desc: string, valor: number) => rpc<any>("mt_adicional_lancar", { p_os: os, p_desc: desc, p_valor: valor }),
   mtAdicionalExcluir: (id: number) => rpc("mt_adicional_excluir", { p_id: id }),
   mtAdicionaisPendentes: () => rpc<any[]>("mt_adicionais_pendentes"),
