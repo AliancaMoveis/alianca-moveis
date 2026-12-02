@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import SituacaoMontagem from "../comp/SituacaoMontagem";
+import SituacaoMontagem, { TIPOS_COM_MONTAGEM } from "../comp/SituacaoMontagem";
 import { SelRespMkt } from "../comp/RespMkt";
 import { BC, docValido, enderecoTxt, fmtTel } from "../lib/baseClientes";
 import { useApp } from "../estado";
@@ -283,7 +283,7 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
             </div>
           </div>}
           {!ehMkt && <div className="field" id="fieldPedido"><label>Nº venda {rapido ? <span className="hint">(opcional)</span> : <span className="req-star">*</span>}</label><input name="pedido" required={!rapido} placeholder="Ex.: 48213" value={f.pedido} onChange={set("pedido")} /></div>}
-          {!ehMkt && ["montagem", "retorno_montador", "horario_montagem"].includes(f.tipo) && <div className="field full"><SituacaoMontagem pedido={f.pedido} telefone={f.telefone} /></div>}
+          {!ehMkt && TIPOS_COM_MONTAGEM.includes(f.tipo) && <div className="field full"><SituacaoMontagem pedido={f.pedido} telefone={f.telefone} /></div>}
           {!ehMkt && <div className="field" id="fieldDataVenda"><label>Data da venda</label><input name="dataVenda" type="date" value={f.dataVenda} onChange={set("dataVenda")} /></div>}
           {ehFab && <div className="field" id="fieldPedidoFabrica"><label>Nº do nosso pedido na fábrica <span className="hint">(opcional)</span></label><input name="pedidoFabrica" placeholder="Se souber" value={f.pedidoFabrica} onChange={set("pedidoFabrica")} /></div>}
         </div>

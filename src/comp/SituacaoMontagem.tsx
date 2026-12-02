@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { A } from "../lib/acoes";
 
+/** motivos da solicitação em que a operadora vê a situação da montagem do pedido */
+export const TIPOS_COM_MONTAGEM = ["montagem", "retorno_montador", "horario_montagem", "assistencia", "previsao_assistencia"];
 const DIA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const quando = (iso: string) => { const d = new Date(iso); return `${DIA[d.getDay()]} ${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`; };
 const SIT: Record<string, { ic: string; cor: string; bg: string; t: string }> = {

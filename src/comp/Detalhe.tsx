@@ -1,5 +1,5 @@
 // Ficha do chamado/cliente — porta do abrirDetalhe() do protótipo, com os mesmos blocos e textos.
-import SituacaoMontagem from "./SituacaoMontagem";
+import SituacaoMontagem, { TIPOS_COM_MONTAGEM } from "./SituacaoMontagem";
 import { jaResolvido } from "../lib/resolvido";
 import { FotoAnexo } from "./FotoAnexo";
 import { ImagensVenda, Anteriores } from "./MedidaArquivos";
@@ -133,7 +133,7 @@ export default function Detalhe({ id }: { id: string }) {
               </span>; })()}</Row>}
             {c.endereco ? <Row k="Endereço">{c.endereco}</Row> : null}
             <Row k="Pedido venda">{c.pedido}{c.dataVenda ? " · " + fmtDate(c.dataVenda) : ""}</Row>
-            {(c.setorDestino === "montagem" || ["montagem", "retorno_montador", "horario_montagem"].includes(c.tipo)) && <SituacaoMontagem pedido={c.pedido} telefone={c.telefone} />}
+            {(c.setorDestino === "montagem" || TIPOS_COM_MONTAGEM.includes(c.tipo)) && <SituacaoMontagem pedido={c.pedido} telefone={c.telefone} />}
             <Row k="Produto">{c.produto}</Row>
             {ehFab && <>
               <Row k="Pedido fábrica">{c.pedidoFabrica || "—"}</Row>
