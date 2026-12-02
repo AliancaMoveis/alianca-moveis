@@ -2,6 +2,91 @@
 // Sem O.S.: o pedido ainda não consta como entregue (a montagem só é agendada depois da entrega).
 import { useEffect, useState } from "react";
 import { A } from "../lib/acoes";
+import { FotoViewer } from "./Fotos";
+
+/** pede ao Exact (pelo 360) e espera a resposta — laudo, fotos da análise ou arquivos da venda */
+async function buscar(os: number, tipo: "laudo" | "fotos" | "arquivos", voltas = 1): Promise<any> {
+  let ultimo: any = null;
+  for (let v = 0; v < voltas; v++) {
+    const req = await A.mtCcPedir(os, tipo);
+    let r: any = null;
+    for (let i = 0; i < 70 && !r; i++) { await new Promise(s => setTimeout(s, 1500)); r = await A.mtCcResultado(req); }
+    if (!r) return ultimo || { erro: "O Exact demorou demais. Tente de novo." };
+    if (r.erro) return ultimo || r;
+    ultimo = r;
+    if (!Number(r.faltam)) break;
+  }
+  return ultimo;
+}
+const MOTIVO: Record<string, string> = { TRANSPORT: "Avaria no transporte", MANUFACTURING: "Defeito de fábrica", FACTORY: "Defeito de fábrica", ASSEMBLY: "Problema na montagem", CLIENT: "Pedido do cliente", OTHER: "Outro" };
+const PEDIDO: Record<string, string> = { APPROVED: "aprovado", PENDING: "aguardando aprovação", REJECTED: "recusado", FINISHED: "concluído" };
+const ehPdf = (x: any) => /pdf/i.test(x?.mime || "") || /\.pdf($|\?)/i.test(x?.url || x?.nome || "");
+
+function Galeria({ itens }: { itens: { url: string; nome?: string; mime?: string }[] }) {
+  const [ver, setVer] = useState<number | null>(null);
+  const imgs = itens.filter(x => !ehPdf(x) && !/video/.test(x.mime || "")), pdfs = itens.filter(ehPdf), vids = itens.filter(x => /video/.test(x.mime || ""));
+  if (!itens.length) return <div style={{ color: "#6b7280", fontSize: 13 }}>Nada aqui.</div>;
+  return <div>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      {imgs.map((x, i) => <button key={i} type="button" onClick={() => setVer(i)} title={x.nome} style={{ padding: 0, border: "none", background: "none", cursor: "zoom-in", textAlign: "left" }}>
+        <img src={x.url} alt="" loading="lazy" style={{ width: 110, height: 110, objectFit: "cover", borderRadius: 8, border: "1px solid #ddd", display: "block" }} />
+        {x.nome && <div style={{ fontSize: 10.5, width: 110, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#6b7280" }}>{x.nome}</div>}</button>)}
+      {vids.map((x, i) => <video key={"v" + i} src={x.url} controls preload="none" style={{ width: 200, height: 110, borderRadius: 8, background: "#000" }} />)}
+    </div>
+    {pdfs.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+      {pdfs.map((x, i) => <a key={i} href={x.url} target="_blank" rel="noreferrer" style={{ padding: "5px 10px", borderRadius: 8, border: "1px solid #2b5aa8", color: "#2b5aa8", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>📄 {x.nome || "PDF"}</a>)}
+    </div>}
+    {ver !== null && <FotoViewer fotos={imgs.map(x => ({ url: x.url, nome: x.nome }))} inicio={ver} onFechar={() => setVer(null)} />}
+  </div>;
+}
+
+/** os três botões dentro da O.S.: laudo, fotos da montagem, fotos da venda — cada um carrega só quando abre */
+function MaisDaOS({ o }: { o: any }) {
+  const [aba, setAba] = useState<"" | "laudo" | "montagem" | "venda">("");
+  const [laudo, setLaudo] = useState<any>(null);
+  const [fm, setFm] = useState<any>(null);
+  const [fv, setFv] = useState<any>(null);
+  const abrir = async (a: "laudo" | "montagem" | "venda") => {
+    setAba(x => x === a ? "" : a);
+    if (a === "laudo" && !laudo) { setLaudo({ carregando: true }); setLaudo(await buscar(o.os, "laudo").catch((e: any) => ({ erro: e.message }))); }
+    if (a === "montagem" && !fm) { setFm({ carregando: true });
+      const [anexos, an] = await Promise.all([A.mtCcAnexos(o.os).catch(() => []), buscar(o.os, "fotos").catch(() => ({ fotos: [] }))]);
+      setFm({ itens: [...(an?.fotos || []).map((x: any) => ({ url: x.url, mime: x.mime, nome: (x.cat || "") + (x.produto ? " · " + x.produto : "") })),
+        ...(anexos || []).map((x: any) => ({ url: x.url, mime: x.mime, nome: "Anexo · " + (x.nome || "") }))], erro: an?.erro }); }
+    if (a === "venda" && !fv) { setFv({ carregando: true }); const r = await buscar(o.os, "arquivos", 4).catch((e: any) => ({ erro: e.message }));
+      setFv({ erro: r?.erro, itens: [...(r?.imagens || []).map((x: any) => ({ url: x.url, nome: x.nome, mime: x.mime })), ...(r?.outros || []).filter((x: any) => x.mime === "application/pdf").map((x: any) => ({ url: x.url, nome: x.nome, mime: x.mime }))] }); }
+  };
+  const bt = (k: "laudo" | "montagem" | "venda", t: string) => <button type="button" onClick={() => abrir(k)} style={{ padding: "6px 12px", borderRadius: 999, fontWeight: 800, fontSize: 13, cursor: "pointer",
+    border: "1.5px solid #2b5aa8", background: aba === k ? "#2b5aa8" : "#fff", color: aba === k ? "#fff" : "#2b5aa8" }}>{t}</button>;
+  const carregando = <div style={{ color: "#6b7280", fontSize: 13 }}>Buscando no Exact…</div>;
+  return <div style={{ marginTop: 10 }}>
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      {o.temLaudo && bt("laudo", "📋 Laudo / assistência")}
+      {bt("montagem", "📷 Fotos da montagem" + (o.anexos ? " (" + o.anexos + "+)" : ""))}
+      {o.temVenda && bt("venda", "🖼 Fotos da venda / projeto")}
+    </div>
+    {aba && <div style={{ marginTop: 8, padding: "8px 10px", border: "1px solid #e5e7eb", borderRadius: 10, background: "#fafbfc" }}>
+      {aba === "laudo" && (!laudo || laudo.carregando ? carregando : laudo.erro ? <div style={{ color: "#9b1c1c" }}>{laudo.erro}</div> : <div style={{ fontSize: 13.5 }}>
+        {laudo.idAssistTec && <div><b>Assistência técnica nº {laudo.idAssistTec}</b>{laudo.motivo ? " · " + (MOTIVO[laudo.motivo] || laudo.motivo) : ""}</div>}
+        {laudo.cancelamento && <div style={{ marginTop: 4 }}>📝 <b>Montador relatou:</b> {laudo.cancelamento}</div>}
+        {laudo.prioridade && <div style={{ marginTop: 4 }}>🔺 <b>Prioridade:</b> {laudo.prioridade}</div>}
+        {(laudo.pecas || []).length > 0 && <div style={{ marginTop: 6 }}><b>Peças do laudo</b>
+          {(laudo.pecas || []).map((p: any, i: number) => <div key={i} style={{ borderTop: "1px solid #eee", padding: "4px 0" }}>• <b>{p.nome}</b>{p.ref ? <span style={{ color: "#6b7280" }}> · ref. {p.ref}</span> : null}
+            {(p.descricao || p.defeito) && <div style={{ whiteSpace: "pre-wrap", color: "#374151", marginLeft: 10 }}>{p.defeito || p.descricao}</div>}</div>)}</div>}
+        {(laudo.pedidos || []).length > 0 && <div style={{ marginTop: 6 }}><b>Pedidos de peça / vistoria</b>
+          {(laudo.pedidos || []).map((p: any, i: number) => <div key={i} style={{ borderTop: "1px solid #eee", padding: "4px 0" }}>
+            {p.criado ? new Date(p.criado).toLocaleDateString("pt-BR") : ""} · <b>{PEDIDO[p.status] || p.status}</b>
+            {(p.itens || []).map((x: any, j: number) => <div key={j} style={{ marginLeft: 10 }}>– {x.produto}{x.qtd ? " (" + x.qtd + ")" : ""}{x.obs ? ": " + x.obs : ""}</div>)}</div>)}</div>}
+        {(laudo.comentarios || []).length > 0 && <div style={{ marginTop: 6 }}><b>Comentários</b>
+          {(laudo.comentarios || []).map((c: any, i: number) => <div key={i} style={{ borderTop: "1px solid #eee", padding: "4px 0" }}>{c.em ? new Date(c.em).toLocaleDateString("pt-BR") + " · " : ""}{c.texto}</div>)}</div>}
+        {!laudo.idAssistTec && !laudo.cancelamento && !(laudo.pecas || []).length && !(laudo.pedidos || []).length && !(laudo.comentarios || []).length && <div style={{ color: "#6b7280" }}>Sem laudo registrado nesta O.S.</div>}
+      </div>)}
+      {aba === "montagem" && (!fm || fm.carregando ? carregando : <><Galeria itens={fm.itens || []} />{fm.erro && !(fm.itens || []).length ? <div style={{ color: "#9b1c1c", fontSize: 12 }}>{fm.erro}</div> : null}</>)}
+      {aba === "venda" && (!fv || fv.carregando ? <div style={{ color: "#6b7280", fontSize: 13 }}>Buscando as fotos e o desenho da venda… na primeira vez demora um pouco.</div>
+        : fv.erro && !(fv.itens || []).length ? <div style={{ color: "#9b1c1c" }}>{fv.erro}</div> : <Galeria itens={fv.itens || []} />)}
+    </div>}
+  </div>;
+}
 
 /** motivos da solicitação em que a operadora vê a situação da montagem do pedido */
 export const TIPOS_COM_MONTAGEM = ["montagem", "retorno_montador", "horario_montagem", "assistencia", "previsao_assistencia"];
@@ -46,15 +131,16 @@ export default function SituacaoMontagem({ pedido, telefone, compacto }: { pedid
         {ag && <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4 }}>{passou ? "Estava marcada para " : "📅 "}{quando(ag.inicio)}{ag.montador ? " · montador " + ag.montador : ""}{passou && o.situacao === "agendada" ? " — data já passou, confirme com o setor de montagem" : ""}</div>}
         {o.situacao === "pendente" && <div style={{ fontSize: 13.5, marginTop: 4 }}>Aguardando o setor de montagem agendar · {o.diasParado} dia(s) na fila.</div>}
         {o.situacao === "indisponivel" && o.motivoIndisp && <div style={{ fontSize: 13.5, marginTop: 4 }}>Motivo: {o.motivoIndisp}</div>}
-        <div style={{ fontSize: 12.5, fontWeight: 800, marginTop: 6, textDecoration: "underline" }}>{aberta[o.os] ? "▲ esconder os produtos" : "▼ ver os produtos (" + (o.produtos || []).length + ")"}</div>
+        <div style={{ fontSize: 12.5, fontWeight: 800, marginTop: 6, textDecoration: "underline" }}>{aberta[o.os] ? "▲ fechar" : "▼ ver produtos, laudo e fotos (" + (o.produtos || []).length + " produto" + ((o.produtos || []).length === 1 ? "" : "s") + ")"}</div>
         {aberta[o.os] && <div onClick={e => e.stopPropagation()} style={{ marginTop: 8, background: "#fff", color: "#1f2937", borderRadius: 10, padding: "8px 10px", cursor: "default" }}>
-          <div style={{ fontWeight: 900, marginBottom: 4 }}>🧱 O que vai ser montado {o.horas ? <span style={{ fontWeight: 400, color: "#6b7280" }}>· ⏱ {o.horas} h de montagem</span> : null}</div>
+          <div style={{ fontWeight: 900, marginBottom: 4 }}>🧱 Produtos da O.S. {o.horas ? <span style={{ fontWeight: 400, color: "#6b7280" }}>· ⏱ {o.horas} h de montagem</span> : null}</div>
           {(o.produtos || []).length ? (o.produtos || []).map((p: any, i: number) => <div key={i} style={{ display: "flex", gap: 8, padding: "5px 0", borderTop: i ? "1px solid #eee" : undefined, fontSize: 14 }}>
             <span style={{ flex: 1 }}>{p.qtd > 1 ? <b>{p.qtd}× </b> : null}{p.nome || "—"}</span>
             <span style={{ fontSize: 12, color: "#6b7280", whiteSpace: "nowrap" }}>{p.classe === "projetado" ? "🪵 projetado" : "📦 linha pronta"}{p.codigo ? " · cód. " + p.codigo : ""}</span>
           </div>) : <div style={{ color: "#6b7280" }}>O Exact não trouxe a lista de produtos desta O.S.</div>}
           {o.endereco && <div style={{ marginTop: 6, fontSize: 13 }}>📍 Entrega: {o.endereco}</div>}
           {o.obs && <div style={{ marginTop: 4, fontSize: 13, whiteSpace: "pre-wrap" }}>📝 {o.obs}</div>}
+          <MaisDaOS o={o} />
         </div>}
       </>, o.os, () => setAberta(a => ({ ...a, [o.os]: !a[o.os] }))); })}
   </div>;

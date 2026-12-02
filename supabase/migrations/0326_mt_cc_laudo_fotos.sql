@@ -1,0 +1,3 @@
+-- CALL CENTER × MONTAGEM · 02/12/2026 — mt_cc_pedir(os, 'laudo'|'fotos'|'arquivos') + mt_cc_resultado(req) (dono do pedido;
+-- tira o orçamento e os dados do cliente que vêm junto no laudo) + mt_cc_anexos(os). _mt_situacao com temLaudo/anexos/temVenda.
+-- exact-montagem-valores v5: ação "laudo" (GET /ticket/assemble + /tickets/assist-products?idAssistTec=). Texto completo no banco.
