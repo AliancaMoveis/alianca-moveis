@@ -594,7 +594,9 @@ export function criarRegras(state: Estado, currentUserId: string) {
 
   // financeiro
   const cfg = () => state.config || { comissaoPct: 1.5, pagamentoVisita: 40 };
-  const visitasPagas = (consultorId: string) => state.chamados.filter(c => c.consultorId === consultorId && c.tratativa && c.tratativa.realizada && c.dataLoja);
+  // Regra de 02/12/2026: visita realizada paga com ou sem loja agendada, a partir do ciclo de dezembro (antes disso vale a regra antiga)
+  const VISITA_SEM_LOJA_DESDE = "2026-11-29";
+  const visitasPagas = (consultorId: string) => state.chamados.filter(c => c.consultorId === consultorId && c.tratativa && c.tratativa.realizada && (c.dataLoja || String(c.dataVisita || "").slice(0, 10) >= VISITA_SEM_LOJA_DESDE));
   const vendasComComissao = (consultorId: string) => state.chamados.filter(c => c.consultorId === consultorId && vendaContaComissao(c.venda));
   function dentroPeriodo(dataStr: any, de: string, ate: string) {
     if (!dataStr) return false;
