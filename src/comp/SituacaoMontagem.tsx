@@ -20,6 +20,7 @@ const SIT: Record<string, { ic: string; cor: string; bg: string; t: string }> = 
 
 export default function SituacaoMontagem({ pedido, telefone, compacto }: { pedido?: string; telefone?: string; compacto?: boolean }) {
   const [s, setS] = useState<any>(undefined);
+  const [aberta, setAberta] = useState<Record<number, boolean>>({});
   useEffect(() => {
     const p = String(pedido || "").replace(/\D/g, ""), t = String(telefone || "").replace(/\D/g, "");
     if (p.length < 5 && t.length < 8) { setS(undefined); return; }
@@ -28,7 +29,7 @@ export default function SituacaoMontagem({ pedido, telefone, compacto }: { pedid
     return () => clearTimeout(h);
   }, [pedido, telefone]);
   if (s === undefined) return null;
-  const box = (cor: string, bg: string, filhos: any, k?: any) => <div key={k} style={{ border: "2px solid " + cor, background: bg, color: cor, borderRadius: 12, padding: compacto ? "8px 10px" : "10px 14px", marginBottom: 8 }}>{filhos}</div>;
+  const box = (cor: string, bg: string, filhos: any, k?: any, onClick?: () => void) => <div key={k} onClick={onClick} title={onClick ? "Clique para ver os produtos" : undefined} style={{ cursor: onClick ? "pointer" : undefined, border: "2px solid " + cor, background: bg, color: cor, borderRadius: 12, padding: compacto ? "8px 10px" : "10px 14px", marginBottom: 8 }}>{filhos}</div>;
   if (s === null) return <div className="hint" style={{ margin: "6px 0" }}>Consultando a montagem deste pedido…</div>;
   const l: any[] = s.os || [];
   return <div style={{ margin: "8px 0 12px" }}>
@@ -44,6 +45,17 @@ export default function SituacaoMontagem({ pedido, telefone, compacto }: { pedid
         </div>
         {ag && <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4 }}>{passou ? "Estava marcada para " : "📅 "}{quando(ag.inicio)}{ag.montador ? " · montador " + ag.montador : ""}{passou && o.situacao === "agendada" ? " — data já passou, confirme com o setor de montagem" : ""}</div>}
         {o.situacao === "pendente" && <div style={{ fontSize: 13.5, marginTop: 4 }}>Aguardando o setor de montagem agendar · {o.diasParado} dia(s) na fila.</div>}
-      </>, o.os); })}
+        {o.situacao === "indisponivel" && o.motivoIndisp && <div style={{ fontSize: 13.5, marginTop: 4 }}>Motivo: {o.motivoIndisp}</div>}
+        <div style={{ fontSize: 12.5, fontWeight: 800, marginTop: 6, textDecoration: "underline" }}>{aberta[o.os] ? "▲ esconder os produtos" : "▼ ver os produtos (" + (o.produtos || []).length + ")"}</div>
+        {aberta[o.os] && <div onClick={e => e.stopPropagation()} style={{ marginTop: 8, background: "#fff", color: "#1f2937", borderRadius: 10, padding: "8px 10px", cursor: "default" }}>
+          <div style={{ fontWeight: 900, marginBottom: 4 }}>🧱 O que vai ser montado {o.horas ? <span style={{ fontWeight: 400, color: "#6b7280" }}>· ⏱ {o.horas} h de montagem</span> : null}</div>
+          {(o.produtos || []).length ? (o.produtos || []).map((p: any, i: number) => <div key={i} style={{ display: "flex", gap: 8, padding: "5px 0", borderTop: i ? "1px solid #eee" : undefined, fontSize: 14 }}>
+            <span style={{ flex: 1 }}>{p.qtd > 1 ? <b>{p.qtd}× </b> : null}{p.nome || "—"}</span>
+            <span style={{ fontSize: 12, color: "#6b7280", whiteSpace: "nowrap" }}>{p.classe === "projetado" ? "🪵 projetado" : "📦 linha pronta"}{p.codigo ? " · cód. " + p.codigo : ""}</span>
+          </div>) : <div style={{ color: "#6b7280" }}>O Exact não trouxe a lista de produtos desta O.S.</div>}
+          {o.endereco && <div style={{ marginTop: 6, fontSize: 13 }}>📍 Entrega: {o.endereco}</div>}
+          {o.obs && <div style={{ marginTop: 4, fontSize: 13, whiteSpace: "pre-wrap" }}>📝 {o.obs}</div>}
+        </div>}
+      </>, o.os, () => setAberta(a => ({ ...a, [o.os]: !a[o.os] }))); })}
   </div>;
 }
