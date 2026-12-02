@@ -104,7 +104,7 @@ Deno.serve(async (req: Request) => {
       if (erros.length) throw new Error("fotos que não subiram: " + erros.join(" | ").slice(0, 600));
       const antes = await lerTicket(token, os);
       if (antes.status !== "ASSEMBLE_WAITING_ANALYSIS") {
-        if (!["ASSEMBLE_PENDING", "ASSEMBLE_PENDING_SCHEDULE"].includes(String(antes.status)))
+        if (!["ASSEMBLE_PENDING", "ASSEMBLE_PENDING_SCHEDULE", "ASSEMBLE_REJECTED"].includes(String(antes.status)))
           throw new Error(`fotos enviadas; no Exact a O.S. está em ${antes.status}, então o status não foi mexido`);
         await exact(token, "PUT", `/ticket/assemble/${os}`, { status: "ASSEMBLE_WAITING_ANALYSIS" });
         feitos.push({ op: "status", de: antes.status, para: "ASSEMBLE_WAITING_ANALYSIS" });
@@ -139,6 +139,38 @@ Deno.serve(async (req: Request) => {
       const m = String(e?.message || e).slice(0, 1000);
       await sb.rpc("_mt_exec_ok", { p_exec: exec, p: { erro: m } });
       await sb.from("exact_log").insert({ tipo: "mt-concluir", ok: false, detalhe: JSON.stringify({ os, feitos, erro: m }).slice(0, 2000) });
+      return json({ ok: false, erro: m }, 500);
+    }
+  }
+
+  /* ───────── análise feita no 360: aprovar (→ ASSEMBLE_APPROVED) ou devolver ao montador (→ ASSEMBLE_REJECTED + comentário) ───────── */
+  if (b.acao === "aprovar" || b.acao === "devolver") {
+    const exec = Number(b.execucao);
+    const alvo = b.acao === "aprovar" ? "ASSEMBLE_APPROVED" : "ASSEMBLE_REJECTED";
+    const feitos: any[] = [];
+    try {
+      const { data: lib } = await sb.rpc("_mt_exact_liberado", { p_os: os });
+      if (!lib) throw new Error("envio ao Exact desligado para esta O.S.");
+      const antes = await lerTicket(token, os);
+      if (antes.status !== alvo) {
+        if (antes.status !== "ASSEMBLE_WAITING_ANALYSIS")
+          throw new Error(`no Exact a O.S. está em ${antes.status}, não em Aguardando análise; o status não foi mexido`);
+        await exact(token, "PUT", `/ticket/assemble/${os}`, { status: alvo });
+        feitos.push({ op: "status", de: antes.status, para: alvo });
+      }
+      if (b.acao === "devolver" && b.motivo) {
+        try { await exact(token, "POST", "/comments", { content: `Devolvido pelo 360${b.por ? " (" + b.por + ")" : ""}: ${b.motivo}`, fieldReportId: os }); feitos.push({ op: "comentario" }); }
+        catch (x: any) { feitos.push({ op: "comentario", erro: String(x.message || x).slice(0, 200) }); }
+      }
+      const depois = await lerTicket(token, os);
+      const erro = depois.status === alvo ? "" : `o Exact respondeu, mas a O.S. ficou em ${depois.status}`;
+      await sb.rpc("_mt_exec_ok", { p_exec: exec, p: { status: depois.status, erro } });
+      await sb.from("exact_log").insert({ tipo: "mt-" + b.acao, ok: !erro, detalhe: JSON.stringify({ os, feitos, status: depois.status, erro }).slice(0, 2000) });
+      return json({ ok: !erro, status: depois.status, feitos });
+    } catch (e: any) {
+      const m = String(e?.message || e).slice(0, 1000);
+      await sb.rpc("_mt_exec_ok", { p_exec: exec, p: { erro: m } });
+      await sb.from("exact_log").insert({ tipo: "mt-" + b.acao, ok: false, detalhe: JSON.stringify({ os, feitos, erro: m }).slice(0, 2000) });
       return json({ ok: false, erro: m }, 500);
     }
   }

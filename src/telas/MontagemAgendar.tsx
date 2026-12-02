@@ -18,6 +18,7 @@ import { A } from "../lib/acoes";
 import { fmtDate, fmtDateTime, fmtMoeda } from "../lib/regras";
 import { fmtTel } from "../lib/baseClientes";
 import { FotoViewer } from "../comp/Fotos";
+import { sb } from "../lib/supabase";
 
 export const COR: Record<string, string> = { projetado: "#7a5bb5", pronta: "#1f9c7a", misto: "#b45309" };
 const CLASSE: Record<string, string> = { projetado: "Projetado", pronta: "Linha pronta", misto: "Projetado + linha pronta" };
@@ -979,5 +980,100 @@ export function MtBuscar() {
         </div>;
       })}</div></>}
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
+  </section>;
+}
+
+/* ═══════════════ 🔍 ANÁLISE DE MONTAGENS — o montador finalizou no app; olhar as fotos e aprovar ou devolver */
+const mapa = (g: any) => g ? "https://www.google.com/maps?q=" + g.lat + "," + g.lng : "";
+const dur = (a: string, b: string) => { const m = Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60000); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0"); };
+function CartaoAnalise({ x, links, mudou }: { x: any; links: Record<string, string>; mudou: () => void }) {
+  const { toast } = useApp() as any;
+  const [ver, setVer] = useState<number | null>(null);
+  const [devolvendo, setDevolvendo] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  const [indo, setIndo] = useState(false);
+  const fotos = (x.fotos || []).map((f: any) => ({ url: links[f.path] || "", nome: fmtDateTime(f.em) }));
+  const aprovar = async () => {
+    setIndo(true);
+    try { const r = await A.mtAnaliseAprovar(x.exec); toast(r?.exact ? "✅ Aprovada — enviando ao Exact (Aguardando aprovação de pagamento)" : "✅ Aprovada no 360"); mudou(); }
+    catch (e: any) { toast(e.message); } finally { setIndo(false); }
+  };
+  const devolver = async () => {
+    if (motivo.trim().length < 5) { toast("Escreva o motivo — é o que o montador vai ler"); return; }
+    setIndo(true);
+    try { await A.mtAnaliseDevolver(x.exec, motivo.trim()); toast("↩️ Devolvida ao montador"); mudou(); }
+    catch (e: any) { toast(e.message); } finally { setIndo(false); }
+  };
+  const RAPIDOS = ["Faltou foto de um dos ambientes", "Foto sem mostrar a montagem inteira", "Faltou a foto da placa / aprovação do cliente", "Acabamento ou regulagem de portas a ajustar", "Faltou instalar puxadores / acessórios"];
+  return <div className="panel" style={{ marginBottom: 14, borderLeft: "5px solid " + (x.analise === "devolvida" ? "#c0392b" : x.analise === "aprovada" ? "var(--st-concluida)" : "#d97706") }}>
+    <div style={{ display: "flex", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
+      <div style={{ flex: 1, minWidth: 260 }}>
+        <h3 style={{ margin: 0 }}>{x.cliente || "—"} <small style={{ fontWeight: 400, color: "var(--ink-faint)" }}>O.S. {x.numero}{x.venda ? " · venda " + x.venda : ""}</small></h3>
+        <div className="meta">🧰 <b>{x.montador}</b> · 📅 {fmtDate(x.dia)} · ▶ {fmtDateTime(x.iniciado)} → ✅ {fmtDateTime(x.finalizado)} ({dur(x.iniciado, x.finalizado)})</div>
+        <div className="meta">📍 {x.endereco || "—"} · ⏱ {x.horas} h previstas · {fmtMoeda(x.valor)}</div>
+        <div className="meta">GPS: {x.gpsIni ? <a href={mapa(x.gpsIni)} target="_blank" rel="noreferrer">início no mapa</a> : "início sem GPS"} · {x.gpsFim ? <a href={mapa(x.gpsFim)} target="_blank" rel="noreferrer">fim no mapa</a> : "fim sem GPS"}</div>
+        {(x.produtos || []).length > 0 && <div className="meta">🧱 {(x.produtos || []).join(" · ")}</div>}
+        {x.obs && <div className="meta" style={{ whiteSpace: "pre-wrap" }}>📝 {x.obs}</div>}
+        {x.reenvios > 0 && <div className="meta" style={{ color: "#b45309", fontWeight: 700 }}>🔁 reenviada {x.reenvios}× depois de devolvida</div>}
+        {(x.hist || []).filter((h: any) => h.o_que === "devolvida").map((h: any, i: number) => <div key={i} className="meta" style={{ color: "#c0392b" }}>↩️ devolvida por {h.por} em {fmtDateTime(h.em)}: {h.motivo}</div>)}
+        {x.analise === "aprovada" && <div className="meta" style={{ color: "var(--st-concluida)", fontWeight: 800 }}>✅ aprovada por {x.analisePor} em {fmtDateTime(x.analiseEm)}</div>}
+        <div className="meta">Exact: {x.exact === "ok" ? <b>{String(x.exactStatus || "").replace("ASSEMBLE_", "").toLowerCase().replace(/_/g, " ")}</b> : x.exact === "enviando" ? "⏳ enviando…" : x.exact === "erro" ? <span style={{ color: "#c0392b" }}>✗ {x.exactErro}</span> : "—"}</div>
+      </div>
+    </div>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "10px 0" }}>
+      {fotos.length ? fotos.map((f: any, i: number) => <button key={i} type="button" onClick={() => setVer(i)} style={{ padding: 0, border: "none", background: "none", cursor: "zoom-in" }}>
+        {f.url ? <img src={f.url} alt="" loading="lazy" style={{ width: 190, height: 190, objectFit: "cover", borderRadius: 10, border: "1px solid var(--line)" }} />
+          : <div style={{ width: 190, height: 190, borderRadius: 10, background: "var(--surface-2)" }} />}</button>)
+        : <div className="aviso-anexo">Sem fotos</div>}
+    </div>
+    {x.analise === "pendente" && (indo ? <div className="hint">Registrando…</div> : !devolvendo
+      ? <div style={{ display: "flex", gap: 8 }}>
+        <button className="btn" style={{ background: "var(--st-concluida)", borderColor: "var(--st-concluida)", color: "#fff", fontWeight: 800 }} onClick={aprovar}>✅ Aprovar</button>
+        <button className="btn ghost" style={{ color: "#c0392b", borderColor: "#c0392b", fontWeight: 800 }} onClick={() => setDevolvendo(true)}>↩️ Devolver ao montador</button>
+      </div>
+      : <div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
+          {RAPIDOS.map(r => <button key={r} className="btn sm ghost" onClick={() => setMotivo(m => (m ? m + "; " : "") + r)}>{r}</button>)}
+        </div>
+        <textarea value={motivo} onChange={e => setMotivo(e.target.value)} rows={3} autoFocus placeholder="Por que está devolvendo? O que o montador precisa ajustar?"
+          style={{ width: "100%", padding: 8, borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 14 }} />
+        <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+          <button className="btn" style={{ background: "#c0392b", borderColor: "#c0392b", color: "#fff", fontWeight: 800 }} onClick={devolver}>Devolver com esta justificativa</button>
+          <button className="btn ghost" onClick={() => { setDevolvendo(false); setMotivo(""); }}>Cancelar</button>
+        </div>
+      </div>)}
+    {ver !== null && <FotoViewer fotos={fotos} inicio={ver} onFechar={() => setVer(null)} />}
+  </div>;
+}
+export function MtAnalise() {
+  const { toast } = useApp() as any;
+  const [estado, setEstado] = useState("pendente");
+  const [lista, setLista] = useState<any[] | null>(null);
+  const [cont, setCont] = useState<Record<string, number>>({});
+  const [links, setLinks] = useState<Record<string, string>>({});
+  const carregar = async () => {
+    try {
+      const [l, c] = await Promise.all([A.mtAnaliseLista(estado, 100), A.mtAnaliseContagem()]);
+      setLista(l || []); setCont(c || {});
+      const paths = (l || []).flatMap((x: any) => (x.fotos || []).map((f: any) => f.path));
+      if (paths.length) {
+        const { data } = await sb.storage.from("montagem").createSignedUrls(paths, 3600);
+        const m: Record<string, string> = {}; (data || []).forEach((d: any) => { if (d.signedUrl && d.path) m[d.path] = d.signedUrl; });
+        setLinks(m);
+      }
+    } catch (e: any) { toast(e.message); setLista([]); }
+  };
+  useEffect(() => { setLista(null); carregar(); const t = setInterval(carregar, 60000); return () => clearInterval(t); }, [estado]);
+  return <section className="view active" id="view-mt-analise">
+    <div className="view-head"><div><h2>🔍 Análise de montagens</h2>
+      <p>O que o montador finalizou pelo app. Olhe as fotos (clique para ampliar) e <b>aprove</b> — segue para pagamento — ou <b>devolva</b> com a justificativa: o montador recebe o aviso, ajusta e reenvia, e a montagem volta para cá.</p></div></div>
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
+      {([["pendente", "⏳ Aguardando análise"], ["devolvida", "↩️ Devolvidas (com o montador)"], ["aprovada", "✅ Aprovadas"], ["todas", "Todas"]] as [string, string][]).map(([k, l]) =>
+        <button key={k} className={"btn sm" + (estado === k ? "" : " ghost")} onClick={() => setEstado(k)}>{l}{k !== "todas" && cont[k] ? " · " + cont[k] : ""}</button>)}
+      <button className="btn sm ghost" onClick={carregar}>↻</button>
+    </div>
+    {lista === null ? <div className="empty">Carregando…</div>
+      : !lista.length ? <div className="empty"><div className="big">{estado === "pendente" ? "Nada aguardando análise" : "Nada aqui"}</div>Quando o montador finalizar pelo app, a montagem aparece aqui com as fotos.</div>
+      : lista.map((x: any) => <CartaoAnalise key={x.exec} x={x} links={links} mudou={carregar} />)}
   </section>;
 }

@@ -146,6 +146,23 @@ function Execucao({ os, mudou }: { os: number; mudou?: () => void }) {
   const grande = (cor: string): any => ({ ...bt(cor), width: "100%", minHeight: 64, fontSize: 20, borderRadius: 16, boxShadow: "0 4px 14px rgba(0,0,0,.18)" });
   return <div style={{ ...card, padding: 14 }}>
     {indo ? <div style={{ textAlign: "center", fontWeight: 800, padding: 12 }}>{indo}</div>
+      : x?.analise === "devolvida" ? <>
+        <div style={{ background: "rgba(192,57,43,.10)", border: "2px solid #c0392b", borderRadius: 12, padding: "10px 12px", marginBottom: 10 }}>
+          <div style={{ fontWeight: 900, color: "#c0392b", fontSize: 16 }}>↩️ Montagem devolvida para ajuste</div>
+          <div style={{ fontSize: 15, fontWeight: 700, marginTop: 6, whiteSpace: "pre-wrap" }}>{x.motivo}</div>
+          <div style={{ ...suave, fontSize: 12, marginTop: 4 }}>{x.analisePor ? "por " + x.analisePor + " · " : ""}{x.analiseEm ? dataBR(x.analiseEm) + " " + horaLocal(x.analiseEm) : ""}</div>
+        </div>
+        <b>📷 Fotos do ajuste</b>
+        <div style={{ ...suave, fontSize: 12 }}>Resolva o que foi pedido e tire as fotos novas. As fotos já enviadas continuam valendo.</div>
+        <FotosCampo paths={fotos} links={links} onAdd={addFotos} onRemover={remover} titulo="Tirar foto" />
+        <button style={{ ...grande(AZ), marginTop: 12 }} onClick={async () => {
+          const obs = prompt("O que foi ajustado? (opcional se mandou fotos novas)") ?? null;
+          if (obs === null) return;
+          setIndo("Reenviando…");
+          try { await A.mtReenviarAnalise(os, obs); toast("🔁 Reenviada para análise"); await ler(); await lerFotos(); mudou?.(); }
+          catch (e: any) { toast(e.message); } finally { setIndo(""); }
+        }}>🔁 Reenviar para análise</button>
+      </>
       : !deHoje?.iniciado_em ? <>
         <button style={grande("#1f9c4d")} onClick={iniciar}>▶ Iniciar montagem</button>
         <div style={{ ...suave, fontSize: 12, textAlign: "center", marginTop: 6 }}>Toque quando chegar e começar. A loja fica sabendo na hora.</div>
@@ -161,7 +178,8 @@ function Execucao({ os, mudou }: { os: number; mudou?: () => void }) {
       : <div style={{ textAlign: "center", fontWeight: 900, color: "var(--st-concluida)", fontSize: 17 }}>
         ✅ Montagem finalizada {deHoje.dia !== hoje ? "em " + dataBR(deHoje.dia) + " " : ""}às {horaLocal(deHoje.finalizado_em)}
         <div style={{ ...suave, fontWeight: 600, fontSize: 12.5, marginTop: 6 }}>
-          {deHoje.exact === "ok" ? "Fotos enviadas · a O.S. foi para Aguardando análise ✓"
+          {deHoje.analise === "aprovada" ? <span style={{ color: "var(--st-concluida)" }}>✓ Aprovada pela loja — segue para pagamento</span>
+            : deHoje.exact === "ok" ? "Fotos enviadas · aguardando análise da loja ✓"
             : deHoje.exact === "enviando" ? "⏳ Enviando as fotos para a análise…"
             : deHoje.exact === "erro" ? <span style={{ color: "#c0392b" }}>A loja vai conferir o envio das fotos.</span>
             : "A loja recebeu o aviso da finalização."}</div>
@@ -335,6 +353,16 @@ export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
   const itens: any[] = d?.itens || [];
   const porDia: Record<string, any[]> = {};
   itens.forEach(x => (porDia[x.dia] = porDia[x.dia] || []).push(x));
+  const [devol, setDevol] = useState<any[]>([]);
+  useEffect(() => { A.mtMinhasDevolvidas().then(l => setDevol(l || [])).catch(() => {}); }, [d]);
+  const blocoDevol = devol.length > 0 && <div style={{ marginBottom: 8 }}>
+    <div className="mv-sec" style={{ color: "#c0392b" }}>↩️ Devolvidas para ajuste <i>{devol.length}</i></div>
+    {devol.map((x: any) => <div key={x.os} onClick={() => abrir(x.os)} style={{ ...card, borderLeft: "5px solid #c0392b", cursor: "pointer" }}>
+      <b>{x.cliente}</b> <span style={{ ...suave, fontSize: 12 }}>O.S. {x.numero}</span>
+      <div style={{ fontSize: 13.5, fontWeight: 700, color: "#c0392b", marginTop: 4 }}>{x.motivo}</div>
+      <div style={{ ...suave, fontSize: 12 }}>📍 {x.endereco || "—"} · toque para ajustar e reenviar</div>
+    </div>)}
+  </div>;
   const cartao = (x: any, i: number) => <div key={x.os + "-" + i} style={{ ...card, borderLeft: "5px solid " + (COR[x.classe] || "var(--ink-faint)"), cursor: x.temFicha ? "pointer" : "default" }}
     onClick={() => { if (x.temFicha) abrir(x.os); else toast("O 360 ainda não tem a ficha desta O.S. — veja no Exact."); }}>
     <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
@@ -379,6 +407,7 @@ export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
   }
   return <div style={{ padding: "4px 2px" }}>
     <Chips v={modo} set={setModo} ops={[["lista", "☰ Lista"], ["mes", "🗓 Calendário"]]} />
+    {blocoDevol}
     <Chips v={dias} set={setDias} ops={[[1, "Hoje"], [7, "7 dias"], [15, "15 dias"]]} />
     {erro ? <div style={card}>{erro}</div>
       : !d ? <div style={card}>Carregando suas montagens…</div>

@@ -129,6 +129,12 @@ export const A = {
   mtAssistAbrir: (os: number, tipo: "assistencia" | "peca" | "avaria", produto: string, descricao: string, fotos: string[]) =>
     rpc<any>("mt_assist_abrir", { p_os: os, p_tipo: tipo, p_produto: produto, p_descricao: descricao, p_fotos: fotos }),
   mtMeuPainel: () => rpc<any>("mt_meu_painel"),
+  mtMinhasDevolvidas: () => rpc<any[]>("mt_minhas_devolvidas"),
+  mtReenviarAnalise: (os: number, obs = "") => rpc<any>("mt_reenviar_analise", { p_os: os, p_obs: obs }),
+  mtAnaliseLista: (estado = "pendente", lim = 100) => rpc<any[]>("mt_analise_lista", { p_estado: estado, p_lim: lim }),
+  mtAnaliseContagem: () => rpc<Record<string, number>>("mt_analise_contagem"),
+  mtAnaliseAprovar: (exec: number, obs = "") => rpc<any>("mt_analise_aprovar", { p_exec: exec, p_obs: obs }),
+  mtAnaliseDevolver: (exec: number, motivo: string) => rpc<any>("mt_analise_devolver", { p_exec: exec, p_motivo: motivo }),
   mtMeusArquivos: (os: number) => rpc<number>("mt_meus_arquivos", { p_os: os }),
   mtMeusArquivosResultado: (req: number) => rpc<any>("mt_meus_arquivos_resultado", { p_req: req }),
   mtBuscar: (q: string, filtro = "todos", lim = 80) => rpc<any[]>("mt_buscar", { p_q: q, p_filtro: filtro, p_lim: lim }),
