@@ -344,17 +344,7 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
           {/* quando é projetado, o desenho é a informação principal: vem antes da lista */}
           {o.classe !== "pronta" && projeto}
 
-          <div className="panel" style={{ marginTop: 12 }}>
-            <h3>🧱 Produtos</h3>
-            <div className="list">
-              {(f.produtos || []).map((p: any, i: number) => <div key={i} className="cli-row" style={{ cursor: "default", borderLeft: "4px solid " + (COR[p.classe] || "transparent") }}>
-                <div><div className="nome" style={{ fontSize: 14 }}>{p.nome || "—"}</div>
-                  <div className="meta">{p.classe === "projetado" ? "🪵 projetado (Promob)" : "📦 linha pronta"} · {p.qtd} un · {p.horas} h</div></div>
-                <div className="dir"><span className="pill">{fmtMoeda(p.valor)}</span></div>
-              </div>)}
-              {!(f.produtos || []).length && <div className="hint">O Exact não trouxe produto nesta O.S.</div>}
-            </div>
-          </div>
+          <ValoresOS os={os} produtosFicha={f.produtos || []} mudou={() => { carregar(); mudou?.(); }} />
 
           {o.classe === "pronta" && projeto}
 
@@ -1091,5 +1081,114 @@ export function MtAnalise() {
     {lista === null ? <div className="empty">Carregando…</div>
       : !lista.length ? <div className="empty"><div className="big">{estado === "pendente" ? "Nada aguardando análise" : "Nada aqui"}</div>Quando o montador finalizar pelo app, a montagem aparece aqui com as fotos.</div>
       : lista.map((x: any) => <CartaoAnalise key={x.exec} x={x} links={links} mudou={carregar} />)}
+  </section>;
+}
+
+/* ═══════════════ 💰 VALOR DO MONTADOR (só o gestor altera) + ADICIONAIS (as meninas lançam, o gestor aprova) */
+function ValoresOS({ os, produtosFicha, mudou }: { os: number; produtosFicha: any[]; mudou?: () => void }) {
+  const { toast } = useApp() as any;
+  const [v, setV] = useState<any>(null);
+  const [edit, setEdit] = useState<Record<number, string>>({});
+  const [desc, setDesc] = useState(""); const [val, setVal] = useState("");
+  const [indo, setIndo] = useState(false);
+  const ler = () => A.mtValores(os).then(setV).catch((e: any) => toast(e.message));
+  useEffect(() => { ler(); }, [os]);
+  useEffect(() => { if (!v) return; const pend = [...(v.ajustes || []), ...(v.adicionais360 || [])].some((x: any) => (x.exact || x.exactEstado) === "enviando");
+    if (!pend) return; const t = setTimeout(ler, 3000); return () => clearTimeout(t); }, [v]);
+  const num = (s: string) => Number(String(s).replace(/\./g, "").replace(",", "."));
+  const salvar = async (p: any) => {
+    const novo = num(edit[p.frp]); if (!(novo >= 0)) { toast("Valor inválido"); return; }
+    const motivo = prompt(`Alterar ${p.nome}\nde ${fmtMoeda(p.valor)} para ${fmtMoeda(novo)}.\n\nMotivo (fica no histórico):`, "");
+    if (motivo === null) return;
+    setIndo(true);
+    try { await A.mtValorAlterar(os, p.frp, novo, motivo); toast("💰 Valor alterado — enviando ao Exact"); setEdit(e => { const n = { ...e }; delete n[p.frp]; return n; }); await ler(); mudou?.(); }
+    catch (e: any) { toast(e.message); } finally { setIndo(false); }
+  };
+  const lancar = async () => {
+    setIndo(true);
+    try { await A.mtAdicionalLancar(os, desc, num(val)); toast("➕ Adicional lançado — aguardando aprovação do gestor"); setDesc(""); setVal(""); await ler(); }
+    catch (e: any) { toast(e.message); } finally { setIndo(false); }
+  };
+  const classe = (frp: number, nome: string) => (produtosFicha.find((p: any) => p.nome === nome) || {}).classe;
+  const EX: Record<string, string> = { enviando: "⏳ enviando ao Exact", ok: "✓ no Exact", erro: "✗ Exact não aceitou", desligado: "só no 360" };
+  if (!v) return <div className="panel" style={{ marginTop: 12 }}><h3>🧱 Produtos e valor do montador</h3><div className="hint">Carregando…</div></div>;
+  const totAdic = [...(v.adicionaisExact || []).filter((a: any) => !(v.adicionais360 || []).some((b: any) => b.exact === a.exact)), ...(v.adicionais360 || [])]
+    .reduce((s: number, a: any) => s + Number(a.valor || 0), 0);
+  return <div className="panel" style={{ marginTop: 12 }}>
+    <h3>🧱 Produtos e valor do montador {v.podeEditar && <small style={{ fontWeight: 400, color: "var(--ink-faint)" }}>— você pode alterar o valor de cada produto</small>}</h3>
+    <div className="list">
+      {(v.produtos || []).map((p: any) => <div key={p.frp} className="cli-row" style={{ cursor: "default", borderLeft: "4px solid " + (COR[classe(p.frp, p.nome)] || "transparent") }}>
+        <div style={{ flex: 1 }}><div className="nome" style={{ fontSize: 14 }}>{p.nome || "—"}</div>
+          <div className="meta">{p.qtd} un · {p.horas} h{p.senioridade ? " · " + p.senioridade + (p.hora ? " (" + fmtMoeda(p.hora) + "/h)" : "") : ""}</div></div>
+        <div className="dir" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          {v.podeEditar && edit[p.frp] !== undefined ? <>
+            <input value={edit[p.frp]} onChange={e => setEdit(x => ({ ...x, [p.frp]: e.target.value }))} autoFocus style={{ width: 100, textAlign: "right" }} />
+            <button className="btn sm" disabled={indo} onClick={() => salvar(p)}>Salvar</button>
+            <button className="btn sm ghost" onClick={() => setEdit(x => { const n = { ...x }; delete n[p.frp]; return n; })}>✕</button>
+          </> : <>
+            <span className="pill">{fmtMoeda(p.valor)}</span>
+            {v.podeEditar && <button className="btn sm ghost" title="Alterar o valor deste produto" onClick={() => setEdit(x => ({ ...x, [p.frp]: String(Number(p.valor || 0).toFixed(2)).replace(".", ",") }))}>✏️</button>}
+          </>}
+        </div>
+      </div>)}
+      {!(v.produtos || []).length && <div className="hint">O Exact não trouxe produto nesta O.S.</div>}
+    </div>
+    <div style={{ display: "flex", gap: 16, marginTop: 8, fontWeight: 800 }}>
+      <span>Produtos: {fmtMoeda(v.total)}</span>{totAdic > 0 && <span>Adicionais: {fmtMoeda(totAdic)}</span>}<span>Total da O.S.: {fmtMoeda(Number(v.total || 0) + totAdic)}</span>
+    </div>
+
+    <h4 style={{ margin: "14px 0 6px" }}>➕ Adicionais <small style={{ fontWeight: 400, color: "var(--ink-faint)" }}>— auxílio viagem, quilometragem, peça extra… entram depois da aprovação do gestor</small></h4>
+    {(v.adicionaisExact || []).filter((a: any) => !(v.adicionais360 || []).some((b: any) => b.exact === a.exact)).map((a: any) => <div key={"e" + a.exact} className="meta">
+      • {a.descricao} · <b>{fmtMoeda(a.valor)}</b> · {a.status === "APPROVED" ? "✓ aprovado" : a.status === "PENDING_APPROVEMENT" ? "aguardando aprovação" : a.status} <small>(lançado no Exact)</small></div>)}
+    {(v.adicionais360 || []).map((a: any) => <div key={a.id} className="meta" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+      <span>• {a.descricao} · <b>{fmtMoeda(a.valor)}</b> · {a.status === "aprovado" ? "✓ aprovado por " + a.aprovadoPor : "⏳ aguardando aprovação"} · lançado por {a.por} {fmtDateTime(a.em)}
+        {a.exactEstado ? " · " + (EX[a.exactEstado] || a.exactEstado) : ""}{a.exactErro ? ": " + a.exactErro : ""}</span>
+      {(a.status === "pendente" || v.podeEditar) && <button className="btn sm ghost" onClick={async () => { if (!confirm("Excluir este adicional?")) return; try { await A.mtAdicionalExcluir(a.id); ler(); } catch (e: any) { toast(e.message); } }}>excluir</button>}
+      {v.podeEditar && a.status === "pendente" && <button className="btn sm" onClick={async () => { try { await A.mtAdicionalAprovar([a.id]); toast("✓ Adicional aprovado"); ler(); } catch (e: any) { toast(e.message); } }}>aprovar</button>}
+    </div>)}
+    <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+      <select value={desc} onChange={e => setDesc(e.target.value)} style={{ minWidth: 180 }}>
+        <option value="">Tipo de adicional…</option>
+        {["Auxílio viagem", "Quilometragem", "Pedágio", "Estacionamento", "Montagem de produto extra", "Desmontagem", "Retorno ao cliente"].map(x => <option key={x}>{x}</option>)}
+      </select>
+      <input value={desc && !["Auxílio viagem", "Quilometragem", "Pedágio", "Estacionamento", "Montagem de produto extra", "Desmontagem", "Retorno ao cliente"].includes(desc) ? desc : ""} placeholder="ou descreva"
+        onChange={e => setDesc(e.target.value)} style={{ flex: 1, minWidth: 160 }} />
+      <input value={val} onChange={e => setVal(e.target.value)} placeholder="R$ 0,00" style={{ width: 110, textAlign: "right" }} />
+      <button className="btn sm" disabled={indo || !desc || !val} onClick={lancar}>Lançar adicional</button>
+    </div>
+
+    {(v.ajustes || []).length > 0 && <>
+      <h4 style={{ margin: "14px 0 6px" }}>🧾 Alterações de valor</h4>
+      {(v.ajustes || []).map((x: any, i: number) => <div key={i} className="meta">{fmtDateTime(x.em)} · {x.por} · {x.produto}: {fmtMoeda(x.antes)} → <b>{fmtMoeda(x.depois)}</b> · {x.motivo}
+        {x.exact ? " · " + (EX[x.exact] || x.exact) : ""}{x.exactErro ? ": " + x.exactErro : ""}</div>)}
+    </>}
+  </div>;
+}
+
+/* ═══════════════ ✅ ADICIONAIS A APROVAR (tela do gestor) */
+export function MtAdicionais() {
+  const { toast } = useApp() as any;
+  const [l, setL] = useState<any[] | null>(null);
+  const [sel, setSel] = useState<number[]>([]);
+  const [ficha, setFicha] = useState<number | null>(null);
+  const [pode, setPode] = useState(false);
+  const carregar = async () => { try { setL(await A.mtAdicionaisPendentes() || []); setSel([]); } catch (e: any) { toast(e.message); setL([]); } };
+  useEffect(() => { carregar(); sb.rpc("_mt_pode_valor").then(({ data }) => setPode(!!data)); }, []);
+  const tot = (l || []).filter(x => sel.includes(x.id)).reduce((s, x) => s + Number(x.valor || 0), 0);
+  return <section className="view active" id="view-mt-adicionais">
+    <div className="view-head"><div><h2>➕ Adicionais a aprovar</h2>
+      <p>Auxílio viagem, quilometragem e outros lançados pela equipe. {pode ? "Só você aprova: ao aprovar, vai para o Exact como aprovado e entra no pagamento do montador." : "Só o gestor aprova."}</p></div></div>
+    {pode && (l || []).length > 0 && <div className="toolbar">
+      <button className="btn sm ghost" onClick={() => setSel(sel.length === (l || []).length ? [] : (l || []).map(x => x.id))}>{sel.length === (l || []).length ? "Desmarcar todos" : "Marcar todos"}</button>
+      <button className="btn sm" disabled={!sel.length} onClick={async () => { try { await A.mtAdicionalAprovar(sel); toast("✓ " + sel.length + " adicional(is) aprovado(s)"); carregar(); } catch (e: any) { toast(e.message); } }}>
+        ✓ Aprovar {sel.length || ""} {sel.length ? "· " + fmtMoeda(tot) : ""}</button>
+    </div>}
+    {l === null ? <div className="empty">Carregando…</div> : !l.length ? <div className="empty"><div className="big">Nenhum adicional aguardando</div>Lance pela ficha da O.S., no quadro de produtos.</div>
+      : <div className="list">{l.map((x: any) => <div key={x.id} className="cli-row" onClick={() => setFicha(x.os)}>
+        {pode && <input type="checkbox" checked={sel.includes(x.id)} onClick={e => e.stopPropagation()} onChange={e => setSel(s => e.target.checked ? [...s, x.id] : s.filter(i => i !== x.id))} style={{ width: 20, height: 20, marginRight: 10 }} />}
+        <div style={{ flex: 1 }}><div className="nome">{x.descricao} · {fmtMoeda(x.valor)}</div>
+          <div className="meta">{x.cliente} · O.S. {x.numero} · O.S. vale {fmtMoeda(x.valorOS)} · lançado por {x.por} em {fmtDateTime(x.em)}</div></div>
+      </div>)}</div>}
+    {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
   </section>;
 }

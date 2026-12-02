@@ -1,0 +1,4 @@
+-- MONTAGEM · 02/12/2026 — valor do montador editável só pelo gestor + adicionais com aprovação.
+-- Aplicada no banco como 0319_mt_valor_montador_e_adicionais (texto completo lá). Também no banco: 0316 (sincronizar todas as colunas),
+-- 0317 (desagendado no Exact solta o agendamento do 360), 0318 (fila contada como o filtro do Exact).
+-- Função de borda: exact-montagem-valores (PUT /product, POST/DELETE payment/additions, bulk-approve).
