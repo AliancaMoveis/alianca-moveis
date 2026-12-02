@@ -143,6 +143,7 @@ export const A = {
   mtAnaliseFotos: (os: number) => rpc<number>("mt_analise_fotos", { p_os: os }),
   mtAnaliseDecidir: (oss: number[], acao: "aprovar" | "devolver", motivo = "") => rpc<any>("mt_analise_decidir", { p_oss: oss, p_acao: acao, p_motivo: motivo }),
   mtAnaliseDecisoes: (lim = 100) => rpc<any[]>("mt_analise_decisoes", { p_lim: lim }),
+  mtSituacaoPedido: (pedido: string, tel = "") => rpc<any>("mt_situacao_pedido", { p_pedido: pedido, p_tel: tel }),
   mtMinhasDevolvidas: () => rpc<any[]>("mt_minhas_devolvidas"),
   mtReenviarAnalise: (os: number, obs = "") => rpc<any>("mt_reenviar_analise", { p_os: os, p_obs: obs }),
   mtAnaliseLista: (estado = "pendente", lim = 100) => rpc<any[]>("mt_analise_lista", { p_estado: estado, p_lim: lim }),

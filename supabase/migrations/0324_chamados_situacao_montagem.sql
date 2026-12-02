@@ -1,0 +1,4 @@
+-- CALL CENTER × MONTAGEM · 02/12/2026 — _mt_situacao(pedido, telefone) / mt_situacao_pedido: O.S. de montagem do pedido e a
+-- situação (agendada com data/hora/montador, pendente, montada, finalizada, peça, rejeitada, indisponível) ou vazio
+-- ("pedido ainda não consta como entregue"). Gatilho chamado_vincular_os grava em tratativa.montagemOS o vínculo ao abrir
+-- a solicitação para a montagem. Tela: src/comp/SituacaoMontagem.tsx (Nova solicitação e ficha). Texto completo no banco.
