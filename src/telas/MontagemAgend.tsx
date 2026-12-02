@@ -215,7 +215,7 @@ export default function MontagemAgend() {
 
   return (
     <section className="view active">
-      <div className="view-head"><div><h2>🔧 Montagem · Agendamentos</h2><p>Acompanhamento dos agendamentos feitos no Exact — Gestão e Financeiro. Envie o relatório exportado e filtre o período: quantos cada agendadora fez (para o pagamento) e quantos cada montador recebeu.</p></div></div>
+      <div className="view-head"><div><h2>🔧 Montagem · Agendamentos</h2><p>Acompanhamento dos agendamentos de montagem — Gestão e Financeiro. Envie o relatório exportado e filtre o período: quantos cada agendadora fez (para o pagamento) e quantos cada montador recebeu.</p></div></div>
       {abasTela}
       <div className="card ma-topo">
         <div className="ma-envio" style={soLeitura ? { display: "none" } : undefined}>

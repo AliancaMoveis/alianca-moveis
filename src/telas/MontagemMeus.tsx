@@ -1,6 +1,6 @@
 // 📅 Agendamentos pessoais — cada agendadora da montagem vê quantos agendamentos fez no Exact (pela data de inclusão),
 // sempre no ciclo do dia 26 do mês anterior ao dia 25 do mês. O vínculo usuária ↔ nome no Exact é feito pela Gestão.
-// Vem do relatório do Exact que a Gestão envia em Montagem → Agendamentos (Exact). Sem dados de cliente: só a O.S.
+// Vem do relatório do Exact que a Gestão envia em Montagem → Agendamentos. Sem dados de cliente: só a O.S.
 import { useEffect, useState } from "react";
 import { sb } from "../lib/supabase";
 import { MOCK } from "../lib/chat";
@@ -46,7 +46,7 @@ export default function MontagemMeus() {
       <button className="btn ghost sm" disabled={desloc >= 0} onClick={() => setDesloc(desloc + 1)} aria-label="Próximo período">Próximo ›</button>
       {desloc !== 0 && <button className="btn sm" onClick={() => setDesloc(0)}>Período atual</button>}
     </div>
-    {erro ? <div className="empty">{erro}</div> : !r ? <div className="empty">Carregando…</div> : !r.vinculado ? <div className="empty" style={{ padding: 24 }}>Seu usuário ainda não está ligado ao seu nome no Exact. Peça à Gestão para fazer o vínculo (Montagem → Agendamentos (Exact) → ⚙ Quem recebe).</div> : <>
+    {erro ? <div className="empty">{erro}</div> : !r ? <div className="empty">Carregando…</div> : !r.vinculado ? <div className="empty" style={{ padding: 24 }}>Seu usuário ainda não está ligado ao seu nome no Exact. Peça à Gestão para fazer o vínculo (Montagem → Agendamentos → ⚙ Quem recebe).</div> : <>
       <div className="kpis">
         <Kpi n={val.length} l="Agendamentos no período" />
         <Kpi n={val.length - assist} l="Montagem" />

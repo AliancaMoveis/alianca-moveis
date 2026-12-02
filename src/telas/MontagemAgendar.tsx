@@ -78,7 +78,7 @@ export function MtFila() {
   };
 
   return <section className="view active" id="view-mt-fila">
-    <div className="view-head"><div><h2>🔧 Fila a agendar <span className="pill" style={{ background: "rgba(180,83,9,.14)", color: "#b45309" }}>fase de teste</span></h2>
+    <div className="view-head"><div><h2>🔧 Fila a agendar</h2>
       <p>A coluna <b>Pendente agendamento</b> do Exact. Clique no cliente para abrir a ficha com endereço de entrega, valor do montador, produtos e imagens. <b>Nada dispara pela Kommo</b>; ao Exact só vai o que estiver liberado para teste.</p></div></div>
 
     {resumo && <div className="chips" style={{ marginBottom: 10 }}>
@@ -1134,7 +1134,7 @@ export function MtAnalise() {
   };
   const RAP = ["Faltam fotos obrigatórias", "Faltou a foto da placa / aprovação do cliente", "Fotos não mostram a montagem completa", "Faltou o checklist assinado", "Montagem com pendência"];
   return <section className="view active" id="view-mt-analise">
-    <div className="view-head"><div><h2>🔍 Análise de montagens <span className="pill">{total} aguardando no Exact</span></h2>
+    <div className="view-head"><div><h2>🔍 Análise de montagens <span className="pill">{total} aguardando</span></h2>
       <p>A coluna <b>Aguardando análise</b> do Exact (atualiza a cada 30 min). Escolha o montador, abra as fotos e aprove ou rejeite — uma ou várias de uma vez.
         Aprovar → <b>Aguardando aprovação de pagamento</b> no Exact; rejeitar → <b>Rejeitados</b>, com o motivo no comentário da O.S.{!pode && " Só o gestor aprova e rejeita."}</p></div></div>
     <div className="subnav" style={{ marginBottom: 10 }}>

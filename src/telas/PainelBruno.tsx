@@ -281,6 +281,6 @@ function PainelMontagem({ de, ate, dePrev, atePrev }: { de: string; ate: string;
       <div className="panel"><h3>Agendamentos por agendadora</h3>{(m.agendadoras || []).length ? m.agendadoras.map((x: any) => <BarRow key={x.nome} nm={x.nome} pct={n(x.n) / mxA * 100} v={x.n + " · " + fmtMoeda(n(x.n) * n(m.valor_agend))} cor="#c0428a" />) : <div className="dn-vazio">Sem agendamentos no período.</div>}</div>
     </div>
     <div className="pb-per" style={{ marginTop: 6 }}>Dados do Exact: agendamentos até {m.ultimo_agend ? fmtDate(m.ultimo_agend) : "—"} · montagens efetivadas até {m.ultimo_efet ? fmtDate(m.ultimo_efet) : "—"}. Envie os relatórios novos para atualizar.</div>
-    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0 16px" }}><button className="btn sm primary" onClick={() => irPara("montagem_agend")}>Agendamentos (Exact)</button><button className="btn sm" onClick={() => irPara("montagem_pag")}>Montagens efetivadas e pagamento</button></div>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0 16px" }}><button className="btn sm primary" onClick={() => irPara("montagem_agend")}>Agendamentos</button><button className="btn sm" onClick={() => irPara("montagem_pag")}>Montagens efetivadas e pagamento</button></div>
   </>;
 }
