@@ -82,7 +82,7 @@ export function MtFila() {
       <p>A coluna <b>Pendente agendamento</b> do Exact. Clique no cliente para abrir a ficha com endereço de entrega, valor do montador, produtos e imagens. <b>Nada dispara pela Kommo</b>; ao Exact só vai o que estiver liberado para teste.</p></div></div>
 
     {resumo && <div className="chips" style={{ marginBottom: 10 }}>
-      {([["", "Todas", resumo.total], ["normal", "Normais", resumo.normal], ["assistencia", "Assistências", resumo.assistencia], ["avulsa", "Avulsas", resumo.avulsa]] as [string, string, number][]).map(([k, nome, n]) =>
+      {([["", "Todas", resumo.total], ["normal", "Normais", resumo.normal], ["assistencia", "Assistências", resumo.assistencia], ["avulsa", "Avulsas", resumo.avulsa], ["alta", "🔺 Alta prioridade", resumo.alta], ["indisponivel", "🚫 Cliente indisponível", resumo.indisponivel]] as [string, string, number][]).map(([k, nome, n]) =>
         <button key={k} className={"chip" + (tipo === k ? " on" : "")} onClick={() => setTipo(k)}>{nome} <span className="n">{n || 0}</span></button>)}
       <span className="chip" style={{ color: COR.projetado }}>🪵 Projetado <span className="n">{resumo.projetado || 0}</span></span>
       <span className="chip" style={{ color: COR.pronta }}>📦 Linha pronta <span className="n">{resumo.pronta || 0}</span></span>
