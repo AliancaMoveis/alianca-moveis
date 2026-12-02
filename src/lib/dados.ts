@@ -16,6 +16,8 @@ export type Estado = {
   config: { comissaoPct: number; pagamentoVisita: number; valorVendaMkt?: number; modoTeste?: boolean; auxilioFixo?: number; diaAuxilio?: number; checklistAgenda?: any; googleReview?: string; escalaDomingos?: Record<string, string> };
   montadores: Montador[];
   reembolsos: Reembolso[];
+  /** visitas/medidas de um ciclo que entram na previsão do ciclo seguinte */
+  complementos?: { id: string; cicloOrigem: string; cicloDestino: string; usuarioId: string; qtdVisitas: number; qtdMedidas: number; valorUnit: number; valor: number; obs: string; publicado: boolean }[];
   /** cruzamento Minha Visita × Exact, por nº de venda (setor de Medidas) */
   medidasCruz?: Record<string, MedidaCruz>;
   /** períodos com a agenda do checklist fechada (feriado, folga, consulta…); projetista "" = todos */
@@ -241,8 +243,8 @@ async function carregarEstadoUmaVez(completo = false): Promise<Estado> {
   const usarCache = !completo && !!apoio && Date.now() - apoioEm < APOIO_MS;
   const [P, apoioAgora] = await Promise.all([principal(), usarCache ? Promise.resolve(apoio!) : buscarApoio()]);
   if (!usarCache) { apoio = apoioAgora; apoioEm = Date.now(); }
-  const [setores, tipos, usuarios, us, reps, fabs, cfg, transf, montadores, posvenda, reemb, mcruz, bloqs, vdias, mconta, cbloq, viscic, vtemp, uacess] = apoioAgora as any[];
-  return montar({ P, setores, tipos, usuarios, us, reps, fabs, cfg, transf, montadores, posvenda, reemb, mcruz, bloqs, vdias, mconta, cbloq, viscic, vtemp, uacess });
+  const [setores, tipos, usuarios, us, reps, fabs, cfg, transf, montadores, posvenda, reemb, mcruz, bloqs, vdias, mconta, cbloq, viscic, vtemp, uacess, compl] = apoioAgora as any[];
+  return montar({ P, setores, tipos, usuarios, us, reps, fabs, cfg, transf, montadores, posvenda, reemb, mcruz, bloqs, vdias, mconta, cbloq, viscic, vtemp, uacess, compl });
 }
 
 /** as tabelas de apoio, na ordem em que carregarEstadoUmaVez as desmonta */
@@ -267,11 +269,12 @@ function buscarApoio(): Promise<any[]> {
     todos("visitas_ciclo", "*", "ciclo").catch(() => []), // nº oficial de visitas por ciclo (Gestão lança; o próprio vê o dele)
     todos("vendas_temp", "*", "data", "id").catch(() => []), // vendas lançadas só para a Gestão conferir (RLS: só Gestão) — não geram comissão nem aviso
     todos("usuario_acessos", "usuario_id,acesso").catch(() => []), // acessos extras por pessoa (o próprio e a Gestão)
+    todos("fechamento_complemento", "*", "gerado_em").catch(() => []), // visitas/medidas de um ciclo pagas no ciclo seguinte (o consultor só vê as publicadas)
   ]);
 }
 
 async function montar(d: any): Promise<Estado> {
-  const { P, setores, tipos, usuarios, us, reps, fabs, cfg, transf, montadores, posvenda, reemb, mcruz, bloqs, vdias, mconta, cbloq, viscic, vtemp, uacess } = d;
+  const { P, setores, tipos, usuarios, us, reps, fabs, cfg, transf, montadores, posvenda, reemb, mcruz, bloqs, vdias, mconta, cbloq, viscic, vtemp, uacess, compl } = d;
   const { chamados, vendas, valores, historico: hist, anexos } = P; const proms = P.itens;
   // lançamentos da venda: nºs pagos, promissórias (com saldo) e pagamentos de promissória
   const itensDe: Record<string, any[]> = {};
@@ -348,6 +351,7 @@ async function montar(d: any): Promise<Estado> {
     representantes: reps.map((r: any) => ({ id: r.id, nome: r.nome, whats: r.whats, email: r.email })).sort((a: any, b: any) => String(a.nome || "").trim().localeCompare(String(b.nome || "").trim(), "pt-BR", { sensitivity: "base", numeric: true })),
     fabricas: fabs.map((f: any) => ({ id: f.id, nome: f.nome, emails: f.emails, repId: f.representante_id || "", ipi: f.ipi == null ? 5 : Number(f.ipi), frete: f.frete == null ? 8 : Number(f.frete), apelidos: f.apelidos || "" })).sort((a: any, b: any) => { const na = /n[aã]o informad/i.test(a.nome) ? 1 : 0, nb = /n[aã]o informad/i.test(b.nome) ? 1 : 0; return na - nb || String(a.nome || "").trim().localeCompare(String(b.nome || "").trim(), "pt-BR", { sensitivity: "base", numeric: true }); }),
     tipos: tiposMap,
+    complementos: (compl as any[] || []).map((c: any) => ({ id: c.id, cicloOrigem: c.ciclo_origem, cicloDestino: c.ciclo_destino, usuarioId: c.usuario_id, qtdVisitas: Number(c.qtd_visitas) || 0, qtdMedidas: Number(c.qtd_medidas) || 0, valorUnit: Number(c.valor_unit) || 0, valor: Number(c.valor) || 0, obs: c.obs || "", publicado: !!c.publicado })),
     reembolsos: (reemb as any[]).map((r: any) => ({ id: r.id, usuarioId: r.usuario_id, chamadoId: r.chamado_id || "", data: r.data, tipo: r.tipo, valor: Number(r.valor), descricao: r.descricao || "",
       path: r.comprovante_path, status: r.status, criadoEm: r.criado_em, decididoEm: r.decidido_em || "", motivo: r.motivo || "" })),
     montadores: montadores.map((m: any) => { const k: any = (mconta as any[]).find((x: any) => x.montador_id === m.id);

@@ -21,7 +21,7 @@ import { ChatMovel } from "../comp/Chat";
 import { SeloLitoral } from "../comp/Ticket";
 import { LinhasVenda, SeloVenda, conferirLinhas, linhasDoTipo, type Linha } from "../comp/VendaValidar";
 import { CancelouLoja, ConfirmarVinda, ReabilitarVisita, SeloVinda, SituacaoConsultor, VisitaRealizada, vindaConfirmada } from "../comp/Situacao";
-import { FechamentoMeu } from "../comp/Fechamento";
+import { FechamentoMeu, useFechSalvo } from "../comp/Fechamento";
 import { cicloDe, cicloDoMes, somaMes, nomeCiclo, brCurto } from "../lib/ciclo";
 import Financeiro from "../telas/Financeiro";
 import { RotaVisitas } from "./RotaVisitas";
@@ -425,6 +425,10 @@ function Painel({ perfil, abrir }: any) {
   const [lista, setLista] = useState<string>("");
   const P = mesPeriodo(off);
   const eu = R.currentUserId;
+  // ciclo já fechado: mostra exatamente o que foi pago (foto do fechamento), não um recálculo
+  const snap = useFechSalvo(eu, somaMes(cicloDe(hojeISO()), -off), off > 0);
+  const caixaPago = snap ? <div className="mv-receber"><span>✅ Pago · {P.nome}</span><b>{fmtMoeda(snap.total)}</b><small>{snap.qtdVisitas ? snap.qtdVisitas + " visita(s) " + fmtMoeda(snap.totalVisitas) + " + " : ""}{snap.qtdMedidas ? snap.qtdMedidas + " medida(s) " + fmtMoeda(snap.totalMedidas) + " + " : ""}{snap.totalVendas ? "comissão " + fmtMoeda(snap.comissao) + " + " : ""}{snap.complemento ? "complemento " + fmtMoeda(snap.complemento) + " + " : ""}{snap.reembolso ? "reembolsos " + fmtMoeda(snap.reembolso) + " + " : ""}auxílio fixo {fmtMoeda(snap.auxilio)}</small></div> : null;
+  const linhaCompl = (ex: any) => ex.complemento > 0 ? <div className="mv-receber" style={{ marginTop: 6 }}><span>Complemento de visitas de {nomeCiclo(ex.complOrigem).split(" ")[0]}</span><b>{fmtMoeda(ex.complemento)}</b><small>{ex.complVisitas + ex.complMedidas} visita(s)/medida(s) de {nomeCiclo(ex.complOrigem).split(" ")[0]} que não entraram no pagamento do ciclo · já somado na previsão acima</small></div> : null;
   const Tile = ({ n, l, cor, on, k }: any) => <button className={"mv-tile" + (typeof n === "string" ? " din" : "") + (on ? " clic" : "") + (lista === k && k ? " sel" : "")} onClick={on}><b style={cor ? { color: cor } : undefined}>{n}</b><span>{l}</span></button>;
   const barra = (l: string, n: number, max: number, cor: string) => <div className="mv-barra"><span>{l}</span><i><em style={{ width: (max ? Math.min(100, n / max * 100) : 0) + "%", background: cor }}></em></i><b>{n}</b></div>;
   const pctTxt = (p: number | null) => p === null ? "—" : p + "%";
@@ -450,7 +454,8 @@ function Painel({ perfil, abrir }: any) {
     if (lista === "feitaspos") { itens = TfeitasM.pos; tituloLista = "🟣 Medidas pós-venda feitas"; }
     if (lista === "feitasconf") { itens = TfeitasM.confirmacao; tituloLista = "🔵 Confirmações de medida feitas"; }
     conteudo = <>
-      <div className="mv-receber"><span>Previsão a receber · {off === 0 ? P.nome + " (até hoje)" : P.nome}</span><b>{fmtMoeda(ex.total)}</b><small>{ex.medidas.length} medida(s) × {fmtMoeda(cfg.pagamentoVisita)} + reembolsos aprovados {fmtMoeda(ex.totalReembolsos)}{ex.auxilio ? " + auxílio fixo " + fmtMoeda(ex.auxilio) + " (dia " + (cfg.diaAuxilio || 15) + ")" : ""}</small></div>
+      {caixaPago || <div className="mv-receber"><span>Previsão a receber · {off === 0 ? P.nome + " (até hoje)" : P.nome}</span><b>{fmtMoeda(ex.total)}</b><small>{ex.medidas.length} medida(s) × {fmtMoeda(cfg.pagamentoVisita)} + reembolsos aprovados {fmtMoeda(ex.totalReembolsos)}{ex.auxilio ? " + auxílio fixo " + fmtMoeda(ex.auxilio) + " (dia " + (cfg.diaAuxilio || 15) + ")" : ""}</small></div>}
+      {!snap && linhaCompl(ex)}
       <div className="mv-sec">📋 Suas visitas · {off === 0 ? P.nome + " (até hoje)" : P.nome}</div>
       <QuadroTipos t={TfazerM} semPre titulo="🧭 Medidas a fazer" nota="toda medida é visita de pós-venda · toque para ver os clientes"
         sel={lista === "fazerpos" ? "pos" : lista === "fazerconf" ? "confirmacao" : ""} on={k => alternar(k === "pos" ? "fazerpos" : "fazerconf")} />
@@ -460,7 +465,7 @@ function Painel({ perfil, abrir }: any) {
       {listaUI(["feitaspos", "feitasconf"])}
       <div className="mv-sec">💰 Previsão de pagamento</div>
       <div className="mv-tiles">
-        <Tile k="medidas" n={ex.medidas.length} l="Medidas que contam para pagamento" on={() => alternar("medidas")} /><Tile n={fmtMoeda(ex.pagamentoMedidas)} l="Pagamento por medidas" />
+        <Tile k={snap ? undefined : "medidas"} n={snap ? snap.qtdMedidas : ex.medidas.length} l={snap ? "Medidas pagas" : "Medidas que contam para pagamento"} on={snap ? undefined : () => alternar("medidas")} /><Tile n={fmtMoeda(snap ? snap.totalMedidas : ex.pagamentoMedidas)} l="Pagamento por medidas" />
         <Tile n={fmtMoeda(ex.totalReembolsos)} l="Reembolsos aprovados" /><Tile n={mdM.atrasadas.length} l="Medidas atrasadas" cor={mdM.atrasadas.length ? "var(--danger)" : undefined} />
       </div>
       {listaUI(["medidas"])}
@@ -495,7 +500,8 @@ function Painel({ perfil, abrir }: any) {
     if (lista === "clientes") { itens = doPer; tituloLista = "Clientes do mês"; }
     if (lista === "medidas") { itens = ex.medidas; tituloLista = "Medidas feitas (pagas, sem comissão)"; }
     conteudo = <>
-      <div className="mv-receber"><span>Previsão a receber · {off === 0 ? P.nome + " (até hoje)" : P.nome}</span><b>{fmtMoeda(ex.total)}</b><small>{ex.visitas.length} visita(s) + {ex.medidas.length} medida(s) × {fmtMoeda(cfg.pagamentoVisita)} + comissão {String(cfg.comissaoPct).replace(".", ",")}% das vendas efetivadas{ex.totalReembolsos ? " + reembolsos " + fmtMoeda(ex.totalReembolsos) : ""}{ex.auxilio ? " + auxílio fixo " + fmtMoeda(ex.auxilio) + " (dia " + (cfg.diaAuxilio || 15) + ")" : ""}</small></div>
+      {caixaPago || <div className="mv-receber"><span>Previsão a receber · {off === 0 ? P.nome + " (até hoje)" : P.nome}</span><b>{fmtMoeda(ex.total)}</b><small>{ex.visitas.length} visita(s) + {ex.medidas.length} medida(s) × {fmtMoeda(cfg.pagamentoVisita)} + comissão {String(cfg.comissaoPct).replace(".", ",")}% das vendas efetivadas{ex.totalReembolsos ? " + reembolsos " + fmtMoeda(ex.totalReembolsos) : ""}{ex.auxilio ? " + auxílio fixo " + fmtMoeda(ex.auxilio) + " (dia " + (cfg.diaAuxilio || 15) + ")" : ""}</small></div>}
+      {!snap && linhaCompl(ex)}
       <div className="mv-sec">📋 Suas atividades · {off === 0 ? P.nome + " (até hoje)" : P.nome}</div>
       <QuadroTipos t={Tfazer} titulo="🧭 Visitas a fazer" nota="toque em um tipo para ver os clientes"
         sel={lista === "avisitar" ? "pre" : lista === "fazerpos" ? "pos" : lista === "fazerconf" ? "confirmacao" : ""}
@@ -510,12 +516,12 @@ function Painel({ perfil, abrir }: any) {
         <Tile k="naloja" n={AT.naLoja.length} l="Agendados na loja" on={() => alternar("naloja")} /><Tile k="vieram" n={AT.vieram.length} l="Vieram na loja" cor="var(--st-concluida)" on={() => alternar("vieram")} />
       </div>
       {listaUI(["atrasadas", "faltaloja", "naloja", "vieram"])}
-      <div className="mv-sec">💰 Previsão de pagamento (até a autorização da Gestão)</div>
+      <div className="mv-sec">{snap ? "💰 Pagamento do ciclo (fechado)" : "💰 Previsão de pagamento (até a autorização da Gestão)"}</div>
       <div className="mv-tiles">
-        <Tile n={ex.qtdVisitas} l="Visitas que contam para pagamento" /><Tile n={fmtMoeda(ex.pagamentoVisitas)} l="Pagamento por visitas" />
-        <Tile k="medidas" n={ex.medidas.length} l="📐 Medidas feitas" on={() => alternar("medidas")} /><Tile n={fmtMoeda(ex.pagamentoMedidas)} l="Pagamento por medidas" />
-        <Tile k="vendas" n={ex.vendas.length} l="Vendas efetivadas" cor="var(--st-concluida)" on={() => alternar("vendas")} /><Tile n={fmtMoeda(ex.totalVendido)} l="Total vendido" />
-        <Tile n={fmtMoeda(ex.comissao)} l={"Previsão de comissão (" + String(cfg.comissaoPct).replace(".", ",") + "%)"} cor="var(--st-concluida)" /><Tile k="futura" n={fmtMoeda(ex.comissaoFutura)} l={"Comissão futura · " + ex.pendentes.length + " promissória(s)"} cor={ex.pendentes.length ? "var(--warn)" : undefined} on={() => alternar("futura")} /><Tile k="confirmar" n={aConfirmar.length} l="Vendas a confirmar" cor={aConfirmar.length ? "var(--warn)" : undefined} on={() => alternar("confirmar")} />
+        <Tile n={snap ? snap.qtdVisitas : ex.qtdVisitas} l={snap ? "Visitas pagas" : "Visitas que contam para pagamento"} /><Tile n={fmtMoeda(snap ? snap.totalVisitas : ex.pagamentoVisitas)} l="Pagamento por visitas" />
+        <Tile k={snap ? undefined : "medidas"} n={snap ? snap.qtdMedidas : ex.medidas.length} l={snap ? "📐 Medidas pagas" : "📐 Medidas feitas"} on={snap ? undefined : () => alternar("medidas")} /><Tile n={fmtMoeda(snap ? snap.totalMedidas : ex.pagamentoMedidas)} l="Pagamento por medidas" />
+        <Tile k={snap ? undefined : "vendas"} n={snap ? snap.linhas.length : ex.vendas.length} l={snap ? "Vendas pagas" : "Vendas efetivadas"} cor="var(--st-concluida)" on={snap ? undefined : () => alternar("vendas")} /><Tile n={fmtMoeda(snap ? snap.totalVendas : ex.totalVendido)} l="Total vendido" />
+        <Tile n={fmtMoeda(snap ? snap.comissao : ex.comissao)} l={(snap ? "Comissão paga (" : "Previsão de comissão (") + String(cfg.comissaoPct).replace(".", ",") + "%)"} cor="var(--st-concluida)" /><Tile k="futura" n={fmtMoeda(ex.comissaoFutura)} l={"Comissão futura · " + ex.pendentes.length + " promissória(s)"} cor={ex.pendentes.length ? "var(--warn)" : undefined} on={() => alternar("futura")} /><Tile k="confirmar" n={aConfirmar.length} l="Vendas a confirmar" cor={aConfirmar.length ? "var(--warn)" : undefined} on={() => alternar("confirmar")} />
       </div>
       {listaUI(["vendas", "futura", "confirmar", "medidas"])}
       <FechamentoMeu uid={eu} movel />
