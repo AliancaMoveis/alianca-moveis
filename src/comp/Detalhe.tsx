@@ -1,4 +1,5 @@
 // Ficha do chamado/cliente — porta do abrirDetalhe() do protótipo, com os mesmos blocos e textos.
+import { FichaOS } from "../telas/MontagemAgendar";
 import SituacaoMontagem, { TIPOS_COM_MONTAGEM } from "./SituacaoMontagem";
 import { jaResolvido } from "../lib/resolvido";
 import { FotoAnexo } from "./FotoAnexo";
@@ -133,7 +134,7 @@ export default function Detalhe({ id }: { id: string }) {
               </span>; })()}</Row>}
             {c.endereco ? <Row k="Endereço">{c.endereco}</Row> : null}
             <Row k="Pedido venda">{c.pedido}{c.dataVenda ? " · " + fmtDate(c.dataVenda) : ""}</Row>
-            {(c.setorDestino === "montagem" || TIPOS_COM_MONTAGEM.includes(c.tipo)) && <SituacaoMontagem pedido={c.pedido} telefone={c.telefone} />}
+            {(c.setorDestino === "montagem" || TIPOS_COM_MONTAGEM.includes(c.tipo)) && <SituacaoMontagemComFicha c={c} />}
             <Row k="Produto">{c.produto}</Row>
             {ehFab && <>
               <Row k="Pedido fábrica">{c.pedidoFabrica || "—"}</Row>
@@ -1456,4 +1457,16 @@ function DevolverMedida({ c }: { c: any }) {
       if (!itens.length && mot.trim().length < 3) { toast("Marque o que está faltando ou escreva a observação"); return; }
       ex(() => A.medidaDevolver(c.id, itens, mot.trim()), "Medida devolvida com a lista do que falta"); }}>↩️ Devolver ({itens.length} item{itens.length === 1 ? "" : "s"})</button>
   </div>;
+}
+
+/** situação da montagem na ficha da solicitação; quem agenda montagem abre a ficha da O.S. dali mesmo para agendar */
+function SituacaoMontagemComFicha({ c }: { c: any }) {
+  const { R } = useApp() as any;
+  const [os, setOs] = useState<number | null>(null);
+  const [v, setV] = useState(0);
+  const pode = R.temAcesso?.("montagem_360");
+  return <>
+    <SituacaoMontagem key={v} pedido={c.pedido} telefone={c.telefone} abrirOS={pode ? setOs : undefined} />
+    {os !== null && <FichaOS os={os} fechar={() => { setOs(null); setV(x => x + 1); }} mudou={() => setV(x => x + 1)} />}
+  </>;
 }

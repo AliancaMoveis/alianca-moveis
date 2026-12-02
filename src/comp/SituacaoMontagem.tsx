@@ -103,7 +103,7 @@ const SIT: Record<string, { ic: string; cor: string; bg: string; t: string }> = 
   rejeitada: { ic: "↩️", cor: "#9b1c1c", bg: "#fde8e8", t: "Montagem REJEITADA na análise — volta para agendar" },
 };
 
-export default function SituacaoMontagem({ pedido, telefone, compacto }: { pedido?: string; telefone?: string; compacto?: boolean }) {
+export default function SituacaoMontagem({ pedido, telefone, compacto, abrirOS }: { pedido?: string; telefone?: string; compacto?: boolean; abrirOS?: (os: number) => void }) {
   const [s, setS] = useState<any>(undefined);
   const [aberta, setAberta] = useState<Record<number, boolean>>({});
   useEffect(() => {
@@ -131,7 +131,9 @@ export default function SituacaoMontagem({ pedido, telefone, compacto }: { pedid
         {ag && <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4 }}>{passou ? "Estava marcada para " : "📅 "}{quando(ag.inicio)}{ag.montador ? " · montador " + ag.montador : ""}{passou && o.situacao === "agendada" ? " — data já passou, confirme com o setor de montagem" : ""}</div>}
         {o.situacao === "pendente" && <div style={{ fontSize: 13.5, marginTop: 4 }}>Aguardando o setor de montagem agendar · {o.diasParado} dia(s) na fila.</div>}
         {o.situacao === "indisponivel" && o.motivoIndisp && <div style={{ fontSize: 13.5, marginTop: 4 }}>Motivo: {o.motivoIndisp}</div>}
-        <div style={{ fontSize: 12.5, fontWeight: 800, marginTop: 6, textDecoration: "underline" }}>{aberta[o.os] ? "▲ fechar" : "▼ ver produtos, laudo e fotos (" + (o.produtos || []).length + " produto" + ((o.produtos || []).length === 1 ? "" : "s") + ")"}</div>
+        {abrirOS && <button type="button" onClick={e => { e.stopPropagation(); abrirOS(o.os); }} style={{ marginTop: 8, marginRight: 10, padding: "7px 14px", borderRadius: 10, border: 0, cursor: "pointer",
+          background: "#2b5aa8", color: "#fff", fontWeight: 800, fontSize: 14 }}>{o.situacao === "pendente" || o.situacao === "indisponivel" || o.situacao === "rejeitada" ? "📅 Agendar esta O.S." : "📋 Abrir a ficha da O.S."}</button>}
+        <div style={{ fontSize: 12.5, fontWeight: 800, marginTop: 6, textDecoration: "underline", display: "inline-block" }}>{aberta[o.os] ? "▲ fechar" : "▼ ver produtos, laudo e fotos (" + (o.produtos || []).length + " produto" + ((o.produtos || []).length === 1 ? "" : "s") + ")"}</div>
         {aberta[o.os] && <div onClick={e => e.stopPropagation()} style={{ marginTop: 8, background: "#fff", color: "#1f2937", borderRadius: 10, padding: "8px 10px", cursor: "default" }}>
           <div style={{ fontWeight: 900, marginBottom: 4 }}>🧱 Produtos da O.S. {o.horas ? <span style={{ fontWeight: 400, color: "#6b7280" }}>· ⏱ {o.horas} h de montagem</span> : null}</div>
           {(o.produtos || []).length ? (o.produtos || []).map((p: any, i: number) => <div key={i} style={{ display: "flex", gap: 8, padding: "5px 0", borderTop: i ? "1px solid #eee" : undefined, fontSize: 14 }}>
