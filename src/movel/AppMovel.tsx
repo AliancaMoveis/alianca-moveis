@@ -22,6 +22,7 @@ import { SeloLitoral } from "../comp/Ticket";
 import { LinhasVenda, SeloVenda, conferirLinhas, linhasDoTipo, type Linha } from "../comp/VendaValidar";
 import { CancelouLoja, ConfirmarVinda, ReabilitarVisita, SeloVinda, SituacaoConsultor, VisitaRealizada, vindaConfirmada } from "../comp/Situacao";
 import { FechamentoMeu } from "../comp/Fechamento";
+import { cicloDe, cicloDoMes, somaMes, nomeCiclo, brCurto } from "../lib/ciclo";
 import Financeiro from "../telas/Financeiro";
 import { RotaVisitas } from "./RotaVisitas";
 import { RemarcarData } from "../comp/Remarcar";
@@ -411,9 +412,12 @@ function VendClientes({ abrir }: any) {
 
 // ---------- painel (dashboard) do consultor e do vendedor ----------
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+// O período do painel é sempre o CICLO de pagamento (29 a 28), o mesmo do fechamento que vai para o Financeiro.
+// Antes era o mês do calendário (1 a 30), e o consultor via números diferentes dos que eram pagos.
 function mesPeriodo(off: number) {
-  const h = parseData(hojeISO() + "T12:00"); const ini = new Date(h.getFullYear(), h.getMonth() - off, 1); const fim = new Date(h.getFullYear(), h.getMonth() - off + 1, 0);
-  return { de: isoLocal(ini), ate: off === 0 ? hojeISO() : isoLocal(fim), nome: MESES[ini.getMonth()].replace(/^./, (x: string) => x.toUpperCase()) + (ini.getFullYear() !== h.getFullYear() ? " " + ini.getFullYear() : "") };
+  const ym = somaMes(cicloDe(hojeISO()), -off); const [de, fim] = cicloDoMes(ym);
+  const nome = nomeCiclo(ym).replace(/^./, (x: string) => x.toUpperCase()) + " · " + brCurto(de) + " a " + brCurto(fim);
+  return { de, ate: off === 0 && hojeISO() < fim ? hojeISO() : fim, nome };
 }
 function Painel({ perfil, abrir }: any) {
   const { R, st } = useApp() as any;
@@ -425,7 +429,7 @@ function Painel({ perfil, abrir }: any) {
   const barra = (l: string, n: number, max: number, cor: string) => <div className="mv-barra"><span>{l}</span><i><em style={{ width: (max ? Math.min(100, n / max * 100) : 0) + "%", background: cor }}></em></i><b>{n}</b></div>;
   const pctTxt = (p: number | null) => p === null ? "—" : p + "%";
   const alternar = (k: string) => setLista(lista === k ? "" : k);
-  const meses = <div className="mv-seg">{[0, 1, 2].map(o => <button key={o} className={off === o ? "on" : ""} onClick={() => { setOff(o); setLista(""); }}>{o === 0 ? "Este mês" : mesPeriodo(o).nome}</button>)}</div>;
+  const meses = <div className="mv-seg">{[0, 1, 2].map(o => <button key={o} className={off === o ? "on" : ""} onClick={() => { setOff(o); setLista(""); }}>{o === 0 ? "Este ciclo" : mesPeriodo(o).nome.split(" · ")[0]}</button>)}</div>;
   let conteudo: any, itens: any[] = [], tituloLista = "";
   // a lista abre logo abaixo do quadro tocado (antes ficava lá no fim da tela)
   const inline = new Set<string>();
