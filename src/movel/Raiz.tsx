@@ -4,7 +4,6 @@ import { useApp } from "../estado";
 import Shell from "../telas/Shell";
 import AppMovel, { perfilMovel } from "./AppMovel";
 import Freteiro from "./Freteiro";
-import AppMontador from "./Montador";
 import { abrirAviso } from "../comp/Avisos";
 import { Assistente } from "../comp/Assistente";
 
@@ -46,9 +45,8 @@ export default function Raiz() {
   const trocar = (v: string) => { gravar(v); setVersao(v); window.scrollTo(0, 0); };
   // /frete = modo freteiro (celular) — simulação dos fretes
   if (location.pathname.replace(/\/+$/, "") === "/frete" || new URLSearchParams(location.search).has("frete")) return <Freteiro />;
-  // montador: o app dele, no celular e no computador (sem o menu do escritório)
-  const setores: string[] = R.me()?.setores || [];
-  if (setores.includes("montador") && !setores.includes("gestao")) return <AppMontador />;
+  // montador: o app dele, no celular e também no computador (não há "versão completa" para ele)
+  if (perfil === "montador") return <><AppMovel perfil={perfil} completa={() => {}} /><Assistente /></>;
   if (cel && perfil && versao !== "completa") return <><AppMovel perfil={perfil} completa={() => trocar("completa")} /><Assistente /></>;
   return <>
     <Shell />

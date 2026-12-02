@@ -114,6 +114,9 @@ export const A = {
     return rpc<any>("mt_minhas_montagens", { p_de: de, p_ate: fim });
   },
   mtMinhaOs: (os: number) => rpc<any>("mt_minha_os", { p_os: os }),
+  mtMeuFinanceiro: (quinzenas = 8) => rpc<any>("mt_meu_financeiro", { p_quinzenas: quinzenas }),
+  mtMeuHistorico: (dias = 90) => rpc<any[]>("mt_meu_historico", { p_dias: dias }),
+  mtMinhasAssistencias: () => rpc<any>("mt_minhas_assistencias"),
 
   medidaObsAdd: (id: string, texto: string) => rpc<{ ok: boolean; idx?: number; status?: string; repetida?: boolean }>("medida_obs_add", { p_id: id, p_texto: texto }),
   /** só a Supervisão de Medidas / Gestão: libera (ou recusa) a observação para quem vai medir */
