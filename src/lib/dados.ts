@@ -164,7 +164,9 @@ export async function urlAnexo(path: string): Promise<string> {
 export async function carregarEstado(completo = false, tentativa = 0): Promise<Estado> {
   try { return await carregarEstadoUmaVez(completo); }
   catch (e: any) {
-    if (tentativa < 4 && /issued at future|JWT|fetch|timeout|ocupado|connection|503|502|520|522/i.test(String(e?.message || e))) {
+    const m = String(e?.message || e);
+    // "ocupado" = o banco limitou as cargas completas simultâneas (depois de uma queda, todos abrem juntos): espera a vez
+    if (tentativa < (/ocupado/i.test(m) ? 12 : 4) && /issued at future|JWT|fetch|timeout|ocupado|connection|503|502|520|522/i.test(m)) {
       // espera crescente e um pouco aleatória: depois de uma queda, todo mundo não volta no mesmo segundo
       await new Promise(r => setTimeout(r, 1500 * (tentativa + 1) + Math.random() * 3000));
       return carregarEstado(completo, tentativa + 1);
@@ -244,10 +246,10 @@ async function principal(): Promise<Bruto> {
 }
 
 // Tabelas pequenas que quase nunca mudam (setores, usuários, fábricas, config…): na atualização de fundo
-// são reaproveitadas por até 2 min. Toda ação da própria pessoa pede completo e busca tudo de novo,
+// são reaproveitadas por até 5 min. Toda ação da própria pessoa pede completo e busca tudo de novo,
 // então ninguém deixa de ver o que acabou de cadastrar.
 let apoio: any[] | null = null; let apoioEm = 0;
-const APOIO_MS = 120000;
+const APOIO_MS = 300000;
 async function carregarEstadoUmaVez(completo = false): Promise<Estado> {
   const usarCache = !completo && !!apoio && Date.now() - apoioEm < APOIO_MS;
   const [P, apoioAgora] = await Promise.all([principal(), usarCache ? Promise.resolve(apoio!) : buscarApoio()]);

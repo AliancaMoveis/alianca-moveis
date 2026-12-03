@@ -59,14 +59,14 @@ export function AppProvider({ uid, inicial, children, overlays }: { uid: string;
     catch (e: any) { toast(e?.message || "Não foi possível concluir"); await recarregar(true); return false; }
   }, [recarregar, toast]);
 
-  // tempo real: toda ação grava no histórico; ao chegar um evento, atualiza — mas no máximo 1 vez a cada 45 s por tela
+  // tempo real: toda ação grava no histórico; ao chegar um evento, atualiza — mas no máximo 1 vez a cada 90 s por tela
   // (com muita gente usando ao mesmo tempo, recarregar a cada evento derrubava o banco). Ações da própria pessoa atualizam na hora (executar).
   const ultCarga = useRef(Date.now());
   useEffect(() => {
     let t: any = null;
     const suave = () => {
       if (document.visibilityState !== "visible" || t) return;
-      const falta = Math.max(1500, 45000 - (Date.now() - ultCarga.current));
+      const falta = Math.max(1500, 90000 - (Date.now() - ultCarga.current));
       t = setTimeout(() => { t = null; ultCarga.current = Date.now(); recarregar(); }, falta);
     };
     const ch = sb.channel("historico-ao-vivo")

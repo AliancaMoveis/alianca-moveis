@@ -66,11 +66,23 @@ export function MtFila() {
   useEffect(() => { A.mtFilaRegioes(tipo, classe).then(r => setRegioes(r || [])).catch(() => setRegioes([])); }, [tipo, classe]);
   const bairros: any[] = (regioes.find((r: any) => r.cidade === cidade) || {}).bairros || [];
 
-  const carregar = async () => {
-    setLista(null);
-    try { const [l, r, w] = await Promise.all([A.mtFila(tipo, classe, q, 600, ordem, de || null, ate || null, cidade, bairro), A.mtFilaResumo(), A.mtWhatsResumo().catch(() => ({}))]); setLista(l || []); setResumo(r || {}); setWres(w || {}); }
-    catch (e: any) { toast(e.message); setLista([]); }
+  // erro passageiro do banco: mantém a lista que já está na tela e tenta de novo sozinha (5 s, 15 s, 30 s…)
+  const [falha, setFalha] = useState("");
+  const tRetry = useRef<any>(null);
+  const carregar = async (tent = 0) => {
+    clearTimeout(tRetry.current);
+    if (tent === 0) setLista(null);
+    try {
+      const [l, r, w] = await Promise.all([A.mtFila(tipo, classe, q, 600, ordem, de || null, ate || null, cidade, bairro), A.mtFilaResumo().catch(() => null), A.mtWhatsResumo().catch(() => ({}))]);
+      setLista(l || []); if (r) setResumo(r); setWres(w || {}); setFalha("");
+    } catch (e: any) {
+      const espera = Math.min(60, [5, 15, 30, 60][tent] || 60);
+      setFalha(`${e.message} — tentando de novo em ${espera} s…`);
+      setLista(l => l === null ? [] : l);
+      tRetry.current = setTimeout(() => carregar(tent + 1), espera * 1000);
+    }
   };
+  useEffect(() => () => clearTimeout(tRetry.current), []);
   useEffect(() => { const t = setTimeout(carregar, q ? 400 : 0); return () => clearTimeout(t); }, [tipo, classe, q, ordem, de, ate, cidade, bairro]);
 
   const atualizarDoExact = async () => {
@@ -136,8 +148,10 @@ export function MtFila() {
       <button className="btn sm" onClick={atualizarDoExact}>↻ Atualizar do Exact agora</button>
     </div>
     {sinc && <div className="aviso-anexo" style={{ marginBottom: 10 }}>{sinc}</div>}
+    {falha && <div className="aviso-anexo" style={{ marginBottom: 10 }}>⏳ {falha} <button className="btn sm" onClick={() => carregar(0)}>Tentar agora</button></div>}
 
     {lista === null ? <div className="empty">Carregando a fila…</div>
+      : !lista.length && falha ? <div className="empty"><div className="big">Buscando a fila…</div>O banco está demorando para responder; a lista aparece assim que ele voltar.</div>
       : !lista.length ? <div className="empty"><div className="big">Nada nesta gaveta</div>Troque o tipo ou a busca.</div>
       : <div className="list">
         <div className="hint" style={{ marginBottom: 6 }}>{lista.length} O.S.{lista.length >= 600 ? " (mostrando as 600 primeiras — refine pelo filtro)" : ""}</div>

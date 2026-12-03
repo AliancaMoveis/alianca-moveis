@@ -7,10 +7,22 @@ async function chamarFuncao(nome: string, corpo: BodyInit, ct?: string): Promise
   const base = (sb as any).supabaseUrl || (sb as any).rest?.url?.replace(/\/rest\/v1\/?$/, "") || "";
   return fetch(base + "/functions/v1/" + nome, { method: "POST", body: corpo, headers: { Authorization: "Bearer " + tok, apikey: (sb as any).supabaseKey || "", ...(ct ? { "Content-Type": ct } : {}) } });
 }
+// Leituras (não mudam nada no banco): se o banco engasgar — rede caiu, tempo esgotado, 502/503/522 —
+// tenta de novo sozinha com espera crescente, em vez de a tela mostrar "Failed to fetch" e uma lista vazia.
+// Ações que gravam NÃO repetem: um "Failed to fetch" pode ter chegado ao banco e gravado.
+const SO_LEITURA = /^(mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_avulso_lista|mt_exact_resultado|mt_distribuir)/;
+const FALHA_PASSAGEIRA = /failed to fetch|fetch failed|network|timeout|statement timeout|57014|ocupado|connection|502|503|504|520|522|load failed/i;
 async function rpc<T = any>(fn: string, args: Record<string, any> = {}): Promise<T> {
-  const { data, error } = await sb.rpc(fn, args);
-  if (error) throw new Error(error.message || "Não foi possível concluir a ação");
-  return data as T;
+  const tentativas = SO_LEITURA.test(fn) ? 4 : 1;
+  for (let i = 0; ; i++) {
+    const { data, error } = await sb.rpc(fn, args);
+    if (!error) return data as T;
+    const msg = String(error.message || "") + " " + String((error as any).code || "") + " " + String((error as any).details || "");
+    if (i + 1 >= tentativas || !FALHA_PASSAGEIRA.test(msg)) {
+      throw new Error(FALHA_PASSAGEIRA.test(msg) ? "O banco está lento agora — tente de novo em instantes" : (error.message || "Não foi possível concluir a ação"));
+    }
+    await new Promise(r => setTimeout(r, 2000 * (i + 1) + Math.random() * 2000));
+  }
 }
 const nz = (v: any) => (v === "" || v === undefined ? null : v);
 
