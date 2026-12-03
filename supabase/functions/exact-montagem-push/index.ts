@@ -246,7 +246,13 @@ Deno.serve(async (req: Request) => {
       catch (x: any) { erros.push(String(x.message || x)); }
     }
     let eventos: any[] | null = null;
-    try { eventos = (await lerTicket(token, os)).eventos; } catch { /* fica a cópia anterior */ }
+    try {
+      const dep = await lerTicket(token, os); eventos = dep.eventos;
+      // o Exact muda a O.S. para "A montar" (ASSEMBLE_PENDING) sozinho quando ganha evento, e volta para
+      // pendente de agendamento quando perde: espelha já, sem esperar a sincronização de 30 em 30 min
+      // (a busca de cliente mostrava "Exact: pendente de agendamento" numa O.S. já agendada lá)
+      if (dep.status) await sb.from("mt_os").update({ status: dep.status }).eq("id", os).neq("status", dep.status);
+    } catch { /* fica a cópia anterior */ }
     await sb.rpc("_mt_exact_ok", { p_os: os, p: { feitos, erros, ...(eventos ? { eventos } : {}) } });
     await sb.from("exact_log").insert({ tipo: "mt-push", ok: !erros.length, detalhe: JSON.stringify({ os, feitos, erros }).slice(0, 2000) });
     return json({ ok: !erros.length, feitos, erros });
