@@ -1,0 +1,4 @@
+-- aplicado em 03/12/2026 via apply_migration:
+-- _mt_chamados_concluir(p_executar, p_ids) — aceita várias vendas no campo pedido e conta o agendamento do 360;
+-- mt_chamados_concluir_agendados vira invólucro; gatilho mt_agend_concluir_chamados em mt_agendamento
+-- conclui a solicitação do call center na hora em que a O.S. vira "agendado".
