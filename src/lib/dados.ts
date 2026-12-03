@@ -164,8 +164,9 @@ export async function urlAnexo(path: string): Promise<string> {
 export async function carregarEstado(completo = false, tentativa = 0): Promise<Estado> {
   try { return await carregarEstadoUmaVez(completo); }
   catch (e: any) {
-    if (tentativa < 4 && /issued at future|JWT|fetch/i.test(String(e?.message || e))) {
-      await new Promise(r => setTimeout(r, 1500 * (tentativa + 1)));
+    if (tentativa < 4 && /issued at future|JWT|fetch|timeout|ocupado|connection|503|502|520|522/i.test(String(e?.message || e))) {
+      // espera crescente e um pouco aleatória: depois de uma queda, todo mundo não volta no mesmo segundo
+      await new Promise(r => setTimeout(r, 1500 * (tentativa + 1) + Math.random() * 3000));
       return carregarEstado(completo, tentativa + 1);
     }
     throw e;
@@ -224,6 +225,14 @@ async function principal(): Promise<Bruto> {
       : { chamados: d.chamados || [], historico: d.historico || [], anexos: d.anexos || [], vendas: d.vendas || [], valores: d.valores || [], itens: d.itens || [] };
     if (d.ate) ate = String(d.ate);
     return bruto;
+  }
+  // Banco lento/ocupado (tempo esgotado, conexão caiu): NÃO cai no modo antigo — baixar as 6 tabelas inteiras de
+  // cada aba aberta era o que transformava uma lentidão em queda do banco inteiro (02 e 03/12). Mantém o que
+  // a tela já tem e tenta de novo na próxima atualização. O modo antigo fica só para quando a função não existe.
+  const semFuncao = !!error && (/PGRST202|42883/.test(String((error as any).code || "")) || /could not find the function/i.test(String(error.message || "")));
+  if (!semFuncao) {
+    if (bruto) return bruto;
+    throw new Error(error?.message || "Banco ocupado: tentando de novo");
   }
   const [chamados, vendas, valores, historico, anexos, itens] = await Promise.all([
     todos("chamados", "*", "criado_em", "id"), todos("vendas", "*", "chamado_id"), todos("vendas_valores", "*", "chamado_id"),
