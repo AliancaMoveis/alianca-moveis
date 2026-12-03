@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
+import { fmtMoeda } from "../lib/regras";
 
 const hojeIso = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const soma = (s: string, n: number) => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -52,6 +53,7 @@ export function MtMassa() {
   const [previa, setPrevia] = useState<any[] | null>(null);
   const [indo, setIndo] = useState("");
   const [feitos, setFeitos] = useState<Record<number, string>>({});
+  const [vista, setVista] = useState<"lista" | "quadro">("lista");
 
   useEffect(() => { A.mtPodeWhats().then(v => setPode(!!v)).catch(() => setPode(false)); }, []);
   useEffect(() => { A.mtFilaRegioes(tipo, classe).then(r => setRegioes(r || [])).catch(() => setRegioes([])); }, [tipo, classe]);
@@ -86,6 +88,17 @@ export function MtMassa() {
 
   const ok = (previa || []).filter(x => x.ok);
   const fora = (previa || []).filter(x => !x.ok);
+  // dados da fila (valor ao montador, tipo) para a prévia em linha
+  const porOS = useMemo(() => Object.fromEntries((fila || []).map(o => [o.id, o])), [fila]);
+  const diasPer = useMemo(() => { const l: string[] = []; for (let d = de; d <= ate && l.length < 31; d = soma(d, 1)) l.push(d); return l; }, [de, ate]);
+  const montsSel = monts.filter(m => mSel.includes(m.id));
+  // pode trocar à mão o montador ou o dia de uma linha antes de executar
+  const trocar = (os: number, campo: "montador" | "dia", v: string) => setPrevia(p => (p || []).map(x => x.os !== os ? x
+    : campo === "montador" ? { ...x, montador: v, montador_nome: monts.find(m => m.id === v)?.nome || x.montador_nome } : { ...x, dia: v }));
+  // horas por montador e dia, para avisar quando a troca passa da capacidade
+  const carga = useMemo(() => { const c: Record<string, number> = {}; ok.forEach(x => { const k = x.montador + "|" + x.dia; c[k] = (c[k] || 0) + Number(x.horas || 0); }); return c; }, [previa]);
+  const capDe = (mid: string) => Number(monts.find(m => m.id === mid)?.horasDia || 8);
+  const totalPagar = ok.reduce((s, x) => s + Number(porOS[x.os]?.valor || 0), 0);
   // quadro: linhas = montador, colunas = dias do período
   const quadro = useMemo(() => {
     const dias: string[] = []; for (let d = de; d <= ate && dias.length < 31; d = soma(d, 1)) dias.push(d);
@@ -199,7 +212,9 @@ export function MtMassa() {
                 background: on ? AZUL : "#e2e8f0", color: on ? "#fff" : "#334155" }}>{on ? "✓" : iniciais(m.nome)}</span>
               <span style={{ minWidth: 0 }}>
                 <span style={{ display: "block", fontWeight: 800, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.nome}</span>
-                <span style={{ display: "block", fontSize: 11.5, color: "var(--ink-faint)" }}>{m.horasDia} h/dia · {m.monta === "projetado" ? "projetado" : m.monta === "pronta" ? "linha pronta" : "os dois"}</span>
+                <span style={{ display: "block", fontSize: 11.5, color: "var(--ink-faint)" }}>{m.horasDia} h/dia · {m.monta === "projetado" ? "🪵 projetado" : m.monta === "pronta" ? "📦 linha pronta" : "os dois"}</span>
+                <span style={{ display: "block", fontSize: 11, color: (m.regioes || []).length ? "#1d4ed8" : "var(--ink-faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+                  title={(m.regioes || []).join("\n")}>📍 {(m.regioes || []).length ? (m.regioes as string[]).map(r => r.toLowerCase().replace(/(^|\s|\/)\S/g, (c: string) => c.toUpperCase())).join(", ") : "qualquer região"}</span>
               </span>
             </button>; })}
         </div>
@@ -231,8 +246,46 @@ export function MtMassa() {
         <button className="btn" disabled={!!indo || !ok.length} onClick={() => executar(true)} style={{ background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }}>📲 Reservar e enviar WhatsApp</button>
       </div>
       {indo && <div className="aviso-anexo" style={{ marginBottom: 8 }}>⏳ {indo}</div>}
+      {ok.length > 0 && <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
+        <Chip on={vista === "lista"} onClick={() => setVista("lista")}>☰ Lista — cliente → montador</Chip>
+        <Chip on={vista === "quadro"} onClick={() => setVista("quadro")}>▦ Quadro por dia</Chip>
+        <span className="hint" style={{ marginLeft: 8 }}>Total a pagar aos montadores: <b>{fmtMoeda(totalPagar)}</b></span>
+      </div>}
+      {ok.length > 0 && vista === "lista" && <div style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+          <thead><tr style={{ textAlign: "left", color: "var(--ink-faint)", fontSize: 12 }}>
+            <th style={{ padding: "6px 8px" }}>Cliente</th><th>O.S.</th><th>Tipo</th><th>Bairro</th><th style={{ textAlign: "right" }}>Horas</th>
+            <th style={{ textAlign: "right", paddingRight: 12 }}>Pago ao montador</th><th></th><th>Montador</th><th>Dia</th><th>Hora</th><th></th>
+          </tr></thead>
+          <tbody>{[...ok].sort((a, b) => (a.montador_nome || "").localeCompare(b.montador_nome || "") || String(a.dia).localeCompare(String(b.dia)) || String(a.hora).localeCompare(String(b.hora))).map(x => {
+            const o = porOS[x.os] || {}; const f = feitos[x.os];
+            const passou = (carga[x.montador + "|" + x.dia] || 0) > capDe(x.montador);
+            const m = monts.find(y => y.id === x.montador);
+            const naoMonta = m && m.monta && m.monta !== "ambos" && x.classe && x.classe !== "misto" && m.monta !== x.classe;
+            return <tr key={x.os} style={{ borderTop: "1px solid var(--line)", background: f === "ok" ? "#f0fdf4" : f ? "#fef2f2" : undefined }}>
+              <td style={{ padding: "7px 8px", fontWeight: 800, borderLeft: "4px solid " + (COR[x.classe] || "#94a3b8") }}>{x.cliente}</td>
+              <td className="hint">{o.externo || x.os}</td>
+              <td><span style={{ fontSize: 11.5, fontWeight: 800, padding: "2px 8px", borderRadius: 999, color: "#fff", background: COR[x.classe] || "#94a3b8" }}>{CLS[x.classe] || x.classe || "—"}</span></td>
+              <td className="hint">{x.bairro}{o.cidade ? " · " + o.cidade : ""}</td>
+              <td style={{ textAlign: "right" }}>{x.horas} h</td>
+              <td style={{ textAlign: "right", fontWeight: 800, paddingRight: 12 }}>{fmtMoeda(o.valor || 0)}</td>
+              <td style={{ fontSize: 18, color: AZUL, fontWeight: 900 }}>→</td>
+              <td><select value={x.montador} disabled={!!indo || !!f} onChange={e => trocar(x.os, "montador", e.target.value)} style={{ maxWidth: 190, fontWeight: 700 }}>
+                {montsSel.map(mm => <option key={mm.id} value={mm.id}>{mm.nome}</option>)}</select></td>
+              <td><select value={x.dia} disabled={!!indo || !!f} onChange={e => trocar(x.os, "dia", e.target.value)} style={{ maxWidth: 130 }}>
+                {diasPer.map(d => <option key={d} value={d}>{DSEM[new Date(d + "T12:00").getDay()]} {br(d)}</option>)}</select></td>
+              <td>{x.hora}</td>
+              <td style={{ fontSize: 12, minWidth: 120 }}>
+                {f ? <b style={{ color: f === "ok" ? "#16a34a" : "#dc2626" }}>{f === "ok" ? "✓ feito" : "✗ " + f}</b>
+                  : naoMonta ? <b style={{ color: "#dc2626" }}>⚠️ não monta {CLS[x.classe]?.toLowerCase()}</b>
+                  : passou ? <b style={{ color: "#b45309" }}>⚠️ passa de {capDe(x.montador)} h no dia</b> : null}
+              </td>
+            </tr>; })}</tbody>
+        </table>
+        <div className="hint" style={{ marginTop: 6 }}>Pode trocar o montador ou o dia de qualquer linha antes de executar. Ao trocar, a hora não é recalculada — confira se não encavala.</div>
+      </div>}
       {!ok.length ? <div className="aviso-anexo">Nenhuma O.S. coube nesses montadores e período.</div>
-        : <div style={{ overflowX: "auto" }}>
+        : vista === "quadro" && <div style={{ overflowX: "auto" }}>
           <table style={{ borderCollapse: "separate", borderSpacing: 6, minWidth: "100%" }}>
             <thead><tr>
               <th style={{ textAlign: "left", fontSize: 12, color: "var(--ink-faint)" }}>Montador</th>

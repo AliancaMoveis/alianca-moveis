@@ -724,8 +724,15 @@ export function MtMontadores() {
 
   const carregar = async () => { try { setLista(await A.mtMontadores() || []); } catch (e: any) { toast(e.message); setLista([]); } };
   useEffect(() => { carregar(); }, []);
+  // cidades e bairros que aparecem na fila (é deles que se escolhe a região de cada montador)
+  const [locais, setLocais] = useState<any[]>([]);
+  useEffect(() => { A.mtFilaRegioes("", "").then(r => setLocais((r || []).filter((x: any) => x.cidade))).catch(() => setLocais([])); }, []);
+  const [reg, setReg] = useState<{ m: string; cidade: string; bairro: string } | null>(null);
+  const [filtroMonta, setFiltroMonta] = useState("");
+  const salvarRegioes = async (m: any, lista: string[]) => { try { await A.mtRegioesSalvar(m.id, lista); carregar(); } catch (e: any) { toast(e.message); } };
 
-  const arr = (lista || []).filter((m: any) => !q.trim() || m.nome.toLowerCase().includes(q.trim().toLowerCase()));
+  const arr = (lista || []).filter((m: any) => (!q.trim() || m.nome.toLowerCase().includes(q.trim().toLowerCase()) || (m.regioes || []).some((r: string) => r.toLowerCase().includes(q.trim().toLowerCase())))
+    && (!filtroMonta || m.monta === filtroMonta));
   const abrir = (m: any) => { setEdit(m.id); setHoras(Number(m.horasDia) || 8); setDias(m.dias || [1, 2, 3, 4, 5, 6]); };
   const salvar = async () => { try { await A.mtCapacidade(edit!, horas, dias); toast("Capacidade salva ✓"); setEdit(null); carregar(); } catch (e: any) { toast(e.message); } };
   const salvarBloqueio = async () => {
@@ -737,10 +744,14 @@ export function MtMontadores() {
     <div className="view-head"><div><h2>🧰 Montadores, capacidade e bloqueios</h2>
       <p>O que cada um monta, quantas horas faz por dia e em que dias. É isso que decide as datas que a fila oferece.</p></div></div>
     <div className="toolbar">
-      <div className="search"><input placeholder="Buscar montador" value={q} onChange={e => setQ(e.target.value)} /></div>
+      <div className="search"><input placeholder="Buscar montador ou região" value={q} onChange={e => setQ(e.target.value)} /></div>
+      <select value={filtroMonta} onChange={e => setFiltroMonta(e.target.value)} style={{ maxWidth: 200 }}>
+        <option value="">Todas as linhas</option><option value="projetado">🪵 Só projetado</option><option value="pronta">📦 Só linha pronta</option><option value="ambos">Os dois</option>
+      </select>
       <button className="btn sm" onClick={() => setBl({ m: "", de: hoje(), ate: hoje(), motivo: "" })}>＋ Bloqueio (feriado, férias, atestado)</button>
     </div>
-    <p className="hint" style={{ marginBottom: 10 }}>Padrão de quem nunca foi mexido: <b>8 h por dia, de segunda a sábado</b>, montando <b>projetado e linha pronta</b>.</p>
+    <p className="hint" style={{ marginBottom: 10 }}>Padrão de quem nunca foi mexido: <b>8 h por dia, de segunda a sábado</b>, montando <b>projetado e linha pronta</b>, em <b>qualquer região</b>.
+      Cadastrando regiões, o agendamento em massa só manda para ele clientes dessas cidades/bairros (bairro exato tem preferência).</p>
 
     {bl && <div className="panel" style={{ marginBottom: 12 }}>
       <h3>Novo bloqueio</h3>
@@ -763,6 +774,22 @@ export function MtMontadores() {
           <div style={{ flex: 1, minWidth: 220 }}>
             <div className="nome">{m.nome}{m.telefone ? <small style={{ color: "var(--ink-faint)" }}> · {fmtTel(m.telefone)}</small> : null}</div>
             <div className="meta">⏱ {m.horasDia} h/dia · {(m.dias || []).map((d: number) => DIAS_SEM[d]).join(", ")}{!m.temCap ? " (padrão)" : ""} · {m.agendadas} marcada(s) no 360</div>
+            <div className="meta" style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
+              📍 {(m.regioes || []).length ? (m.regioes as string[]).map(r => <span key={r} className="pill" style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>{r}
+                <button className="btn ghost sm" style={{ padding: "0 4px" }} title="tirar esta região" onClick={() => salvarRegioes(m, (m.regioes as string[]).filter(x => x !== r))}>✕</button></span>)
+                : <span className="hint">atende qualquer região</span>}
+              <button className="btn ghost sm" onClick={() => setReg(reg?.m === m.id ? null : { m: m.id, cidade: "", bairro: "" })}>＋ região</button>
+            </div>
+            {reg?.m === m.id && <div className="toolbar" style={{ marginTop: 6 }}>
+              <select value={reg.cidade} onChange={e => setReg({ ...reg, cidade: e.target.value, bairro: "" })} style={{ maxWidth: 240 }}>
+                <option value="">Cidade…</option>{locais.map((c: any) => <option key={c.cidade} value={c.cidade}>{c.cidade}</option>)}</select>
+              {reg.cidade && <select value={reg.bairro} onChange={e => setReg({ ...reg, bairro: e.target.value })} style={{ maxWidth: 240 }}>
+                <option value="">A cidade inteira</option>{((locais.find((c: any) => c.cidade === reg.cidade) || {}).bairros || []).filter((b: any) => b.bairro).map((b: any) => <option key={b.bairro} value={b.bairro}>{b.bairro}</option>)}</select>}
+              <button className="btn primary sm" disabled={!reg.cidade} onClick={() => {
+                const novo = String(reg.cidade + (reg.bairro ? " / " + reg.bairro : "")).toUpperCase();
+                salvarRegioes(m, Array.from(new Set([...(m.regioes || []), novo]))); setReg({ ...reg, bairro: "" }); }}>Adicionar</button>
+              <button className="btn ghost sm" onClick={() => setReg(null)}>fechar</button>
+            </div>}
             {(m.bloqueios || []).length > 0 && <div className="meta">{m.bloqueios.map((b: any) => <span key={b.id} className="pill" style={{ marginRight: 6 }}>
               🚫 {fmtDate(b.de)}–{fmtDate(b.ate)} {b.motivo}
               <button className="btn ghost sm" style={{ marginLeft: 4, padding: "0 4px" }}

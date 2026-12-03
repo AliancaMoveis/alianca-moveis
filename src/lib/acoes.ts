@@ -95,6 +95,8 @@ export const A = {
   /** a ficha do cliente: endereço de entrega, valor ao montador, produtos, imagens e as outras montagens dele */
   mtFicha: (os: number) => rpc<any>("mt_ficha", { p_os: os }),
   mtMontadorMonta: (montador: string, monta: "projetado" | "pronta" | "ambos") => rpc("mt_montador_monta", { p_montador: montador, p_monta: monta }),
+  // regiões que o montador atende: "CURITIBA" (cidade inteira) ou "CURITIBA / BOQUEIRÃO" (só o bairro). Vazio = qualquer lugar.
+  mtRegioesSalvar: (montador: string, regioes: string[]) => rpc("mt_montador_regioes_salvar", { p_montador: montador, p_regioes: regioes }),
   /** texto do WhatsApp já preenchido — só para ver; nada é enviado enquanto a Kommo não for ligada */
   mtModelo: (os: number, qual = "agendamento") => rpc<string>("mt_modelo", { p_os: os, p_qual: qual }),
   // leitura do Exact: dispara e lê o resultado depois (mesmo desenho das outras telas de montagem)
