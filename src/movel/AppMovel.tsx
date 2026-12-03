@@ -9,7 +9,7 @@ import { VendUrgentes, pendUrgentes } from "./Urgentes";
 import { DataCalendario } from "../comp/DataCalendario";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
-import { A, ACEITA_ANEXO, enviarArquivos, enviarFotos, prepararArquivos } from "../lib/acoes";
+import { A, ACEITA_ANEXO, ACEITA_GALERIA, enviarArquivos, enviarFotos, prepararArquivos } from "../lib/acoes";
 import { baixarTodasFotos } from "../comp/Fotos";
 import { numsVenda, telefonesDe, EM_ATENDIMENTO, STATUS, STATUS_CLIENTE, fmtDate, fmtDateTime, fmtMoeda, hojeISO, isoLocal, parseData, parseMoeda, vendaContaVolume, vendasDoPeriodo, temCancelamento } from "../lib/regras";
 import { entrarComo, sair, simulacao, voltarGestao } from "../lib/teste";
@@ -687,7 +687,11 @@ function Anexar({ c }: any) {
       {imgs.length > 1 && <button type="button" className="mv-grande" style={{ margin: "8px 0" }} disabled={!!status} onClick={async () => { setStatus("Preparando " + imgs.length + " fotos…"); try { const m = await baixarTodasFotos(imgs, c.cliente); if (m) toast(m); } finally { setStatus(""); } }}>⬇ Baixar todas as fotos ({imgs.length})</button>}
       {status ? <div className="mv-status">{status}</div> : pend.length ? <PreviaEnvio movel itens={pend} aceita={ACEITA_ANEXO} remover={i => setPend(p => p.filter((_, j) => j !== i))} enviar={enviar} cancelar={() => setPend([])} mais={escolher} /> : <div className="mv-2">
         <label className="mv-grande">📷 Tirar foto<input type="file" accept="image/*" capture="environment" hidden onChange={e => { escolher(e.target.files); e.target.value = ""; }} /></label>
-        <label className="mv-grande">📎 Foto, vídeo ou PDF<input type="file" accept={ACEITA_ANEXO} multiple hidden onChange={e => { escolher(e.target.files); e.target.value = ""; }} /></label>
+        {/* Galeria em botão próprio e com accept só de imagem/vídeo: é isso que faz o celular
+            abrir as fotos direto. O botão antigo aceitava PDF junto e o Android mandava para o
+            gerenciador de arquivos, obrigando a caçar a foto pelas pastas. */}
+        <label className="mv-grande">🖼 Galeria<input type="file" accept={ACEITA_GALERIA} multiple hidden onChange={e => { escolher(e.target.files); e.target.value = ""; }} /></label>
+        <label className="mv-grande" style={{ gridColumn: "1 / -1" }}>📎 PDF ou outro arquivo<input type="file" accept={ACEITA_ANEXO} multiple hidden onChange={e => { escolher(e.target.files); e.target.value = ""; }} /></label>
       </div>}
     </div>
   );

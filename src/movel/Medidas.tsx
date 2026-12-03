@@ -349,9 +349,12 @@ export function Reembolsos({ de, ate }: { de?: string; ate?: string }) {
         {nomeArq ? <div className="mv-ok" style={{ marginTop: 8 }}>📄 {nomeArq}</div> : null}
         <div className="mv-2" style={{ marginTop: 8 }}>
           <label className="mv-grande">📷 {foto ? "Tirar outra foto" : "Tirar foto *"}<input type="file" accept="image/*" capture="environment" hidden onChange={e => { escolherFoto(e.target.files && e.target.files[0]); e.target.value = ""; }} /></label>
-          <label className="mv-grande">📎 {foto ? "Trocar arquivo" : "Anexar arquivo *"}<input type="file" accept="image/*,application/pdf,.pdf" hidden onChange={e => { escolherFoto(e.target.files && e.target.files[0]); e.target.value = ""; }} /></label>
+          {/* galeria separada do PDF: com os dois no mesmo accept o Android abre o gerenciador
+              de arquivos em vez das fotos */}
+          <label className="mv-grande">🖼 {foto ? "Trocar pela galeria" : "Galeria *"}<input type="file" accept="image/*" hidden onChange={e => { escolherFoto(e.target.files && e.target.files[0]); e.target.value = ""; }} /></label>
+          <label className="mv-grande" style={{ gridColumn: "1 / -1" }}>📎 {foto ? "Trocar por PDF" : "PDF ou outro arquivo"}<input type="file" accept="application/pdf,.pdf" hidden onChange={e => { escolherFoto(e.target.files && e.target.files[0]); e.target.value = ""; }} /></label>
         </div>
-        <div style={{ fontSize: 11.5, color: "var(--ink-faint)", marginTop: 4 }}>Foto da câmera, imagem da galeria ou PDF (nota, recibo, comprovante do app).</div>
+        <div style={{ fontSize: 11.5, color: "var(--ink-faint)", marginTop: 4 }}>Tire na hora, pegue da galeria, ou anexe o PDF (nota, recibo, comprovante do app).</div>
         <div className="mv-2" style={{ marginTop: 8 }}><button className="mv-principal" disabled={env} onClick={enviar}>{env ? "Enviando…" : "Enviar pedido"}</button><button className="btn" onClick={() => setAbrir(false)}>Cancelar</button></div>
       </div>}
     {meus.map((r: any) => <div key={r.id} className="mv-card" style={{ cursor: "default" }}>

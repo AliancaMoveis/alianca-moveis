@@ -856,6 +856,10 @@ export async function prepararArquivos(files: File[], status?: (txt: string) => 
   return { fotos, outros, recusados };
 }
 export const ACEITA_ANEXO = "image/*,video/*,application/pdf,.pdf,.heic,.heif,.jpg,.jpeg,.png,.mp4,.mov,.3gp";
+/** Só imagem e vídeo, sem extensões soltas: é o que faz o Android abrir a GALERIA.
+ *  Com PDF ou extensões na lista (o ACEITA_ANEXO acima), o celular cai no gerenciador de
+ *  arquivos e o medidor tem que caçar a foto pelas pastas — reclamação de campo em 03/12. */
+export const ACEITA_GALERIA = "image/*,video/*";
 
 export async function enviarFotos(chamadoId: string, arquivos: { nome: string; blob: Blob }[]) {
   const itens: any[] = [];
