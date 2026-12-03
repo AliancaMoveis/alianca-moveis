@@ -74,6 +74,16 @@ Deno.serve(async (req) => {
       await sb.from("exact_log").insert({ tipo: "mt-avulso", ok: !!os, detalhe: JSON.stringify({ pedido: p.id, os, clientId, naFila }).slice(0, 2000) });
       return json({ ok: !!os, os, clientId, naFila, ...(os ? {} : { erro: "o Exact respondeu sem o número do ticket" }) });
     }
+    // desfazer uma finalização feita por engano: volta a O.S. para Pendente de agendamento no Exact
+    if (b.acao === "reabrir") {
+      const os = Number(b.os);
+      const antes: any = await exact(token, "GET", `/ticket/assemble/${os}`);
+      await exact(token, "PUT", `/ticket/assemble/${os}`, { status: "ASSEMBLE_PENDING_SCHEDULE" });
+      const depois: any = await exact(token, "GET", `/ticket/assemble/${os}`);
+      const st = /^\d+$/.test(String(depois?.status)) ? (ETAPA[Number(depois.status)] || String(depois.status)) : String(depois?.status);
+      await sb.from("exact_log").insert({ tipo: "mt-reabrir", ok: st === "ASSEMBLE_PENDING_SCHEDULE", detalhe: JSON.stringify({ os, antes: antes?.status, depois: depois?.status, por: b.por || "" }) });
+      return json({ ok: st === "ASSEMBLE_PENDING_SCHEDULE", antes: antes?.status, depois: st });
+    }
     return json({ ok: false, erro: "ação desconhecida" }, 400);
   } catch (e: any) {
     const m = String(e?.message || e).slice(0, 800);

@@ -1,0 +1,11 @@
+-- MONTAGEM · agendar com confirmação do cliente pelo WhatsApp da montagem (Kommo, número 3316-9063)
+-- PENDENTE DE APLICAR (03/12/2026 ~11h50): o Supabase pediu confirmação ao aplicar e ninguém respondeu a tempo.
+-- Mesmo caminho do checklist:
+--   reservar (trava a agenda, NÃO aparece para o montador nem vai ao Exact) → mensagem com a data
+--   → cliente: "Sim, confirmo" = agendado (vai para o montador e para o Exact) · "Outra data" · "Não preciso" = finaliza
+--   → qualquer outra coisa = "respondeu — atender" (reserva mantida até uma pessoa resolver)
+--   → sem resposta em 1 dia: libera, avisa o cliente e volta para a fila; 2 tentativas sem resposta = "ligar"
+-- Envio e distribuição em massa: por enquanto só quem está em montagem_cfg.mt_whats_uids (o Bruno).
+--
+-- O SQL completo é o que foi enviado em apply_migration "0329_montagem_whatsapp_confirmacao" nesta sessão;
+-- está reproduzido na íntegra no arquivo 0329_montagem_whatsapp_confirmacao.full.sql quando aplicado.
