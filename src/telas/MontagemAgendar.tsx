@@ -53,13 +53,19 @@ export function MtFila() {
   const [resumo, setResumo] = useState<any>(null);
   const [ficha, setFicha] = useState<number | null>(null);
   const [sinc, setSinc] = useState("");
+  // região: cidade → bairro (com quantas O.S. em cada, dentro da aba e da classe escolhidas)
+  const [cidade, setCidade] = useState("");
+  const [bairro, setBairro] = useState("");
+  const [regioes, setRegioes] = useState<any[]>([]);
+  useEffect(() => { A.mtFilaRegioes(tipo, classe).then(r => setRegioes(r || [])).catch(() => setRegioes([])); }, [tipo, classe]);
+  const bairros: any[] = (regioes.find((r: any) => r.cidade === cidade) || {}).bairros || [];
 
   const carregar = async () => {
     setLista(null);
-    try { const [l, r] = await Promise.all([A.mtFila(tipo, classe, q, 600, ordem, de || null, ate || null), A.mtFilaResumo()]); setLista(l || []); setResumo(r || {}); }
+    try { const [l, r] = await Promise.all([A.mtFila(tipo, classe, q, 600, ordem, de || null, ate || null, cidade, bairro), A.mtFilaResumo()]); setLista(l || []); setResumo(r || {}); }
     catch (e: any) { toast(e.message); setLista([]); }
   };
-  useEffect(() => { const t = setTimeout(carregar, q ? 400 : 0); return () => clearTimeout(t); }, [tipo, classe, q, ordem, de, ate]);
+  useEffect(() => { const t = setTimeout(carregar, q ? 400 : 0); return () => clearTimeout(t); }, [tipo, classe, q, ordem, de, ate, cidade, bairro]);
 
   const atualizarDoExact = async () => {
     setSinc("Lendo o quadro do Exact… isso leva até um minuto.");
@@ -79,7 +85,7 @@ export function MtFila() {
 
   return <section className="view active" id="view-mt-fila">
     <div className="view-head"><div><h2>🔧 Fila a agendar</h2>
-      <p>A coluna <b>Pendente agendamento</b> do Exact. Clique no cliente para abrir a ficha com endereço de entrega, valor do montador, produtos e imagens. <b>Nada dispara pela Kommo</b>; ao Exact só vai o que estiver liberado para teste.</p></div></div>
+      <p>A coluna <b>Pendente agendamento</b> do Exact. Clique no cliente para abrir a ficha com endereço de entrega, valor do montador, produtos e imagens. O que for agendado aqui vai junto para o Exact. Filtre por <b>cidade e bairro</b> para montar a rota do montador.</p></div></div>
 
     {resumo && <div className="chips" style={{ marginBottom: 10 }}>
       {([["", "Todas", resumo.total], ["normal", "Normais", resumo.normal], ["assistencia", "Assistências", resumo.assistencia], ["avulsa", "Avulsas", resumo.avulsa], ["alta", "🔺 Alta prioridade", resumo.alta], ["indisponivel", "🚫 Cliente indisponível", resumo.indisponivel]] as [string, string, number][]).map(([k, nome, n]) =>
@@ -97,6 +103,15 @@ export function MtFila() {
         <option value="">Projetado e linha pronta</option><option value="projetado">Só projetado</option>
         <option value="pronta">Só linha pronta</option><option value="misto">Só misto</option>
       </select>
+      <select value={cidade} onChange={e => { setCidade(e.target.value); setBairro(""); }} style={{ maxWidth: 230 }} title="região: cidade">
+        <option value="">📍 Todas as cidades</option>
+        {regioes.map((r: any) => <option key={r.cidade} value={r.cidade}>{r.cidade || "(sem cidade)"} · {r.n}</option>)}
+      </select>
+      {cidade && <select value={bairro} onChange={e => setBairro(e.target.value)} style={{ maxWidth: 230 }} title="região: bairro">
+        <option value="">Todos os bairros ({bairros.length})</option>
+        {bairros.map((b: any) => <option key={b.bairro} value={b.bairro}>{b.bairro || "(sem bairro)"} · {b.n}</option>)}
+      </select>}
+      {cidade && <button className="btn ghost sm" onClick={() => { setCidade(""); setBairro(""); }}>limpar região</button>}
       <select value={ordem} onChange={e => setOrdem(e.target.value as any)} style={{ maxWidth: 230 }} title="ordem da lista">
         <option value="antigas">⏳ Mais tempo parado primeiro</option><option value="novas">🆕 Mais novas primeiro</option>
       </select>

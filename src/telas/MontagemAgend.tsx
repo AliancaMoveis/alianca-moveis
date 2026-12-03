@@ -162,10 +162,13 @@ export default function MontagemAgend() {
   useEffect(() => { ultimaDoExact().then(setUltEx).catch(() => setUltEx(null)); }, []);
   const recarregar = () => carregar().then(setDados).catch(e => setErro(e.message));
   useEffect(() => { recarregar(); }, []);
-  if (!(R.mySetores().includes("gestao") || R.mySetores().includes("financeiro"))) return <section className="view active"><div className="empty">Só a Gestão e o Financeiro veem esta tela.</div></section>;
+  // equipe da montagem (agendadoras, Vânia, Salete): vê quantidades e o valor das montagens (aba Montadores);
+  // não vê o pagamento das agendadoras nem o histórico de fechamentos
+  const equipe = !(R.mySetores().includes("gestao") || R.mySetores().includes("financeiro"));
+  if (equipe && !(R.mySetores().includes("montagem") || R.temAcesso?.("montagem_360") || R.temAcesso?.("montagem_equipe"))) return <section className="view active"><div className="empty">Só a Gestão, o Financeiro e a equipe da montagem veem esta tela.</div></section>;
   const soLeitura = !R.mySetores().includes("gestao"); // Financeiro: vê tudo e baixa relatórios, mas não importa, não muda valores e não fecha o mês
   const abasTela = <div className="subnav" style={{ margin: "0 0 14px" }}><button className={tela === "periodo" ? "on" : ""} onClick={() => setTela("periodo")}>📋 Agendamentos</button><button className={tela === "hist" ? "on" : ""} onClick={() => setTela("hist")}>📚 Histórico de pagamentos das agendadoras</button></div>;
-  if (tela === "hist") return <section className="view active"><div className="view-head"><div><h2>🔧 Montagem · Histórico das agendadoras</h2><p>Cada fechamento guarda os valores pagos e todas as O.S. de cada agendadora daquele mês. Se o mês for fechado de novo, o anterior fica como “substituído” — nada se perde.</p></div></div>{abasTela}<HistoricoAg /></section>;
+  if (tela === "hist" && !equipe) return <section className="view active"><div className="view-head"><div><h2>🔧 Montagem · Histórico das agendadoras</h2><p>Cada fechamento guarda os valores pagos e todas as O.S. de cada agendadora daquele mês. Se o mês for fechado de novo, o anterior fica como “substituído” — nada se perde.</p></div></div>{abasTela}<HistoricoAg /></section>;
 
   const subir = async (f: File) => {
     setEnviando("Lendo " + f.name + "…");
@@ -197,7 +200,7 @@ export default function MontagemAgend() {
   const dAg = (a: Ag) => a.data_inclusao, dMo = (a: Ag) => a.data_montagem;
   const noPer = (d: string) => !!d && d >= de && d <= ate;
   const lAg = base.filter(a => noPer(dAg(a))), lMo = base.filter(a => noPer(dMo(a)));
-  const gAg = agrupar(lAg.filter(a => ehPaga(a.lider, pagas)), a => a.lider, dAg), gMo = agrupar(lMo, a => a.montador, dMo);
+  const gAg = agrupar(lAg.filter(a => equipe || ehPaga(a.lider, pagas)), a => a.lider, dAg), gMo = agrupar(lMo, a => a.montador, dMo);
   const naoPagas = Array.from(new Set(lAg.filter(a => !ehPaga(a.lider, pagas)).map(a => a.lider)));
   const todasLideres = Array.from(new Set([...(dados || []).map(a => a.lider), ...pagas])).sort((a, b) => a.localeCompare(b));
   const g = aba === "agend" ? gAg : gMo;
@@ -216,7 +219,7 @@ export default function MontagemAgend() {
   return (
     <section className="view active">
       <div className="view-head"><div><h2>🔧 Montagem · Agendamentos</h2><p>Acompanhamento dos agendamentos de montagem — Gestão e Financeiro. Envie o relatório exportado e filtre o período: quantos cada agendadora fez (para o pagamento) e quantos cada montador recebeu.</p></div></div>
-      {abasTela}
+      {!equipe && abasTela}
       <div className="card ma-topo">
         <div className="ma-envio" style={soLeitura ? { display: "none" } : undefined}>
           <input ref={inp} type="file" accept=".csv,.xlsx" style={{ display: "none" }} onChange={e => { const f = e.target.files?.[0]; if (f) subir(f); }} />
@@ -250,7 +253,7 @@ export default function MontagemAgend() {
       <div className="kpis">
         <Kpi n={tot} l={aba === "agend" ? "Agendamentos feitos no período (pela data em que foi agendado)" : "Montagens no período (pela data da montagem)"} />
         {aba === "agend" ? <>
-          <Kpi n={fmtMoeda(tot * vU)} l={"A pagar às agendadoras (" + fmtMoeda(vU) + " por agendamento)"} fs={20} />
+          {!equipe && <Kpi n={fmtMoeda(tot * vU)} l={"A pagar às agendadoras (" + fmtMoeda(vU) + " por agendamento)"} fs={20} />}
           <Kpi n={gAg.length} l="Agendadoras no período" />
         </> : <>
           <Kpi n={gMo.length} l="Montadores com agendamento" />
@@ -262,27 +265,27 @@ export default function MontagemAgend() {
       <div className="card" style={{ padding: 0, marginTop: 14, overflowX: "auto" }}>
         <div className="ma-cab">
           <b>{aba === "agend" ? "Agendamentos por agendadora" : "Agendamentos por montador"} · {br(de)} a {br(ate)}</b>
-          {aba === "agend" && soLeitura && <span className="pill">R$ {valor} por agendamento</span>}
+          {aba === "agend" && soLeitura && !equipe && <span className="pill">R$ {valor} por agendamento</span>}
           {aba === "agend" && !soLeitura && <label className="ma-valor">R$ por agendamento <input value={valor} onChange={e => setValor(e.target.value)} onBlur={() => salvarCfg("valor_agendamento", num(valor)).then(() => toast("Valor por agendamento salvo"), (e: any) => toast(e.message))} inputMode="decimal" /></label>}
           {aba === "agend" ? <>
             {!soLeitura && <button className="btn sm" onClick={() => setModal(<ModalPagas todas={todasLideres} pagas={pagas} salvar={async (l: string[]) => { await salvarCfg("agendadoras_pagas", l); setPagas(l); }} />)}>⚙ Quem recebe</button>}
-            <button className="btn primary sm" disabled={!g.length} onClick={() => arquivoAgendadoras("pagamento_agendadoras_" + de + "_a_" + ate + ".xlsx", br(de) + " a " + br(ate), gAg.map(x => ({ lider: x.nome, qtd: x.n, montagem: x.mont, assistencia: x.assist, valor: x.n * vU })), vU, lAg.filter(a => ehPaga(a.lider, pagas) && !fora(a)))}>⬇ Relatório para o financeiro</button>
+            {!equipe && <button className="btn primary sm" disabled={!g.length} onClick={() => arquivoAgendadoras("pagamento_agendadoras_" + de + "_a_" + ate + ".xlsx", br(de) + " a " + br(ate), gAg.map(x => ({ lider: x.nome, qtd: x.n, montagem: x.mont, assistencia: x.assist, valor: x.n * vU })), vU, lAg.filter(a => ehPaga(a.lider, pagas) && !fora(a)))}>⬇ Relatório para o financeiro</button>}
             {!soLeitura && <button className="btn sm" style={{ borderColor: "var(--st-concluida)", color: "var(--st-concluida)", fontWeight: 700 }} disabled={!g.length} onClick={() => setModal(<ModalFecharAg de={de} ate={ate} qtd={tot} valor={vU} fechar={(p: any) => fecharAg(p, dados || [], pagas, vU)} pronto={() => setTela("hist")} />)}>🔒 Fechar pagamento do mês</button>}
           </> : <button className="btn sm" onClick={exportar} disabled={!g.length}>⬇ Excel</button>}
         </div>
         {!g.length ? <div className="empty" style={{ padding: 24 }}>{dados && dados.length ? "Nenhum agendamento neste período." : "Envie o relatório do Exact para começar."}</div> :
-          <table className="ma-tab"><thead><tr><th>{aba === "agend" ? "Agendadora" : "Montador"}</th><th className="n">Agend.</th><th></th><th className="n">Montagem</th><th className="n">Assist.</th><th className="n">{aba === "agend" ? "A pagar" : "Total O.S."}</th></tr></thead>
-            <tbody>{g.map(x => <FragLinha key={x.nome} x={x} mx={mx} aba={aba} vU={vU} aberto={aberto === x.nome} abrir={() => setAberto(aberto === x.nome ? "" : x.nome)} />)}</tbody>
-            <tfoot><tr><td>Total</td><td className="n">{tot}</td><td></td><td className="n">{g.reduce((s, x) => s + x.mont, 0)}</td><td className="n">{g.reduce((s, x) => s + x.assist, 0)}</td><td className="n">{aba === "agend" ? fmtMoeda(tot * vU) : fmtMoeda(g.reduce((s, x) => s + x.total, 0))}</td></tr></tfoot>
+          <table className="ma-tab"><thead><tr><th>{aba === "agend" ? "Agendadora" : "Montador"}</th><th className="n">Agend.</th><th></th><th className="n">Montagem</th><th className="n">Assist.</th>{!(equipe && aba === "agend") && <th className="n">{aba === "agend" ? "A pagar" : "Total O.S."}</th>}</tr></thead>
+            <tbody>{g.map(x => <FragLinha key={x.nome} x={x} mx={mx} aba={aba} vU={vU} equipe={equipe} aberto={aberto === x.nome} abrir={() => setAberto(aberto === x.nome ? "" : x.nome)} />)}</tbody>
+            <tfoot><tr><td>Total</td><td className="n">{tot}</td><td></td><td className="n">{g.reduce((s, x) => s + x.mont, 0)}</td><td className="n">{g.reduce((s, x) => s + x.assist, 0)}</td>{!(equipe && aba === "agend") && <td className="n">{aba === "agend" ? fmtMoeda(tot * vU) : fmtMoeda(g.reduce((s, x) => s + x.total, 0))}</td>}</tr></tfoot>
           </table>}
       </div>
-      {aba === "agend" && naoPagas.length > 0 && <p className="hint" style={{ marginTop: 10 }}>Não entram no pagamento (não estão em “Quem recebe”): {naoPagas.join(", ")}.</p>}
+      {aba === "agend" && !equipe && naoPagas.length > 0 && <p className="hint" style={{ marginTop: 10 }}>Não entram no pagamento (não estão em “Quem recebe”): {naoPagas.join(", ")}.</p>}
       <p className="hint" style={{ marginTop: 10 }}>Cada agendamento conta uma vez (a mesma O.S. com Linha Pronta e Planejada no mesmo dia e montador é um agendamento só). Cancelados e rejeitados não contam. Toque numa linha para ver por dia.</p>
     </section>
   );
 }
 
-function FragLinha({ x, mx, aba, vU, aberto, abrir }: { x: Grupo; mx: number; aba: string; vU: number; aberto: boolean; abrir: () => void }) {
+function FragLinha({ x, mx, aba, vU, aberto, abrir, equipe }: { x: Grupo; mx: number; aba: string; vU: number; aberto: boolean; abrir: () => void; equipe?: boolean }) {
   const dias = useMemo(() => Object.entries(x.dias).sort((a, b) => a[0].localeCompare(b[0])), [x]);
   return <>
     <tr className={"ma-lin" + (aberto ? " on" : "")} onClick={abrir}>
@@ -290,7 +293,7 @@ function FragLinha({ x, mx, aba, vU, aberto, abrir }: { x: Grupo; mx: number; ab
       <td className="n"><b>{x.n}</b></td>
       <td style={{ width: "30%" }}><div className="ma-barra"><i style={{ width: (x.n / mx * 100) + "%" }} /></div></td>
       <td className="n">{x.mont}</td><td className="n">{x.assist}</td>
-      <td className="n">{aba === "agend" ? fmtMoeda(x.n * vU) : fmtMoeda(x.total)}</td>
+      {!(equipe && aba === "agend") && <td className="n">{aba === "agend" ? fmtMoeda(x.n * vU) : fmtMoeda(x.total)}</td>}
     </tr>
     {aberto && <tr className="ma-dias"><td colSpan={6}>{dias.map(([d, n]) => <span key={d}><small>{br(d).slice(0, 5)}</small><b>{n}</b></span>)}</td></tr>}
   </>;

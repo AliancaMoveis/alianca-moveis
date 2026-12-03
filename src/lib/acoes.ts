@@ -72,8 +72,9 @@ export const A = {
    *  Supervisão de Medidas / Gestão escrevem já liberada; os outros entram pendentes de liberação. */
   // ───────────── montagem no 360 (fase de teste, só quem tem o acesso "montagem_360")
   // Nada aqui escreve no Exact nem dispara Kommo: grava só nas tabelas mt_* do 360.
-  mtFila: (tipo = "", classe = "", q = "", limite = 200, ordem = "antigas", de: string | null = null, ate: string | null = null) =>
-    rpc<any[]>("mt_fila", { p_tipo: tipo, p_classe: classe, p_q: q, p_limite: limite, p_ordem: ordem, p_de: de, p_ate: ate }),
+  mtFila: (tipo = "", classe = "", q = "", limite = 200, ordem = "antigas", de: string | null = null, ate: string | null = null, cidade = "", bairro = "") =>
+    rpc<any[]>("mt_fila", { p_tipo: tipo, p_classe: classe, p_q: q, p_limite: limite, p_ordem: ordem, p_de: de, p_ate: ate, p_cidade: cidade, p_bairro: bairro }),
+  mtFilaRegioes: (tipo = "", classe = "") => rpc<any[]>("mt_fila_regioes", { p_tipo: tipo, p_classe: classe }),
   mtFilaResumo: () => rpc<any>("mt_fila_resumo"),
   mtCalendario: (de: string, ate: string, montador: number | null = null) => rpc<any[]>("mt_calendario", { p_de: de, p_ate: ate, p_montador: montador }),
   mtCalendarioResumo: () => rpc<any>("mt_calendario_resumo"),

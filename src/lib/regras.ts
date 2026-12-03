@@ -1126,10 +1126,15 @@ export function criarRegras(state: Estado, currentUserId: string) {
     else if (false) G.splice(G.findIndex(g => g.g === "Meu financeiro") >= 0 ? G.findIndex(g => g.g === "Meu financeiro") : G.length, 0, { g: "Minhas medidas", ic: "📐", itens: [["md_minhas", "Medidas para fazer"]] });
     // Montagem: só acompanhamento dos agendamentos do Exact (agendadoras e montadores) — só a Gestão
     if (mySetores().includes("gestao")) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Montagem", ic: "🔧", itens: [
-      // piloto do agendamento dentro do 360: só quem tem o acesso "montagem_360" (hoje, o Bruno).
-      // Nada aqui escreve no Exact nem dispara Kommo — é um ensaio antes de liberar para as agendadoras.
+      // agendamento dentro do 360 (Gestão com o acesso "montagem_360"): tudo, inclusive aprovar adicionais e capacidade dos montadores.
       ...(temAcesso("montagem_360") ? [["mt_buscar", "🔎 Buscar cliente"], ["mt_fila", "🔧 Fila a agendar"], ...(!mySetores().includes("montagem") ? [["st_montagem_fila", "☎ Solicitações do call center"], ["st_montagem_resolvidos", "☎ Solicitações resolvidas"]] : []), ["mt_agenda", "📅 Agenda da montagem"], ["mt_analise", "🔍 Análise de montagens"], ["mt_adicionais", "➕ Adicionais a aprovar"], ["mt_finalizados", "✅ Tickets finalizados"], ["mt_montadores", "🧰 Montadores e capacidade"]] as [string, string][] : []),
       ["montagem_agend", "Agendamentos"], ["montagem_pag", "Montagens efetivadas e pagamento"]] });
+    // equipe da montagem (setor "montagem") e quem tem o acesso "montagem_equipe" (Vânia e Salete): agendam pelo 360.
+    // Sem "Adicionais a aprovar" (aprovação é do gestor — elas lançam o adicional dentro da ficha da O.S.), sem montadores e sem pagamento.
+    else if (mySetores().includes("montagem") || temAcesso("montagem_360") || temAcesso("montagem_equipe")) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Montagem", ic: "🔧", itens: [
+      ["mt_buscar", "🔎 Buscar cliente"], ["mt_fila", "🔧 Fila a agendar"],
+      ...(!mySetores().includes("montagem") ? [["st_montagem_fila", "☎ Solicitações do call center"], ["st_montagem_resolvidos", "☎ Solicitações resolvidas"]] as [string, string][] : []),
+      ["mt_agenda", "📅 Agenda da montagem"], ["mt_analise", "🔍 Análise de montagens"], ["mt_finalizados", "✅ Tickets finalizados"], ["montagem_agend", "Agendamentos"]] });
     // acesso extra "montagem" (ex.: Patrícia do controle): só montagens efetivadas e pagamento — os agendamentos do Exact ficam com a Gestão
     else if (temAcesso("montagem")) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Montagem", ic: "🔧", itens: [["montagem_pag", "Montagens efetivadas e pagamento"]] });
     // RH · Folha ponto: só o Bruno e a Patrícia (RH)
