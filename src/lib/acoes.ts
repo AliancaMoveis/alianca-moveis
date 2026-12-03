@@ -148,6 +148,10 @@ export const A = {
   mtCcPedir: (os: number, tipo: "laudo" | "fotos" | "arquivos") => rpc<number>("mt_cc_pedir", { p_os: os, p_tipo: tipo }),
   mtCcResultado: (req: number) => rpc<any>("mt_cc_resultado", { p_req: req }),
   mtCcAnexos: (os: number) => rpc<any[]>("mt_cc_anexos", { p_os: os }),
+  // ticket avulso no Exact (vistoria, assistência…): busca os cadastros do cliente, cria e lista
+  mtAvulsoClientes: (q: string) => rpc<number>("mt_avulso_clientes", { p_q: q }),
+  mtAvulsoCriar: (p: any) => rpc<{ id: number; req: number }>("mt_avulso_criar", { p }),
+  mtAvulsoLista: (chamado: string | null) => rpc<any[]>("mt_avulso_lista", { p_chamado: chamado }),
   mtSituacaoPedido: (pedido: string, tel = "") => rpc<any>("mt_situacao_pedido", { p_pedido: pedido, p_tel: tel }),
   mtMinhasDevolvidas: () => rpc<any[]>("mt_minhas_devolvidas"),
   mtReenviarAnalise: (os: number, obs = "") => rpc<any>("mt_reenviar_analise", { p_os: os, p_obs: obs }),

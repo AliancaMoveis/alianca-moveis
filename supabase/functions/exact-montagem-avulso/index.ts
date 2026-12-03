@@ -1,0 +1,84 @@
+// Montagem · ticket AVULSO (vistoria, assistência, regulagem…) criado pelo 360 no Exact — as rotas da janela
+// "Criar Ticket de Montagem Avulso" do Exact (Tickets › ⋮ › Adicionar Ticket Avulso), lidas em 03/12/2026:
+//   clientes  GET  clients/search/?searchString=   (CPF, nome ou telefone; mínimo 4 caracteres)
+//             → o mesmo CPF costuma ter VÁRIOS cadastros, cada um com um endereço de entrega
+//   importar  POST /clients/import { document }    (traz o cliente do Tático para o Exact — cria mais um cadastro)
+//   criar     POST /ticket/assemble/single { clientId, type, value, notes, priority, priorityReason }
+//   depois    GET  /ticket/assemble/{id} → _mt_os_aplicar: o ticket já aparece na fila do 360
+// (cópia do que está publicado no Supabase, versão 2)
+import { createClient } from "npm:@supabase/supabase-js@2";
+const API = "https://alianca-api.ddnsking.com/api";
+const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
+const ETAPA: Record<number, string> = { 1: "ASSEMBLE_PENDING_SCHEDULE", 2: "ASSEMBLE_PENDING", 3: "ASSEMBLE_WAITING_ANALYSIS", 4: "ASSEMBLE_REJECTED", 5: "ASSEMBLE_TECHNICAL_ASSISTANCE", 6: "ASSEMBLE_WAITING_PARTS", 7: "ASSEMBLE_APPROVED", 8: "ASSEMBLE_PAYMENT_APPROVED", 9: "ASSEMBLE_FINALIZED" };
+async function exact(token: string, metodo: string, rota: string, corpo?: unknown) {
+  const r = await fetch(API + rota, { method: metodo, headers: { Authorization: "Bearer " + token, ...(corpo ? { "Content-Type": "application/json" } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined });
+  const txt = await r.text(); let d: any = null; try { d = JSON.parse(txt); } catch { d = txt; }
+  if (!r.ok) throw new Error(`${metodo} ${rota} → ${r.status} ${typeof d === "string" ? d.slice(0, 200) : JSON.stringify(d).slice(0, 300)}`);
+  return d && typeof d === "object" && !Array.isArray(d) && "data" in d ? d.data : d;
+}
+const so = (s: any) => String(s ?? "").replace(/\D/g, "");
+const lista = (d: any): any[] => Array.isArray(d) ? d : Array.isArray(d?.clients) ? d.clients : Array.isArray(d?.items) ? d.items : Array.isArray(d?.rows) ? d.rows : [];
+const t = (s: any) => String(s ?? "").trim();
+function cliente(c: any) {
+  const e = c?.deliveryAddress || {};
+  const rua = t(e.street);
+  return { id: Number(c?.id), nome: t(c?.name), doc: so(c?.taxId), tel1: so(c?.phoneNumber), tel2: so(c?.alternativePhoneNumber),
+    endereco: [rua + (e.addressNumber && !rua.includes(t(e.addressNumber)) ? ", " + t(e.addressNumber) : ""), t(e.add)].filter(Boolean).join(" · "),
+    bairro: t(e.neighbor), cidade: t(e.city), uf: t(e.state), cep: so(e.zipCode) };
+}
+async function buscar(token: string, q: string) {
+  return lista(await exact(token, "GET", `/clients/search/?searchString=${encodeURIComponent(q)}`)).map(cliente).filter(c => c.id);
+}
+Deno.serve(async (req) => {
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const { data: cfg } = await sb.from("exact_config").select("segredo").eq("id", 1).maybeSingle();
+  if (!cfg?.segredo || req.headers.get("x-exact-segredo") !== cfg.segredo) return json({ erro: "não autorizado" }, 401);
+  const token = Deno.env.get("EXACT_TOKEN")!;
+  const b: any = await req.json().catch(() => ({}));
+  try {
+    if (b.acao === "clientes") {
+      const q = t(b.q);
+      if (q.length < 4) return json({ ok: true, clientes: [] });
+      return json({ ok: true, clientes: (await buscar(token, q)).sort((x, y) => y.id - x.id).slice(0, 25) });
+    }
+    if (b.acao === "criar") {
+      const { data: p } = await sb.from("mt_avulso").select("*").eq("id", Number(b.pedido)).maybeSingle();
+      if (!p) throw new Error("pedido de avulso não achado no 360");
+      if (p.exact_os) return json({ ok: true, os: p.exact_os, jaExistia: true });
+      let clientId = p.importar ? 0 : (Number(p.exact_cliente) || 0);
+      const doc = so(p.cliente_doc);
+      if (!clientId) {
+        if (doc.length < 11) throw new Error("CPF/CNPJ do cliente é obrigatório para importar do Tático");
+        const antes = new Set((await buscar(token, doc)).filter(c => c.doc === doc).map(c => c.id));
+        if (p.importar || !antes.size) await exact(token, "POST", "/clients/import", { document: doc });
+        const depois = (await buscar(token, doc)).filter(c => c.doc === doc).sort((x, y) => y.id - x.id);
+        // importou: usa o cadastro novo (o que acabou de chegar do Tático); senão, o mais recente
+        const novo = depois.find(c => !antes.has(c.id)) || depois[0];
+        if (!novo) throw new Error("cliente não encontrado no Exact nem no Tático com esse CPF/CNPJ");
+        clientId = novo.id;
+      }
+      const r: any = await exact(token, "POST", "/ticket/assemble/single", {
+        clientId, type: p.tipo_exact, value: Number(p.valor) || 0, notes: p.notas || "", priority: Number(p.prioridade) || 2, priorityReason: p.motivo_prioridade || "" });
+      const os = Number(r?.id ?? r?.fieldReport?.id ?? r?.ticket?.id) || null;
+      await sb.rpc("_mt_avulso_ok", { p_id: p.id, p: { os, cliente: clientId, resposta: JSON.stringify(r ?? null).slice(0, 1500) } });
+      // traz para a fila do 360 na hora (sem esperar a próxima leitura do quadro)
+      let naFila = false;
+      if (os) {
+        try {
+          const d: any = await exact(token, "GET", `/ticket/assemble/${os}`);
+          if (d && /^\d+$/.test(String(d.status))) d.status = ETAPA[Number(d.status)] || String(d.status);
+          const { error } = await sb.rpc("_mt_os_aplicar", { p: [d] });
+          naFila = !error;
+        } catch { /* a leitura do quadro (a cada 30 min) traz depois */ }
+      }
+      await sb.from("exact_log").insert({ tipo: "mt-avulso", ok: !!os, detalhe: JSON.stringify({ pedido: p.id, os, clientId, naFila }).slice(0, 2000) });
+      return json({ ok: !!os, os, clientId, naFila, ...(os ? {} : { erro: "o Exact respondeu sem o número do ticket" }) });
+    }
+    return json({ ok: false, erro: "ação desconhecida" }, 400);
+  } catch (e: any) {
+    const m = String(e?.message || e).slice(0, 800);
+    if (b.acao === "criar" && b.pedido) { try { await sb.rpc("_mt_avulso_ok", { p_id: Number(b.pedido), p: { erro: m } }); } catch { /* */ } }
+    await sb.from("exact_log").insert({ tipo: "mt-avulso-" + (b.acao || "?"), ok: false, detalhe: m.slice(0, 2000) });
+    return json({ ok: false, erro: m }, 200);
+  }
+});

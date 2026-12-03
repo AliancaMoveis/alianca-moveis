@@ -1,5 +1,6 @@
 // Ficha do chamado/cliente — porta do abrirDetalhe() do protótipo, com os mesmos blocos e textos.
 import { FichaOS } from "../telas/MontagemAgendar";
+import { AvulsoDoChamado } from "./AvulsoNovo";
 import SituacaoMontagem, { TIPOS_COM_MONTAGEM } from "./SituacaoMontagem";
 import { jaResolvido } from "../lib/resolvido";
 import { FotoAnexo } from "./FotoAnexo";
@@ -1466,6 +1467,7 @@ function SituacaoMontagemComFicha({ c }: { c: any }) {
   const [v, setV] = useState(0);
   const pode = R.temAcesso?.("montagem_360") || R.temAcesso?.("montagem_equipe") || R.mySetores?.().includes("montagem");
   return <>
+    {pode && c.tipo === "vistoria" && <AvulsoDoChamado c={c} />}
     <SituacaoMontagem key={v} pedido={c.pedido} telefone={c.telefone} abrirOS={pode ? setOs : undefined} />
     {os !== null && <FichaOS os={os} fechar={() => { setOs(null); setV(x => x + 1); }} mudou={() => setV(x => x + 1)} />}
   </>;
