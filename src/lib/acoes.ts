@@ -10,7 +10,7 @@ async function chamarFuncao(nome: string, corpo: BodyInit, ct?: string): Promise
 // Leituras (não mudam nada no banco): se o banco engasgar — rede caiu, tempo esgotado, 502/503/522 —
 // tenta de novo sozinha com espera crescente, em vez de a tela mostrar "Failed to fetch" e uma lista vazia.
 // Ações que gravam NÃO repetem: um "Failed to fetch" pode ter chegado ao banco e gravado.
-const SO_LEITURA = /^(mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_avulso_lista|mt_exact_resultado|mt_distribuir)/;
+const SO_LEITURA = /^(mt_quadro_livre|mt_calendario|mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_avulso_lista|mt_exact_resultado|mt_distribuir)/;
 const FALHA_PASSAGEIRA = /failed to fetch|fetch failed|network|timeout|statement timeout|57014|ocupado|connection|502|503|504|520|522|load failed/i;
 async function rpc<T = any>(fn: string, args: Record<string, any> = {}): Promise<T> {
   const tentativas = SO_LEITURA.test(fn) ? 4 : 1;
@@ -88,6 +88,7 @@ export const A = {
     rpc<any[]>("mt_fila", { p_tipo: tipo, p_classe: classe, p_q: q, p_limite: limite, p_ordem: ordem, p_de: de, p_ate: ate, p_cidade: cidade, p_bairro: bairro }),
   mtFilaRegioes: (tipo = "", classe = "") => rpc<any[]>("mt_fila_regioes", { p_tipo: tipo, p_classe: classe }),
   mtFilaResumo: () => rpc<any>("mt_fila_resumo"),
+  mtQuadroLivre: (de: string, ate: string) => rpc<any[]>("mt_quadro_livre", { p_de: de, p_ate: ate }),
   mtCalendario: (de: string, ate: string, montador: number | null = null) => rpc<any[]>("mt_calendario", { p_de: de, p_ate: ate, p_montador: montador }),
   mtCalendarioResumo: () => rpc<any>("mt_calendario_resumo"),
   mtCalendarioSincronizar: () => rpc<number>("mt_exact_calendario"),
