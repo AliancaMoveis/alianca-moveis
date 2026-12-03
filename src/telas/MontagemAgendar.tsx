@@ -12,6 +12,7 @@
 // O.S. para FINALIZADO lá. Nada dispara pela Kommo.
 //
 // Cores, como ficou definido: projetado = roxo, linha pronta = verde.
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
@@ -278,7 +279,8 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
         {(arq?.fonte || []).length > 0 ? "No Exact há também " + arq.fonte.map((x: any) => x.nome).join(", ") + " — arquivo-fonte do projetista; não é aberto pelo navegador." : ""}
       </div>}
   </div>;
-  return <div style={{ position: "fixed", inset: 0, background: "rgba(15,20,35,.55)", zIndex: 220, display: "flex", justifyContent: "center", alignItems: "flex-start", overflow: "auto", padding: "24px 12px" }}
+  // abre por cima da tela inteira (portal no body): aberta de dentro do painel do cliente, ficava presa e cortada nele
+  return createPortal(<div style={{ position: "fixed", inset: 0, background: "rgba(15,20,35,.55)", zIndex: 1200, display: "flex", justifyContent: "center", alignItems: "flex-start", overflow: "auto", padding: "24px 12px" }}
     onClick={e => { if (e.target === e.currentTarget) fechar(); }}>
     <div className="card" style={{ width: "min(1000px,100%)", padding: 18 }}>
       {erro ? <><div className="aviso-anexo">{erro}</div><button className="btn sm" onClick={fechar}>fechar</button></>
@@ -394,7 +396,7 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
         </>}
     </div>
     {foto && <FotoViewer fotos={foto.lista} inicio={foto.i} onFechar={() => setFoto(null)} />}
-  </div>;
+  </div>, document.body);
 }
 
 /* escolher montador (só quem monta aquela classe) → ver as datas que cabem → marcar */
