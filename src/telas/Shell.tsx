@@ -1,5 +1,6 @@
 import { NotifPC } from "../comp/NotifPC";
 import { MtAvulsos } from "../comp/AvulsoNovo";
+import { MtMassa } from "./MontagemMassa";
 import { SinoAvisos } from "../comp/Avisos";
 import { ChatFlutuante } from "../comp/Chat";
 import EncontrarVendas360 from "./EncontrarVendas360";
@@ -233,6 +234,7 @@ export default function Shell() {
             {atual === "mt_finalizados" && <MtFinalizados />}
             {atual === "mt_buscar" && <MtBuscar />}
             {atual === "mt_avulso" && <MtAvulsos />}
+            {atual === "mt_massa" && <MtMassa />}
             {atual === "mt_analise" && <MtAnalise />}
             {atual === "mt_adicionais" && <MtAdicionais />}
             {(atual === "checklist" || (atual.startsWith("ck_") && !["ck_produtividade", "ck_mensagens", "ck_recuperacao", "ck_validacoes", "ck_agenda_geral", "ck_massa"].includes(atual))) && <Checklist key={atual} aba={atual === "checklist" ? "agendar" : atual.slice(3)} />}

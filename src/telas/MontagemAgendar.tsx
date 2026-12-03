@@ -24,7 +24,8 @@ import { sb } from "../lib/supabase";
 export const COR: Record<string, string> = { projetado: "#7a5bb5", pronta: "#1f9c7a", misto: "#b45309" };
 const CLASSE: Record<string, string> = { projetado: "Projetado", pronta: "Linha pronta", misto: "Projetado + linha pronta" };
 const TIPO: Record<string, string> = { normal: "Normal", assistencia: "Assistência", avulsa: "Avulsa" };
-const ETAPA: Record<string, string> = { a_agendar: "a agendar", aguardando: "aguardando o cliente confirmar", agendado: "agendado", realizado: "realizado", outra_data: "cliente pediu outra data", local_nao_pronto: "local não está pronto" };
+const ETAPA: Record<string, string> = { a_agendar: "a agendar", aguardando: "data a confirmar (aguardando o cliente)", agendado: "agendado", realizado: "realizado", outra_data: "cliente pediu outra data", local_nao_pronto: "local não está pronto",
+  manual: "cliente respondeu — atender", sem_resposta: "sem resposta — data liberada", ligar: "ligar para o cliente", cancelado: "não precisa de montagem" };
 const MONTA: Record<string, string> = { projetado: "só projetado", pronta: "só linha pronta", ambos: "projetado e linha pronta" };
 const DIAS_SEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
@@ -58,12 +59,13 @@ export function MtFila() {
   const [cidade, setCidade] = useState("");
   const [bairro, setBairro] = useState("");
   const [regioes, setRegioes] = useState<any[]>([]);
+  const [wres, setWres] = useState<any>({});
   useEffect(() => { A.mtFilaRegioes(tipo, classe).then(r => setRegioes(r || [])).catch(() => setRegioes([])); }, [tipo, classe]);
   const bairros: any[] = (regioes.find((r: any) => r.cidade === cidade) || {}).bairros || [];
 
   const carregar = async () => {
     setLista(null);
-    try { const [l, r] = await Promise.all([A.mtFila(tipo, classe, q, 600, ordem, de || null, ate || null, cidade, bairro), A.mtFilaResumo()]); setLista(l || []); setResumo(r || {}); }
+    try { const [l, r, w] = await Promise.all([A.mtFila(tipo, classe, q, 600, ordem, de || null, ate || null, cidade, bairro), A.mtFilaResumo(), A.mtWhatsResumo().catch(() => ({}))]); setLista(l || []); setResumo(r || {}); setWres(w || {}); }
     catch (e: any) { toast(e.message); setLista([]); }
   };
   useEffect(() => { const t = setTimeout(carregar, q ? 400 : 0); return () => clearTimeout(t); }, [tipo, classe, q, ordem, de, ate, cidade, bairro]);
@@ -96,6 +98,13 @@ export function MtFila() {
       <span className="chip" style={{ color: COR.misto }}>🧩 Misto <span className="n">{resumo.misto || 0}</span></span>
       <span className="chip">⚠️ Endereço a conferir <span className="n">{resumo.conflito || 0}</span></span>
       <span className="hint">espelho de {resumo.espelho ? fmtDateTime(resumo.espelho) : "—"}</span>
+    </div>}
+    {Object.values(wres || {}).some((n: any) => Number(n) > 0) && <div className="chips" style={{ marginBottom: 10 }}>
+      <span className="hint" style={{ alignSelf: "center" }}>📲 WhatsApp:</span>
+      {([["etapa:aguardando", "📨 Data a confirmar", wres.aguardando, "#2563eb"], ["etapa:manual", "💬 Respondeu — atender", wres.manual, "#dc2626"], ["etapa:outra_data", "🔁 Pediu nova data", wres.outra_data, "#b45309"],
+         ["etapa:sem_resposta", "⏳ Sem resposta", wres.sem_resposta, "#b45309"], ["etapa:ligar", "📞 Ligar para o cliente", wres.ligar, "#dc2626"]] as [string, string, number, string][])
+        .filter(x => Number(x[2]) > 0).map(([k, nome, n, c]) =>
+        <button key={k} className={"chip" + (tipo === k ? " on" : "")} style={{ color: tipo === k ? undefined : c, fontWeight: 700 }} onClick={() => setTipo(tipo === k ? "" : k)}>{nome} <span className="n">{n}</span></button>)}
     </div>}
 
     <div className="toolbar">
@@ -141,7 +150,11 @@ export function MtFila() {
                 {dias === 0 ? "entrou hoje" : dias === 1 ? "1 dia parado" : dias + " dias parados"}</div>
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="nome">{o.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {o.externo || o.id}{o.venda ? " · venda " + o.venda : ""}</small></div>
+              <div className="nome">{o.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {o.externo || o.id}{o.venda ? " · venda " + o.venda : ""}</small>
+                {o.etapa && o.etapa !== "a_agendar" && <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 800, padding: "2px 8px", borderRadius: 999, background: ["manual", "ligar"].includes(o.etapa) ? "#fee2e2" : o.etapa === "aguardando" ? "#dbeafe" : "#fef3c7",
+                  color: ["manual", "ligar"].includes(o.etapa) ? "#b91c1c" : o.etapa === "aguardando" ? "#1d4ed8" : "#92400e" }}>{ETAPA[o.etapa] || o.etapa}{o.tentativas > 0 ? " · " + o.tentativas + "ª tent." : ""}{o.reservado_com ? " · " + o.reservado_com : ""}</span>}
+                {o.kommo === "falhou" && o.etapa === "a_agendar" && <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 800, color: "#b91c1c" }}>⚠️ WhatsApp não saiu: {o.kommo_erro}</span>}</div>
+              {o.resposta && ["manual", "outra_data"].includes(o.etapa) && <div className="meta" style={{ color: "#b91c1c" }}>💬 “{String(o.resposta).slice(0, 140)}”</div>}
               <div className="meta">📍 {o.endereco || "sem endereço de entrega"}{o.conflito ? <b style={{ color: "#b45309" }}> · ⚠️ endereço do título diferente</b> : null}</div>
               <div className="meta">{TIPO[o.tipo] || o.tipo} · ⏱ {o.horas} h{Number(o.horas) > 8 ? " (mais de um dia)" : ""} · 💰 {fmtMoeda(o.valor)} ao montador{o.indisponivel ? " · 🚫 indisponível no Exact" : ""}</div>
             </div>
@@ -367,7 +380,8 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
 
           <div className="panel" style={{ marginTop: 12 }}>
             <h3>📅 Agendamento</h3>
-            {ag && ag.etapa && ag.etapa !== "a_agendar"
+            <WhatsPainel os={os} toast={toast} mudou={() => { carregar(); mudou?.(); }} />
+            {ag && ["aguardando", "agendado", "manual", "realizado"].includes(ag.etapa)
               ? <>
                 <div style={{ fontSize: 15, fontWeight: 700 }}>{ETAPA[ag.etapa] || ag.etapa} · {ag.montadorNome} · {faixa(ag.dias || [])}</div>
                 <div className="meta">{ag.canal ? "combinado por " + ag.canal : ""}{ag.obs ? " · " + ag.obs : ""}</div>
@@ -410,6 +424,8 @@ function Agendar({ os, toast, pronto }: any) {
   const [canal, setCanal] = useState("telefone");
   const [obs, setObs] = useState("");
   const [indo, setIndo] = useState(false);
+  const [podeWhats, setPodeWhats] = useState(false);
+  useEffect(() => { A.mtPodeWhats().then(v => setPodeWhats(!!v)).catch(() => setPodeWhats(false)); }, []);
   // escolha feita no quadro "Dias disponíveis": vale assim que as datas do montador chegarem
   const pego = useRef<string[] | null>(null);
   // outras O.S. pendentes do MESMO cliente (mesmo CPF): vão juntas, mesmo montador e mesmo dia
@@ -485,6 +501,11 @@ function Agendar({ os, toast, pronto }: any) {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className="btn primary sm" disabled={!escolha || indo} onClick={() => marcar(false)}>✅ Agendar</button>
           <button className="btn sm" disabled={!escolha || indo} onClick={() => marcar(true)}>⏳ Reservar e aguardar o cliente confirmar</button>
+          {podeWhats && <button className="btn sm" disabled={!escolha || indo || juntas.length > 0} title={juntas.length ? "Com O.S. juntas, por enquanto agende por telefone" : "Trava a data na agenda (o montador ainda não vê) e manda a mensagem pelo WhatsApp da montagem"}
+            style={{ background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }}
+            onClick={async () => { if (!mont || !escolha) return; setIndo(true);
+              try { await A.mtAgendarWhats(os.id, mont, escolha.dias, hora, obs); toast("📲 Data reservada e mensagem enviada pelo WhatsApp da montagem"); pronto(); }
+              catch (e: any) { toast(e.message); } finally { setIndo(false); } }}>📲 Reservar e enviar pelo WhatsApp</button>}
         </div>
       </>}
   </>;
@@ -1403,5 +1424,37 @@ function Recalculo({ os, v, depois }: { os: number; v: any; depois: () => Promis
     </table>
     <button className="btn" disabled={indo || !totNovo} style={{ marginTop: 10, background: "var(--st-concluida)", borderColor: "var(--st-concluida)", color: "#fff", fontWeight: 800 }} onClick={aplicar}>
       ✅ Aplicar {fmtMoeda(totNovo)} ao montador (vai para o Exact)</button>
+  </div>;
+}
+
+
+/* 📲 WhatsApp da montagem: a situação da conversa — ✔ cliente · ✔ montador, resposta, tentativas */
+function WhatsPainel({ os, toast, mudou }: { os: number; toast: (m: string) => void; mudou: () => void }) {
+  const [w, setW] = useState<any>(null);
+  const carregar = () => A.mtWhatsSituacao(os).then(setW).catch(() => setW(null));
+  useEffect(() => { carregar(); const t = setInterval(carregar, 20000); return () => clearInterval(t); }, [os]);
+  if (!w || (w.canal !== "whatsapp" && !w.enviado_em)) return null;
+  const quando = (x: string) => x ? new Date(x).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  const ok = (v: any, t: string) => <span style={{ display: "inline-flex", gap: 4, alignItems: "center", padding: "3px 10px", borderRadius: 999, fontWeight: 800, fontSize: 13,
+    background: v ? "#dcfce7" : "#f3f4f6", color: v ? "#166534" : "#6b7280" }}>{v ? "✔" : "○"} {t}{v ? " · " + quando(v) : ""}</span>;
+  const cor = w.etapa === "agendado" ? "#16a34a" : w.etapa === "aguardando" ? "#2563eb" : ["manual", "ligar"].includes(w.etapa) ? "#dc2626" : "#b45309";
+  const atender = async (a: "confirmar" | "fila") => { try { await A.mtWhatsAtendido(os, a); toast(a === "confirmar" ? "Confirmado com o cliente ✓" : "Voltou para a fila"); carregar(); mudou(); } catch (e: any) { toast(e.message); } };
+  return <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: "5px solid " + cor }}>
+    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <b>📲 WhatsApp da montagem</b>
+      <span style={{ fontWeight: 800, color: cor }}>{ETAPA[w.etapa] || w.etapa}</span>
+      {w.tentativas > 0 && <span className="hint">· {w.tentativas}ª tentativa</span>}
+      {w.kommo === "falhou" && <span style={{ color: "#dc2626", fontWeight: 700 }}>· não enviado: {w.kommo_erro}</span>}
+      {w.kommo === "enviando" && <span className="hint">· enviando…</span>}
+    </div>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+      {ok(w.cliente_ok, "Confirmado pelo cliente")}{ok(w.montador_ok, "Confirmado pelo montador")}
+    </div>
+    {w.etapa === "aguardando" && w.prazo && <div className="hint" style={{ marginTop: 6 }}>Mensagem enviada {quando(w.enviado_em)} · se não responder até {quando(w.prazo)}, a data é liberada e o cliente é avisado.</div>}
+    {w.resposta && <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: "#f8fafc", border: "1px solid var(--line)" }}>💬 <b>Cliente:</b> “{w.resposta}” <span className="hint">{quando(w.resposta_em)}</span></div>}
+    {["manual", "ligar", "sem_resposta", "outra_data"].includes(w.etapa) && <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+      {w.etapa === "manual" && w.proposta && <button className="btn sm primary" onClick={() => atender("confirmar")}>✅ Combinei com o cliente — confirmar a data reservada</button>}
+      <button className="btn sm" onClick={() => atender("fila")}>↩ Resolvido — voltar para a fila e agendar de novo</button>
+    </div>}
   </div>;
 }

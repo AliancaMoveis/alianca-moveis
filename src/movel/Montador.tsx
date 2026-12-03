@@ -371,6 +371,23 @@ export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
   itens.forEach(x => (porDia[x.dia] = porDia[x.dia] || []).push(x));
   const [devol, setDevol] = useState<any[]>([]);
   useEffect(() => { A.mtMinhasDevolvidas().then(l => setDevol(l || [])).catch(() => {}); }, [d]);
+  // clientes que a loja confirmou e mandou para ele: precisa marcar "Estou ciente"
+  const [enviados, setEnviados] = useState<any[]>([]);
+  const carregarEnviados = () => A.mtMeusEnviados().then(l => setEnviados(l || [])).catch(() => {});
+  useEffect(() => { carregarEnviados(); }, [d]);
+  const ciente = async (os: number) => { try { await A.mtCiente(os); toast("Ciência registrada ✓"); carregarEnviados(); } catch (e: any) { toast(e.message); } };
+  const blocoEnviados = enviados.length > 0 && <div style={{ marginBottom: 8 }}>
+    <div className="mv-sec" style={{ color: "var(--primary)" }}>📨 Clientes enviados para você <i>{enviados.length}</i></div>
+    {enviados.map((x: any) => <div key={x.os} style={{ ...card, borderLeft: "5px solid var(--primary)" }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+        <b style={{ color: "var(--primary)" }}>{dataBR(x.dia)} · {x.hora}</b><span style={{ ...suave, fontSize: 12 }}>O.S. {x.externo || x.os} · ⏱ {x.horas} h</span>
+        {x.confirmado_cliente && <span style={{ fontSize: 12, fontWeight: 800, color: "var(--st-concluida)" }}>✔ confirmado pelo cliente</span>}
+      </div>
+      <div style={{ fontSize: 16, fontWeight: 900, marginTop: 2 }} onClick={() => abrir(x.os)}>{x.cliente}</div>
+      <div style={{ fontSize: 13.5 }}>📍 {x.endereco || "—"}</div>
+      <button onClick={() => ciente(x.os)} style={{ marginTop: 8, width: "100%", padding: "12px", borderRadius: 10, border: 0, background: "var(--primary)", color: "#fff", fontWeight: 900, fontSize: 15 }}>✅ Estou ciente</button>
+    </div>)}
+  </div>;
   const blocoDevol = devol.length > 0 && <div style={{ marginBottom: 8 }}>
     <div className="mv-sec" style={{ color: "#c0392b" }}>↩️ Devolvidas para ajuste <i>{devol.length}</i></div>
     {devol.map((x: any) => <div key={x.os} onClick={() => abrir(x.os)} style={{ ...card, borderLeft: "5px solid #c0392b", cursor: "pointer" }}>
@@ -423,6 +440,7 @@ export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
   }
   return <div style={{ padding: "4px 2px" }}>
     <Chips v={modo} set={setModo} ops={[["lista", "☰ Lista"], ["mes", "🗓 Calendário"]]} />
+    {blocoEnviados}
     {blocoDevol}
     <Chips v={dias} set={setDias} ops={[[1, "Hoje"], [7, "7 dias"], [15, "15 dias"]]} />
     {erro ? <div style={card}>{erro}</div>

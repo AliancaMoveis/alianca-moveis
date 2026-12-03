@@ -94,6 +94,17 @@ export const A = {
   /** datas possíveis para a O.S. com aquele montador — já em dias seguidos quando não cabe num dia */
   mtSugerir: (os: number, montador: string, de?: string | null, quantos = 8) => rpc<any[]>("mt_sugerir", { p_os: os, p_montador: montador, p_de: nz(de), p_quantos: quantos }),
   mtOsIrmas: (os: number) => rpc<any[]>("mt_os_irmas", { p_os: os }),
+  // WhatsApp da montagem (por enquanto só a gestão): reservar + mensagem, situação, respostas, distribuição em massa
+  mtPodeWhats: () => rpc<boolean>("mt_pode_whats"),
+  mtAgendarWhats: (os: number, montador: string, dias: string[], hora = "08:00", obs = "") =>
+    rpc<any>("mt_agendar_whats", { p_os: os, p_montador: montador, p_dias: dias, p_hora: hora, p_obs: obs }),
+  mtWhatsSituacao: (os: number) => rpc<any>("mt_whats_situacao", { p_os: os }),
+  mtWhatsResumo: () => rpc<any>("mt_whats_resumo"),
+  mtWhatsAtendido: (os: number, acao: "confirmar" | "fila") => rpc<void>("mt_whats_atendido", { p_os: os, p_acao: acao }),
+  mtDistribuir: (oss: number[], montadores: string[], de: string, ate: string, hora = "08:00") =>
+    rpc<any[]>("mt_distribuir", { p_oss: oss, p_montadores: montadores, p_de: de, p_ate: ate, p_hora_ini: hora }),
+  mtMeusEnviados: () => rpc<any[]>("mt_meus_enviados"),
+  mtCiente: (os: number) => rpc<void>("mt_ciente", { p_os: os }),
   mtAgendarVarias: (os: number, extras: number[], montador: string, dias: string[], hora = "08:00", aguardando = false, canal = "telefone", obs = "") =>
     rpc<any>("mt_agendar_varias", { p_os: os, p_extras: extras, p_montador: montador, p_dias: dias, p_hora: hora, p_aguardando: aguardando, p_canal: canal, p_obs: obs }),
   mtAgendar: (os: number, montador: string, dias: string[], hora = "08:00", aguardando = false, canal = "telefone", obs = "") =>

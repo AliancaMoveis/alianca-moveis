@@ -1,11 +1,6 @@
--- MONTAGEM · agendar com confirmação do cliente pelo WhatsApp da montagem (Kommo, número 3316-9063)
--- PENDENTE DE APLICAR (03/12/2026 ~11h50): o Supabase pediu confirmação ao aplicar e ninguém respondeu a tempo.
--- Mesmo caminho do checklist:
---   reservar (trava a agenda, NÃO aparece para o montador nem vai ao Exact) → mensagem com a data
---   → cliente: "Sim, confirmo" = agendado (vai para o montador e para o Exact) · "Outra data" · "Não preciso" = finaliza
---   → qualquer outra coisa = "respondeu — atender" (reserva mantida até uma pessoa resolver)
---   → sem resposta em 1 dia: libera, avisa o cliente e volta para a fila; 2 tentativas sem resposta = "ligar"
--- Envio e distribuição em massa: por enquanto só quem está em montagem_cfg.mt_whats_uids (o Bruno).
---
--- O SQL completo é o que foi enviado em apply_migration "0329_montagem_whatsapp_confirmacao" nesta sessão;
--- está reproduzido na íntegra no arquivo 0329_montagem_whatsapp_confirmacao.full.sql quando aplicado.
+-- aplicado em 03/12/2026 via apply_migration "0329_montagem_whatsapp_confirmacao" e "0329b_fila_etapas_whats_e_distribuir":
+-- mt_agendamento (tentativas, enviado_em, prazo_resposta, kommo_estado/erro, confirmado_cliente_em, ciente_em/por);
+-- _mt_pode_whats / mt_pode_whats (montagem_cfg.mt_whats_uids); mt_agendar_whats; _mt_kommo_ok; _mt_kommo_resposta;
+-- _mt_finalizar_interno; _mt_os_por_lead; mt_whats_rotina (sem resposta em 1 dia → libera; 2ª vez → ligar);
+-- mt_meus_enviados / mt_ciente (app do montador); mt_whats_situacao / mt_whats_atendido / mt_whats_resumo;
+-- mt_fila com p_tipo 'etapa:<nome>'; mt_distribuir (prévia do agendamento em massa). Etapa nova "manual" segura a data.
