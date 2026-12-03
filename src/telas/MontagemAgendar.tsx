@@ -60,6 +60,9 @@ export function MtFila() {
   const [bairro, setBairro] = useState("");
   const [regioes, setRegioes] = useState<any[]>([]);
   const [wres, setWres] = useState<any>({});
+  const [podeWhats, setPodeWhats] = useState(false);
+  const [msg, setMsg] = useState<any>(null);   // O.S. com a janela "Enviar mensagem" aberta
+  useEffect(() => { A.mtPodeWhats().then(v => setPodeWhats(!!v)).catch(() => setPodeWhats(false)); }, []);
   useEffect(() => { A.mtFilaRegioes(tipo, classe).then(r => setRegioes(r || [])).catch(() => setRegioes([])); }, [tipo, classe]);
   const bairros: any[] = (regioes.find((r: any) => r.cidade === cidade) || {}).bairros || [];
 
@@ -158,13 +161,64 @@ export function MtFila() {
               <div className="meta">📍 {o.endereco || "sem endereço de entrega"}{o.conflito ? <b style={{ color: "#b45309" }}> · ⚠️ endereço do título diferente</b> : null}</div>
               <div className="meta">{TIPO[o.tipo] || o.tipo} · ⏱ {o.horas} h{Number(o.horas) > 8 ? " (mais de um dia)" : ""} · 💰 {fmtMoeda(o.valor)} ao montador{o.indisponivel ? " · 🚫 indisponível no Exact" : ""}</div>
             </div>
-            <div className="dir"><SeloClasse c={o.classe} /><div className="venda">{o.tel1 ? fmtTel(o.tel1) : ""}</div></div>
+            <div className="dir"><SeloClasse c={o.classe} /><div className="venda">{o.tel1 ? fmtTel(o.tel1) : ""}</div>
+              {podeWhats && Number(o.horas) <= 8 && ["a_agendar", "outra_data", "sem_resposta", "ligar", "manual", "", null, undefined].includes(o.etapa) &&
+                <button className="btn sm" style={{ marginTop: 6, background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }}
+                  onClick={e => { e.stopPropagation(); setMsg(o); }}>📨 Enviar mensagem</button>}</div>
           </div>;
         })}
       </div>}
 
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
+    {msg && <ModalMtWhats o={msg} toast={toast} fechar={() => setMsg(null)} abrirTicket={() => { setFicha(msg.id); setMsg(null); }} mudou={carregar} />}
   </section>;
+}
+
+/* 📨 "Enviar mensagem" direto da fila, como no checklist: mostra as sugestões de dia × montador,
+   escolhe uma e o 360 reserva a data e manda o modelo aprovado pelo WhatsApp da montagem. */
+function ModalMtWhats({ o, toast, fechar, abrirTicket, mudou }: any) {
+  const [esc, setEsc] = useState<any>(null);   // { mont, nome, dias }
+  const [hora, setHora] = useState("08:00");
+  const [obs, setObs] = useState("");
+  const [indo, setIndo] = useState(false);
+  const periodo = Number(hora.slice(0, 2)) < 12 ? "manhã" : "tarde";
+  const enviar = async () => {
+    if (!esc) { toast("Escolha o dia e o montador"); return; }
+    setIndo(true);
+    try { await A.mtAgendarWhats(o.id, esc.mont, esc.dias, hora, obs); toast("📲 Data reservada e mensagem enviada pelo WhatsApp da montagem"); mudou?.(); fechar(); }
+    catch (e: any) { toast(e.message); } finally { setIndo(false); }
+  };
+  return createPortal(<div onClick={fechar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.55)", zIndex: 1200, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "4vh 12px", overflowY: "auto" }}>
+    <div onClick={e => e.stopPropagation()} style={{ background: "#fff", borderRadius: 16, width: "min(860px, 100%)", padding: 18, boxShadow: "0 20px 50px rgba(0,0,0,.3)" }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 18, fontWeight: 900 }}>📨 Enviar mensagem — {o.cliente}</div>
+          <div className="hint">O.S. {o.externo || o.id} · {CLASSE[o.classe] || o.classe} · ⏱ {o.horas} h · {o.tel1 ? fmtTel(o.tel1) : "sem telefone"}</div>
+          <div className="hint">📍 {o.endereco || "sem endereço de entrega"}</div>
+        </div>
+        <button className="btn sm" onClick={abrirTicket}>📂 Abrir o ticket</button>
+        <button className="btn sm ghost" onClick={fechar}>✕</button>
+      </div>
+      <div style={{ marginTop: 12 }}>
+        <Disponiveis os={o} toast={toast} mont={esc?.mont || ""} escolha={esc ? { inicio: esc.dias[0] } : null}
+          onPick={(m: any) => setEsc({ mont: m.id, nome: m.nome, dias: m.dias })} />
+      </div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
+        <span className="hint">Começa às</span><input type="time" value={hora} onChange={e => setHora(e.target.value)} style={{ maxWidth: 120 }} />
+        <input placeholder="Observação para o montador (opcional)" value={obs} onChange={e => setObs(e.target.value)} style={{ flex: 1, minWidth: 220 }} />
+      </div>
+      <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: "#f0fdf4", border: "1px solid #bbf7d0", fontSize: 13.5, whiteSpace: "pre-wrap" }}>
+        {esc ? <>Vai pelo WhatsApp da montagem (modelo aprovado): <b>“Olá, {String(o.cliente || "").split(" ")[0]}! … disponibilidade em {faixa(esc.dias)}, no período da {periodo}…”</b> com os botões
+          <b> Sim, confirmo a data · Quero outra data · Não preciso</b>.<br />Montador (o cliente não vê): <b>{esc.nome}</b>. A data fica reservada e só vai para o montador quando o cliente confirmar.</>
+          : <span className="hint">Clique em um montador num dos dias acima para escolher a data.</span>}
+      </div>
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
+        <button className="btn" onClick={fechar}>Cancelar</button>
+        <button className="btn" disabled={!esc || indo} onClick={enviar} style={{ background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }}>
+          {indo ? "Enviando…" : "📲 Reservar e enviar"}</button>
+      </div>
+    </div>
+  </div>, document.body);
 }
 
 /* ══════════════════════════════════════════════════════ ficha do cliente (o "ticket") */
@@ -399,13 +453,11 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
           </div>
 
           {!fin && (!ag || !["aguardando", "agendado"].includes(ag.etapa)) && ["ASSEMBLE_PENDING_SCHEDULE", "ASSEMBLE_PENDING"].includes(o.status) &&
-            <div className="panel" style={{ marginTop: 12 }}>
-              <h3>🏁 Finalizar sem montagem</h3>
-              <div className="hint" style={{ marginBottom: 8 }}>Para quando <b>o próprio cliente montou</b>: o ticket é finalizado no 360 e no Exact (status <b>FINALIZADO</b>),
-                sem montador e sem pagamento a ninguém. Vai para <b>Tickets finalizados</b>.</div>
+            <div style={{ marginTop: 18, paddingTop: 10, borderTop: "1px dashed var(--line)", display: "flex", gap: 10, alignItems: "center", justifyContent: "flex-end", flexWrap: "wrap" }}>
+              <span className="hint" style={{ fontSize: 12 }}>O próprio cliente montou? Finaliza o ticket no 360 e no Exact, sem montador e sem pagamento.</span>
               <button className="btn sm" disabled={finalizando} onClick={finalizarCliente}
-                style={{ background: "var(--st-concluida)", borderColor: "var(--st-concluida)", color: "#fff" }}>
-                ✅ Montagem realizada pelo cliente — finalizar ticket</button>
+                style={{ background: "#fff", borderColor: "#dc2626", color: "#dc2626", fontSize: 12, padding: "4px 10px" }}>
+                🏁 Montagem realizada pelo cliente — finalizar</button>
             </div>}
         </>}
     </div>
@@ -420,6 +472,7 @@ function Agendar({ os, toast, pronto }: any) {
   const [de, setDe] = useState("");
   const [ops, setOps] = useState<any[] | null>(null);
   const [escolha, setEscolha] = useState<any>(null);
+  const [auto, setAuto] = useState(false);   // escolha feita sozinha a partir da data digitada
   const [hora, setHora] = useState("08:00");
   const [canal, setCanal] = useState("telefone");
   const [obs, setObs] = useState("");
@@ -441,6 +494,8 @@ function Agendar({ os, toast, pronto }: any) {
     A.mtSugerir(os.id, mont, de || null, 8).then(r => {
       setOps(r || []);
       if (pego.current) { const d = pego.current; pego.current = null; setEscolha({ inicio: d[0], dias: d, n: d.length }); }
+      // montador + data escolhidos: já fica marcada a primeira data livre a partir dela (não precisa clicar no chip)
+      else if (de && (r || []).length) { setEscolha(r[0]); setAuto(true); }
     }).catch((e: any) => { toast(e.message); setOps([]); });
   }, [mont, de]);
 
@@ -478,7 +533,7 @@ function Agendar({ os, toast, pronto }: any) {
         <option value="">{monts === null ? "carregando montadores…" : "Escolha o montador…"}</option>
         {(monts || []).map((m: any) => <option key={m.id} value={m.id}>{m.nome} — {m.horasDia} h/dia · {MONTA[m.monta]}</option>)}
       </select>
-      <input type="date" value={de} onChange={e => setDe(e.target.value)} min={hoje()} title="a partir de" style={{ maxWidth: 160 }} />
+      <input type="date" value={escolha?.inicio || de} onChange={e => setDe(e.target.value)} min={hoje()} title="data da montagem" style={{ maxWidth: 160 }} />
       <input type="time" value={hora} onChange={e => setHora(e.target.value)} title="hora de começar" style={{ maxWidth: 120 }} />
       <select value={canal} onChange={e => setCanal(e.target.value)} style={{ maxWidth: 180 }}>
         <option value="telefone">Combinado por telefone</option><option value="whatsapp">Combinado por WhatsApp</option>
@@ -493,10 +548,11 @@ function Agendar({ os, toast, pronto }: any) {
           {ops[0].n > 1 ? <>São <b>{ops[0].n} dias seguidos</b> ({os.horas} h a {ops[0].horasDia} h por dia), sempre com o mesmo montador.</> : <>Cabe em um dia.</>}
         </div>
         <div className="chips" style={{ marginBottom: 8 }}>
-          {ops.map((o: any, i: number) => <button key={i} className={"chip" + (escolha && escolha.inicio === o.inicio ? " on" : "")} onClick={() => setEscolha(o)}>
+          {ops.map((o: any, i: number) => <button key={i} className={"chip" + (escolha && escolha.inicio === o.inicio ? " on" : "")} onClick={() => { setEscolha(o); setAuto(false); }}>
             {faixa(o.dias)}<span className="n">{DIAS_SEM[new Date(o.inicio + "T12:00").getDay()]}</span></button>)}
         </div>
-        {escolha && <div className="hint" style={{ marginBottom: 8 }}>Dias reservados: <b>{escolha.dias.map((d: string) => fmtDate(d)).join(" · ")}</b></div>}
+        {escolha && auto && de && escolha.inicio !== de && <div className="aviso-anexo" style={{ marginBottom: 8 }}>⚠️ {fmtDate(de)} não está livre para este montador — marquei o primeiro dia livre depois dela.</div>}
+        {escolha && <div className="hint" style={{ marginBottom: 8 }}>Data: <b>{escolha.dias.map((d: string) => fmtDate(d)).join(" · ")}</b></div>}
         <input placeholder="Observação para o montador (opcional)" value={obs} onChange={e => setObs(e.target.value)} style={{ marginBottom: 8 }} />
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className="btn primary sm" disabled={!escolha || indo} onClick={() => marcar(false)}>✅ Agendar</button>
