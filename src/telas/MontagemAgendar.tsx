@@ -904,8 +904,12 @@ export function MtCalendario() {
   (exact || []).forEach((e: any) => {
     const semOS = !e.os;
     let d = e.de; let n = 0; const total = Math.max(1, Math.round((dataDe(e.ate).getTime() - dataDe(e.de).getTime()) / 864e5) + 1);
+    // a cópia do calendário do Exact só é relida de tempos em tempos: se o 360 já remarcou e gravou no Exact
+    // (exact = ok), o dia antigo que ainda está na cópia não aparece mais (senão o cliente fica nos dois dias)
+    const a360 = e.os ? do360.find((x: any) => Number(x.os) === Number(e.os)) : null;
     while (d <= e.ate && n < 60) {
       n++;
+      if (a360 && a360.exact === "ok" && !(a360.dias || []).includes(d)) { d = maisDias(d, 1); continue; }
       const curto = (new Date(e.fim).getTime() - new Date(e.inicio).getTime()) < 11 * 3600e3;
       const xe = exec[e.os + "|" + d];
       evs.push({ key: "x" + e.id + d, os: e.os, ficha: !!e.ficha, dia: d, n, total, montador: e.montadorNome || "—", cliente: e.cliente || e.descricao || "—",

@@ -221,11 +221,31 @@ Deno.serve(async (req: Request) => {
 
     const des: any[] = pl.desejados || [];
     const usados = new Set<number>();
+    // remarcação: o Exact NÃO deixa criar evento numa O.S. que já está "A montar" ("Este ticket não está mais
+    // pendente de agendamento"). Então o evento que sobra de outro dia é MOVIDO (PUT) para o dia novo, em vez de
+    // criar um novo e apagar o velho — foi assim que, em 03/12, a remarcação apagou o evento e não criou o outro.
+    const sobra = () => ex.find((x) => !usados.has(x.id) && !des.some((d) => d.dia === x.dia));
     for (const d of des) {
       const e = ex.find((x) => x.dia === d.dia && !usados.has(x.id));
       try {
         if (!e) {
-          const r = await exact(token, "POST", "/events/assemble", { description: pl.description, start: d.start, end: d.end, assemblerId: pl.assemblerId, fieldReportId: os, notes: pl.notes || "" });
+          const velho = sobra();
+          if (velho) {
+            usados.add(velho.id);
+            await exact(token, "PUT", `/events/assemble/${velho.id}`, { start: d.start, end: d.end, assemblerId: pl.assemblerId });
+            feitos.push({ op: "mover", id: velho.id, de: velho.dia, para: d.dia });
+            continue;
+          }
+          const corpo = { description: pl.description, start: d.start, end: d.end, assemblerId: pl.assemblerId, fieldReportId: os, notes: pl.notes || "" };
+          let r: any;
+          try { r = await exact(token, "POST", "/events/assemble", corpo); }
+          catch (x: any) {
+            // O.S. "A montar" sem evento (o evento sumiu): volta para pendente de agendamento e cria de novo
+            if (!/não está mais pendente/i.test(String(x.message || x))) throw x;
+            await exact(token, "PUT", `/ticket/assemble/${os}`, { status: "ASSEMBLE_PENDING_SCHEDULE" });
+            feitos.push({ op: "status", para: "ASSEMBLE_PENDING_SCHEDULE", motivo: "recriar evento" });
+            r = await exact(token, "POST", "/events/assemble", corpo);
+          }
           feitos.push({ op: "criar", id: r?.id ?? null, dia: d.dia });
         } else {
           usados.add(e.id);
@@ -236,7 +256,8 @@ Deno.serve(async (req: Request) => {
         }
       } catch (x: any) { erros.push(String(x.message || x)); }
     }
-    for (const e of ex) if (!usados.has(e.id) && !des.some((d) => d.dia === e.dia)) {
+    // se algum dia novo não foi gravado, NÃO apaga o evento antigo (melhor ficar no dia velho do que sumir da agenda)
+    if (!erros.length) for (const e of ex) if (!usados.has(e.id) && !des.some((d) => d.dia === e.dia)) {
       try { await exact(token, "DELETE", `/events/assemble/${e.id}`); feitos.push({ op: "excluir", id: e.id, dia: e.dia }); }
       catch (x: any) { const m = String(x.message || x); if (sumiu(m)) feitos.push({ op: "excluir", id: e.id, dia: e.dia }); else erros.push(m); }
     }
