@@ -412,6 +412,11 @@ function Agendar({ os, toast, pronto }: any) {
   const [indo, setIndo] = useState(false);
   // escolha feita no quadro "Dias disponíveis": vale assim que as datas do montador chegarem
   const pego = useRef<string[] | null>(null);
+  // outras O.S. pendentes do MESMO cliente (mesmo CPF): vão juntas, mesmo montador e mesmo dia
+  const [irmas, setIrmas] = useState<any[]>([]);
+  const [juntas, setJuntas] = useState<number[]>([]);
+  useEffect(() => { A.mtOsIrmas(os.id).then(l => { setIrmas(l || []); setJuntas((l || []).filter((x: any) => x.mesmo_endereco).map((x: any) => x.id)); }).catch(() => setIrmas([])); }, [os.id]);
+  const horasJuntas = Number(os.horas || 0) + irmas.filter(x => juntas.includes(x.id)).reduce((s, x) => s + Number(x.horas || 0), 0);
 
   useEffect(() => { A.mtMontadores(undefined, undefined, os.classe || "").then(setMonts).catch(() => setMonts([])); }, [os.classe]);
   useEffect(() => {
@@ -432,12 +437,24 @@ function Agendar({ os, toast, pronto }: any) {
     if (!mont || !escolha) { toast("Escolha o montador e a data"); return; }
     setIndo(true);
     try {
-      const r = await A.mtAgendar(os.id, mont, escolha.dias, hora, aguardando, canal, obs);
-      toast(aguardando ? "Data reservada — aguardando o cliente confirmar" : "Montagem agendada ✓ (" + r.montador + ")"); pronto();
+      const r = juntas.length ? await A.mtAgendarVarias(os.id, juntas, mont, escolha.dias, hora, aguardando, canal, obs)
+        : await A.mtAgendar(os.id, mont, escolha.dias, hora, aguardando, canal, obs);
+      const mais = juntas.length ? " + " + juntas.length + " O.S. junto" : "";
+      toast(aguardando ? "Data reservada" + mais + " — aguardando o cliente confirmar" : "Montagem agendada ✓ (" + r.montador + ")" + mais); pronto();
     } catch (e: any) { toast(e.message); } finally { setIndo(false); }
   };
 
   return <>
+    {irmas.length > 0 && <div className="card" style={{ padding: 10, marginBottom: 10, borderLeft: "4px solid #f59e0b", background: "#fffbeb" }}>
+      <b>🔗 Este cliente tem mais {irmas.length} O.S. para agendar</b>
+      <div className="hint" style={{ margin: "2px 0 6px" }}>Marque as que vão junto: mesmo montador, mesmo dia e horário — uma visita só.</div>
+      {irmas.map((x: any) => <label key={x.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "3px 0", cursor: "pointer" }}>
+        <input type="checkbox" checked={juntas.includes(x.id)} onChange={e => setJuntas(j => e.target.checked ? [...j, x.id] : j.filter(y => y !== x.id))} />
+        <span><b>O.S. {x.externo || x.id}</b>{x.venda ? " · venda " + x.venda : ""} · {CLASSE[x.classe] || x.classe || "—"} · ⏱ {x.horas} h · 💰 {fmtMoeda(x.valor)}
+          {!x.mesmo_endereco && <b style={{ color: "#b45309" }}> · ⚠️ outro endereço: {x.endereco}</b>}</span>
+      </label>)}
+      {juntas.length > 0 && <div className="hint" style={{ marginTop: 4 }}>Total da visita: <b>{horasJuntas} h</b> (esta O.S. {os.horas} h + {juntas.length} junto).</div>}
+    </div>}
     <Disponiveis os={os} toast={toast} mont={mont} escolha={escolha} onPick={pegarDisponivel} />
     <div className="hint" style={{ margin: "10px 0 6px" }}>Ou escolha o montador direto:</div>
     <div className="toolbar" style={{ marginBottom: 8 }}>

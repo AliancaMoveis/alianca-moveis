@@ -1,0 +1,2 @@
+-- aplicado em 03/12/2026 via apply_migration: mt_os_irmas(p_os) e mt_agendar_varias(p_os, p_extras, ...)
+-- O mesmo cliente com mais de uma O.S. pendente (ex.: 768234 e 768662): agendar todas juntas, mesmo montador e mesmo dia.

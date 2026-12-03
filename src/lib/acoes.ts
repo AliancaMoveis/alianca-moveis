@@ -93,6 +93,9 @@ export const A = {
   mtAgenda: (de: string, ate: string, montador?: string | null) => rpc<any[]>("mt_agenda", { p_de: de, p_ate: ate, p_montador: montador || null }),
   /** datas possíveis para a O.S. com aquele montador — já em dias seguidos quando não cabe num dia */
   mtSugerir: (os: number, montador: string, de?: string | null, quantos = 8) => rpc<any[]>("mt_sugerir", { p_os: os, p_montador: montador, p_de: nz(de), p_quantos: quantos }),
+  mtOsIrmas: (os: number) => rpc<any[]>("mt_os_irmas", { p_os: os }),
+  mtAgendarVarias: (os: number, extras: number[], montador: string, dias: string[], hora = "08:00", aguardando = false, canal = "telefone", obs = "") =>
+    rpc<any>("mt_agendar_varias", { p_os: os, p_extras: extras, p_montador: montador, p_dias: dias, p_hora: hora, p_aguardando: aguardando, p_canal: canal, p_obs: obs }),
   mtAgendar: (os: number, montador: string, dias: string[], hora = "08:00", aguardando = false, canal = "telefone", obs = "") =>
     rpc<any>("mt_agendar", { p_os: os, p_montador: montador, p_dias: dias, p_hora: hora, p_aguardando: aguardando, p_canal: canal, p_obs: obs }),
   mtResposta: (os: number, tipo: "confirmou" | "outra_data" | "em_obra" | "outro", texto = "") => rpc("mt_resposta", { p_os: os, p_tipo: tipo, p_texto: texto }),
