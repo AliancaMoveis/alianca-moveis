@@ -247,6 +247,7 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
   const [foto, setFoto] = useState<{ lista: { url: string; nome?: string }[]; i: number } | null>(null);
   const [fin, setFin] = useState<any>(null);
   const [finalizando, setFinalizando] = useState(false);
+  const [remarcando, setRemarcando] = useState(false);
 
   const carregar = async () => {
     try {
@@ -454,11 +455,16 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
                 <div style={{ fontSize: 15, fontWeight: 700 }}>{ETAPA[ag.etapa] || ag.etapa} · {ag.montadorNome} · {faixa(ag.dias || [])}</div>
                 <div className="meta">{ag.canal ? "combinado por " + ag.canal : ""}{ag.obs ? " · " + ag.obs : ""}</div>
                 <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-                  <button className="btn sm ghost" onClick={async () => { const m = prompt("Desagendar. Motivo (opcional):", ""); if (m === null) return; try { await A.mtDesagendar(os, m); toast("Desagendada"); carregar(); mudou?.(); } catch (e: any) { toast(e.message); } }}>Desagendar</button>
+                  {ag.etapa === "agendado" && <button className="btn sm primary" onClick={() => setRemarcando(r => !r)}>{remarcando ? "Fechar remarcação" : "🔁 Remarcar / trocar montador"}</button>}
+                  <button className="btn sm ghost" onClick={async () => { const m = prompt("Devolver para a fila a agendar (tira da agenda do montador e do Exact).\nMotivo (opcional):", ""); if (m === null) return; try { await A.mtDesagendar(os, m); toast("Devolvida para a fila a agendar"); carregar(); mudou?.(); } catch (e: any) { toast(e.message); } }}>↩ Devolver para a fila</button>
                   <button className="btn sm" onClick={() => verModelo("agendamento")}>Ver o texto do WhatsApp</button>
                   <button className="btn sm" onClick={() => verModelo("lembrete")}>Lembrete D-1</button>
                   <button className="btn sm" onClick={() => verModelo("pos")}>Pós-montagem</button>
                 </div>
+                {remarcando && ag.etapa === "agendado" && <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px dashed var(--line)" }}>
+                  <div className="hint" style={{ marginBottom: 6 }}>Escolha o novo dia e/ou outro montador. Ao confirmar, a marcação antiga sai da agenda (e do Exact) e entra a nova.</div>
+                  <Agendar os={o} toast={toast} pronto={() => { setRemarcando(false); carregar(); mudou?.(); }} />
+                </div>}
               </>
               : fin ? <div className="hint">Ticket finalizado — não há o que agendar.</div>
               : <Agendar os={o} toast={toast} pronto={() => { carregar(); mudou?.(); }} />}
@@ -850,6 +856,12 @@ export function MtCalendario() {
   const [sinc, setSinc] = useState("");
   const [lendo, setLendo] = useState(false);
   const [exec, setExec] = useState<Record<string, any>>({});   // o.s.|dia → iniciada / finalizada pelo montador no app
+  // arrastar e soltar: remarcar o dia (e, no modo Dia, trocar o montador)
+  const [arrastando, setArrastando] = useState<EvCal | null>(null);
+  const [alvo, setAlvo] = useState("");
+  const [movendo, setMovendo] = useState(false);
+  const [todosMont, setTodosMont] = useState<any[]>([]);
+  useEffect(() => { A.mtMontadores().then(l => setTodosMont(l || [])).catch(() => setTodosMont([])); }, []);
 
   // período visível: o mês inteiro com as semanas das pontas; a semana; o dia
   const r = dataDe(ref);
@@ -914,6 +926,42 @@ export function MtCalendario() {
   }));
 
   const nomes = Array.from(new Set((exact || []).map((e: any) => e.montadorNome).filter(Boolean))).sort() as string[];
+
+  // Remarca pelo mesmo caminho do agendamento (mt_agendar: confere linha, capacidade, dias de trabalho e bloqueios,
+  // e grava no Exact). O.S. de vários dias: os dias seguidos a partir do novo dia, como o 360 sugere.
+  const remarcar = async (e: EvCal, novoDia: string, novoMontNome?: string) => {
+    if (!e.os) return;
+    const a = do360.find((x: any) => Number(x.os) === Number(e.os));
+    if (a?.etapa === "aguardando") { toast("Esta data está aguardando o cliente confirmar — remarque pela ficha e reenvie a mensagem"); return; }
+    const nomeM = novoMontNome || a?.montadorNome || e.montador;
+    const m = novoMontNome ? todosMont.find(x => x.nome === novoMontNome)
+      : (a?.montador ? todosMont.find(x => x.id === a.montador) : null) || todosMont.find(x => String(x.nome).toLowerCase() === String(e.montador).toLowerCase());
+    if (!m) { toast("Não achei o montador " + nomeM + " no 360 — remarque pela ficha"); return; }
+    const diaAntigo = a?.dias?.[0] || e.dia;
+    if (novoDia === diaAntigo && m.id === (a?.montador || m.id) && !novoMontNome) return;
+    const hora = a?.inicio ? String(a.inicio).slice(11, 16) : (e.hora ? e.hora.slice(0, 5) : "08:00");
+    setMovendo(true);
+    try {
+      let dias = [novoDia];
+      if ((e.total || 1) > 1 || Number(a?.horas || 0) > Number(m.horasDia || 8)) {
+        const ops = await A.mtSugerir(Number(e.os), m.id, novoDia, 1);
+        if (!ops?.length || ops[0].inicio !== novoDia) { toast(`${fmtDate(novoDia)} não cabe para ${m.nome} (são ${ops?.[0]?.n || "vários"} dias seguidos) — escolha outro dia`); return; }
+        dias = ops[0].dias;
+      }
+      const txt = `Remarcar ${e.cliente.split(" - ")[0]}\nde ${fmtDate(diaAntigo)} (${e.montador}) para ${dias.map(fmtDate).join(", ")} às ${hora} com ${m.nome}?\n\nO Exact é atualizado na hora. Avise o cliente.`;
+      if (!confirm(txt)) return;
+      await A.mtAgendar(Number(e.os), m.id, dias, hora, false, a?.canal || "telefone", "remarcado na agenda");
+      toast("Remarcado ✓ — " + fmtDate(dias[0]) + " com " + m.nome);
+      carregar();
+    } catch (x: any) { toast(x.message); } finally { setMovendo(false); setArrastando(null); setAlvo(""); }
+  };
+  // área onde se solta: um dia (semana/mês) ou o quadro de um montador no dia (modo Dia)
+  const soltar = (dia: string, montNome?: string) => ({
+    onDragOver: (ev: React.DragEvent) => { if (arrastando) { ev.preventDefault(); setAlvo(dia + "|" + (montNome || "")); } },
+    onDragLeave: () => setAlvo(a => a === dia + "|" + (montNome || "") ? "" : a),
+    onDrop: (ev: React.DragEvent) => { ev.preventDefault(); const e = arrastando; setAlvo(""); setArrastando(null); if (e) remarcar(e, dia, montNome && montNome !== e.montador ? montNome : undefined); },
+  });
+  const realce = (dia: string, montNome?: string) => alvo === dia + "|" + (montNome || "") ? { outline: "3px dashed #2563eb", outlineOffset: -3, background: "#eff6ff" } : {};
   const bq = busca.trim().toLowerCase();
   const vis = evs.filter(e => (!mont || e.montador === mont) && (!bq || (e.cliente + " " + e.titulo + " " + (e.os || "") + " " + e.montador).toLowerCase().includes(bq))
     && (!cat || (cat === "assistencia" ? (e.tipo === "assistencia" || e.tipo === "avulsa" || e.manutencao) && !e.semOS
@@ -933,9 +981,12 @@ export function MtCalendario() {
   const Chip = ({ e, compacto }: { e: EvCal; compacto?: boolean }) => {
     const c = corEv(e);
     const clicavel = e.ficha && e.os;
+    const arrasta = !!clicavel && e.est !== "finalizada" && e.est !== "andamento" && !movendo;
     return <div onClick={ev => { ev.stopPropagation(); if (clicavel) setFicha(Number(e.os)); }}
+      draggable={arrasta} onDragStart={ev => { ev.stopPropagation(); ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", String(e.os)); setArrastando(e); }}
+      onDragEnd={() => { setArrastando(null); setAlvo(""); }}
       title={`${e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 em andamento · " : ""}${e.estHora ? e.estHora + "\n" : ""}${e.montador}\n${e.titulo}${e.hora ? "\n" + e.hora : ""}${e.total > 1 ? "\ndia " + e.n + " de " + e.total : ""}${e.origem === "360" ? "\nagendado no 360 (ainda não está no Exact)" : ""}${!clicavel && e.os ? "\n(esta O.S. não está na fila do 360)" : ""}`}
-      style={{ cursor: clicavel ? "pointer" : "default", borderRadius: 7, padding: compacto ? "2px 6px" : "5px 8px", marginBottom: 4, fontSize: compacto ? 11.5 : 12.5, lineHeight: 1.25,
+      style={{ cursor: arrasta ? "grab" : clicavel ? "pointer" : "default", borderRadius: 7, padding: compacto ? "2px 6px" : "5px 8px", marginBottom: 4, fontSize: compacto ? 11.5 : 12.5, lineHeight: 1.25,
         background: e.origem === "360" ? "#fff" : c.bg, color: e.origem === "360" ? c.borda : c.fg, border: (e.origem === "360" ? "2px dashed " : "1px solid ") + c.borda,
         outline: e.est === "andamento" ? "3px solid #f59e0b" : undefined, outlineOffset: e.est === "andamento" ? 1 : undefined, opacity: e.est === "finalizada" ? .6 : 1,
         whiteSpace: compacto ? "nowrap" : undefined, overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -1027,14 +1078,14 @@ export function MtCalendario() {
       : modo === "dia" ? (
         !(porDia[ref] || []).length ? <div className="empty"><div className="big">Nada neste dia</div>{resumo?.eventos ? "Nenhum montador com agenda." : "O calendário do Exact ainda não foi lido: toque em “Atualizar do Exact agora”."}</div>
         : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 10 }}>
-          {Array.from(new Set((porDia[ref] || []).map(e => e.montador))).map(m => <div key={m} className="panel" style={{ padding: 10 }}>
+          {Array.from(new Set((porDia[ref] || []).map(e => e.montador))).map(m => <div key={m} className="panel" style={{ padding: 10, ...realce(ref, m) }} {...soltar(ref, m)}>
             <h3 style={{ margin: "0 0 6px", fontSize: 14 }}>🔧 {m}</h3>{(porDia[ref] || []).filter(e => e.montador === m).map(e => <Chip key={e.key} e={e} />)}</div>)}
         </div>)
       : modo === "semana" ? (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", border: "1px solid var(--line)", borderRadius: 10, overflow: "hidden" }}>
           {diasSemana.map(d => { const i = iso(d); return <div key={i} style={{ ...th, color: i === hojeIso ? "var(--st-concluida)" : undefined }}>{DIAS_SEM[d.getDay()]}<div style={{ fontSize: 11, fontWeight: 400 }}>{fmtDate(i)}</div></div>; })}
           {diasSemana.map(d => { const i = iso(d), l = porDia[i] || [];
-            return <div key={i} onClick={() => { setRef(i); setModo("dia"); }} style={{ minHeight: 220, padding: 5, borderLeft: "1px solid var(--line-soft)", cursor: "pointer", background: i === hojeIso ? "var(--st-concluida-bg)" : undefined }}>
+            return <div key={i} onClick={() => { setRef(i); setModo("dia"); }} {...soltar(i)} style={{ minHeight: 220, padding: 5, borderLeft: "1px solid var(--line-soft)", cursor: "pointer", background: i === hojeIso ? "var(--st-concluida-bg)" : undefined, ...realce(i) }}>
               {l.length > 0 && <div className="hint" style={{ marginBottom: 4 }}>{l.length} marcação(ões)</div>}
               {l.map(e => <Chip key={e.key} e={e} compacto />)}
             </div>; })}
@@ -1043,13 +1094,13 @@ export function MtCalendario() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", border: "1px solid var(--line)", borderRadius: 10, overflow: "hidden" }}>
           {["seg", "ter", "qua", "qui", "sex", "sáb", "dom"].map(n => <div key={n} style={th}>{n}</div>)}
           {celulas.map(d => { const i = iso(d), l = porDia[i] || [], fora = d.getMonth() !== r.getMonth();
-            return <div key={i} onClick={() => { setRef(i); setModo("semana"); }} style={{ minHeight: 100, padding: 5, borderTop: "1px solid var(--line-soft)", borderLeft: "1px solid var(--line-soft)", cursor: "pointer", opacity: fora ? .5 : 1, background: i === hojeIso ? "var(--st-concluida-bg)" : undefined }}>
+            return <div key={i} onClick={() => { setRef(i); setModo("semana"); }} {...soltar(i)} style={{ minHeight: 100, padding: 5, borderTop: "1px solid var(--line-soft)", borderLeft: "1px solid var(--line-soft)", cursor: "pointer", opacity: fora ? .5 : 1, background: i === hojeIso ? "var(--st-concluida-bg)" : undefined, ...realce(i) }}>
               <div style={{ fontWeight: 700, fontSize: 12.5, marginBottom: 3, display: "flex", justifyContent: "space-between" }}><span>{d.getDate()}</span>{l.length > 0 && <span className="pill">{l.length}</span>}</div>
               {l.slice(0, 4).map(e => <Chip key={e.key} e={e} compacto />)}
               {l.length > 4 && <div style={{ fontSize: 11, color: "var(--ink-faint)" }}>+{l.length - 4} — clique para ver</div>}
             </div>; })}
         </div>)}
-      <div className="hint" style={{ marginTop: 8 }}>Clique na marcação para abrir a ficha do cliente (quando a O.S. está na fila do 360). Na semana e no mês, clique no dia para abrir.</div>
+      <div className="hint" style={{ marginTop: 8 }}>{movendo ? "⏳ Remarcando…" : <>✋ <b>Arraste o cliente</b> para outro dia para remarcar (no modo <b>Dia</b>, arraste para o quadro de outro montador para trocar o montador). Clique na marcação para abrir a ficha — lá dá para remarcar, trocar o montador ou devolver para a fila. Na semana e no mês, clique no dia para abrir.</>}</div>
     </div>
 
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
