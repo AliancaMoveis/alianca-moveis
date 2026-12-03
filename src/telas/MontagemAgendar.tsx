@@ -881,7 +881,8 @@ export function MtCalendario() {
     // já está no calendário do Exact (o 360 gravou lá): não desenha duas vezes
     if ((exact || []).some((e: any) => e.os === a.os && d >= e.de && d <= e.ate)) return;
     evs.push({ key: "p" + a.os + d, os: a.os, ficha: true, dia: d, n: i + 1, total: (a.dias || []).length, montador: a.montadorNome || "—", cliente: a.cliente, titulo: a.cliente,
-      tipo: a.tipo, classe: a.classe, origem: "360", etapa: a.etapa, semOS: false,
+      // o 360 já gravou no Exact (exact = ok): mostra cheio, como os do Exact — a cópia do calendário só chega na próxima leitura
+      tipo: a.tipo, classe: a.classe, origem: a.exact === "ok" ? "exact" : "360", etapa: a.etapa, semOS: false,
       est: xe?.estado || undefined, estHora: xe ? (xe.finalizado ? "finalizada " + hhmm(xe.finalizado) : "iniciada " + hhmm(xe.iniciado)) : "" });
   }));
 
