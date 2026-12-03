@@ -35,6 +35,9 @@ export const etapaCk = (c: any) => ck(c).etapa || (c.status === "concluida" ? "r
 /** Quantas vezes já mandamos e o cliente não respondeu. O contador é o mesmo que a liberação
  *  automática de reserva incrementa a cada ciclo. */
 export const tentativasCk = (c: any) => Number(ck(c).semRetorno?.tentativas || 0);
+/** cliente que faltou no dia do checklist e voltou para a fila — precisa de data nova */
+export const faltouCk = (c: any) => !!ck(c).naoCompareceu && c.status !== "concluida" && !ck(c).agendadoPara;
+export const faltasCk = (c: any) => Number(ck(c).naoCompareceuVezes || 0);
 /** 3 ciclos sem resposta: parar de insistir no WhatsApp e ligar. */
 export const precisaLigar = (c: any) =>
   c.status !== "concluida" && etapaCk(c) === "sem_retorno" && tentativasCk(c) >= 3 && !respondeuManual(c);
@@ -196,6 +199,9 @@ export default function Checklist({ aba = "agendar" }: { aba?: string }) {
       sr1: ["↳ 1ª tentativa", c => semResposta(c) && tentativasCk(c) <= 1],
       sr2: ["↳ 2ª tentativa", c => semResposta(c) && tentativasCk(c) === 2],
       nova_data: ["🔄 Pediram nova data", c => G("agendar")(c) && etapaCk(c) === "outra_data" && !respondeuManual(c)],
+      // o projetista foi e não tinha ninguém: o cliente volta para cá marcado, e não se mistura
+      // com quem nunca foi contatado — a conversa com ele começa diferente
+      faltou: ["🚫 Não compareceu · reagendar", c => G("agendar")(c) && faltouCk(c)],
       vencido: ["⚠️ Prazo vencido", c => G("agendar")(c) && reservaVencida(c, cfgAgenda(st))],
       todos: ["Todos a agendar", G("agendar")],
     },
@@ -424,6 +430,11 @@ function CartaoCk({ c, aba }: any) {
           {/* ver o projeto antes de marcar: sem isso a pessoa agenda sem saber o que o cliente comprou */}
           <button className="btn sm" title="Imagens e arquivos da venda (orçamento, projeto, medição)" onClick={() => setModal(<ModalArquivosVenda c={c} />)}>🖼 Imagens da venda</button>
           {/* a conversa com o cliente vale em qualquer etapa: a agendar, aguardando ou já agendado */}
+          {faltouCk(c) && <span className="pill" style={{ background: "var(--danger)", color: "#fff", fontWeight: 800 }}
+            title={"Faltou em " + (ck(c).naoCompareceu?.data ? fmtDateTime(ck(c).naoCompareceu.data) : "—")
+              + (ck(c).naoCompareceu?.projetista ? " · projetista " + ck(c).naoCompareceu.projetista : "")
+              + (ck(c).naoCompareceu?.obs ? "\n" + ck(c).naoCompareceu.obs : "")}>
+            🚫 NÃO COMPARECEU{faltasCk(c) > 1 ? " · " + faltasCk(c) + "ª vez" : ""}</span>}
           {c.status !== "concluida" && <BotaoConversa c={c} rotulo="💬 Conversa" onModelo={() => setModal(<ModalWhats c={c} inicial={g === "agendado" ? "confirmacao" : "retorno"} />)} />}
           {g === "agendado" && !k.confirmacao && <button className="btn sm" style={{ background: "var(--wa)", color: "#fff", borderColor: "var(--wa)" }} onClick={() => setModal(<ModalWhats c={c} inicial="confirmacao" />)}>📨 Enviar confirmação</button>}
           {g === "agendado" && k.confirmacao !== "confirmada" && <button className="btn sm" style={{ background: "var(--ok, #0f8a5f)", color: "#fff", borderColor: "var(--ok, #0f8a5f)", fontWeight: 700 }} onClick={() => executar(() => A.checklistRegistrar(c.id, { acao: "presenca_confirmada" }), "Presença confirmada")}>✅ Confirmou presença</button>}

@@ -273,11 +273,15 @@ export default function ProjetistaChecklist() {
   // Embaixo deles o render de "Carregando…" registrava menos hooks que o render seguinte e o
   // React derrubava a tela inteira (erro #310).
   const [ficha, setFicha] = useState<any>(null);
+  // qual cliente está aberto AGORA — a resposta que chega atrasada só vale se ainda for ele
+  const selRef = useRef<string | null>(null);
+  selRef.current = sel;
   useEffect(() => {
     setFicha(null);
     if (!sel) return;
     let vivo = true;
-    A.ckProjetistaFicha(sel).then((f: any) => { if (vivo) setFicha(f); })
+    A.ckProjetistaFicha(sel)
+      .then((f: any) => { if (vivo) setFicha(f && f.id === sel ? f : { id: sel, falhou: true }); })
       .catch(() => { if (vivo) setFicha({ id: sel, falhou: true }); });
     return () => { vivo = false; };
   }, [sel]);
@@ -295,8 +299,11 @@ export default function ProjetistaChecklist() {
    */
   const recarregarFicha = async () => {
     const id = sel; if (!id) return;
-    try { const f = await A.ckProjetistaFicha(id); setFicha((x: any) => (x && x.id === id ? f : x)); }
-    catch { /* mantém na tela o que já estava carregado */ }
+    // Aplica também quando ainda não há ficha nenhuma — antes só substituía uma ficha existente,
+    // e por isso o "Tentar de novo" de uma tela travada em "Carregando…" não surtia efeito.
+    // A trava contra resposta atrasada passou a ser o cliente aberto no momento, não o estado.
+    try { const f = await A.ckProjetistaFicha(id); if (selRef.current === id) setFicha(f && f.id === id ? f : { id, falhou: true }); }
+    catch { if (selRef.current === id) setFicha((x: any) => x || { id, falhou: true }); }
   };
   const recarregarTudo = async () => { await Promise.all([carregar(), recarregarFicha()]); };
   const abrir = (id: string) => { sujo.current = false; setSel(id); window.scrollTo({ top: 0 }); };
@@ -311,7 +318,13 @@ export default function ProjetistaChecklist() {
   // ele não vier, a ficha continua na tela com o que já estava carregado, avisando o motivo.
   const achado = sel ? (lista || []).find(c => c.id === sel) : null;
   if (achado) ultimoAberto.current = achado;
-  const base = achado || (sel ? ultimoAberto.current : null);
+  // O guardado só serve se for O MESMO cliente que está aberto. Antes servia qualquer um, e
+  // isso travava a tela: ao abrir um cliente que não estava na lista carregada (lista ainda
+  // chegando, ou fora do filtro do projetista), a base virava o cliente ANTERIOR. Aí a ficha
+  // voltava com o id do cliente novo, nunca batia com a base, e ficava em "Carregando a ficha
+  // de <cliente anterior>…" para sempre — com o nome errado na tela.
+  const guardado = sel && ultimoAberto.current?.id === sel ? ultimoAberto.current : null;
+  const base = achado || guardado;
   // A lista vem sem o termo. Os estados da ficha (ambientes, conferência, ferragens...) são
   // semeados UMA vez, no mount. Se ela montasse antes do termo chegar, abriria com tudo vazio:
   // "Ambientes não escritos", conferência desmarcada, e um Salvar por cima apagaria o trabalho.
@@ -322,6 +335,23 @@ export default function ProjetistaChecklist() {
     ? { ...base, termo: ficha.termo ?? base.termo, historico: ficha.historico ?? base.historico }
     : base;
   const foraDoFiltro = !!(sel && !achado && lista);
+  // Cliente aberto que não está na lista carregada: antes caía num "Carregando…" eterno com o
+  // nome de outro cliente. Agora diz o que houve e dá saída.
+  if (sel && !base) return (
+    <section className="view active pj" id="view-projetista-ck">
+      <style>{CSS}</style>
+      <div className="pjtop"><button className="btn sm" onClick={voltar}>← Voltar para a lista</button></div>
+      <div className="card" style={{ padding: 24, textAlign: "center" }}>
+        {!lista ? "Carregando a agenda…" : <>
+          Este checklist não está na agenda carregada{eu.podeTodos && proj !== "*" ? " do projetista " + proj : ""}.
+          <div style={{ marginTop: 10, display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+            {eu.podeTodos && proj !== "*" && <button className="btn sm" onClick={() => { try { localStorage.setItem("a360-ck-proj", "*"); } catch { /* */ } setProj("*"); }}>Ver todos os projetistas</button>}
+            <button className="btn sm" onClick={() => carregar()}>Recarregar a agenda</button>
+          </div>
+        </>}
+      </div>
+    </section>
+  );
   // ---------- cliente aberto: ficha em tela cheia ----------
   if (atual) return (
     <section className="view active pj" id="view-projetista-ck">
@@ -333,7 +363,13 @@ export default function ProjetistaChecklist() {
       {foraDoFiltro && <div className="alert" style={{ marginBottom: 10 }}>⚠️ Este cliente não aparece no filtro atual{eu.podeTodos && proj !== "*" ? " (projetista " + proj + ")" : ""} — o checklist dele continua aberto aqui e pode ser preenchido normalmente.{eu.podeTodos && proj !== "*" && <> <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => { try { localStorage.setItem("a360-ck-proj", "*"); } catch { /* */ } setProj("*"); }}>Ver todos os projetistas</button></>}</div>}
       {fichaPronta
         ? <Ficha key={atual.id} c={atual} proj={proj} recarregar={recarregarTudo} setSujo={(v: boolean) => (sujo.current = v)} toast={toast} termoCarregado={termoCarregado} />
-        : <div className="card" style={{ padding: 24, textAlign: "center" }}>Carregando a ficha de {atual.cliente}…</div>}
+        : <div className="card" style={{ padding: 24, textAlign: "center" }}>
+            Carregando a ficha de {atual.cliente}…
+            {/* saída para quando a busca não volta: sem isto a tela ficava presa aqui */}
+            <div style={{ marginTop: 10 }}>
+              <button className="btn sm" onClick={() => { setFicha(null); recarregarFicha(); }}>Tentar de novo</button>
+            </div>
+          </div>}
     </section>
   );
 
@@ -612,6 +648,37 @@ function AgendaGeral({ eu }: { eu: string | null }) {
 type Img = { fonte: string; id?: string; url?: string; path?: string; nome: string };
 type Amb = AmbTermo & { _k: string; origem?: string; escritoPor?: string; codigos?: string[]; ficha?: Record<string, boolean | null>; fichaObs?: string; obs?: string; imagens?: Img[]; listagens?: string[]; itensDe?: string | null; termo?: TermoAmb | null };
 
+/** Botão de falta do cliente, no rodapé da ficha do projetista. */
+function NaoCompareceu({ c, recarregar, toast, ocupado }: any) {
+  const [indo, setIndo] = useState(false);
+  const faltas = Number(c.naoCompareceuVezes || 0);
+  const marcar = async () => {
+    const quando = c.agendadoPara ? fmtDateTime(c.agendadoPara) : "a visita de hoje";
+    if (!confirm(`O cliente ${c.cliente} NÃO COMPARECEU em ${quando}?\n\n`
+      + "O atendimento volta para a fila de agendar, marcado como falta, e o horário deixa de ficar reservado.\n\n"
+      + "Confirma que o cliente realmente não apareceu?")) return;
+    const obs = prompt("Quer registrar alguma observação? (opcional)\n\nEx.: liguei duas vezes, não atendeu.", "") ?? "";
+    setIndo(true);
+    try {
+      const r: any = await A.ckNaoCompareceu(c.id, obs);
+      toast("🚫 Falta registrada — " + c.cliente + " voltou para a fila de agendar"
+        + (r?.vezes > 1 ? " (" + r.vezes + "ª falta)" : ""));
+      await recarregar();
+    } catch (e: any) { toast(e.message); } finally { setIndo(false); }
+  };
+  return (
+    <div style={{ margin: "10px 0 0", padding: "9px 12px", borderRadius: 8, border: "1px solid var(--danger)",
+      background: "rgba(200,40,40,.05)", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <button className="btn sm" style={{ background: "var(--danger)", color: "#fff", borderColor: "var(--danger)", fontWeight: 700 }}
+        disabled={indo || ocupado} onClick={marcar}>🚫 Cliente não compareceu</button>
+      <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>
+        Volta para a fila de agendar e libera o horário.
+        {faltas > 0 && <b style={{ color: "var(--danger)" }}> Este cliente já faltou {faltas} {faltas === 1 ? "vez" : "vezes"}.</b>}
+      </span>
+    </div>
+  );
+}
+
 function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: { c: any; proj: string; recarregar: () => any; setSujo: (v: boolean) => void; toast: (m: string) => void; termoCarregado?: boolean }) {
   const { R, setModal } = useApp() as any;
   const me = R?.me?.()?.nome ? primeiroNome(R.me().nome) : proj;
@@ -711,6 +778,11 @@ function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: {
           {!reserva && !e5 && <button className="btn sm" style={podeRealizar ? { background: "#3f8f4f", color: "#fff", borderColor: "#3f8f4f" } : { opacity: .55 }} title={podeRealizar ? "" : "Libera quando o cliente assinar o contrato"} disabled={!!ocupado} onClick={marcarRealizado}>✅ Marcar realizado</button>}
         </div>
       </div>
+      {/* O projetista chega e não tem ninguém. Antes só havia finalizar um checklist que não
+          aconteceu ou deixar agendado numa data vencida — nos dois casos o cliente sumia da
+          fila sem ter sido atendido. Fica embaixo e em vermelho de propósito: é saída de
+          exceção, não deve competir com "Iniciar checklist". */}
+      {!reserva && !e5 && <NaoCompareceu c={c} recarregar={recarregar} toast={toast} ocupado={!!ocupado} />}
       <div className="tabs">
         <button className={"tab" + (aba === "dados" ? " on" : "")} onClick={() => setAba("dados")}>👤 Cliente e venda</button>
         <button className={"tab" + (aba === "venda" ? " on" : "")} onClick={() => setAba("venda")}>📁 Arquivos da venda{nArqVenda !== null && <span className="c">{nArqVenda}</span>}</button>

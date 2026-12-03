@@ -587,6 +587,9 @@ export const A = {
   // atendentes em 26/11. Marcar vincula os dois e cala o secundário; a trava de verdade está
   // no servidor (ck_pode_enviar, dentro da função kommo), não só aqui na tela.
   ckIrmaos: (id: string) => rpc<any[]>("ck_irmaos", { p_id: id }),
+  /** cliente não apareceu no dia: volta para a fila de agendar, com a data perdida registrada */
+  ckNaoCompareceu: (id: string, obs = "") =>
+    rpc<{ ok: true; data_perdida: string; projetista: string | null; vezes: number }>("ck_nao_compareceu", { p_chamado: id, p_obs: obs }),
   /** mesma visita: um ticket carrega as outras vendas, o tempo soma e todos ficam agendados juntos */
   ckUnificar: (principal: string, ids: string[], obs = "") =>
     rpc<{ ok: true; principal: string; unificados: number; minutos: number }>("ck_unificar", { p_principal: principal, p_ids: ids, p_obs: obs }),
