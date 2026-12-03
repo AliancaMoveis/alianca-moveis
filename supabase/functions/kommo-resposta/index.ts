@@ -5,6 +5,12 @@
 // A Kommo chama esta URL no evento "add_message" (Integrações → webhooks).
 // Ela não manda cabeçalho de autenticação e recusa URL com ?query,
 // então o segredo vai no fim do caminho: /kommo-resposta/<segredo>.
+// POR ISSO esta função TEM que ser publicada com verify_jwt = FALSE. Com o portão de JWT
+// ligado, a Kommo leva 401 antes de o código rodar e NENHUMA resposta de cliente chega —
+// sem erro em lugar nenhum, só silêncio. Foi o que aconteceu entre 25/11 11h e 26/11 11h.
+//
+// 03/12/2026 — MONTAGEM: resposta numa conversa do funil MONTAGEM (número 3316-9063) não é
+// do checklist: vai inteira para a função kommo-montagem e sai daqui.
 //
 // Regra: só mexe em cliente que ESTE sistema colocou em "aguardando resposta".
 // Mensagem de qualquer outra conversa da equipe é ignorada sem ruído.
@@ -24,6 +30,7 @@ const CF_DATA = 2070600; // "360 data oferecida" — é o campo que a mensagem d
 
 // o card da Kommo acompanha o 360: cada resposta do cliente leva o lead para a coluna certa
 const FUNIL_CK = 13550523;
+const FUNIL_MT = 14858467; // MONTAGEM
 const ETAPA: Record<string, number> = {
   agendado: 106848191,   // Agendamento confirmado
   outra_data: 114261099, // Cliente solicitou nova data
@@ -199,7 +206,7 @@ async function confirmarParaCliente(chamado: string, lead_id: number | null): Pr
     const run = await kommo(`/api/v4/bots/${bot}/run`, {
       method: "POST", body: JSON.stringify({ entity_id: alvo, entity_type: "leads" }),
     });
-    const ok = run.st >= 200 && run.st < 300;
+    const okEnvio = run.st >= 200 && run.st < 300;
     // Registra o envio em kommo_eventos. É daqui que o painel de conversa do 360 monta a lista
     // de mensagens enviadas ("📨 Confirmação de presença"). Sem esta linha a confirmação saía
     // de verdade mas NÃO aparecia no painel, e a equipe achava que não tinha sido enviada —
@@ -208,13 +215,13 @@ async function confirmarParaCliente(chamado: string, lead_id: number | null): Pr
       await fetch(`${SB()}/rest/v1/kommo_eventos`, {
         method: "POST", headers: cab(),
         body: JSON.stringify([{
-          chamado_id: chamado, tipo: ok ? "enviado" : "falhou", modelo: "confirmacao", canal: "kommo",
+          chamado_id: chamado, tipo: okEnvio ? "enviado" : "falhou", modelo: "confirmacao", canal: "kommo",
           por: "Confirmação automática", data_oferecida: v?.envio_data_oferecida || null,
-          erro: ok ? null : `a Kommo recusou o disparo (${run.st})`,
+          erro: okEnvio ? null : `a Kommo recusou o disparo (${run.st})`,
         }]),
       });
     } catch { /* o registro é para a tela; não pode derrubar o envio */ }
-    return ok ? "confirmacao enviada" : `confirmacao recusada (${run.st})`;
+    return okEnvio ? "confirmacao enviada" : `confirmacao recusada (${run.st})`;
   } catch (e) {
     return `confirmacao falhou (${String((e as Error).message || e)})`;
   }
@@ -262,6 +269,37 @@ Deno.serve(async (req) => {
     // a Kommo reenvia o webhook quando não recebe 200: a mesma mensagem não pode agendar duas vezes
     const ja = await fetch(`${SB()}/rest/v1/kommo_resposta?mensagem_id=eq.${encodeURIComponent(msg_id)}&select=mensagem_id`, { headers: cab() });
     if (((await ja.json()) || []).length) return ok({ ignorado: "mensagem já processada" });
+
+    // --- MONTAGEM (número 3316-9063, funil MONTAGEM) ---
+    // 1) o lead é um que a montagem usou para uma O.S. → é da montagem, sem consultar a Kommo;
+    // 2) o contato tem uma montagem aguardando resposta → confere na Kommo se a conversa é do funil
+    //    MONTAGEM (o mesmo cliente pode estar no checklist ao mesmo tempo, por outro número).
+    {
+      let osMt = lead_id ? await rpc("_mt_os_por_lead", { p_lead: lead_id, p_contato: null }) : null;
+      if (!osMt && contato_id) {
+        const cand = await rpc("_mt_os_por_lead", { p_lead: null, p_contato: contato_id });
+        if (cand && lead_id) {
+          const { st, d } = await kommo(`/api/v4/leads/${lead_id}`);
+          if (st === 200 && Number(d?.pipeline_id) === FUNIL_MT) osMt = cand;
+        }
+      }
+      if (osMt) {
+        let decisaoMt = "montagem O.S. " + osMt;
+        try {
+          const seg = (await (await fetch(`${SB()}/rest/v1/exact_config?id=eq.1&select=segredo`, { headers: cab() })).json())?.[0]?.segredo;
+          const r = await fetch(`${SB()}/functions/v1/kommo-montagem`, {
+            method: "POST", headers: { "Content-Type": "application/json", "x-exact-segredo": String(seg || "") },
+            body: JSON.stringify({ acao: "resposta", os: Number(osMt), texto, lead: lead_id, contato: contato_id }),
+          });
+          decisaoMt += " · " + (await r.text()).slice(0, 300);
+        } catch (e) { decisaoMt += " · falhou: " + String((e as Error).message || e).slice(0, 120); }
+        await fetch(`${SB()}/rest/v1/kommo_resposta`, {
+          method: "POST", headers: { ...cab(), Prefer: "resolution=ignore-duplicates" },
+          body: JSON.stringify([{ mensagem_id: msg_id, lead_id, contato_id, chamado_id: null, texto, decisao: decisaoMt, erro: null, bruto: m }]),
+        }).catch(() => null);
+        return ok({ ok: true, montagem: osMt, decisao: decisaoMt });
+      }
+    }
 
     // --- de quem é essa conversa, no 360 ---
     // 1) pelo lead ou por QUALQUER um dos cadastros duplicados que o cliente tinha no envio;

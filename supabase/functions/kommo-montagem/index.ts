@@ -48,7 +48,7 @@ const MODELOS = [
   {
     chave: "oferta", name: "Montagem 1 - Oferta de data", type: "waba", waba_category: "UTILITY", waba_language: "pt_BR", waba_footer: "Aliança Móveis · Montagem",
     content: "Olá, {{contact.first_name}}! Aqui é da Aliança Móveis.\n\nVamos definir o dia da montagem dos seus móveis. Temos disponibilidade em {{lead.cf.2071580}}, no período da {{lead.cf.2071582}}, com chegada aproximada às {{lead.cf.2071584}}.\n\nEndereço: {{lead.cf.2071586}}\n\nVocê precisa da montagem?",
-    buttons: [{ type: "inline", text: "Sim, confirmo essa data" }, { type: "inline", text: "Quero outra data" }, { type: "inline", text: "Não preciso de montagem" }],
+    buttons: [{ type: "inline", text: "Sim, confirmo a data" }, { type: "inline", text: "Quero outra data" }, { type: "inline", text: "Não preciso" }],   // botão: até 20 caracteres
     waba_examples: { "{{contact.first_name}}": "Matheus", "{{lead.cf.2071580}}": "05/12 (sábado)", "{{lead.cf.2071582}}": "manhã", "{{lead.cf.2071584}}": "09h00", "{{lead.cf.2071586}}": "Rua Galileu Galilei, 30 - casa · Lindóia, Curitiba-PR" },
   },
   {
@@ -74,7 +74,7 @@ const limpo = (s: string) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g
 function decidir(texto: string): "confirmou" | "outra_data" | "nao_precisa" | "ciente" | "outro" {
   const t = limpo(texto);
   if (["ok aguardo", "aguardo"].includes(t)) return "ciente";
-  if (["sim confirmo essa data", "sim confirmo", "confirmo essa data", "confirmo"].includes(t)) return "confirmou";
+  if (["sim confirmo a data", "sim confirmo essa data", "sim confirmo", "confirmo a data", "confirmo essa data", "confirmo"].includes(t)) return "confirmou";
   if (["quero outra data", "outra data"].includes(t)) return "outra_data";
   if (["nao preciso de montagem", "nao preciso da montagem", "nao preciso"].includes(t)) return "nao_precisa";
   return "outro";
@@ -165,6 +165,21 @@ Deno.serve(async (req) => {
       }
       await db.from("montagem_cfg").upsert({ chave: "mt_kommo_modelos", valor: ja });
       return json({ ok: true, modelos: out });
+    }
+    // modelos da montagem que existem no Kommo (os aprovados são criados pela tela, na conta WABA da montagem)
+    if (b.acao === "listar") {
+      const out: any[] = [];
+      for (let p = 1; p <= 6; p++) {
+        const r = await kommo(`/api/v4/chats/templates?limit=50&page=${p}`);
+        const l = r.d?._embedded?.chat_templates || [];
+        l.filter((t: any) => /montagem/i.test(t.name)).forEach((t: any) => out.push({ id: t.id, nome: t.name, waba: t.waba_selected_waba_ids || null }));
+        if (l.length < 50) break;
+      }
+      return json({ ok: true, modelos: out, cfg: await cfg("mt_kommo_modelos") });
+    }
+    if (b.acao === "apagar_modelo") {
+      const r = await kommo(`/api/v4/chats/templates/${Number(b.id)}`, { method: "DELETE" });
+      return json({ ok: r.st < 300, st: r.st });
     }
     if (b.acao === "revisar") {
       const ja = (await cfg("mt_kommo_modelos")) || {};
