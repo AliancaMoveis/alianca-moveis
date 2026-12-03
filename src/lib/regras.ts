@@ -1065,7 +1065,8 @@ export function criarRegras(state: Estado, currentUserId: string) {
       if (id === "montagem") it.push(["montagem_meus", "📅 Agendamentos pessoais"]);
       if (abrirNoSetor) { it.push(["nova", "Abrir solicitação"]); abrirNoSetor = false; }
       if (consultaNoSetor) { it.push(["consulta", "Consulta"]); consultaNoSetor = false; }
-      G.push({ g: nome, ic, itens: it });
+      // montagem: este grupo é o que vem do call center; o agendamento fica no grupo "Montagem" logo abaixo
+      G.push(id === "montagem" ? { g: "Chamados do call center", ic: "☎", itens: it } : { g: nome, ic, itens: it });
     });
     const mk: string[][] = []; let soMeusClientes = false;
     if (podeCriarMkt()) mk.push(["novocli", "Novo cliente"]);
