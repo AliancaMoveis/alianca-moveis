@@ -65,7 +65,7 @@ export function MtQuadro() {
         const diasVazios = cels.filter(c => c.dia >= hojeIso() && c.trabalha && !c.bloq && c.livre >= cap).length;
         return { m, cap, cels, livresSemana, diasVazios };
       });
-    return (soLivres ? l.filter(x => x.diasVazios > 0) : l).sort((a, b) => b.diasVazios - a.diasVazios || b.livresSemana - a.livresSemana || a.m.nome.localeCompare(b.m.nome));
+    return (soLivres ? l.filter(x => x.diasVazios > 0) : l).sort((a, b) => a.m.nome.localeCompare(b.m.nome, "pt-BR", { sensitivity: "base" }));
   }, [monts, livre, itens, linha, q, soLivres, dias]);
 
   const amanha = soma(hojeIso(), 1);
