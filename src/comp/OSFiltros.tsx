@@ -28,6 +28,16 @@ export const atendeRegiao = (m: any, o: any): number | null => {
   return 0;
 };
 export const zonasTxt = (m: any) => (m?.zonas || []).map((z: string) => z.replace(/\s*\|\s*/g, " · ").toLowerCase().replace(/(^|\s)\S/g, (x: string) => x.toUpperCase())).join(", ");
+// senioridade (Exact › Montadores): 1 Sênior, 2 Pleno, 3 Júnior. A O.S. exige um nível (o menor dos produtos;
+// projetado e misto = Sênior) e o montador só pega se o nível dele for igual ou maior.
+export const NIVEL: Record<number, string> = { 1: "Sênior", 2: "Pleno", 3: "Júnior" };
+export const NIVEL_COR: Record<number, string> = { 1: "#7c3aed", 2: "#2563eb", 3: "#059669" };
+export const nivelOk = (m: any, o: any) => !m?.senioridade || !o?.nivel || Number(m.senioridade) <= Number(o.nivel);
+export function Nivel({ n, curto }: { n: any; curto?: boolean }) {
+  const v = Number(n); if (!v) return null;
+  return <span title={"Senioridade: " + NIVEL[v]} style={{ fontSize: 10.5, fontWeight: 800, padding: "1px 6px", borderRadius: 999, color: "#fff", background: NIVEL_COR[v] || "#64748b", whiteSpace: "nowrap" }}>
+    {curto ? NIVEL[v]?.[0] : (v === 1 ? "⭐ " : "") + NIVEL[v]}</span>;
+}
 export const DURACOES: [string, string][] = [["", "Qualquer duração"], ["2", "⏱ até 2 h"], ["4", "⏱ até 4 h"], ["8", "⏱ até 8 h"], ["10", "⏱ até 10 h"], ["+10", "⏱ mais de 10 h"]];
 export const passaDuracao = (horas: any, dur: string) => {
   const h = Number(horas || 0);
@@ -125,6 +135,7 @@ export function ListaPorBairro({ lista, sel, onToggle, onBairro, onAbrir, altura
                 <span style={{ display: "block", fontSize: 12, color: "var(--ink-faint)" }}>O.S. {o.externo || o.id} · {CLS_OS[o.classe] || o.classe || "—"} · {fmtMoeda(o.valor || 0)}</span>
                 <span style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
                   <span style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: "#f1f5f9" }}>⏱ {o.horas} h</span>
+                  {Number(o.nivel) === 1 && <span title="pede montador Sênior" style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: "#ede9fe", color: "#6d28d9" }}>⭐ Sênior</span>}
                   <span style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: d >= 90 ? "#fee2e2" : d >= 30 ? "#fef3c7" : "#dcfce7", color: d >= 90 ? "#b91c1c" : d >= 30 ? "#92400e" : "#166534" }}>{d} d parada</span>
                   {o.etapa && o.etapa !== "a_agendar" && <span style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: "#fef3c7", color: "#92400e" }}>{o.etapa === "outra_data" ? "pediu nova data" : o.etapa === "sem_resposta" ? "sem resposta" : o.etapa === "ligar" ? "ligar" : o.etapa}</span>}
                 </span>

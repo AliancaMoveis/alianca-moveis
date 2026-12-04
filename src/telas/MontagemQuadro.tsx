@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { FichaOS } from "./MontagemAgendar";
-import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, atendeRegiao, zonasTxt } from "../comp/OSFiltros";
+import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, atendeRegiao, zonasTxt, Nivel, nivelOk, NIVEL } from "../comp/OSFiltros";
 
 const iso = (d: Date) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const soma = (s: string, n: number) => { const d = new Date(s + "T12:00"); d.setDate(d.getDate() + n); return iso(d); };
@@ -105,7 +105,7 @@ export function MtQuadro() {
         </tr></thead>
         <tbody>{linhas.map(({ m, cap, cels, diasVazios }) => <tr key={m.id}>
           <td style={{ position: "sticky", left: 0, background: "#fff", zIndex: 1, padding: "6px 10px", borderTop: "1px solid var(--line-soft)", verticalAlign: "top" }}>
-            <div style={{ fontWeight: 800 }}>{m.nome}</div>
+            <div style={{ fontWeight: 800, display: "flex", gap: 5, alignItems: "center" }}>{m.nome} <Nivel n={m.senioridade} /></div>
             <div className="hint" style={{ fontSize: 11 }}>{MONTA[m.monta] || "os dois"} · {cap} h/dia</div>
             {(m.zonas || []).length > 0 ? <div style={{ fontSize: 11, color: "#1d4ed8", maxWidth: 220 }} title={(m.zonas || []).join("\n")}>📍 {zonasTxt(m)}</div>
               : <div className="hint" style={{ fontSize: 11 }}>📍 sem região no Exact</div>}
@@ -161,7 +161,9 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
 
   // região do montador primeiro, depois quem está mais tempo parado (a ordem da fila)
   const temRegiao = (m.regioes || []).length > 0;
-  const cabe = [...f.lista].filter(o => Number(o.horas || 0) <= livre + 0.01);
+  const todasCabem = [...f.lista].filter(o => Number(o.horas || 0) <= livre + 0.01);
+  const cabe = todasCabem.filter(o => nivelOk(m, o));
+  const acimaNivel = todasCabem.length - cabe.length;
   const naRegiao = temRegiao ? cabe.filter(o => (atendeRegiao(m, o) || 0) > 0) : cabe;
   const foraRegiao = temRegiao ? cabe.filter(o => !atendeRegiao(m, o)) : [];
   const [verFora, setVerFora] = useState(false);
@@ -196,7 +198,7 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
       <div style={{ padding: 16, borderBottom: "1px solid var(--line)" }}>
         <div style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 10 }}>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 18, fontWeight: 900 }}>Agendar para {m.nome}</div>
+            <div style={{ fontSize: 18, fontWeight: 900, display: "flex", gap: 8, alignItems: "center" }}>Agendar para {m.nome} <Nivel n={m.senioridade} /></div>
             <div className="hint">{DSEM[new Date(dia + "T12:00").getDay()]} {br(dia)} · <b>{livre} h livres</b> · monta {MONTA[m.monta] || "os dois"}</div>
             <div style={{ fontSize: 12.5, marginTop: 4, color: temRegiao ? "#1d4ed8" : "#b45309", fontWeight: 700 }}>
               {temRegiao ? "📍 Atende: " + zonasTxt(m) : "📍 Sem região cadastrada no Exact (Regiões › Zonas) — mostrando todos os clientes"}</div>
@@ -205,7 +207,7 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
           <button className="btn sm ghost" onClick={fechar}>✕</button>
         </div>
         <FiltrosOS f={f} compacto />
-        <div className="hint">Mostrando só o que cabe nas {livre} h livres{temRegiao ? "; primeiro os clientes da região dele" : ""}. <b>Bolinha</b> marca · <b>nome</b> abre a O.S.</div>
+        <div className="hint">Mostrando só o que cabe nas {livre} h livres{temRegiao ? "; primeiro os clientes da região dele" : ""}{acimaNivel ? `; ${acimaNivel} O.S. escondida(s) porque pedem montador acima de ${NIVEL[Number(m.senioridade)]}` : ""}. <b>Bolinha</b> marca · <b>nome</b> abre a O.S.</div>
       </div>
       <div style={{ flex: 1, overflowY: "auto", padding: "8px 16px" }}>
         {f.carregando ? <div className="hint">Buscando a fila…</div> : !lista.length ? <div className="empty">Nenhum cliente da fila cabe em {livre} h para {pn(m.nome)} com esses filtros.</div>

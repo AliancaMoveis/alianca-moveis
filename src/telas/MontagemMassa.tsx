@@ -10,7 +10,7 @@ import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { fmtMoeda } from "../lib/regras";
 import { FichaOS } from "./MontagemAgendar";
-import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, periodo, atendeRegiao, zonasTxt } from "../comp/OSFiltros";
+import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, periodo, atendeRegiao, zonasTxt, Nivel, nivelOk, NIVEL } from "../comp/OSFiltros";
 
 const hojeIso = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const soma = (s: string, n: number) => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -188,7 +188,7 @@ export function MtMassa() {
               <span style={{ width: 34, height: 34, flex: "0 0 34px", borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: 13,
                 background: on ? AZUL : "#e2e8f0", color: on ? "#fff" : "#334155" }}>{on ? "✓" : iniciais(m.nome)}</span>
               <span style={{ minWidth: 0 }}>
-                <span style={{ display: "block", fontWeight: 800, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.nome}</span>
+                <span style={{ display: "flex", gap: 4, alignItems: "center", fontWeight: 800, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.nome} <Nivel n={m.senioridade} curto /></span>
                 <span style={{ display: "block", fontSize: 11.5, color: "var(--ink-faint)" }}>{m.horasDia} h/dia · {m.monta === "projetado" ? "🪵 projetado" : m.monta === "pronta" ? "📦 linha pronta" : "os dois"}</span>
                 <span style={{ display: "block", fontSize: 11, color: (m.zonas || []).length ? "#1d4ed8" : "var(--ink-faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
                   title={(m.zonas || []).join("\n")}>📍 {(m.zonas || []).length ? zonasTxt(m) : "sem região no Exact"}</span>
@@ -238,6 +238,7 @@ export function MtMassa() {
             const passou = (carga[x.montador + "|" + x.dia] || 0) > capDe(x.montador);
             const m = monts.find(y => y.id === x.montador);
             const naoMonta = m && m.monta && m.monta !== "ambos" && x.classe && x.classe !== "misto" && m.monta !== x.classe;
+            const abaixo = m && !nivelOk(m, o);
             const foraReg = m && atendeRegiao(m, { cidade: o.cidade || x.cidade, bairro: o.bairro || x.bairro }) === 0;
             return <tr key={x.os} style={{ borderTop: "1px solid var(--line)", background: f === "ok" ? "#f0fdf4" : f ? "#fef2f2" : undefined }}>
               <td style={{ padding: "7px 8px", fontWeight: 800, borderLeft: "4px solid " + (COR[x.classe] || "#94a3b8") }}>{x.cliente}</td>
@@ -254,6 +255,7 @@ export function MtMassa() {
               <td style={{ whiteSpace: "nowrap" }}><b>{x.hora}</b> <span className="hint">{periodo(x.hora)}</span></td>
               <td style={{ fontSize: 12, minWidth: 120 }}>
                 {f ? <b style={{ color: f === "ok" ? "#16a34a" : "#dc2626" }}>{f === "ok" ? "✓ feito" : "✗ " + f}</b>
+                  : abaixo ? <b style={{ color: "#dc2626" }}>⚠️ pede {NIVEL[Number(o.nivel)]} — ele é {NIVEL[Number(m.senioridade)]}</b>
                   : naoMonta ? <b style={{ color: "#dc2626" }}>⚠️ não monta {CLS[x.classe]?.toLowerCase()}</b>
                   : passou ? <b style={{ color: "#b45309" }}>⚠️ passa de {capDe(x.montador)} h no dia</b>
                   : foraReg ? <b style={{ color: "#b45309" }} title={"Regiões dele: " + (m.zonas || []).join(", ")}>📍 fora da região dele</b> : null}

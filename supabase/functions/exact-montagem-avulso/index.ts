@@ -5,7 +5,7 @@
 //   importar  POST /clients/import { document }    (traz o cliente do Tático para o Exact — cria mais um cadastro)
 //   criar     POST /ticket/assemble/single { clientId, type, value, notes, priority, priorityReason }
 //   depois    GET  /ticket/assemble/{id} → _mt_os_aplicar: o ticket já aparece na fila do 360
-// (cópia do que está publicado no Supabase, versão 6 — + ação "zonas": lê as regiões do Exact e grava em mt_exact_zona)
+// (cópia do que está publicado no Supabase, versão 7 — + ações "zonas" (regiões) e "senioridade" (nível dos montadores))
 import { createClient } from "npm:@supabase/supabase-js@2";
 const API = "https://alianca-api.ddnsking.com/api";
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
@@ -99,6 +99,20 @@ Deno.serve(async (req) => {
       if (error) throw new Error(error.message);
       await sb.from("exact_log").insert({ tipo: "mt-zonas", ok: true, detalhe: JSON.stringify({ zonas: zonas.length, por: b.por || "" }) });
       return json({ ok: true, zonas: n });
+    }
+    // senioridade dos montadores (Exact › Montadores): 1 Sênior, 2 Pleno, 3 Júnior. O Exact não deixa agendar
+    // montador de senioridade MENOR que a do ticket (seniorityId do montador > seniorityId do ticket).
+    // Só id, nome, ativo e senioridade saem daqui (a API devolve o cadastro inteiro, com hash de senha).
+    if (b.acao === "senioridade") {
+      const [us, niveis] = await Promise.all([
+        exact(token, "GET", "/users?moduleName=ASSEMBLE_APP&permission=USER"),
+        exact(token, "GET", "/seniority").catch(() => [])]);
+      const montadores = lista(us).map((u: any) => ({ id: Number(u?.id), nome: t(u?.fullName), ativo: u?.active !== false,
+        senioridade: u?.seniorityId ?? u?.seniority?.id ?? null })).filter((u: any) => u.id);
+      const { data: n, error } = await sb.rpc("_mt_senioridade_aplicar", { p: montadores });
+      if (error) throw new Error(error.message);
+      return json({ ok: true, montadores: montadores.length, gravados: n,
+        niveis: lista(niveis).map((x: any) => ({ id: x?.id, nome: x?.name })) });
     }
     // assistência com peça: só LEITURA — situação do pedido de peça, dono (montador) e a O.S. de origem.
     // Sem dados pessoais do cliente: devolve chaves, status, datas, nomes de produto e de montador.

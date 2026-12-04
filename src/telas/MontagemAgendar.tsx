@@ -13,7 +13,7 @@
 //
 // Cores, como ficou definido: projetado = roxo, linha pronta = verde.
 import { createPortal } from "react-dom";
-import { DURACOES, passaDuracao, zonasTxt } from "../comp/OSFiltros";
+import { DURACOES, passaDuracao, zonasTxt, Nivel, NIVEL } from "../comp/OSFiltros";
 import { Conversa } from "../comp/Conversa";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
@@ -634,7 +634,7 @@ function Disponiveis({ os, toast, mont, escolha, onPick }: any) {
   return <div style={{ border: "1px solid var(--line)", borderRadius: 12, padding: 10 }}>
     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
       <b>📅 Dias disponíveis</b>
-      <span className="hint">{os.horas} h de montagem{Number(os.horas) > 10 ? " — vários dias seguidos com o mesmo montador" : ""} · só quem monta {CLASSE[os.classe] || "esta classe"}</span>
+      <span className="hint">{os.horas} h de montagem{Number(os.horas) > 10 ? " — vários dias seguidos com o mesmo montador" : ""} · só quem monta {CLASSE[os.classe] || "esta classe"}{os.nivel ? " e é " + NIVEL[Number(os.nivel)] + (Number(os.nivel) < 3 ? " ou acima" : "") : ""}</span>
       {d && <span style={{ fontSize: 12, fontWeight: 800, color: (d.zonasCliente || []).length ? "#1d4ed8" : "#b45309" }}>
         📍 {(d.zonasCliente || []).length ? "Região do cliente: " + d.zonasCliente.join(", ") + " — quem atende vem primeiro" : "Bairro/cidade do cliente fora das regiões do Exact"}</span>}
       <input type="date" value={de} onChange={e => setDe(e.target.value)} min={hoje()} title="a partir de" style={{ maxWidth: 150, marginLeft: "auto" }} />
@@ -763,6 +763,7 @@ export function MtMontadores() {
   const carregar = async () => { try { setLista(await A.mtMontadores() || []); } catch (e: any) { toast(e.message); setLista([]); } };
   useEffect(() => { carregar(); }, []);
   const [filtroMonta, setFiltroMonta] = useState("");
+  const [filtroNivel, setFiltroNivel] = useState("");
   // regiões = Zonas do Exact (Regiões › Zonas), lidas todo dia às 6h40 ou pelo botão
   const [zonas, setZonas] = useState<any[] | null>(null);
   const [verZonas, setVerZonas] = useState(false);
@@ -772,7 +773,7 @@ export function MtMontadores() {
     try { await A.mtZonasAtualizar(); toast("Buscando as regiões no Exact…"); setTimeout(() => { carregarZonas(); carregar(); }, 6000); } catch (e: any) { toast(e.message); } };
 
   const arr = (lista || []).filter((m: any) => (!q.trim() || m.nome.toLowerCase().includes(q.trim().toLowerCase()) || (m.zonas || []).some((r: string) => r.toLowerCase().includes(q.trim().toLowerCase())))
-    && (!filtroMonta || m.monta === filtroMonta));
+    && (!filtroMonta || m.monta === filtroMonta) && (!filtroNivel || String(m.senioridade || "") === filtroNivel));
   const abrir = (m: any) => { setEdit(m.id); setHoras(Number(m.horasDia) || 8); setDias(m.dias || [1, 2, 3, 4, 5, 6]); };
   const salvar = async () => { try { await A.mtCapacidade(edit!, horas, dias); toast("Capacidade salva ✓"); setEdit(null); carregar(); } catch (e: any) { toast(e.message); } };
   const salvarBloqueio = async () => {
@@ -788,11 +789,15 @@ export function MtMontadores() {
       <select value={filtroMonta} onChange={e => setFiltroMonta(e.target.value)} style={{ maxWidth: 200 }}>
         <option value="">Todas as linhas</option><option value="projetado">🪵 Só projetado</option><option value="pronta">📦 Só linha pronta</option><option value="ambos">Os dois</option>
       </select>
+      <select value={filtroNivel} onChange={e => setFiltroNivel(e.target.value)} style={{ maxWidth: 180 }}>
+        <option value="">Toda senioridade</option><option value="1">⭐ Sênior</option><option value="2">Pleno</option><option value="3">Júnior</option><option value="">—</option>
+      </select>
       <button className="btn sm" onClick={() => setBl({ m: "", de: hoje(), ate: hoje(), motivo: "" })}>＋ Bloqueio (feriado, férias, atestado)</button>
     </div>
     <p className="hint" style={{ marginBottom: 10 }}>Padrão de quem nunca foi mexido: <b>10 h por dia, de segunda a sábado</b>, montando <b>projetado e linha pronta</b>.
       As <b>regiões</b> de cada montador vêm do Exact (<b>Regiões › Zonas</b>: municípios e bairros de Curitiba). Para mudar, mude no Exact e clique em “Atualizar do Exact”.
-      Na fila, no agendamento em massa e na agenda dos montadores, quem atende a região do cliente vem primeiro.</p>
+      Na fila, no agendamento em massa e na agenda dos montadores, quem atende a região do cliente vem primeiro.
+      A <b>senioridade</b> (⭐ Sênior, Pleno, Júnior) também vem do Exact (<b>Montadores</b>): O.S. de projetado/misto e as que têm produto de Sênior só vão para Sênior — o próprio Exact recusa montador abaixo do nível.</p>
     <div className="panel" style={{ marginBottom: 12, padding: "8px 12px" }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <b>📍 Regiões do Exact</b>
@@ -831,7 +836,7 @@ export function MtMontadores() {
       {arr.map((m: any) => <div className="cli-row" key={m.id} style={{ display: "block", cursor: "default" }}>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <div style={{ flex: 1, minWidth: 220 }}>
-            <div className="nome">{m.nome}{m.telefone ? <small style={{ color: "var(--ink-faint)" }}> · {fmtTel(m.telefone)}</small> : null}</div>
+            <div className="nome" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{m.nome} <Nivel n={m.senioridade} />{!m.senioridade && <span className="hint" style={{ fontSize: 11 }}>sem senioridade no Exact</span>}{m.telefone ? <small style={{ color: "var(--ink-faint)" }}> · {fmtTel(m.telefone)}</small> : null}</div>
             <div className="meta">⏱ {m.horasDia} h/dia · {(m.dias || []).map((d: number) => DIAS_SEM[d]).join(", ")}{!m.temCap ? " (padrão)" : ""} · {m.agendadas} marcada(s) no 360</div>
             <div className="meta" style={{ marginTop: 4, color: (m.zonas || []).length ? "#1d4ed8" : "#b45309" }} title={(m.zonas || []).join("\n")}>
               📍 {(m.zonas || []).length ? zonasTxt(m) : "sem região no Exact — entra em qualquer região"}</div>
