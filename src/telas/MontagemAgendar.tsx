@@ -1356,14 +1356,38 @@ export function MtAnalise() {
   const [motivo, setMotivo] = useState("");
   const [indo, setIndo] = useState(false);
   const [dec, setDec] = useState<any[] | null>(null);
+  // período pela data de FINALIZAÇÃO da montagem (o ciclo de pagamento do montador)
+  const [de, setDe] = useState("");
+  const [ate, setAte] = useState("");
+  const [todas, setTodas] = useState<any[] | null>(null);
   const carregar = async () => {
-    try { const [m, l] = await Promise.all([A.mtAnaliseMontadores(), A.mtAnaliseFila(mont, q, 900)]); setMonts(m || []); setLista(l || []); setSel(s => s.filter(id => (l || []).some((x: any) => x.os === id))); }
-    catch (e: any) { toast(e.message); setLista([]); }
+    try { const l = await A.mtAnaliseFila("", q, 3000); setTodas(l || []); }
+    catch (e: any) { toast(e.message); setTodas([]); }
   };
   useEffect(() => { sb.rpc("_mt_pode_valor").then(({ data }) => setPode(!!data)); }, []);
-  useEffect(() => { setLista(null); const t = setTimeout(carregar, q ? 400 : 0); return () => clearTimeout(t); }, [mont, q]);
+  useEffect(() => { setTodas(null); const t = setTimeout(carregar, q ? 400 : 0); return () => clearTimeout(t); }, [q]);
+  const diaFin = (x: any) => x.finalizada ? new Date(new Date(x.finalizada).getTime() - 3 * 3600e3).toISOString().slice(0, 10) : "";
+  const noPeriodo = (x: any) => (!de && !ate) || (!!diaFin(x) && (!de || diaFin(x) >= de) && (!ate || diaFin(x) <= ate));
+  const doPeriodo = (todas || []).filter(noPeriodo);
+  const semData = (de || ate) ? (todas || []).filter(x => !x.finalizada).length : 0;
+  useEffect(() => {
+    if (todas === null) { setLista(null); return; }
+    const g: Record<string, number> = {};
+    doPeriodo.forEach(x => { g[x.montador || "—"] = (g[x.montador || "—"] || 0) + 1; });
+    setMonts(Object.entries(g).map(([montador, n]) => ({ montador, n })).sort((a, b) => a.montador.localeCompare(b.montador)));
+    const l = doPeriodo.filter(x => !mont || x.montador === mont);
+    setLista(l); setSel(s => s.filter(id => l.some((x: any) => x.os === id)));
+  }, [todas, mont, de, ate]);
+  const hojeL = hoje();
+  const somaD = (d: string, n: number) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const segunda = somaD(hojeL, -((new Date(hojeL + "T12:00").getDay() + 6) % 7));
+  const periodos: [string, string, string][] = [
+    ["Esta semana", segunda, hojeL], ["Semana passada", somaD(segunda, -7), somaD(segunda, -1)],
+    ["Este mês", hojeL.slice(0, 8) + "01", hojeL],
+    ["Mês passado", (() => { const d = new Date(hojeL.slice(0, 8) + "01T12:00"); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10); })(), somaD(hojeL.slice(0, 8) + "01", -1)]];
+  const totalPeriodo = doPeriodo.reduce((s, x) => s + Number(x.valor || 0), 0);
   useEffect(() => { if (aba !== "decididas") return; const f = () => A.mtAnaliseDecisoes(200).then(setDec).catch(() => {}); f(); const t = setInterval(f, 5000); return () => clearInterval(t); }, [aba]);
-  const total = (monts || []).reduce((s, m) => s + Number(m.n || 0), 0);
+  const total = doPeriodo.length;
   const selV = (lista || []).filter(x => sel.includes(x.os)).reduce((s, x) => s + Number(x.valor || 0), 0);
   const decidir = async (acao: "aprovar" | "devolver") => {
     if (acao === "aprovar" && !confirm(`Aprovar ${sel.length} O.S. (${fmtMoeda(selV)})? No Exact elas vão para "Aguardando aprovação de pagamento".`)) return;
@@ -1387,7 +1411,16 @@ export function MtAnalise() {
         <div className="dir" style={{ fontWeight: 800, fontSize: 12, color: x.exact === "ok" ? "var(--st-concluida)" : x.exact === "erro" ? "#c0392b" : "#b45309" }}>
           {x.exact === "ok" ? "✓ no Exact" : x.exact === "erro" ? "✗ " + (x.erro || "erro") : "⏳ enviando"}</div>
       </div>)}</div>)
-    : <div style={{ display: "grid", gridTemplateColumns: "minmax(200px, 260px) 1fr", gap: 14, alignItems: "start" }}>
+    : <>
+    <div className="panel" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10, padding: "8px 12px" }}>
+      <b>📅 Finalizadas de</b><input type="date" value={de} onChange={e => setDe(e.target.value)} style={{ maxWidth: 160 }} />
+      <b>até</b><input type="date" value={ate} onChange={e => setAte(e.target.value)} style={{ maxWidth: 160 }} />
+      {periodos.map(([t, a, b]) => <button key={t} className={"btn sm" + (de === a && ate === b ? " primary" : " ghost")} onClick={() => { setDe(a); setAte(b); }}>{t}</button>)}
+      {(de || ate) && <button className="btn sm ghost" onClick={() => { setDe(""); setAte(""); }}>✕ sem filtro de data</button>}
+      <span style={{ flex: 1 }} />
+      <span><b>{total}</b> O.S.{pode ? " · " + fmtMoeda(totalPeriodo) : ""}{semData ? <span className="hint"> · {semData} sem data de finalização (fora do filtro)</span> : null}</span>
+    </div>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(200px, 260px) 1fr", gap: 14, alignItems: "start" }}>
       <div className="panel" style={{ padding: 8, maxHeight: "75vh", overflow: "auto" }}>
         <div onClick={() => setMont("")} className="cli-row" style={{ padding: "6px 8px", fontWeight: mont === "" ? 900 : 500, background: mont === "" ? "var(--surface-2)" : undefined }}>
           <span style={{ flex: 1 }}>Todos</span><span className="pill">{total}</span></div>
@@ -1433,7 +1466,8 @@ export function MtAnalise() {
             </div>}
           </div>)}</div>}
       </div>
-    </div>}
+    </div>
+    </>}
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
   </section>;
 }
