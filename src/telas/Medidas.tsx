@@ -530,6 +530,13 @@ function ListaMedidas({ aba }: { aba: string }) {
       {/* o checklist percebe que falta medida, mas quem reabre é quem responde pela agenda do medidor */}
       {aba === "aprovados" && podeSup &&
         <button className="btn sm" title="Pedir nova medição desta mesma venda: volta para aguardando medição, urgente" onClick={e => { e.stopPropagation(); setReabrir(c); }}>🔁 Nova medição</button>}
+      {/* saiu das filas na limpeza da sincronização (sem cartão no Exact): volta para a etapa em que estava */}
+      {R.etapaMedida(c) === "fora" && (podeSup || R.eGestao?.()) &&
+        <button className="btn sm primary" title="Volta para a etapa em que estava (ex.: Pendentes para medir) e não sai mais sozinha" onClick={async e => {
+          e.stopPropagation();
+          if (!confirm("Reativar a medida " + c.id + " (" + c.cliente + ")? Ela volta para a fila em que estava.")) return;
+          try { const et = await A.medidaReativar(c.id); toast("♻️ Medida reativada — " + (ETAPA_MEDIDA[et] || et)); recarregar(); } catch (x: any) { toast(x.message); }
+        }}>♻️ Reativar</button>}
       {(() => { const j = jaMedidoAntes(R, st, c); return j ? <span className="pill" style={{ background: "var(--danger)", color: "#fff", fontWeight: 800, whiteSpace: "normal", lineHeight: 1.25 }}
         title={"Confira antes de mandar alguem medir: " + j.txt + (j.quem ? " (" + j.quem + ")" : "") + " — " + j.id}
         onClick={e => { e.stopPropagation(); abrirDetalhe(j.id); }}>⚠️ JÁ MEDIDO — confira</span> : null; })()}

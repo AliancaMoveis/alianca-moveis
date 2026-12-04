@@ -84,6 +84,26 @@ Deno.serve(async (req) => {
       await sb.from("exact_log").insert({ tipo: "mt-reabrir", ok: st === "ASSEMBLE_PENDING_SCHEDULE", detalhe: JSON.stringify({ os, antes: antes?.status, depois: depois?.status, por: b.por || "" }) });
       return json({ ok: st === "ASSEMBLE_PENDING_SCHEDULE", antes: antes?.status, depois: st });
     }
+    // assistência com peça: só LEITURA — situação do pedido de peça, dono (montador) e a O.S. de origem.
+    // Sem dados pessoais do cliente: devolve chaves, status, datas, nomes de produto e de montador.
+    if (b.acao === "assist") {
+      const ids: number[] = (b.oss || []).map(Number).filter((x: number) => x > 0).slice(0, 40);
+      const simples = (o: any) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v === null || typeof v !== "object"));
+      const out: any[] = [];
+      for (const id of ids) {
+        try {
+          const d: any = await exact(token, "GET", `/ticket/assemble/${id}`);
+          const pr = Array.isArray(d?.PartsRequest) ? d.PartsRequest : d?.PartsRequest ? [d.PartsRequest] : [];
+          out.push({ id, status: ETAPA[Number(d?.status)] || d?.status, ownerId: d?.ownerId, dono: d?.owner?.fullName || null, original: d?.originalRequesterId,
+            pai: d?.parentFieldReportId, paiDono: d?.parentFieldReport?.owner?.fullName || d?.parentFieldReport?.ownerId || null, paiStatus: d?.parentFieldReport?.status ?? null,
+            idAssistTec: d?.idAssistTec, motivo: d?.reasonAssistTec, updatedAt: d?.updatedAt,
+            pecas: pr.map((x: any) => ({ ...simples(x), itens: Array.isArray(x?.products || x?.PartsRequestProducts) ? (x.products || x.PartsRequestProducts).map((y: any) => ({ ...simples(y), produto: y?.product?.description || y?.description || null })) : undefined })),
+            hist: (d?.history || []).map((h: any) => ({ a: h?.action, d: h?.actionDescription, em: h?.createdAt, por: h?.user?.fullName })).slice(-15),
+            filhos: (d?.childFieldReports || []).map((c: any) => ({ id: c?.id, status: c?.status, ownerId: c?.ownerId })) });
+        } catch (x: any) { out.push({ id, erro: String(x.message || x).slice(0, 200) }); }
+      }
+      return json({ ok: true, oss: out });
+    }
     return json({ ok: false, erro: "ação desconhecida" }, 400);
   } catch (e: any) {
     const m = String(e?.message || e).slice(0, 800);

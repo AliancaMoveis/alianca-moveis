@@ -74,6 +74,7 @@ export const A = {
    * Reabre uma medida JÁ APROVADA (só Supervisão de Medidas / Gestão).
    * Volta para aguardando medição, marcada urgente, e o checklist perde o "medida aprovada".
    */
+  medidaReativar: (id: string) => rpc<string>("medida_reativar", { p_id: id }),
   medidaReabrir: (id: string, motivo: string, medidor?: string | null, data?: string | null) =>
     rpc<any>("medida_reabrir", { p_id: id, p_motivo: motivo, p_medidor: medidor || null, p_data: data || null }),
   /** devolve a medida com a lista do que está faltando (vira "Confirmação de medida" para quem mede) */
