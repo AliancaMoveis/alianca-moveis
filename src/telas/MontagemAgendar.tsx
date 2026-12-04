@@ -59,6 +59,9 @@ export function MtFila() {
   const [resumo, setResumo] = useState<any>(null);
   const [ficha, setFicha] = useState<number | null>(null);
   const [respostas, setRespostas] = useState(false);
+  const [semMont, setSemMont] = useState(false);
+  const [nSemMont, setNSemMont] = useState<number | null>(null);
+  useEffect(() => { A.mtSemMontagem().then(r => setNSemMont((r || []).length)).catch(() => {}); }, [semMont]);
   const [sinc, setSinc] = useState("");
   // região: cidade → bairro (com quantas O.S. em cada, dentro da aba e da classe escolhidas)
   const [cidade, setCidade] = useState("");
@@ -122,6 +125,7 @@ export function MtFila() {
     {<div className="chips" style={{ marginBottom: 10 }}>
       <span className="hint" style={{ alignSelf: "center" }}>📲 WhatsApp:</span>
       <button className="chip" style={{ color: "#15803d", fontWeight: 800, borderColor: "#86efac", background: "#f0fdf4" }} onClick={() => setRespostas(true)}>✅ Clientes que confirmaram</button>
+      <button className="chip" style={{ color: "#475569", fontWeight: 800, borderColor: "#cbd5e1", background: "#f8fafc" }} onClick={() => setSemMont(true)}>🚫 Não precisam da montagem{nSemMont ? <span className="n">{nSemMont}</span> : null}</button>
       {([["etapa:aguardando", "📨 Data a confirmar", wres.aguardando, "#2563eb"], ["etapa:manual", "💬 Respondeu — atender", wres.manual, "#dc2626"], ["etapa:outra_data", "🔁 Pediu nova data", wres.outra_data, "#b45309"],
          ["etapa:sem_resposta", "⏳ Sem resposta", wres.sem_resposta, "#b45309"], ["etapa:ligar", "📞 Ligar para o cliente", wres.ligar, "#dc2626"]] as [string, string, number, string][])
         .filter(x => Number(x[2]) > 0).map(([k, nome, n, c]) =>
@@ -198,7 +202,55 @@ export function MtFila() {
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
     {msg && <ModalMtWhats o={msg} toast={toast} fechar={() => setMsg(null)} abrirTicket={() => { setFicha(msg.id); setMsg(null); }} mudou={carregar} />}
     {respostas && <RespostasWhats toast={toast} fechar={() => setRespostas(false)} abrir={(os: number) => setFicha(os)} />}
+    {semMont && <SemMontagem toast={toast} fechar={() => setSemMont(false)} abrir={(os: number) => setFicha(os)} />}
   </section>;
+}
+
+/* Clientes que não precisam da montagem: responderam pelo WhatsApp ou a agendadora marcou que o cliente já montou.
+   Essas O.S. saem da fila (finalizadas no Exact); aqui é só para ver. */
+const MOT_SEM: Record<string, [string, string]> = { cliente_nao_precisa: ["📲 Respondeu no WhatsApp que não precisa", "#64748b"], cliente_montou: ["🔧 Cliente já montou (marcado pela agendadora)", "#b45309"] };
+function SemMontagem({ toast, fechar, abrir }: any) {
+  const h = hoje();
+  const menos = (n: number) => { const d = new Date(h + "T12:00"); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+  const [de, setDe] = useState(menos(30));
+  const [ate, setAte] = useState(h);
+  const [mot, setMot] = useState("");
+  const [l, setL] = useState<any[] | null>(null);
+  useEffect(() => { setL(null); A.mtSemMontagem(de, ate).then(r => setL(r || [])).catch((e: any) => { toast(e.message); setL([]); }); }, [de, ate]);
+  const vis = (l || []).filter(x => !mot || x.motivo === mot);
+  return createPortal(<div onClick={fechar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.5)", zIndex: 1100, display: "flex", justifyContent: "flex-end" }}>
+    <div onClick={e => e.stopPropagation()} style={{ width: "min(900px, 100%)", height: "100%", background: "#fff", display: "flex", flexDirection: "column", boxShadow: "-10px 0 40px rgba(0,0,0,.25)" }}>
+      <div style={{ padding: 16, borderBottom: "1px solid var(--line)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ flex: 1, fontSize: 18, fontWeight: 900 }}>🚫 Clientes que não precisam da montagem</div>
+          <button className="btn sm ghost" onClick={fechar}>✕</button></div>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
+          <span className="hint">de</span><input type="date" value={de} onChange={e => setDe(e.target.value)} style={{ maxWidth: 150 }} />
+          <span className="hint">até</span><input type="date" value={ate} onChange={e => setAte(e.target.value)} style={{ maxWidth: 150 }} />
+          {([["Hoje", h], ["7 dias", menos(7)], ["30 dias", menos(30)], ["90 dias", menos(90)]] as [string, string][]).map(([t, d]) =>
+            <button key={t} className={"btn sm" + (de === d && ate === h ? " primary" : " ghost")} onClick={() => { setDe(d); setAte(h); }}>{t}</button>)}
+        </div>
+        <div className="chips" style={{ marginTop: 8 }}>
+          <button className={"chip" + (!mot ? " on" : "")} onClick={() => setMot("")}>Todos <span className="n">{(l || []).length}</span></button>
+          {Object.entries(MOT_SEM).map(([k, [n, c]]) => <button key={k} className={"chip" + (mot === k ? " on" : "")} style={{ color: mot === k ? undefined : c, fontWeight: 700 }} onClick={() => setMot(mot === k ? "" : k)}>{n} <span className="n">{(l || []).filter(x => x.motivo === k).length}</span></button>)}
+        </div>
+      </div>
+      <div style={{ flex: 1, overflowY: "auto", padding: "8px 16px" }}>
+        {l === null ? <div className="hint">Carregando…</div> : !vis.length ? <div className="empty">Nenhum cliente assim no período.</div>
+          : vis.map((x: any) => { const [n, c] = MOT_SEM[x.motivo] || [x.motivo, "#64748b"];
+            return <div key={x.os} className="cli-row" style={{ borderLeft: "4px solid " + c, display: "block" }} onClick={() => abrir(x.os)}>
+              <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+                <span className="nome" style={{ flex: 1 }}>{x.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {x.externo || x.os}{x.venda ? " · venda " + x.venda : ""}</small></span>
+                <span className="hint">{fmtDateTime(x.em)}</span></div>
+              <div className="meta"><b style={{ color: c }}>{n}</b> · por {x.por || "—"}{x.bairro || x.cidade ? " · 📍 " + [x.bairro, x.cidade].filter(Boolean).join(" · ") : ""} · {fmtMoeda(x.valor || 0)}</div>
+              {(x.texto || x.obs) && <div className="meta">“{String(x.motivo === "cliente_nao_precisa" && x.texto ? x.texto : x.obs).slice(0, 160)}”</div>}
+              <div className="meta" style={{ fontWeight: 700, color: x.exact === "ok" ? "#15803d" : x.exact === "erro" ? "#dc2626" : "#b45309" }}>
+                {x.exact === "ok" ? "✓ finalizado no Exact" : x.exact === "erro" ? "✗ não finalizou no Exact" + (x.exactErro ? ": " + String(x.exactErro).slice(0, 120) : "") : x.exact === "desligado" ? "só no 360 (Exact desligado)" : "⏳ enviando ao Exact"}</div>
+            </div>; })}
+      </div>
+      <div className="hint" style={{ padding: "8px 16px", borderTop: "1px solid var(--line)" }}>Essas O.S. já saíram da fila. Só acompanhamento — clicar no cliente abre a O.S.</div>
+    </div>
+  </div>, document.body);
 }
 
 /* Acompanhamento: o que os clientes responderam ao WhatsApp de agendamento (só para ver — não muda nada). */
