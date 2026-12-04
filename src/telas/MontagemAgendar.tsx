@@ -13,6 +13,7 @@
 //
 // Cores, como ficou definido: projetado = roxo, linha pronta = verde.
 import { createPortal } from "react-dom";
+import { DURACOES, passaDuracao } from "../comp/OSFiltros";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
@@ -51,7 +52,9 @@ export function MtFila() {
   const [ordem, setOrdem] = useState<"antigas" | "novas">("antigas");
   const [de, setDe] = useState("");               // dia da entrega: de … até
   const [ate, setAte] = useState("");
-  const [lista, setLista] = useState<any[] | null>(null);
+  const [lista0, setLista] = useState<any[] | null>(null);
+  const [dur, setDur] = useState("");              // duração da montagem (mesmo filtro do agendamento em massa)
+  const lista = lista0 === null ? null : lista0.filter((o: any) => passaDuracao(o.horas, dur));
   const [resumo, setResumo] = useState<any>(null);
   const [ficha, setFicha] = useState<number | null>(null);
   const [sinc, setSinc] = useState("");
@@ -137,6 +140,9 @@ export function MtFila() {
         {bairros.map((b: any) => <option key={b.bairro} value={b.bairro}>{b.bairro || "(sem bairro)"} · {b.n}</option>)}
       </select>}
       {cidade && <button className="btn ghost sm" onClick={() => { setCidade(""); setBairro(""); }}>limpar região</button>}
+      <select value={dur} onChange={e => setDur(e.target.value)} style={{ maxWidth: 190 }} title="duração da montagem">
+        {DURACOES.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+      </select>
       <select value={ordem} onChange={e => setOrdem(e.target.value as any)} style={{ maxWidth: 230 }} title="ordem da lista">
         <option value="antigas">⏳ Mais tempo parado primeiro</option><option value="novas">🆕 Mais novas primeiro</option>
       </select>

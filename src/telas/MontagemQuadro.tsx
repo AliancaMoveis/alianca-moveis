@@ -7,7 +7,8 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
-import { fmtMoeda } from "../lib/regras";
+import { FichaOS } from "./MontagemAgendar";
+import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios } from "../comp/OSFiltros";
 
 const iso = (d: Date) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const soma = (s: string, n: number) => { const d = new Date(s + "T12:00"); d.setDate(d.getDate() + n); return iso(d); };
@@ -139,59 +140,56 @@ export function MtQuadro() {
   </section>;
 }
 
-/* clicou num dia livre: a fila que serve para este montador, neste dia */
+/* clicou num dia livre: a fila que serve para este montador, neste dia — mesmos filtros do agendamento em massa.
+   Bolinha marca; nome abre a ficha da O.S. (produtos, valores, mensagem). Vários clientes no mesmo dia: o 360
+   distribui os horários um depois do outro (pulando o almoço) e mostra tudo para conferir antes de gravar. */
 function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
   const { m, dia } = cel;
   const [livre, setLivre] = useState<number>(cel.livre);
-  const [fila, setFila] = useState<any[] | null>(null);
-  const [q, setQ] = useState("");
-  const [cidade, setCidade] = useState("");
+  const classes = m.monta === "projetado" ? ["projetado"] : m.monta === "pronta" ? ["pronta"] : ["projetado", "pronta", "misto"];
+  const f = useFiltrosOS({ tipoIni: "", classes, maxHoras: undefined, toast });
   const [sel, setSel] = useState<number[]>([]);
-  const [hora, setHora] = useState(horaMais("08:00", Math.max(0, Number(m.horasDia || 8) - cel.livre)));
+  const ocupado = Math.max(0, Number(m.horasDia || 8) - cel.livre);
+  const [inicio, setInicio] = useState(horaMais("08:00", ocupado));
   const [indo, setIndo] = useState("");
   const [podeWhats, setPodeWhats] = useState(false);
+  const [ficha, setFicha] = useState<number | null>(null);
+  const [conferir, setConferir] = useState(false);
   useEffect(() => { A.mtPodeWhats().then(v => setPodeWhats(!!v)).catch(() => {}); }, []);
-  useEffect(() => {
-    const classe = m.monta === "projetado" ? "projetado" : m.monta === "pronta" ? "pronta" : "";
-    A.mtFila("", classe, "", 600, "antigas", null, null, "", "").then(l => setFila((l || []).filter((o: any) => serve(m.monta, o.classe) && !["aguardando", "agendado", "manual"].includes(o.etapa)))).catch((e: any) => { toast(e.message); setFila([]); });
-  }, [m.id]);
 
-  // onde o montador já vai estar nesse dia (para sugerir clientes perto) + regiões que ele atende
-  const perto = new Set(itensDia.map((x: any) => norm(x.bairro)).filter(Boolean));
+  // região do montador primeiro, depois quem está mais tempo parado (a ordem da fila)
   const regioes: string[] = (m.regioes || []).map(norm);
   const atende = (o: any) => !regioes.length || regioes.includes(norm(o.cidade)) || regioes.includes(norm(o.cidade) + " / " + norm(o.bairro));
-  const nota = (o: any) => (regioes.includes(norm(o.cidade) + " / " + norm(o.bairro)) ? 0 : regioes.includes(norm(o.cidade)) ? 1 : 2) + (perto.has(norm(o.cidade)) ? -1 : 0);
-  const horasSel = (fila || []).filter(o => sel.includes(o.id)).reduce((s, o) => s + Number(o.horas || 0), 0);
-  const cidades = Array.from(new Set((fila || []).map(o => o.cidade).filter(Boolean))).sort();
-  const lista = (fila || []).filter(o => Number(o.horas || 0) <= livre && (!cidade || o.cidade === cidade)
-      && (!q.trim() || norm(o.cliente + " " + o.externo + " " + o.bairro + " " + o.cidade + " " + o.venda).includes(norm(q))))
-    .sort((a, b) => Number(atende(b)) - Number(atende(a)) || nota(a) - nota(b) || Number(b.idade || 0) - Number(a.idade || 0));
+  const lista = [...f.lista].filter(o => Number(o.horas || 0) <= livre + 0.01).sort((a, b) => Number(atende(b)) - Number(atende(a)));
+  const escolhidas = (f.fila || []).filter(o => sel.includes(o.id));
+  const horasSel = escolhidas.reduce((s, o) => s + Number(o.horas || 0), 0);
+  const horas = horarios(escolhidas.map(o => Number(o.horas || 0)), inicio);
 
-  const toggle = (o: any) => setSel(s => s.includes(o.id) ? s.filter(x => x !== o.id) : (horasSel + Number(o.horas || 0) > livre + 0.01 ? (toast(`Passa das ${livre} h livres de ${pn(m.nome)} nesse dia`), s) : [...s, o.id]));
+  const toggle = (o: any) => setSel(s => s.includes(o.id) ? s.filter(x => x !== o.id)
+    : (horasSel + Number(o.horas || 0) > livre + 0.01 ? (toast(`Passa das ${livre} h livres de ${pn(m.nome)} nesse dia`), s) : [...s, o.id]));
 
   const executar = async (whats: boolean) => {
-    const os = (fila || []).filter(o => sel.includes(o.id));
-    if (!os.length) return;
-    if (!confirm(`${whats ? "Reservar e enviar WhatsApp" : "Agendar"} ${os.length} cliente(s) para ${m.nome} em ${br(dia)}, a partir das ${hora}?`)) return;
-    let h = hora; let ok = 0; const erros: string[] = [];
-    for (const o of os) {
-      setIndo(`${ok + erros.length + 1} de ${os.length} — ${o.cliente}`);
+    setConferir(false);
+    let ok = 0; const erros: string[] = [];
+    for (let i = 0; i < escolhidas.length; i++) {
+      const o = escolhidas[i];
+      setIndo(`${i + 1} de ${escolhidas.length} — ${o.cliente}`);
       try {
-        if (whats) await A.mtAgendarWhats(o.id, m.id, [dia], h, "Agenda dos montadores");
-        else await A.mtAgendar(o.id, m.id, [dia], h, false, "telefone", "Agenda dos montadores");
-        ok++; h = horaMais(h, Number(o.horas || 0));
+        if (whats) await A.mtAgendarWhats(o.id, m.id, [dia], horas[i], "Agenda dos montadores");
+        else await A.mtAgendar(o.id, m.id, [dia], horas[i], false, "telefone", "Agenda dos montadores");
+        ok++;
       } catch (e: any) { erros.push(o.cliente + ": " + e.message); }
     }
     setIndo("");
-    toast(`${ok} de ${os.length} ${whats ? "reservado(s) e enviado(s)" : "agendado(s)"} para ${pn(m.nome)}` + (erros.length ? " — " + erros[0] : ""));
-    setLivre(l => Math.max(0, l - (fila || []).filter(o => sel.includes(o.id)).reduce((s, o) => s + Number(o.horas || 0), 0)));
-    setSel([]); pronto(); if (!erros.length) fechar();
+    toast(`${ok} de ${escolhidas.length} ${whats ? "reservado(s) e enviado(s)" : "agendado(s)"} para ${pn(m.nome)}` + (erros.length ? " — " + erros[0] : ""));
+    setLivre(l => Math.max(0, l - horasSel));
+    setSel([]); f.recarregar(); pronto(); if (!erros.length) fechar();
   };
 
-  return createPortal(<div onClick={fechar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.5)", zIndex: 1200, display: "flex", justifyContent: "flex-end" }}>
-    <div onClick={e => e.stopPropagation()} style={{ width: "min(720px, 100%)", height: "100%", background: "#fff", display: "flex", flexDirection: "column", boxShadow: "-10px 0 40px rgba(0,0,0,.25)" }}>
+  return createPortal(<div onClick={fechar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.5)", zIndex: 1100, display: "flex", justifyContent: "flex-end" }}>
+    <div onClick={e => e.stopPropagation()} style={{ width: "min(980px, 100%)", height: "100%", background: "#fff", display: "flex", flexDirection: "column", boxShadow: "-10px 0 40px rgba(0,0,0,.25)" }}>
       <div style={{ padding: 16, borderBottom: "1px solid var(--line)" }}>
-        <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 10 }}>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 18, fontWeight: 900 }}>Agendar para {m.nome}</div>
             <div className="hint">{DSEM[new Date(dia + "T12:00").getDay()]} {br(dia)} · <b>{livre} h livres</b> · monta {MONTA[m.monta] || "os dois"}{(m.regioes || []).length ? " · 📍 " + m.regioes.join(", ").toLowerCase() : ""}</div>
@@ -199,32 +197,29 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
           </div>
           <button className="btn sm ghost" onClick={fechar}>✕</button>
         </div>
-        <div className="toolbar" style={{ marginTop: 10, marginBottom: 0 }}>
-          <div className="search" style={{ flex: 1 }}><input placeholder="cliente, O.S., bairro" value={q} onChange={e => setQ(e.target.value)} /></div>
-          <select value={cidade} onChange={e => setCidade(e.target.value)} style={{ maxWidth: 200 }}><option value="">📍 Todas as cidades</option>{cidades.map(c => <option key={c} value={c}>{c}</option>)}</select>
-        </div>
+        <FiltrosOS f={f} compacto />
+        <div className="hint">Mostrando só o que cabe nas {livre} h livres{regioes.length ? "; região dele primeiro" : ""}. <b>Bolinha</b> marca · <b>nome</b> abre a O.S.</div>
       </div>
       <div style={{ flex: 1, overflowY: "auto", padding: "8px 16px" }}>
-        {fila === null ? <div className="hint">Buscando a fila…</div> : !lista.length ? <div className="empty">Nenhum cliente da fila cabe em {livre} h para {pn(m.nome)}{cidade ? " em " + cidade : ""}.</div>
-          : lista.map(o => { const on = sel.includes(o.id); const reg = atende(o);
-            return <button type="button" key={o.id} onClick={() => toggle(o)} style={{ width: "100%", textAlign: "left", display: "flex", gap: 10, alignItems: "center", padding: "8px 10px", marginBottom: 6, cursor: "pointer",
-              borderRadius: 10, background: on ? "#eff6ff" : "#fff", border: "1.5px solid " + (on ? "#2563eb" : "var(--line)"), borderLeft: "5px solid " + (COR[o.classe] || "#94a3b8"), opacity: reg ? 1 : .6 }}>
-              <span style={{ width: 20, height: 20, flex: "0 0 20px", borderRadius: 999, border: "2px solid " + (on ? "#2563eb" : "#cbd5e1"), background: on ? "#2563eb" : "#fff", color: "#fff", fontSize: 12, fontWeight: 900, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{on ? "✓" : ""}</span>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: "block", fontWeight: 800 }}>{o.cliente} <small className="hint">O.S. {o.externo || o.id}</small></span>
-                <span style={{ display: "block", fontSize: 12, color: "var(--ink-faint)" }}>📍 {o.bairro || "—"}{o.cidade ? ", " + o.cidade : ""}{!reg ? " · fora das regiões dele" : ""} · {CLS[o.classe] || o.classe} · {o.idade} d parada</span>
-              </span>
-              <span style={{ textAlign: "right", fontSize: 12.5 }}><b>⏱ {o.horas} h</b><br /><span className="hint">{fmtMoeda(o.valor || 0)}</span></span>
-            </button>; })}
+        {f.carregando ? <div className="hint">Buscando a fila…</div> : !lista.length ? <div className="empty">Nenhum cliente da fila cabe em {livre} h para {pn(m.nome)} com esses filtros.</div>
+          : <ListaPorBairro lista={lista} sel={sel} onToggle={toggle} onAbrir={(o: any) => setFicha(o.id)} alturaMax="none" />}
       </div>
-      <div style={{ padding: 14, borderTop: "1px solid var(--line)", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <span><b>{sel.length}</b> selecionado(s) · <b>{horasSel} h</b> de {livre} h</span>
-        <span className="hint">começa às</span><input type="time" value={hora} onChange={e => setHora(e.target.value)} style={{ maxWidth: 110 }} />
-        <span style={{ flex: 1 }} />
-        {indo && <span className="hint">⏳ {indo}</span>}
-        <button className="btn primary" disabled={!sel.length || !!indo} onClick={() => executar(false)}>✅ Agendar</button>
-        {podeWhats && <button className="btn" disabled={!sel.length || !!indo} onClick={() => executar(true)} style={{ background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }}>📲 Reservar e enviar</button>}
+      <div style={{ padding: 14, borderTop: "1px solid var(--line)" }}>
+        {escolhidas.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+          {escolhidas.map((o, i) => <span key={o.id} style={{ fontSize: 12.5, padding: "3px 9px", borderRadius: 999, background: "#eff6ff", border: "1px solid #bfdbfe" }}>
+            <b>{horas[i]}</b> {pn(o.cliente)} · {o.horas} h</span>)}
+        </div>}
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <span><b>{sel.length}</b> selecionado(s) · <b>{horasSel} h</b> de {livre} h</span>
+          <span className="hint">1º começa às</span><input type="time" value={inicio} onChange={e => setInicio(e.target.value)} style={{ maxWidth: 110 }} />
+          <span style={{ flex: 1 }} />
+          {indo && <span className="hint">⏳ {indo}</span>}
+          <button className="btn primary" disabled={!sel.length || !!indo} onClick={() => setConferir(true)}>Conferir e agendar ({sel.length})</button>
+        </div>
       </div>
     </div>
+    {conferir && <ConfirmarAgendamentos podeWhats={podeWhats} fechar={() => setConferir(false)} confirmar={executar}
+      linhas={escolhidas.map((o, i) => ({ os: o.id, externo: o.externo, cliente: o.cliente, montador: m.nome, dia, hora: horas[i], horas: Number(o.horas || 0), bairro: [o.bairro, o.cidade].filter(Boolean).join(", "), valor: Number(o.valor || 0) }))} />}
+    {ficha !== null && <div onClick={e => e.stopPropagation()}><FichaOS os={ficha} fechar={() => setFicha(null)} mudou={() => { f.recarregar(); pronto(); }} /></div>}
   </div>, document.body);
 }
