@@ -101,6 +101,7 @@ export const A = {
   mtFicha: (os: number) => rpc<any>("mt_ficha", { p_os: os }),
   mtMontadorMonta: (montador: string, monta: "projetado" | "pronta" | "ambos") => rpc("mt_montador_monta", { p_montador: montador, p_monta: monta }),
   // regiões que o montador atende: "CURITIBA" (cidade inteira) ou "CURITIBA / BOQUEIRÃO" (só o bairro). Vazio = qualquer lugar.
+  mtRespostasWhats: (de?: string, ate?: string) => rpc<any[]>("mt_respostas_whats", { p_de: nz(de), p_ate: nz(ate) }),
   mtZonas: () => rpc<any[]>("mt_zonas", {}),
   mtZonasAtualizar: () => rpc("mt_zonas_atualizar", {}),
   mtRegioesSalvar: (montador: string, regioes: string[]) => rpc("mt_montador_regioes_salvar", { p_montador: montador, p_regioes: regioes }),

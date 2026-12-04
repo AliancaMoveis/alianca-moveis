@@ -58,6 +58,7 @@ export function MtFila() {
   const lista = lista0 === null ? null : lista0.filter((o: any) => passaDuracao(o.horas, dur));
   const [resumo, setResumo] = useState<any>(null);
   const [ficha, setFicha] = useState<number | null>(null);
+  const [respostas, setRespostas] = useState(false);
   const [sinc, setSinc] = useState("");
   // região: cidade → bairro (com quantas O.S. em cada, dentro da aba e da classe escolhidas)
   const [cidade, setCidade] = useState("");
@@ -118,8 +119,9 @@ export function MtFila() {
       <span className="chip">⚠️ Endereço a conferir <span className="n">{resumo.conflito || 0}</span></span>
       <span className="hint">espelho de {resumo.espelho ? fmtDateTime(resumo.espelho) : "—"}</span>
     </div>}
-    {Object.values(wres || {}).some((n: any) => Number(n) > 0) && <div className="chips" style={{ marginBottom: 10 }}>
+    {<div className="chips" style={{ marginBottom: 10 }}>
       <span className="hint" style={{ alignSelf: "center" }}>📲 WhatsApp:</span>
+      <button className="chip" style={{ color: "#15803d", fontWeight: 800, borderColor: "#86efac", background: "#f0fdf4" }} onClick={() => setRespostas(true)}>✅ Clientes que confirmaram</button>
       {([["etapa:aguardando", "📨 Data a confirmar", wres.aguardando, "#2563eb"], ["etapa:manual", "💬 Respondeu — atender", wres.manual, "#dc2626"], ["etapa:outra_data", "🔁 Pediu nova data", wres.outra_data, "#b45309"],
          ["etapa:sem_resposta", "⏳ Sem resposta", wres.sem_resposta, "#b45309"], ["etapa:ligar", "📞 Ligar para o cliente", wres.ligar, "#dc2626"]] as [string, string, number, string][])
         .filter(x => Number(x[2]) > 0).map(([k, nome, n, c]) =>
@@ -195,7 +197,66 @@ export function MtFila() {
 
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
     {msg && <ModalMtWhats o={msg} toast={toast} fechar={() => setMsg(null)} abrirTicket={() => { setFicha(msg.id); setMsg(null); }} mudou={carregar} />}
+    {respostas && <RespostasWhats toast={toast} fechar={() => setRespostas(false)} abrir={(os: number) => setFicha(os)} />}
   </section>;
+}
+
+/* Acompanhamento: o que os clientes responderam ao WhatsApp de agendamento (só para ver — não muda nada). */
+const RESP: Record<string, [string, string]> = { confirmou: ["✅ Confirmou", "#15803d"], outra_data: ["🔁 Pediu outra data", "#b45309"], nao_precisa: ["🚫 Não precisa de montagem", "#64748b"], outro: ["💬 Escreveu outra coisa", "#dc2626"] };
+function RespostasWhats({ toast, fechar, abrir }: any) {
+  const h = hoje();
+  const menos = (n: number) => { const d = new Date(h + "T12:00"); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+  const [de, setDe] = useState(menos(7));
+  const [ate, setAte] = useState(h);
+  const [tipo, setTipo] = useState("confirmou");
+  const [l, setL] = useState<any[] | null>(null);
+  useEffect(() => { setL(null); A.mtRespostasWhats(de, ate).then(r => setL(r || [])).catch((e: any) => { toast(e.message); setL([]); }); }, [de, ate]);
+  const cont = (k: string) => (l || []).filter(x => x.tipo === k).length;
+  const vis = (l || []).filter(x => !tipo || x.tipo === tipo);
+  const dias = (d: any) => (Array.isArray(d) ? d : []).map((x: string) => fmtDate(x)).join(", ");
+  return createPortal(<div onClick={fechar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.5)", zIndex: 1100, display: "flex", justifyContent: "flex-end" }}>
+    <div onClick={e => e.stopPropagation()} style={{ width: "min(900px, 100%)", height: "100%", background: "#fff", display: "flex", flexDirection: "column", boxShadow: "-10px 0 40px rgba(0,0,0,.25)" }}>
+      <div style={{ padding: 16, borderBottom: "1px solid var(--line)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ flex: 1, fontSize: 18, fontWeight: 900 }}>📲 Respostas dos clientes pelo WhatsApp</div>
+          <button className="btn sm ghost" onClick={fechar}>✕</button></div>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
+          <span className="hint">respondeu de</span><input type="date" value={de} onChange={e => setDe(e.target.value)} style={{ maxWidth: 150 }} />
+          <span className="hint">até</span><input type="date" value={ate} onChange={e => setAte(e.target.value)} style={{ maxWidth: 150 }} />
+          {([["Hoje", h], ["7 dias", menos(7)], ["30 dias", menos(30)]] as [string, string][]).map(([t, d]) =>
+            <button key={t} className={"btn sm" + (de === d && ate === h ? " primary" : " ghost")} onClick={() => { setDe(d); setAte(h); }}>{t}</button>)}
+        </div>
+        <div className="chips" style={{ marginTop: 8 }}>
+          {Object.entries(RESP).map(([k, [n, c]]) => <button key={k} className={"chip" + (tipo === k ? " on" : "")} style={{ color: tipo === k ? undefined : c, fontWeight: 700 }} onClick={() => setTipo(tipo === k ? "" : k)}>{n} <span className="n">{cont(k)}</span></button>)}
+        </div>
+      </div>
+      <div style={{ flex: 1, overflowY: "auto", padding: "8px 16px" }}>
+        {l === null ? <div className="hint">Carregando…</div> : !vis.length ? <div className="empty">Nenhuma resposta assim no período.</div>
+          : vis.map((x: any, i: number) => { const [n, c] = RESP[x.tipo] || [x.tipo, "#64748b"];
+            const marcado = x.etapa === "agendado";
+            return <div key={i} className="cli-row" style={{ borderLeft: "4px solid " + c, display: "block" }} onClick={() => abrir(x.os)}>
+              <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+                <b style={{ color: c }}>{n}</b>
+                <span className="nome" style={{ flex: 1 }}>{x.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {x.externo || x.os}{x.venda ? " · venda " + x.venda : ""}</small></span>
+                <span className="hint">{fmtDateTime(x.em)}</span></div>
+              <div className="meta">
+                {x.tipo === "confirmou" && marcado ? <>📅 <b>{dias(x.dias)}{x.hora ? " às " + x.hora : ""}</b> · 🧰 {x.montador || "—"}</>
+                  : x.oferta ? <>Oferecido: {dias(x.oferta.dias)} · 🧰 {x.oferta.montador || "—"}{x.oferta.por ? " · por " + x.oferta.por : ""}</> : null}
+                {x.bairro || x.cidade ? " · 📍 " + [x.bairro, x.cidade].filter(Boolean).join(" · ") : ""}
+                {x.texto && x.tipo !== "confirmou" ? <> · “{String(x.texto).slice(0, 120)}”</> : null}
+              </div>
+              <div className="meta" style={{ fontWeight: 700 }}>
+                {x.tipo === "confirmou" && (marcado
+                  ? (x.exact === "ok" ? <span style={{ color: "#15803d" }}>✓ agendado no Exact</span>
+                    : x.exact === "erro" ? <span style={{ color: "#dc2626" }}>✗ não foi para o Exact{x.exactErro ? ": " + String(x.exactErro).slice(0, 120) : ""}</span>
+                    : <span style={{ color: "#b45309" }}>⏳ enviando ao Exact</span>)
+                  : <span style={{ color: "#b45309" }}>situação hoje: {x.etapa === "a_agendar" ? "voltou para a fila" : x.etapa}</span>)}
+              </div>
+            </div>; })}
+      </div>
+      <div className="hint" style={{ padding: "8px 16px", borderTop: "1px solid var(--line)" }}>Só acompanhamento — clicar no cliente abre a O.S.</div>
+    </div>
+  </div>, document.body);
 }
 
 /* 📨 "Enviar mensagem" direto da fila, como no checklist: mostra as sugestões de dia × montador,
