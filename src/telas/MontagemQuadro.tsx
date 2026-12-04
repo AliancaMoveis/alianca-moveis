@@ -49,10 +49,15 @@ export function MtQuadro() {
 
   // clientes por montador e dia (o que o 360 marcou + o que está no calendário do Exact, sem repetir a O.S.)
   const itens = useMemo(() => {
-    const r: Record<string, { os: any; cliente: string; classe?: string; etapa?: string; bairro?: string }[]> = {};
+    const r: Record<string, { os: any; cliente: string; classe?: string; etapa?: string; bairro?: string; ini?: string; fim?: string }[]> = {};
+    const hm = (iso: any) => { if (!iso) return ""; const d = new Date(iso); return isNaN(+d) ? "" : d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/Sao_Paulo" }); };
+    const mais = (h: string, horas: number) => { if (!h) return ""; const [a, b] = h.split(":").map(Number); const t = a * 60 + b + Math.round(horas * 60); return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
     const add = (nome: string, dia: string, x: any) => { const k = norm(nome) + "|" + dia; const l = (r[k] = r[k] || []); if (!x.os || !l.some(y => String(y.os) === String(x.os))) l.push(x); };
-    ag360.forEach((a: any) => (a.dias || []).forEach((d: string) => add(a.montadorNome, d, { os: a.os, cliente: a.cliente, classe: a.classe, etapa: a.etapa, bairro: a.cidade })));
-    cal.forEach((e: any) => { for (let d = e.de; d && d <= e.ate; d = soma(d, 1)) if (d >= ini && d <= fim) add(e.montadorNome, d, { os: e.os, cliente: e.cliente || e.descricao || "—", classe: e.classe }); });
+    ag360.forEach((a: any) => (a.dias || []).forEach((d: string, i: number) => {
+      const h0 = i === 0 ? hm(a.inicio) : "08:00"; const dur = Math.min(Number(a.horas || 0) - (i ? 10 * i : 0), 10);
+      add(a.montadorNome, d, { os: a.os, cliente: a.cliente, classe: a.classe, etapa: a.etapa, bairro: a.cidade, ini: h0, fim: h0 ? mais(h0, Math.max(dur, 0.5)) : "" }); }));
+    cal.forEach((e: any) => { for (let d = e.de; d && d <= e.ate; d = soma(d, 1)) if (d >= ini && d <= fim)
+      add(e.montadorNome, d, { os: e.os, cliente: e.cliente || e.descricao || "—", classe: e.classe, ini: d === e.de ? hm(e.inicio) : "00:00", fim: d === e.ate ? hm(e.fim) : "23:59" }); });
     return r;
   }, [ag360, cal, ini]);
 
@@ -152,7 +157,9 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
   const f = useFiltrosOS({ tipoIni: "", classes, maxHoras: undefined, toast });
   const [sel, setSel] = useState<number[]>([]);
   const ocupado = Math.max(0, Number(m.horasDia || 10) - cel.livre);
-  const [inicio, setInicio] = useState(horaMais("08:00", ocupado));
+  // horários que ele já tem nesse dia (360 + Exact): os novos encaixam nos buracos, sem bater neles
+  const ocupados: [string, string][] = itensDia.filter((x: any) => x.ini && x.fim).map((x: any) => [x.ini, x.fim]);
+  const [inicio, setInicio] = useState(ocupados.length ? "08:00" : horaMais("08:00", ocupado));
   const [indo, setIndo] = useState("");
   const [podeWhats, setPodeWhats] = useState(false);
   const [ficha, setFicha] = useState<number | null>(null);
@@ -170,7 +177,7 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
   const lista = cabe;
   const escolhidas = (f.fila || []).filter(o => sel.includes(o.id));
   const horasSel = escolhidas.reduce((s, o) => s + Number(o.horas || 0), 0);
-  const horas = horarios(escolhidas.map(o => Number(o.horas || 0)), inicio);
+  const horas = horarios(escolhidas.map(o => Number(o.horas || 0)), inicio, ocupados);
 
   const toggle = (o: any) => setSel(s => s.includes(o.id) ? s.filter(x => x !== o.id)
     : (horasSel + Number(o.horas || 0) > livre + 0.01 ? (toast(`Passa das ${livre} h livres de ${pn(m.nome)} nesse dia`), s) : [...s, o.id]));
@@ -202,7 +209,7 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
             <div className="hint">{DSEM[new Date(dia + "T12:00").getDay()]} {br(dia)} · <b>{livre} h livres</b> · monta {MONTA[m.monta] || "os dois"}</div>
             <div style={{ fontSize: 12.5, marginTop: 4, color: temRegiao ? "#1d4ed8" : "#b45309", fontWeight: 700 }}>
               {temRegiao ? "📍 Atende: " + zonasTxt(m) : "📍 Sem região cadastrada no Exact (Regiões › Zonas) — mostrando todos os clientes"}</div>
-            {itensDia.length > 0 && <div className="hint">Já tem nesse dia: {itensDia.map((x: any) => String(x.cliente).split(" - ")[0]).join(", ")}</div>}
+            {itensDia.length > 0 && <div className="hint">Já tem nesse dia: {itensDia.map((x: any) => (x.ini && x.ini !== "00:00" ? x.ini + "–" + x.fim + " " : "") + String(x.cliente).split(" - ")[0]).join(", ")}</div>}
           </div>
           <button className="btn sm ghost" onClick={fechar}>✕</button>
         </div>

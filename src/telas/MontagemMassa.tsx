@@ -79,6 +79,22 @@ export function MtMassa() {
     catch (e: any) { toast(e.message); } finally { setIndo(""); }
   };
 
+  // o que os montadores já têm no período (360 + calendário do Exact): os horários novos não podem bater neles
+  const [ocup, setOcup] = useState<Record<string, [string, string][]>>({});
+  useEffect(() => {
+    if (!previa?.length) return;
+    const nm = (s: any) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    const hm = (iso: any) => { const d = new Date(iso); return isNaN(+d) ? "" : d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/Sao_Paulo" }); };
+    const mais = (h: string, horas: number) => { const [a, b] = h.split(":").map(Number); const t = Math.min(a * 60 + b + Math.round(horas * 60), 23 * 60 + 59); return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
+    const minhas = new Set(previa.map(x => x.os));
+    Promise.all([A.mtAgenda(de, ate, null).catch(() => []), A.mtCalendario(de, ate, null).catch(() => [])]).then(([ag, cal]: any) => {
+      const r: Record<string, [string, string][]> = {}; const vistos = new Set<string>();
+      const add = (nome: string, dia: string, a: string, b: string, os: any) => { const k = nm(nome) + "|" + dia; if (os && vistos.has(k + os)) return; vistos.add(k + os); if (a && b) (r[k] = r[k] || []).push([a, b]); };
+      (ag || []).forEach((x: any) => { if (minhas.has(x.os)) return; (x.dias || []).forEach((d: string, i: number) => { const h0 = i ? "08:00" : hm(x.inicio); if (h0) add(x.montadorNome, d, h0, mais(h0, Math.min(Math.max(Number(x.horas || 0) - 10 * i, 0.5), 10)), x.os); }); });
+      (cal || []).forEach((e: any) => { if (minhas.has(e.os)) return; for (let d = e.de; d && d <= e.ate; d = soma(d, 1)) add(e.montadorNome, d, d === e.de ? hm(e.inicio) : "00:00", d === e.ate ? hm(e.fim) : "23:59", e.os); });
+      setOcup(r);
+    });
+  }, [previa, de, ate]);
   // horários: em cada montador+dia, um cliente depois do outro a partir do 1º horário sugerido (pulando o almoço).
   // Recalcula sozinho quando você troca o montador ou o dia de uma linha.
   const ok = useMemo(() => {
@@ -89,10 +105,12 @@ export function MtMassa() {
     Object.values(g).forEach(grupo => {
       grupo.sort((a, b) => String(a.hora0 || a.hora).localeCompare(String(b.hora0 || b.hora)));
       const base = grupo.reduce((m, x) => String(x.hora0 || x.hora) < m ? String(x.hora0 || x.hora) : m, "23:59");
-      horarios(grupo.map(x => Number(x.horas || 0)), base).forEach((h, i) => { hora[grupo[i].os] = h; });
+      const nomeM = monts.find(m => m.id === grupo[0].montador)?.nome || grupo[0].montador_nome || "";
+      const oc = ocup[String(nomeM).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim() + "|" + grupo[0].dia] || [];
+      horarios(grupo.map(x => Number(x.horas || 0)), oc.length ? "08:00" : base, oc).forEach((h, i) => { hora[grupo[i].os] = h; });
     });
     return l.map(x => ({ ...x, hora: hora[x.os] || x.hora }));
-  }, [previa]);
+  }, [previa, ocup, monts]);
   const fora = (previa || []).filter(x => !x.ok);
   // dados da fila (valor ao montador, tipo) para a prévia em linha
   const porOS = useMemo(() => Object.fromEntries((fila || []).map(o => [o.id, o])), [fila]);

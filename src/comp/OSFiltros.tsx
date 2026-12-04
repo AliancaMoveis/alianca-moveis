@@ -151,13 +151,22 @@ export function ListaPorBairro({ lista, sel, onToggle, onBairro, onAbrir, altura
 const min = (h: string) => { const [a, b] = String(h || "08:00").split(":").map(Number); return (a || 0) * 60 + (b || 0); };
 const hhmm = (t: number) => String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0");
 export const periodo = (h: string) => min(h) < 12 * 60 ? "manhã" : "tarde";
-/** um cliente depois do outro, a partir de `inicio`; quem cairia no almoço (12h–13h) começa às 13h */
-export function horarios(horas: number[], inicio = "08:00"): string[] {
+/** um cliente depois do outro, a partir de `inicio`; quem cairia no almoço (12h–13h) começa às 13h.
+ *  `ocupados` = horários que o montador já tem no dia ([início, fim] em "HH:MM"): pula por cima deles
+ *  (o Exact recusa evento que conflita com outro do mesmo montador). */
+export function horarios(horas: number[], inicio = "08:00", ocupados: [string, string][] = []): string[] {
+  const occ = ocupados.map(([a, b]) => [min(a), min(b)] as [number, number]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
   let t = min(inicio); const out: string[] = [];
   for (const h of horas) {
-    if (t >= 12 * 60 && t < 13 * 60) t = 13 * 60;
+    const dur = Math.max(30, Math.round(Number(h || 0) * 60));
+    for (let i = 0; i < 20; i++) {
+      if (t >= 12 * 60 && t < 13 * 60) t = 13 * 60;
+      const bate = occ.find(([a, b]) => t < b && t + dur > a);
+      if (!bate) break;
+      t = bate[1];
+    }
     out.push(hhmm(t));
-    t += Math.round(Number(h || 0) * 60);
+    t += dur;
   }
   return out;
 }
