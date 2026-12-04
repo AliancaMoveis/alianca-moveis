@@ -5,7 +5,7 @@
 //   importar  POST /clients/import { document }    (traz o cliente do Tático para o Exact — cria mais um cadastro)
 //   criar     POST /ticket/assemble/single { clientId, type, value, notes, priority, priorityReason }
 //   depois    GET  /ticket/assemble/{id} → _mt_os_aplicar: o ticket já aparece na fila do 360
-// (cópia do que está publicado no Supabase, versão 2)
+// (cópia do que está publicado no Supabase, versão 5 — + ação "zonas": regiões do Exact, só leitura)
 import { createClient } from "npm:@supabase/supabase-js@2";
 const API = "https://alianca-api.ddnsking.com/api";
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
@@ -83,6 +83,14 @@ Deno.serve(async (req) => {
       const st = /^\d+$/.test(String(depois?.status)) ? (ETAPA[Number(depois.status)] || String(depois.status)) : String(depois?.status);
       await sb.from("exact_log").insert({ tipo: "mt-reabrir", ok: st === "ASSEMBLE_PENDING_SCHEDULE", detalhe: JSON.stringify({ os, antes: antes?.status, depois: depois?.status, por: b.por || "" }) });
       return json({ ok: st === "ASSEMBLE_PENDING_SCHEDULE", antes: antes?.status, depois: st });
+    }
+    // leitura: regiões (zonas) do Exact com os usuários (montadores), municípios e bairros de cada uma
+    if (b.acao === "zonas") {
+      const [zonas, munis, bairros] = await Promise.all([
+        exact(token, "GET", "/routing-zones?includeInactive=true"),
+        exact(token, "GET", "/municipalities").catch(() => []),
+        exact(token, "GET", "/neighborhoods").catch(() => [])]);
+      return json({ ok: true, zonas, munis, bairros });
     }
     // assistência com peça: só LEITURA — situação do pedido de peça, dono (montador) e a O.S. de origem.
     // Sem dados pessoais do cliente: devolve chaves, status, datas, nomes de produto e de montador.
