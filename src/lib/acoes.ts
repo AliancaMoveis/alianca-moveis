@@ -101,6 +101,8 @@ export const A = {
   mtFicha: (os: number) => rpc<any>("mt_ficha", { p_os: os }),
   mtMontadorMonta: (montador: string, monta: "projetado" | "pronta" | "ambos") => rpc("mt_montador_monta", { p_montador: montador, p_monta: monta }),
   // regiões que o montador atende: "CURITIBA" (cidade inteira) ou "CURITIBA / BOQUEIRÃO" (só o bairro). Vazio = qualquer lugar.
+  mtZonas: () => rpc<any[]>("mt_zonas", {}),
+  mtZonasAtualizar: () => rpc("mt_zonas_atualizar", {}),
   mtRegioesSalvar: (montador: string, regioes: string[]) => rpc("mt_montador_regioes_salvar", { p_montador: montador, p_regioes: regioes }),
   /** texto do WhatsApp já preenchido — só para ver; nada é enviado enquanto a Kommo não for ligada */
   mtModelo: (os: number, qual = "agendamento") => rpc<string>("mt_modelo", { p_os: os, p_qual: qual }),

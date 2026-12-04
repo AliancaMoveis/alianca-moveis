@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { FichaOS } from "./MontagemAgendar";
-import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios } from "../comp/OSFiltros";
+import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, atendeRegiao, zonasTxt } from "../comp/OSFiltros";
 
 const iso = (d: Date) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const soma = (s: string, n: number) => { const d = new Date(s + "T12:00"); d.setDate(d.getDate() + n); return iso(d); };
@@ -57,7 +57,7 @@ export function MtQuadro() {
   }, [ag360, cal, ini]);
 
   const linhas = useMemo(() => {
-    const l = monts.filter(m => (!linha || m.monta === linha || m.monta === "ambos") && (!q.trim() || norm(m.nome).includes(norm(q)) || (m.regioes || []).some((r: string) => norm(r).includes(norm(q)))))
+    const l = monts.filter(m => (!linha || m.monta === linha || m.monta === "ambos") && (!q.trim() || norm(m.nome).includes(norm(q)) || (m.zonas || []).some((r: string) => norm(r).includes(norm(q)))))
       .map(m => {
         const L = livre?.[m.id]; const cap = Number(L?.cap || m.horasDia || 10);
         const cels = dias.map(d => { const v = L?.dias?.[d] || [0, false, false]; return { dia: d, livre: Number(v[0]) || 0, trabalha: !!v[1], bloq: !!v[2], itens: itens[norm(m.nome) + "|" + d] || [] }; });
@@ -107,7 +107,8 @@ export function MtQuadro() {
           <td style={{ position: "sticky", left: 0, background: "#fff", zIndex: 1, padding: "6px 10px", borderTop: "1px solid var(--line-soft)", verticalAlign: "top" }}>
             <div style={{ fontWeight: 800 }}>{m.nome}</div>
             <div className="hint" style={{ fontSize: 11 }}>{MONTA[m.monta] || "os dois"} · {cap} h/dia</div>
-            {(m.regioes || []).length > 0 && <div style={{ fontSize: 11, color: "#1d4ed8" }}>📍 {(m.regioes as string[]).join(", ").toLowerCase()}</div>}
+            {(m.zonas || []).length > 0 ? <div style={{ fontSize: 11, color: "#1d4ed8", maxWidth: 220 }} title={(m.zonas || []).join("\n")}>📍 {zonasTxt(m)}</div>
+              : <div className="hint" style={{ fontSize: 11 }}>📍 sem região no Exact</div>}
             {diasVazios > 0 && <div style={{ fontSize: 11, fontWeight: 800, color: "#dc2626" }}>{diasVazios} dia(s) sem montagem</div>}
           </td>
           {cels.map(c => {
@@ -135,7 +136,7 @@ export function MtQuadro() {
       </table>
     </div>}
     <div className="hint" style={{ marginTop: 8 }}>Listrado = folga do montador · ⏳ = aguardando o cliente confirmar pelo WhatsApp · cores: roxo projetado, verde linha pronta.
-      Capacidade, dias de trabalho, linha e regiões de cada um ficam em <b>Montadores e capacidade</b>.</div>
+      Capacidade, dias de trabalho e linha de cada um ficam em <b>Montadores e capacidade</b>; as regiões vêm do Exact (Regiões › Zonas).</div>
 
     {cel && <PainelAgendar cel={cel} itensDia={itens[norm(cel.m.nome) + "|" + cel.dia] || []} fechar={() => setCel(null)} pronto={() => { carregar(); }} toast={toast} />}
   </section>;
@@ -159,9 +160,12 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
   useEffect(() => { A.mtPodeWhats().then(v => setPodeWhats(!!v)).catch(() => {}); }, []);
 
   // região do montador primeiro, depois quem está mais tempo parado (a ordem da fila)
-  const regioes: string[] = (m.regioes || []).map(norm);
-  const atende = (o: any) => !regioes.length || regioes.includes(norm(o.cidade)) || regioes.includes(norm(o.cidade) + " / " + norm(o.bairro));
-  const lista = [...f.lista].filter(o => Number(o.horas || 0) <= livre + 0.01).sort((a, b) => Number(atende(b)) - Number(atende(a)));
+  const temRegiao = (m.regioes || []).length > 0;
+  const cabe = [...f.lista].filter(o => Number(o.horas || 0) <= livre + 0.01);
+  const naRegiao = temRegiao ? cabe.filter(o => (atendeRegiao(m, o) || 0) > 0) : cabe;
+  const foraRegiao = temRegiao ? cabe.filter(o => !atendeRegiao(m, o)) : [];
+  const [verFora, setVerFora] = useState(false);
+  const lista = cabe;
   const escolhidas = (f.fila || []).filter(o => sel.includes(o.id));
   const horasSel = escolhidas.reduce((s, o) => s + Number(o.horas || 0), 0);
   const horas = horarios(escolhidas.map(o => Number(o.horas || 0)), inicio);
@@ -193,17 +197,27 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
         <div style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 10 }}>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 18, fontWeight: 900 }}>Agendar para {m.nome}</div>
-            <div className="hint">{DSEM[new Date(dia + "T12:00").getDay()]} {br(dia)} · <b>{livre} h livres</b> · monta {MONTA[m.monta] || "os dois"}{(m.regioes || []).length ? " · 📍 " + m.regioes.join(", ").toLowerCase() : ""}</div>
+            <div className="hint">{DSEM[new Date(dia + "T12:00").getDay()]} {br(dia)} · <b>{livre} h livres</b> · monta {MONTA[m.monta] || "os dois"}</div>
+            <div style={{ fontSize: 12.5, marginTop: 4, color: temRegiao ? "#1d4ed8" : "#b45309", fontWeight: 700 }}>
+              {temRegiao ? "📍 Atende: " + zonasTxt(m) : "📍 Sem região cadastrada no Exact (Regiões › Zonas) — mostrando todos os clientes"}</div>
             {itensDia.length > 0 && <div className="hint">Já tem nesse dia: {itensDia.map((x: any) => String(x.cliente).split(" - ")[0]).join(", ")}</div>}
           </div>
           <button className="btn sm ghost" onClick={fechar}>✕</button>
         </div>
         <FiltrosOS f={f} compacto />
-        <div className="hint">Mostrando só o que cabe nas {livre} h livres{regioes.length ? "; região dele primeiro" : ""}. <b>Bolinha</b> marca · <b>nome</b> abre a O.S.</div>
+        <div className="hint">Mostrando só o que cabe nas {livre} h livres{temRegiao ? "; primeiro os clientes da região dele" : ""}. <b>Bolinha</b> marca · <b>nome</b> abre a O.S.</div>
       </div>
       <div style={{ flex: 1, overflowY: "auto", padding: "8px 16px" }}>
         {f.carregando ? <div className="hint">Buscando a fila…</div> : !lista.length ? <div className="empty">Nenhum cliente da fila cabe em {livre} h para {pn(m.nome)} com esses filtros.</div>
-          : <ListaPorBairro lista={lista} sel={sel} onToggle={toggle} onAbrir={(o: any) => setFicha(o.id)} alturaMax="none" />}
+          : <>
+            {temRegiao && <div style={{ fontWeight: 900, fontSize: 15, color: "#1d4ed8", margin: "6px 0" }}>📍 Na região de {pn(m.nome)} · {naRegiao.length}</div>}
+            {naRegiao.length ? <ListaPorBairro lista={naRegiao} sel={sel} onToggle={toggle} onAbrir={(o: any) => setFicha(o.id)} alturaMax="none" />
+              : <div className="hint" style={{ marginBottom: 10 }}>Nenhum cliente da região dele cabe nesse dia com esses filtros.</div>}
+            {foraRegiao.length > 0 && <div style={{ marginTop: 14, paddingTop: 10, borderTop: "2px dashed var(--line)" }}>
+              <button type="button" className="btn sm ghost" onClick={() => setVerFora(v => !v)}>{verFora ? "▲ esconder" : "▼ ver"} os {foraRegiao.length} de fora da região dele</button>
+              {verFora && <div style={{ marginTop: 8, opacity: .85 }}><ListaPorBairro lista={foraRegiao} sel={sel} onToggle={toggle} onAbrir={(o: any) => setFicha(o.id)} alturaMax="none" /></div>}
+            </div>}
+          </>}
       </div>
       <div style={{ padding: 14, borderTop: "1px solid var(--line)" }}>
         {escolhidas.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>

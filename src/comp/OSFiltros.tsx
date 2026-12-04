@@ -17,6 +17,17 @@ const DSEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 export const brDia = (s: string) => s ? DSEM[new Date(s + "T12:00").getDay()] + " " + s.slice(8, 10) + "/" + s.slice(5, 7) : "";
 const norm = (s: any) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
+// Região do montador (zonas do Exact, em Regiões › Zonas): m.regioes vem como "CIDADE" ou "CIDADE / BAIRRO".
+// 2 = atende o bairro/cidade do cliente · 1 = atende a cidade (cliente sem bairro) · 0 = fora · null = sem região cadastrada
+export const atendeRegiao = (m: any, o: any): number | null => {
+  const r: string[] = (m?.regioes || []).map(norm);
+  if (!r.length) return null;
+  const c = norm(o?.cidade), b = norm(o?.bairro);
+  if (r.includes(c) || (b && r.includes(c + " / " + b))) return 2;
+  if (!b && r.some(x => x.startsWith(c + " / "))) return 1;
+  return 0;
+};
+export const zonasTxt = (m: any) => (m?.zonas || []).map((z: string) => z.replace(/\s*\|\s*/g, " · ").toLowerCase().replace(/(^|\s)\S/g, (x: string) => x.toUpperCase())).join(", ");
 export const DURACOES: [string, string][] = [["", "Qualquer duração"], ["2", "⏱ até 2 h"], ["4", "⏱ até 4 h"], ["8", "⏱ até 8 h"], ["10", "⏱ até 10 h"], ["+10", "⏱ mais de 10 h"]];
 export const passaDuracao = (horas: any, dur: string) => {
   const h = Number(horas || 0);

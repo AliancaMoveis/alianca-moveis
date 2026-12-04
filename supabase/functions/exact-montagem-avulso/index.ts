@@ -5,7 +5,7 @@
 //   importar  POST /clients/import { document }    (traz o cliente do Tático para o Exact — cria mais um cadastro)
 //   criar     POST /ticket/assemble/single { clientId, type, value, notes, priority, priorityReason }
 //   depois    GET  /ticket/assemble/{id} → _mt_os_aplicar: o ticket já aparece na fila do 360
-// (cópia do que está publicado no Supabase, versão 5 — + ação "zonas": regiões do Exact, só leitura)
+// (cópia do que está publicado no Supabase, versão 6 — + ação "zonas": lê as regiões do Exact e grava em mt_exact_zona)
 import { createClient } from "npm:@supabase/supabase-js@2";
 const API = "https://alianca-api.ddnsking.com/api";
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
@@ -85,12 +85,20 @@ Deno.serve(async (req) => {
       return json({ ok: st === "ASSEMBLE_PENDING_SCHEDULE", antes: antes?.status, depois: st });
     }
     // leitura: regiões (zonas) do Exact com os usuários (montadores), municípios e bairros de cada uma
+    // (Regiões › Zonas do Exact). Grava no 360 (mt_exact_zona) só id, nome, municípios, bairros e id+nome dos
+    // usuários — o Exact devolve o cadastro inteiro de cada usuário (inclusive o hash da senha): nada disso sai daqui.
     if (b.acao === "zonas") {
-      const [zonas, munis, bairros] = await Promise.all([
-        exact(token, "GET", "/routing-zones?includeInactive=true"),
-        exact(token, "GET", "/municipalities").catch(() => []),
-        exact(token, "GET", "/neighborhoods").catch(() => [])]);
-      return json({ ok: true, zonas, munis, bairros });
+      const bruto: any[] = lista(await exact(token, "GET", "/routing-zones?includeInactive=true"));
+      const zonas = bruto.map((z: any) => ({ id: z?.id, name: z?.name, type: z?.type, active: z?.active,
+        users: (z?.users || []).map((u: any) => ({ id: u?.id, fullName: u?.fullName })),
+        municipalities: (z?.municipalities || []).map((m: any) => ({ name: m?.name ?? m?.municipality?.name })),
+        neighborhoods: (z?.neighborhoods || []).map((n: any) => ({ name: n?.name ?? n?.neighborhood?.name })) }))
+        .filter((z: any) => z.id && z.type === "ASSEMBLE");
+      if (!zonas.length) throw new Error("o Exact não devolveu nenhuma zona de montagem");
+      const { data: n, error } = await sb.rpc("_mt_zonas_aplicar", { p: zonas });
+      if (error) throw new Error(error.message);
+      await sb.from("exact_log").insert({ tipo: "mt-zonas", ok: true, detalhe: JSON.stringify({ zonas: zonas.length, por: b.por || "" }) });
+      return json({ ok: true, zonas: n });
     }
     // assistência com peça: só LEITURA — situação do pedido de peça, dono (montador) e a O.S. de origem.
     // Sem dados pessoais do cliente: devolve chaves, status, datas, nomes de produto e de montador.
