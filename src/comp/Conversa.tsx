@@ -37,8 +37,10 @@ function quandoFecha(fechaEm: string | null): string {
   return mesmoDia ? `hoje às ${hh}` : `amanhã às ${hh}`;
 }
 
-export function Conversa({ c, onFechar, onModelo, onJanela }:
-  { c: any; onFechar: () => void; onModelo?: () => void; onJanela?: (j: { aberta: boolean; fechaEm: string | null }) => void }) {
+export function Conversa({ c, onFechar, onModelo, onJanela, ler, mandar, rodapeFechada }:
+  { c: any; onFechar: () => void; onModelo?: () => void; onJanela?: (j: { aberta: boolean; fechaEm: string | null }) => void;
+    /** montagem: lê e envia pelas funções dela (número da montagem) em vez das do checklist */
+    ler?: () => Promise<any>; mandar?: (texto: string) => Promise<void>; rodapeFechada?: string }) {
   const { R, toast, recarregar } = useApp() as any;
   const [v, setV] = useState<any>(null);
   const [erro, setErro] = useState("");
@@ -56,7 +58,7 @@ export function Conversa({ c, onFechar, onModelo, onJanela }:
 
   const carregar = async () => {
     try {
-      const d = await A.ckConversa(c.id);
+      const d = await (ler ? ler() : A.ckConversa(c.id));
       setV(d); setErro("");
       // devolve o estado REAL da janela para quem abriu o painel, para o botão não ficar
       // laranja do lado de um painel que diz "janela aberta"
@@ -78,7 +80,8 @@ export function Conversa({ c, onFechar, onModelo, onJanela }:
     if (!t) return;
     setEnviando(true);
     try {
-      await A.kommoMensagem({
+      if (mandar) await mandar(t);
+      else await A.kommoMensagem({
         chamado: c.id, cliente: c.cliente, telefone: c.telefone, pedido: c.pedido || null,
         texto: t, por: R.me()?.nome || "", assunto: "conversa",
       });
@@ -99,8 +102,8 @@ export function Conversa({ c, onFechar, onModelo, onJanela }:
       <div className="as-topo">
         <div className="as-av">💬</div>
         <div className="as-tt">
-          <b style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.cliente}</b>
-          <span>{c.pedido ? "Venda " + c.pedido + " · " : ""}{c.telefone || "sem telefone"}</span>
+          <b style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v?.cliente || c.cliente}</b>
+          <span>{(v?.pedido || c.pedido) ? "Venda " + (v?.pedido || c.pedido) + " · " : ""}{v?.telefone || c.telefone || "sem telefone"}</span>
         </div>
         <button className="as-ic" onClick={alternarTamanho}
           title={grande ? "Voltar ao tamanho normal" : "Maximizar a conversa"}
@@ -119,6 +122,10 @@ export function Conversa({ c, onFechar, onModelo, onJanela }:
           : "🔴 Janela fechada — o WhatsApp só entrega modelo aprovado"}
       </div>
 
+      {v?.ofertas?.length > 0 && <div style={{ padding: "7px 12px", fontSize: 12.5, background: "#FFF7E6", borderBottom: "1px solid #E4E2DB", color: "#7A4B00" }}>
+        <b>📅 Datas já oferecidas</b> (não repita):{" "}
+        {v.ofertas.map((o: any, i: number) => <span key={i}>{i ? " · " : ""}<b>{(o.dias || []).map((d: string) => d.slice(8, 10) + "/" + d.slice(5, 7)).join(", ")}</b> com {String(o.montador || "").split(" ")[0]}{o.por ? " (" + String(o.por).split(" ")[0] + ")" : ""}</span>)}
+      </div>}
       <div className="as-msgs">
         {erro && <div className="as-txt" style={{ color: "#8A2E13" }}>{erro}</div>}
         {v && !v.mensagens.length && <div className="as-txt">Nenhuma mensagem registrada com este cliente ainda.</div>}
@@ -168,7 +175,7 @@ export function Conversa({ c, onFechar, onModelo, onJanela }:
           {v?.janela?.ultimaDoCliente
             ? `O cliente não escreve desde ${hhmm(v.janela.ultimaDoCliente)}.`
             : "Este cliente ainda não respondeu nenhuma mensagem."}
-          {onModelo
+          {rodapeFechada ? " " + rodapeFechada : onModelo
             ? <> Para falar com ele agora, use um modelo aprovado:
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
                   <button className="btn sm" onClick={() => { onFechar(); onModelo(); }}>📅 Enviar nova data</button>

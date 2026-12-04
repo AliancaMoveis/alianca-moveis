@@ -123,8 +123,9 @@ export function MtQuadro() {
                 : <>
                   <div style={{ height: 5, borderRadius: 999, background: "#e2e8f0", marginBottom: 4 }}>
                     <div style={{ height: "100%", width: Math.min(100, Math.round((cap - c.livre) / cap * 100)) + "%", borderRadius: 999, background: c.livre <= 0 ? "#16a34a" : "#f59e0b" }} /></div>
-                  {c.itens.map((x, i) => <div key={i} style={{ fontSize: 11.5, padding: "2px 5px", marginBottom: 2, borderRadius: 5, background: "#fff", borderLeft: "3px solid " + (COR[x.classe || ""] || "#94a3b8"), whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 150 }}
-                    title={x.cliente}>{x.etapa === "aguardando" ? "⏳ " : ""}{String(x.cliente).split(" - ")[0]}</div>)}
+                  {c.itens.map((x, i) => <div key={i} style={{ fontSize: 11.5, padding: "2px 5px", marginBottom: 2, borderRadius: 5, background: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 150,
+                    ...(x.etapa === "aguardando" ? { border: "1.5px dashed " + (COR[x.classe || ""] || "#94a3b8"), color: COR[x.classe || ""] || "#475569" } : { borderLeft: "3px solid " + (COR[x.classe || ""] || "#94a3b8") }) }}
+                    title={x.etapa === "aguardando" ? "⏳ aguardando o cliente confirmar pelo WhatsApp — " + x.cliente : x.cliente}>{x.etapa === "aguardando" ? "⏳ " : ""}{String(x.cliente).split(" - ")[0]}</div>)}
                   {vazio ? <div style={{ fontWeight: 900, color: "#dc2626", fontSize: 12 }}>SEM MONTAGEM{!passado && <div style={{ fontWeight: 700, fontSize: 11 }}>＋ agendar ({c.livre} h)</div>}</div>
                     : c.livre >= 0.5 ? <div style={{ fontSize: 11, fontWeight: 800, color: "#b45309" }}>{c.livre} h livres{!passado && " · ＋"}</div>
                     : <div style={{ fontSize: 11, fontWeight: 800, color: "#15803d" }}>cheio</div>}

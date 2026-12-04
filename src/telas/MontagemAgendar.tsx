@@ -14,6 +14,7 @@
 // Cores, como ficou definido: projetado = roxo, linha pronta = verde.
 import { createPortal } from "react-dom";
 import { DURACOES, passaDuracao } from "../comp/OSFiltros";
+import { Conversa } from "../comp/Conversa";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
@@ -182,6 +183,9 @@ export function MtFila() {
               <div className="meta">{TIPO[o.tipo] || o.tipo} · ⏱ {o.horas} h{Number(o.horas) > 10 ? " (mais de um dia)" : ""} · 💰 {fmtMoeda(o.valor)} ao montador{o.indisponivel ? " · 🚫 indisponível no Exact" : ""}</div>
             </div>
             <div className="dir"><SeloClasse c={o.classe} /><div className="venda">{o.tel1 ? fmtTel(o.tel1) : ""}</div>
+              {o.ultima_oferta && ["outra_data", "sem_resposta", "ligar", "manual", "a_agendar"].includes(o.etapa || "a_agendar") && <div className="hint" style={{ fontSize: 11.5, marginTop: 4, color: "#92400e" }}
+                title="última data oferecida pelo WhatsApp — não repita">já oferecido: <b>{(o.ultima_oferta.dias || []).map((d: string) => d.slice(8, 10) + "/" + d.slice(5, 7)).join(", ")}</b> com {String(o.ultima_oferta.montador || "").split(" ")[0]}{o.ofertas > 1 ? " · " + o.ofertas + " ofertas" : ""}</div>}
+              {podeWhats && (o.ofertas > 0 || o.resposta_em) && <div style={{ marginTop: 6 }} onClick={e => e.stopPropagation()}><BotaoConversaMt os={o.id} cliente={o.cliente} respostaEm={o.resposta_em} rotulo="💬 Conversa" /></div>}
               {podeWhats && Number(o.horas) <= 10 && ["a_agendar", "outra_data", "sem_resposta", "ligar", "manual", "", null, undefined].includes(o.etapa) &&
                 <button className="btn sm" style={{ marginTop: 6, background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }}
                   onClick={e => { e.stopPropagation(); setMsg(o); }}>📨 Enviar mensagem</button>}</div>
@@ -1010,15 +1014,18 @@ export function MtCalendario() {
     const c = corEv(e);
     const clicavel = e.ficha && e.os;
     const arrasta = !!clicavel && e.est !== "finalizada" && e.est !== "andamento" && !movendo;
+    // aguardando o cliente confirmar pelo WhatsApp: pontilhado e com ampulheta, como na agenda do checklist
+    const agu = e.etapa === "aguardando";
+    const vazado = e.origem === "360" || agu;
     return <div onClick={ev => { ev.stopPropagation(); if (clicavel) setFicha(Number(e.os)); }}
       draggable={arrasta} onDragStart={ev => { ev.stopPropagation(); ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", String(e.os)); setArrastando(e); }}
       onDragEnd={() => { setArrastando(null); setAlvo(""); }}
-      title={`${e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 em andamento · " : ""}${e.estHora ? e.estHora + "\n" : ""}${e.montador}\n${e.titulo}${e.hora ? "\n" + e.hora : ""}${e.total > 1 ? "\ndia " + e.n + " de " + e.total : ""}${e.origem === "360" ? "\nagendado no 360 (ainda não está no Exact)" : ""}${!clicavel && e.os ? "\n(esta O.S. não está na fila do 360)" : ""}`}
+      title={`${e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 em andamento · " : ""}${e.estHora ? e.estHora + "\n" : ""}${e.montador}\n${e.titulo}${e.hora ? "\n" + e.hora : ""}${e.total > 1 ? "\ndia " + e.n + " de " + e.total : ""}${e.etapa === "aguardando" ? "\n⏳ aguardando o cliente confirmar pelo WhatsApp" : e.origem === "360" ? "\nagendado no 360 (ainda não está no Exact)" : ""}${!clicavel && e.os ? "\n(esta O.S. não está na fila do 360)" : ""}`}
       style={{ cursor: arrasta ? "grab" : clicavel ? "pointer" : "default", borderRadius: 7, padding: compacto ? "2px 6px" : "5px 8px", marginBottom: 4, fontSize: compacto ? 11.5 : 12.5, lineHeight: 1.25,
-        background: e.origem === "360" ? "#fff" : c.bg, color: e.origem === "360" ? c.borda : c.fg, border: (e.origem === "360" ? "2px dashed " : "1px solid ") + c.borda,
+        background: vazado ? "#fff" : c.bg, color: vazado ? c.borda : c.fg, border: (vazado ? "2px dashed " : "1px solid ") + c.borda,
         outline: e.est === "andamento" ? "3px solid #f59e0b" : undefined, outlineOffset: e.est === "andamento" ? 1 : undefined, opacity: e.est === "finalizada" ? .6 : 1,
         whiteSpace: compacto ? "nowrap" : undefined, overflow: "hidden", textOverflow: "ellipsis" }}>
-      {e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 " : ""}{e.origem === "360" && <b>360 · </b>}<b>{e.montador.split(" ")[0]}</b> · {e.cliente.split(" - ")[0]}{e.total > 1 && <b> · {e.n}/{e.total}</b>}
+      {agu ? "⏳ " : ""}{e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 " : ""}{e.origem === "360" && !agu && <b>360 · </b>}<b>{e.montador.split(" ")[0]}</b> · {e.cliente.split(" - ")[0]}{e.total > 1 && <b> · {e.n}/{e.total}</b>}
       {!compacto && e.hora ? <span style={{ opacity: .85 }}> · {e.hora}</span> : null}
       {!compacto && e.origem === "360" && e.etapa ? <span style={{ opacity: .85 }}> · {ETAPA[e.etapa] || e.etapa}</span> : null}
     </div>;
@@ -1094,10 +1101,10 @@ export function MtCalendario() {
           <div style={{ fontWeight: 900, padding: "6px 2px", borderBottom: "2px solid var(--line)", color: d === hojeIso ? "var(--st-concluida)" : undefined }}>
             {d === hojeIso ? "Hoje · " : ""}{NOME_DIA[dataDe(d).getDay()]}, {fmtDate(d)} <span className="pill">{porDia[d].length}</span></div>
           {porDia[d].map(e => { const c = corEv(e); const clicavel = e.ficha && e.os;
-            return <div key={e.key} className="cli-row" onClick={() => clicavel && setFicha(Number(e.os))} style={{ cursor: clicavel ? "pointer" : "default", borderLeft: "5px " + (e.origem === "360" ? "dashed " : "solid ") + c.borda, opacity: e.est === "finalizada" ? .65 : 1 }}>
+            return <div key={e.key} className="cli-row" onClick={() => clicavel && setFicha(Number(e.os))} style={{ cursor: clicavel ? "pointer" : "default", borderLeft: "5px " + (e.origem === "360" || e.etapa === "aguardando" ? "dashed " : "solid ") + c.borda, opacity: e.est === "finalizada" ? .65 : 1 }}>
               <div style={{ minWidth: 92, fontWeight: 800 }}>{e.hora || "dia todo"}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="nome">{e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 " : ""}{e.cliente.split(" - ")[0]} {e.os ? <small style={{ color: "var(--ink-faint)" }}>O.S. {e.os}</small> : null}{e.total > 1 ? <b> · dia {e.n}/{e.total}</b> : null}</div>
+                <div className="nome">{e.etapa === "aguardando" ? "⏳ " : ""}{e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 " : ""}{e.cliente.split(" - ")[0]} {e.os ? <small style={{ color: "var(--ink-faint)" }}>O.S. {e.os}</small> : null}{e.total > 1 ? <b> · dia {e.n}/{e.total}</b> : null}</div>
                 <div className="meta">🧰 {e.montador}{e.semOS ? " · aviso sem O.S." : ""}{e.origem === "360" ? " · agendado no 360 (aguardando o Exact)" : ""}{e.estHora ? " · " + e.estHora : ""}</div>
               </div>
             </div>; })}
@@ -1624,14 +1631,48 @@ function WhatsPainel({ os, toast, mudou }: { os: number; toast: (m: string) => v
       {w.kommo === "falhou" && <span style={{ color: "#dc2626", fontWeight: 700 }}>· não enviado: {w.kommo_erro}</span>}
       {w.kommo === "enviando" && <span className="hint">· enviando…</span>}
     </div>
-    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
       {ok(w.cliente_ok, "Confirmado pelo cliente")}{ok(w.montador_ok, "Confirmado pelo montador")}
+      <span style={{ flex: 1 }} />
+      <BotaoConversaMt os={os} cliente={w.cliente || ""} respostaEm={w.resposta_em} />
     </div>
+    <OfertasFeitas os={os} />
     {w.etapa === "aguardando" && w.prazo && <div className="hint" style={{ marginTop: 6 }}>Mensagem enviada {quando(w.enviado_em)} · se não responder até {quando(w.prazo)}, a data é liberada e o cliente é avisado.</div>}
     {w.resposta && <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: "#f8fafc", border: "1px solid var(--line)" }}>💬 <b>Cliente:</b> “{w.resposta}” <span className="hint">{quando(w.resposta_em)}</span></div>}
     {["manual", "ligar", "sem_resposta", "outra_data"].includes(w.etapa) && <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
       {w.etapa === "manual" && w.proposta && <button className="btn sm primary" onClick={() => atender("confirmar")}>✅ Combinei com o cliente — confirmar a data reservada</button>}
       <button className="btn sm" onClick={() => atender("fila")}>↩ Resolvido — voltar para a fila e agendar de novo</button>
     </div>}
+  </div>;
+}
+
+/* 💬 Conversa da montagem dentro do 360 — mesmo painel do checklist, pelo número da montagem.
+   Borda verde = janela de 24 h aberta (dá para escrever); laranja = fechada (só modelo aprovado). */
+export function BotaoConversaMt({ os, cliente, respostaEm, rotulo = "💬 Conversa com o cliente" }: { os: number; cliente: string; respostaEm?: string | null; rotulo?: string }) {
+  const [aberto, setAberto] = useState(false);
+  const calc = respostaEm ? { aberta: +new Date(respostaEm) + 24 * 3600e3 > Date.now() } : { aberta: false };
+  const [real, setReal] = useState<{ aberta: boolean } | null>(null);
+  const j = real || calc;
+  return <>
+    <button className="btn sm" onClick={ev => { ev.stopPropagation(); setAberto(true); }}
+      title={j.aberta ? "Janela de 24 h aberta — dá para escrever o que quiser" : "Janela de 24 h fechada — só sai modelo aprovado"}
+      style={j.aberta ? { borderColor: "#1AA06D", boxShadow: "0 0 0 2px rgba(26,160,109,.28), 0 0 9px 1px rgba(26,160,109,.45)" }
+        : { borderColor: "#E07A1F", boxShadow: "0 0 0 2px rgba(224,122,31,.25), 0 0 9px 1px rgba(224,122,31,.40)" }}>{rotulo}</button>
+    {aberto && <div onClick={e => e.stopPropagation()}><Conversa c={{ id: "mt" + os, cliente }} onFechar={() => setAberto(false)} onJanela={setReal}
+      ler={async () => { const d = await A.mtConversa(os); return d; }}
+      mandar={async (t: string) => { await A.mtWhatsTexto(os, t); await new Promise(r => setTimeout(r, 3500)); }}
+      rodapeFechada="Para falar com ele agora, reenvie a oferta de data pelo botão “Reservar e enviar pelo WhatsApp” (modelo aprovado)." /></div>}
+  </>;
+}
+
+/* histórico das ofertas feitas pelo WhatsApp (montador + dia), para não oferecer igual de novo */
+function OfertasFeitas({ os }: { os: number }) {
+  const [l, setL] = useState<any[]>([]);
+  useEffect(() => { A.mtConversa(os).then(d => setL(d?.ofertas || [])).catch(() => setL([])); }, [os]);
+  if (!l.length) return null;
+  const q = (x: string) => new Date(x).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: "#fffbeb", border: "1px solid #fde68a", fontSize: 13 }}>
+    <b>📅 Datas já oferecidas</b> <span className="hint">— não repita</span>
+    {l.map((o, i) => <div key={i}>• <b>{(o.dias || []).map((d: string) => fmtDate(d)).join(", ")}</b> com <b>{o.montador}</b> <span className="hint">· enviada {q(o.em)}{o.por ? " por " + o.por : ""}</span></div>)}
   </div>;
 }
