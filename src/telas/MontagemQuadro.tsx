@@ -59,7 +59,7 @@ export function MtQuadro() {
   const linhas = useMemo(() => {
     const l = monts.filter(m => (!linha || m.monta === linha || m.monta === "ambos") && (!q.trim() || norm(m.nome).includes(norm(q)) || (m.regioes || []).some((r: string) => norm(r).includes(norm(q)))))
       .map(m => {
-        const L = livre?.[m.id]; const cap = Number(L?.cap || m.horasDia || 8);
+        const L = livre?.[m.id]; const cap = Number(L?.cap || m.horasDia || 10);
         const cels = dias.map(d => { const v = L?.dias?.[d] || [0, false, false]; return { dia: d, livre: Number(v[0]) || 0, trabalha: !!v[1], bloq: !!v[2], itens: itens[norm(m.nome) + "|" + d] || [] }; });
         const livresSemana = cels.filter(c => c.dia >= hojeIso()).reduce((s, c) => s + c.livre, 0);
         const diasVazios = cels.filter(c => c.dia >= hojeIso() && c.trabalha && !c.bloq && c.livre >= cap).length;
@@ -149,7 +149,7 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
   const classes = m.monta === "projetado" ? ["projetado"] : m.monta === "pronta" ? ["pronta"] : ["projetado", "pronta", "misto"];
   const f = useFiltrosOS({ tipoIni: "", classes, maxHoras: undefined, toast });
   const [sel, setSel] = useState<number[]>([]);
-  const ocupado = Math.max(0, Number(m.horasDia || 8) - cel.livre);
+  const ocupado = Math.max(0, Number(m.horasDia || 10) - cel.livre);
   const [inicio, setInicio] = useState(horaMais("08:00", ocupado));
   const [indo, setIndo] = useState("");
   const [podeWhats, setPodeWhats] = useState(false);

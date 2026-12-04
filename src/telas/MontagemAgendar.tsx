@@ -179,10 +179,10 @@ export function MtFila() {
                 {o.kommo === "falhou" && o.etapa === "a_agendar" && <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 800, color: "#b91c1c" }}>⚠️ WhatsApp não saiu: {o.kommo_erro}</span>}</div>
               {o.resposta && ["manual", "outra_data"].includes(o.etapa) && <div className="meta" style={{ color: "#b91c1c" }}>💬 “{String(o.resposta).slice(0, 140)}”</div>}
               <div className="meta">📍 {o.endereco || "sem endereço de entrega"}{o.conflito ? <b style={{ color: "#b45309" }}> · ⚠️ endereço do título diferente</b> : null}</div>
-              <div className="meta">{TIPO[o.tipo] || o.tipo} · ⏱ {o.horas} h{Number(o.horas) > 8 ? " (mais de um dia)" : ""} · 💰 {fmtMoeda(o.valor)} ao montador{o.indisponivel ? " · 🚫 indisponível no Exact" : ""}</div>
+              <div className="meta">{TIPO[o.tipo] || o.tipo} · ⏱ {o.horas} h{Number(o.horas) > 10 ? " (mais de um dia)" : ""} · 💰 {fmtMoeda(o.valor)} ao montador{o.indisponivel ? " · 🚫 indisponível no Exact" : ""}</div>
             </div>
             <div className="dir"><SeloClasse c={o.classe} /><div className="venda">{o.tel1 ? fmtTel(o.tel1) : ""}</div>
-              {podeWhats && Number(o.horas) <= 8 && ["a_agendar", "outra_data", "sem_resposta", "ligar", "manual", "", null, undefined].includes(o.etapa) &&
+              {podeWhats && Number(o.horas) <= 10 && ["a_agendar", "outra_data", "sem_resposta", "ligar", "manual", "", null, undefined].includes(o.etapa) &&
                 <button className="btn sm" style={{ marginTop: 6, background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }}
                   onClick={e => { e.stopPropagation(); setMsg(o); }}>📨 Enviar mensagem</button>}</div>
           </div>;
@@ -441,7 +441,7 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
             <div className="panel">
               <h3>💰 O que vai ser pago ao montador</h3>
               <div style={{ fontSize: 26, fontWeight: 900 }}>{fmtMoeda(o.valorMontador)}</div>
-              <div className="meta">⏱ {o.horas} h previstas{Number(o.horas) > 8 ? " — não cabe em um dia" : ""}</div>
+              <div className="meta">⏱ {o.horas} h previstas{Number(o.horas) > 10 ? " — não cabe em um dia" : ""}</div>
               <div className="hint" style={{ marginTop: 6 }}>Conferido contra o relatório de pagamento do Exact: é este o valor que entra no fechamento do montador.</div>
             </div>
           </div>
@@ -469,11 +469,11 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
                 </div>
                 {remarcando && ag.etapa === "agendado" && <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px dashed var(--line)" }}>
                   <div className="hint" style={{ marginBottom: 6 }}>Escolha o novo dia e/ou outro montador. Ao confirmar, a marcação antiga sai da agenda (e do Exact) e entra a nova.</div>
-                  <Agendar os={o} toast={toast} pronto={() => { setRemarcando(false); carregar(); mudou?.(); }} />
+                  <Agendar os={o} toast={toast} recarregar={() => { carregar(); mudou?.(); }} pronto={() => { setRemarcando(false); carregar(); mudou?.(); }} />
                 </div>}
               </>
               : fin ? <div className="hint">Ticket finalizado — não há o que agendar.</div>
-              : <Agendar os={o} toast={toast} pronto={() => { carregar(); mudou?.(); }} />}
+              : <Agendar os={o} toast={toast} recarregar={() => { carregar(); mudou?.(); }} pronto={() => { carregar(); mudou?.(); }} />}
             {modelo && <div style={{ marginTop: 10, border: "1px dashed var(--line)", borderRadius: 10, padding: 10, whiteSpace: "pre-wrap", fontSize: 13.5 }}>
               <div className="hint" style={{ marginBottom: 6 }}>Modelo pronto para quando a Kommo for ligada — <b>nada é enviado</b>.</div>{modelo}</div>}
           </div>
@@ -492,7 +492,18 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
 }
 
 /* escolher montador (só quem monta aquela classe) → ver as datas que cabem → marcar */
-function Agendar({ os, toast, pronto }: any) {
+function Agendar({ os, toast, pronto, recarregar }: any) {
+  // tempo de montagem: vem do Exact, mas dá para ajustar aqui para encaixar (ex.: retorno para terminar).
+  // Vale para a agenda, para a sugestão de dias e para o evento no Exact; a sincronização não desfaz.
+  const [hEdit, setHEdit] = useState(String(os.horas ?? ""));
+  const [hInfo, setHInfo] = useState<any>(null);
+  useEffect(() => { setHEdit(String(os.horas ?? "")); }, [os.id, os.horas]);
+  const ajustarHoras = async (zerar = false) => {
+    const v = Number(String(hEdit).replace(",", "."));
+    if (!zerar && !(v > 0)) { toast("Informe as horas"); return; }
+    try { const r = await A.mtOsHoras(os.id, zerar ? null : v); setHInfo(r); toast(zerar ? "Voltou ao tempo do Exact (" + r.horas + " h)" : "Tempo de montagem: " + r.horas + " h"); recarregar?.(); }
+    catch (e: any) { toast(e.message); }
+  };
   const [monts, setMonts] = useState<any[] | null>(null);
   const [mont, setMont] = useState("");
   const [de, setDe] = useState("");
@@ -523,7 +534,7 @@ function Agendar({ os, toast, pronto }: any) {
       // montador + data escolhidos: já fica marcada a primeira data livre a partir dela (não precisa clicar no chip)
       else if (de && (r || []).length) { setEscolha(r[0]); setAuto(true); }
     }).catch((e: any) => { toast(e.message); setOps([]); });
-  }, [mont, de]);
+  }, [mont, de, os.horas]);
 
   const pegarDisponivel = (m: any) => {
     if (m.id === mont) { setEscolha({ inicio: m.dias[0], dias: m.dias, n: m.dias.length }); return; }
@@ -552,6 +563,13 @@ function Agendar({ os, toast, pronto }: any) {
       </label>)}
       {juntas.length > 0 && <div className="hint" style={{ marginTop: 4 }}>Total da visita: <b>{horasJuntas} h</b> (esta O.S. {os.horas} h + {juntas.length} junto).</div>}
     </div>}
+    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10, padding: "8px 10px", borderRadius: 10, background: "#f8fafc", border: "1px solid var(--line)" }}>
+      <b>⏱ Tempo desta montagem</b>
+      <input type="number" min={0.5} step={0.5} value={hEdit} onChange={e => setHEdit(e.target.value)} style={{ maxWidth: 90 }} /> <span>h</span>
+      <button className="btn sm primary" disabled={Number(hEdit) === Number(os.horas)} onClick={() => ajustarHoras(false)}>Ajustar</button>
+      {(os.horas_manual != null || hInfo?.manual) && <button className="btn sm ghost" onClick={() => ajustarHoras(true)}>voltar ao do Exact{os.horas_exact != null || hInfo?.horas_exact != null ? " (" + (hInfo?.horas_exact ?? os.horas_exact) + " h)" : ""}</button>}
+      <span className="hint">Mude para encaixar (ex.: retorno para finalizar = 2 h). A jornada do montador é de {monts?.[0]?.horasDia || 10} h por dia; acima disso vira dias seguidos.</span>
+    </div>
     <Disponiveis os={os} toast={toast} mont={mont} escolha={escolha} onPick={pegarDisponivel} />
     <div className="hint" style={{ margin: "10px 0 6px" }}>Ou escolha o montador direto:</div>
     <div className="toolbar" style={{ marginBottom: 8 }}>
@@ -604,7 +622,7 @@ function Disponiveis({ os, toast, mont, escolha, onPick }: any) {
   useEffect(() => {
     setD(null);
     A.mtDisponiveis(os.id, de || null, 21).then(r => setD(r || { dias: [] })).catch((e: any) => { toast(e.message); setD({ dias: [] }); });
-  }, [os.id, de]);
+  }, [os.id, de, os.horas]);
   const filtro = q.trim().toLowerCase();
   const dias = (d?.dias || []).map((x: any) => ({ ...x, montadores: (x.montadores || []).filter((m: any) => !filtro || m.nome.toLowerCase().includes(filtro) || (m.regiao || "").toLowerCase().includes(filtro)) }))
     .filter((x: any) => x.montadores.length);
@@ -612,7 +630,7 @@ function Disponiveis({ os, toast, mont, escolha, onPick }: any) {
   return <div style={{ border: "1px solid var(--line)", borderRadius: 12, padding: 10 }}>
     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
       <b>📅 Dias disponíveis</b>
-      <span className="hint">{os.horas} h de montagem{Number(os.horas) > 8 ? " — vários dias seguidos com o mesmo montador" : ""} · só quem monta {CLASSE[os.classe] || "esta classe"}</span>
+      <span className="hint">{os.horas} h de montagem{Number(os.horas) > 10 ? " — vários dias seguidos com o mesmo montador" : ""} · só quem monta {CLASSE[os.classe] || "esta classe"}</span>
       <input type="date" value={de} onChange={e => setDe(e.target.value)} min={hoje()} title="a partir de" style={{ maxWidth: 150, marginLeft: "auto" }} />
       <input placeholder="filtrar montador ou região" value={q} onChange={e => setQ(e.target.value)} style={{ maxWidth: 200 }} />
     </div>
@@ -762,7 +780,7 @@ export function MtMontadores() {
       </select>
       <button className="btn sm" onClick={() => setBl({ m: "", de: hoje(), ate: hoje(), motivo: "" })}>＋ Bloqueio (feriado, férias, atestado)</button>
     </div>
-    <p className="hint" style={{ marginBottom: 10 }}>Padrão de quem nunca foi mexido: <b>8 h por dia, de segunda a sábado</b>, montando <b>projetado e linha pronta</b>, em <b>qualquer região</b>.
+    <p className="hint" style={{ marginBottom: 10 }}>Padrão de quem nunca foi mexido: <b>10 h por dia, de segunda a sábado</b>, montando <b>projetado e linha pronta</b>, em <b>qualquer região</b>.
       Cadastrando regiões, o agendamento em massa só manda para ele clientes dessas cidades/bairros (bairro exato tem preferência).</p>
 
     {bl && <div className="panel" style={{ marginBottom: 12 }}>
@@ -953,7 +971,7 @@ export function MtCalendario() {
     setMovendo(true);
     try {
       let dias = [novoDia];
-      if ((e.total || 1) > 1 || Number(a?.horas || 0) > Number(m.horasDia || 8)) {
+      if ((e.total || 1) > 1 || Number(a?.horas || 0) > Number(m.horasDia || 10)) {
         const ops = await A.mtSugerir(Number(e.os), m.id, novoDia, 1);
         if (!ops?.length || ops[0].inicio !== novoDia) { toast(`${fmtDate(novoDia)} não cabe para ${m.nome} (são ${ops?.[0]?.n || "vários"} dias seguidos) — escolha outro dia`); return; }
         dias = ops[0].dias;

@@ -17,10 +17,10 @@ const DSEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 export const brDia = (s: string) => s ? DSEM[new Date(s + "T12:00").getDay()] + " " + s.slice(8, 10) + "/" + s.slice(5, 7) : "";
 const norm = (s: any) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
-export const DURACOES: [string, string][] = [["", "Qualquer duração"], ["2", "⏱ até 2 h"], ["4", "⏱ até 4 h"], ["8", "⏱ até 8 h"], ["+8", "⏱ mais de 8 h"]];
+export const DURACOES: [string, string][] = [["", "Qualquer duração"], ["2", "⏱ até 2 h"], ["4", "⏱ até 4 h"], ["8", "⏱ até 8 h"], ["10", "⏱ até 10 h"], ["+10", "⏱ mais de 10 h"]];
 export const passaDuracao = (horas: any, dur: string) => {
   const h = Number(horas || 0);
-  return !dur || (dur === "+8" ? h > 8 : h <= Number(dur));
+  return !dur || (dur.startsWith("+") ? h > Number(dur.slice(1)) : h <= Number(dur));
 };
 
 export const TIPOS_OS: [string, string][] = [["normal", "Normais"], ["", "Todas"], ["assistencia", "Assistências"], ["avulsa", "Avulsas"], ["alta", "🔺 Alta prioridade"],

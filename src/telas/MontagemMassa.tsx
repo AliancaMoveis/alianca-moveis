@@ -41,9 +41,9 @@ export function MtMassa() {
   const { toast } = useApp() as any;
   const [pode, setPode] = useState<boolean | null>(null);
   // filtros e fila: os mesmos da Agenda dos montadores (tipo, linha, cidade, bairro, duração, ordem, busca)
-  const f = useFiltrosOS({ tipoIni: "normal", maxHoras: 8, toast });
+  const f = useFiltrosOS({ tipoIni: "normal", maxHoras: 10, toast });
   const classe = f.classe;
-  const fila = f.fila ? f.fila.filter((x: any) => Number(x.horas) <= 8) : null;
+  const fila = f.fila ? f.fila.filter((x: any) => Number(x.horas) <= 10) : null;
   const [sel, setSel] = useState<number[]>([]);
   const [ficha, setFicha] = useState<number | null>(null);
   const [conferir, setConferir] = useState<null | true>(null);
@@ -65,7 +65,7 @@ export function MtMassa() {
   const horasSel = (fila || []).filter(o => sel.includes(o.id)).reduce((s, o) => s + Number(o.horas || 0), 0);
   const montsVis = monts.filter(m => !qm.trim() || m.nome.toLowerCase().includes(qm.trim().toLowerCase()));
   const diasPeriodo = Math.max(0, Math.round((+new Date(ate) - +new Date(de)) / 864e5) + 1);
-  const capSel = monts.filter(m => mSel.includes(m.id)).reduce((s, m) => s + Number(m.horasDia || 8), 0) * diasPeriodo;
+  const capSel = monts.filter(m => mSel.includes(m.id)).reduce((s, m) => s + Number(m.horasDia || 10), 0) * diasPeriodo;
 
   const toggle = (id: number) => setSel(s => s.includes(id) ? s.filter(y => y !== id) : [...s, id]);
   const toggleBairro = (l: any[]) => { const ids = l.map(o => o.id); const todos = ids.every(i => sel.includes(i));
@@ -103,14 +103,14 @@ export function MtMassa() {
     : campo === "montador" ? { ...x, montador: v, montador_nome: monts.find(m => m.id === v)?.nome || x.montador_nome, hora0: "23:00" } : { ...x, dia: v, hora0: "23:00" }));
   // horas por montador e dia, para avisar quando a troca passa da capacidade
   const carga = useMemo(() => { const c: Record<string, number> = {}; ok.forEach(x => { const k = x.montador + "|" + x.dia; c[k] = (c[k] || 0) + Number(x.horas || 0); }); return c; }, [previa]);
-  const capDe = (mid: string) => Number(monts.find(m => m.id === mid)?.horasDia || 8);
+  const capDe = (mid: string) => Number(monts.find(m => m.id === mid)?.horasDia || 10);
   const totalPagar = ok.reduce((s, x) => s + Number(porOS[x.os]?.valor || 0), 0);
   // quadro: linhas = montador, colunas = dias do período
   const quadro = useMemo(() => {
     const dias: string[] = []; for (let d = de; d <= ate && dias.length < 31; d = soma(d, 1)) dias.push(d);
     const g: Record<string, { nome: string; cap: number; cel: Record<string, any[]> }> = {};
     ok.forEach(x => {
-      const m = (g[x.montador] = g[x.montador] || { nome: x.montador_nome, cap: Number(monts.find(y => y.id === x.montador)?.horasDia || 8), cel: {} });
+      const m = (g[x.montador] = g[x.montador] || { nome: x.montador_nome, cap: Number(monts.find(y => y.id === x.montador)?.horasDia || 10), cel: {} });
       (m.cel[x.dia] = m.cel[x.dia] || []).push(x);
     });
     const usados = dias.filter(d => Object.values(g).some(m => m.cel[d]));
@@ -160,7 +160,7 @@ export function MtMassa() {
 
     {/* 1 · O.S. */}
     <div style={card}>
-      <Passo n={1} ok={sel.length > 0} t="Escolha as O.S." sub="Só O.S. de até 8 h (mais que isso, agende pela ficha). Clique no cartão para marcar; no bairro, marca todas dele." />
+      <Passo n={1} ok={sel.length > 0} t="Escolha as O.S." sub="Só O.S. de até 10 h (mais que isso, agende pela ficha)." />
       <FiltrosOS f={f} />
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
         <span className="hint"><b>Bolinha</b> marca · <b>nome do cliente</b> abre a O.S. · bolinha do bairro marca o bairro todo</span>

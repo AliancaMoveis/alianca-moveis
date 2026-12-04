@@ -88,6 +88,7 @@ export const A = {
     rpc<any[]>("mt_fila", { p_tipo: tipo, p_classe: classe, p_q: q, p_limite: limite, p_ordem: ordem, p_de: de, p_ate: ate, p_cidade: cidade, p_bairro: bairro }),
   mtFilaRegioes: (tipo = "", classe = "") => rpc<any[]>("mt_fila_regioes", { p_tipo: tipo, p_classe: classe }),
   mtFilaResumo: () => rpc<any>("mt_fila_resumo"),
+  mtOsHoras: (os: number, horas: number | null) => rpc<any>("mt_os_horas", { p_os: os, p_horas: horas }),
   mtQuadroLivre: (de: string, ate: string) => rpc<any[]>("mt_quadro_livre", { p_de: de, p_ate: ate }),
   mtCalendario: (de: string, ate: string, montador: number | null = null) => rpc<any[]>("mt_calendario", { p_de: de, p_ate: ate, p_montador: montador }),
   mtCalendarioResumo: () => rpc<any>("mt_calendario_resumo"),
