@@ -359,6 +359,28 @@ function ModalMtWhats({ o, toast, fechar, abrirTicket, mudou }: any) {
 }
 
 /* ══════════════════════════════════════════════════════ ficha do cliente (o "ticket") */
+/* quem monta e quando — do 360 ou, se foi agendada direto no Exact, do evento do Exact */
+const hmSP = (iso: any) => { if (!iso) return ""; const d = new Date(iso); return isNaN(+d) ? "" : d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/Sao_Paulo" }); };
+const diaSem = (s: string) => s ? DIAS_SEM[new Date(s + "T12:00").getDay()] + " " + fmtDate(s) : "";
+export function textoAgenda(g: any) {
+  if (!g || !g.de) return "";
+  const per = g.de === g.ate || !g.ate ? diaSem(g.de) : diaSem(g.de) + " a " + diaSem(g.ate);
+  const h1 = hmSP(g.inicio), h2 = hmSP(g.fim);
+  return per + (h1 ? " · " + h1 + (h2 && g.de === g.ate ? "–" + h2 : "") : "");
+}
+export function CaixaAgenda({ g }: { g: any }) {
+  if (!g || !g.de) return null;
+  const aguard = g.etapa === "aguardando";
+  return <div style={{ border: "2px solid " + (aguard ? "#2563eb" : "#15803d"), background: aguard ? "#eff6ff" : "#f0fdf4", borderRadius: 12, padding: "10px 14px", marginBottom: 12 }}>
+    <div style={{ fontSize: 12, fontWeight: 800, color: aguard ? "#1d4ed8" : "#15803d", textTransform: "uppercase", letterSpacing: .3 }}>
+      {aguard ? "⏳ Data oferecida — aguardando o cliente confirmar" : "📅 Montagem agendada"}{g.origem === "exact" ? " · direto no Exact" : ""}</div>
+    <div style={{ fontSize: 19, fontWeight: 900, marginTop: 2 }}>🧰 {g.montador || "—"}</div>
+    <div style={{ fontSize: 16, fontWeight: 800 }}>{textoAgenda(g)}</div>
+    {(g.notas || (g.origem === "360" && g.exact && g.exact !== "ok")) && <div className="meta" style={{ marginTop: 2 }}>
+      {g.notas ? "Obs. no Exact: " + g.notas : ""}{g.origem === "360" && g.exact === "erro" ? " ✗ não foi para o Exact" : g.origem === "360" && g.exact && g.exact !== "ok" ? " ⏳ enviando ao Exact" : ""}</div>}
+  </div>;
+}
+
 export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void; mudou?: () => void }) {
   const { toast } = useApp() as any;
   const [f, setF] = useState<any>(null);
@@ -509,6 +531,8 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
             </div>)}
           </div>}
 
+          <CaixaAgenda g={o.agendaAtual} />
+
           {o.indisponivel && <div className="aviso-anexo" style={{ marginBottom: 12 }}>🚫 Marcada como indisponível no Exact{o.motivoIndisp ? ": " + o.motivoIndisp : ""}</div>}
 
           {fin && <div style={{ border: "2px solid var(--st-concluida)", background: "var(--st-concluida-bg)", borderRadius: 12, padding: "10px 12px", marginBottom: 12 }}>
@@ -590,6 +614,16 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
                 </div>}
               </>
               : fin ? <div className="hint">Ticket finalizado — não há o que agendar.</div>
+              : o.agendaAtual?.de ? <>
+                {/* já agendada direto no Exact: não oferece nova data — só remarcar */}
+                <div style={{ fontSize: 15, fontWeight: 700 }}>Agendada no Exact · {o.agendaAtual.montador} · {textoAgenda(o.agendaAtual)}</div>
+                <div className="meta">Foi marcada direto no Exact (não pelo 360). Para mudar o dia ou o montador, use Remarcar — o evento do Exact é movido, não duplicado.</div>
+                <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+                  <button className="btn sm primary" onClick={() => setRemarcando(r => !r)}>{remarcando ? "Fechar remarcação" : "🔁 Remarcar / trocar montador"}</button></div>
+                {remarcando && <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px dashed var(--line)" }}>
+                  <Agendar os={o} toast={toast} recarregar={() => { carregar(); mudou?.(); }} pronto={() => { setRemarcando(false); carregar(); mudou?.(); }} />
+                </div>}
+              </>
               : <Agendar os={o} toast={toast} recarregar={() => { carregar(); mudou?.(); }} pronto={() => { carregar(); mudou?.(); }} />}
             {modelo && <div style={{ marginTop: 10, border: "1px dashed var(--line)", borderRadius: 10, padding: 10, whiteSpace: "pre-wrap", fontSize: 13.5 }}>
               <div className="hint" style={{ marginBottom: 6 }}>Modelo pronto para quando a Kommo for ligada — <b>nada é enviado</b>.</div>{modelo}</div>}
@@ -1350,7 +1384,8 @@ export function MtBuscar() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="nome">{x.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {x.numero}{x.numero !== x.os ? " (" + x.os + ")" : ""}{x.venda ? " · venda " + x.venda : ""}</small></div>
             <div className="meta">
-              {x.dias?.length ? <>📅 <b>{faixa(x.dias)}</b>{x.hora ? " às " + String(x.hora).slice(11, 16) : ""} · 🧰 {x.montador || "—"}{x.agendadoPor ? " · agendou " + x.agendadoPor : ""}</> : "sem agendamento no 360"}
+              {x.agenda?.de ? <span style={{ color: x.agenda.etapa === "aguardando" ? "#1d4ed8" : "#15803d" }}>{x.agenda.etapa === "aguardando" ? "⏳ oferecido " : "📅 "}<b>{textoAgenda(x.agenda)}</b> · 🧰 <b>{x.agenda.montador || "—"}</b>{x.agenda.origem === "exact" ? " · (agendado no Exact)" : x.agendadoPor ? " · agendou " + x.agendadoPor : ""}</span>
+                : x.dias?.length ? <>📅 <b>{faixa(x.dias)}</b>{x.hora ? " às " + String(x.hora).slice(11, 16) : ""} · 🧰 {x.montador || "—"}{x.agendadoPor ? " · agendou " + x.agendadoPor : ""}</> : "sem agendamento"}
               {x.iniciado && !x.concluido ? " · 🔧 iniciada " + fmtDateTime(x.iniciado) : ""}{x.concluido ? " · ✅ montador finalizou " + fmtDateTime(x.concluido) : ""}
             </div>
             <div className="meta">{x.cidade || "—"} · {TIPO[x.tipo] || x.tipo} · ⏱ {x.horas} h · {fmtMoeda(x.valor)} · Exact: <b>{ETQ[x.status] || x.status}</b>{x.pai ? " · assistência da O.S. " + x.pai : ""}</div>
