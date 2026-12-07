@@ -127,6 +127,8 @@ export const fmtTel = (t: string) => { const d = String(t || "").replace(/\D/g, 
 // A "cobrança" de texto livre saiu — não faz parte do processo: quem não responde recebe o
 // aviso de agenda liberada e volta para a fila de nova data, até a 3ª tentativa, que vira ligação.
 export const MODELOS: Record<string, string> = { primeiro: "Primeiro contato (com data)", retorno: "Nova data", confirmacao: "Confirmação de presença (agendado)" };
+/** Onde o checklist acontece. Fica aqui para mudar num lugar só quando a loja mudar. */
+export const ENDERECO_LOJA = "Av. República Argentina, 4125 — 2º andar.";
 /** Texto EXATO dos modelos aprovados pela Meta (99542 e 99588) — é isso que sai pela Kommo. */
 export function modeloAprovado(tipo: string, c: any, data: string, remetente: string) {
   const n = nomeCli(c), quando = dataLonga(data), pedido = c.pedido || "";
@@ -143,7 +145,11 @@ export function mensagemCk(tipo: string, c: any, data: string, remetente: string
   const n = nomeCli(c), quando = dataLonga(data);
   const ola = `Olá, ${n}! Tudo bem?\n\nAqui é ${remetente}, da Aliança Móveis.`;
   if (tipo === "retorno") return `${ola} Conforme combinamos, estou retomando o contato sobre a revisão final do seu projeto (checklist).\n\nA obra do ambiente já foi finalizada? Se sim, tenho disponível *${quando}*. Fica bom para você?`;
-  if (tipo === "confirmacao") return `${ola} Passando para confirmar a revisão final do seu projeto (checklist), agendada para *${quando}*.\n\nPor favor, responda esta mensagem confirmando a sua presença.\n\nLembrando que o ambiente precisa estar pronto para a montagem, sem obra e com os acabamentos finalizados.\n\nAté lá!`;
+  // Texto definido pela gestão em 07/12/2026. Esta é a mensagem MANUAL, a que abre no WhatsApp
+  // pelo botão da tela — não passa por modelo aprovado, então mudar aqui vale na hora.
+  // A confirmação AUTOMÁTICA (disparada quando o cliente aceita a data) é outro caminho: sai
+  // por modelo aprovado da Meta, pelo bot da Kommo, e o texto dela vive lá, não aqui.
+  if (tipo === "confirmacao") return `Olá, ${n}! Tudo bem? 😊\n\nAqui é ${remetente}, da Aliança Móveis. Passando para confirmar seu checklist (revisão final do projeto), agendado para ${quando}.\n\n📍 Local: Atendimento presencial em nossa loja: ${ENDERECO_LOJA}\n\n⏰ O checklist tem duração de até 2 horas por ambiente.\n\nPor favor, confirme sua presença respondendo a esta mensagem.\n\nContamos com você! Até lá! 😊`;
   return `${ola} Seu projeto de móveis planejados está na etapa de revisão final (checklist), que fazemos antes de enviar o pedido para a fábrica.\n\nTenho um horário disponível para *${quando}*. Podemos confirmar?\n\nAntes, preciso que você me confirme se o ambiente já está pronto para a montagem: sem obra ou reforma em andamento e com piso, pintura, gesso e elétrica finalizados.\n\nSe ainda estiver em obra, me diga a previsão de término que agendamos para depois. Assim garantimos que as medidas dos móveis fiquem certinhas.\n\nFico no aguardo!`;
 }
 
