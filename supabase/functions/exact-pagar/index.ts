@@ -2,6 +2,9 @@
 // O Exact aprova em lote por montador: POST /tickets/assemble/bulk-approve-payments {ownerId, fieldReportIds}
 // O ticket sai de ASSEMBLE_APPROVED para ASSEMBLE_FINALIZED ("Pagamento efetuado" no relatório de pagamento).
 // Chamada pelo banco (rpc montagem_exact_pagar) com o cabeçalho x-exact-segredo. A chave do Exact fica no segredo EXACT_TOKEN.
+// v2 (07/12/2026): antes lia as chaves com um .in() de até 300 chaves longas → a URL estourava, a leitura voltava vazia
+// e respondia "0 aprovadas, 0 falhas". Agora lê em lotes de 40, sem limite total, e acha o ticket pelo espelho do 360
+// (mt_os: número da O.S. → ticket e montador); só pergunta ao Exact quando o espelho não resolve.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const API = "https://alianca-api.ddnsking.com/api";
@@ -28,34 +31,64 @@ Deno.serve(async (req: Request) => {
   const b = await req.json().catch(() => ({}));
 
   try {
-    const chaves: string[] = Array.isArray(b.chaves) ? b.chaves.slice(0, 300) : [];
+    const chaves: string[] = Array.isArray(b.chaves) ? b.chaves : [];
     if (!chaves.length) return json({ erro: "nenhuma O.S. para aprovar" }, 400);
 
-    const { data: linhas } = await sb.from("montagem_efet").select("chave,os,origem,montador")
-      .in("chave", chaves).is("excluido_em", null).is("nao_pagar_em", null);
-    const alvo = (linhas || []).filter((l: any) => l.origem !== "avulsa");
+    // as linhas, em lotes pequenos (a chave é longa: "O.S. 767920¦Michel Farias¦2026-11-24")
+    const linhas: any[] = [];
+    for (let i = 0; i < chaves.length; i += 40) {
+      const { data, error } = await sb.from("montagem_efet").select("chave,os,origem,montador")
+        .in("chave", chaves.slice(i, i + 40)).is("excluido_em", null).is("nao_pagar_em", null);
+      if (error) throw new Error("lendo as O.S. no 360: " + error.message);
+      linhas.push(...(data || []));
+    }
+    const alvo = linhas.filter((l: any) => l.origem !== "avulsa");
+
+    // espelho do 360: número → ticket (id), status e montador (ownerId)
+    const nums = [...new Set(alvo.map((l: any) => String(l.os || "").match(/\d+/)?.[0] || "").filter(Boolean).map(Number))];
+    const porExterno = new Map<number, any[]>(); const porId = new Map<number, any>();
+    for (let i = 0; i < nums.length; i += 150) {
+      const lote = nums.slice(i, i + 150);
+      const [a, c] = await Promise.all([
+        sb.from("mt_os").select("id,externo,status,owner:bruto->ownerId").in("externo", lote),
+        sb.from("mt_os").select("id,externo,status,owner:bruto->ownerId").in("id", lote)]);
+      for (const o of (a.data || []) as any[]) { const l = porExterno.get(Number(o.externo)) || []; l.push(o); porExterno.set(Number(o.externo), l); }
+      for (const o of (c.data || []) as any[]) porId.set(Number(o.id), o);
+    }
 
     const ok: string[] = [];
     const falhas: { chave: string; os: string; erro: string }[] = [];
     const porDono = new Map<number, { ids: number[]; chaves: string[]; oss: string[] }>();
+    const somar = (ownerId: number, id: number, l: any) => {
+      const g = porDono.get(ownerId) || { ids: [], chaves: [], oss: [] };
+      if (!g.ids.includes(id)) g.ids.push(id);
+      g.chaves.push(l.chave); g.oss.push(l.os); porDono.set(ownerId, g);
+    };
 
-    // 1) número da O.S. do 360 → ticket do Exact (externalId)
     for (const l of alvo) {
       const n = String(l.os || "").match(/\d+/)?.[0] || "";
       if (!n) { falhas.push({ chave: l.chave, os: l.os, erro: "sem número de O.S." }); continue; }
+      const assist = /assist/i.test(String(l.os));
+      // "O.S. 767920" = número externo; "S.A. 117797" = o próprio ticket; assistência ("763758-480145") → pergunta ao Exact
+      const cand = assist ? [] : (porExterno.get(Number(n)) || (porId.has(Number(n)) ? [porId.get(Number(n))] : []));
+      const t = cand.length === 1 ? cand[0] : cand.find((x: any) => x.status === "ASSEMBLE_APPROVED");
+      if (t && t.owner) {
+        if (/FINALIZED/i.test(String(t.status))) { ok.push(l.chave); continue; }   // já estava paga lá
+        if (t.status !== "ASSEMBLE_APPROVED") { falhas.push({ chave: l.chave, os: l.os, erro: `no Exact está em ${t.status}, não em “Aprovado” (aprove a análise primeiro)` }); continue; }
+        somar(Number(t.owner), Number(t.id), l); continue;
+      }
       try {
-        const r = await exact(token, "GET", `/tickets/assemble?search=${n}&pageSize=10&page=1`);
+        const r = await exact(token, "GET", `/tickets/assemble?search=${encodeURIComponent(n)}&pageSize=10&page=1`);
         const ts: any[] = r?.tickets || [];
-        const t = ts.find(x => String(x.externalId ?? "") === n) || ts.find(x => String(x.title || "").includes(n));
-        if (!t) { falhas.push({ chave: l.chave, os: l.os, erro: "não achei o ticket no Exact" }); continue; }
-        if (/FINALIZED/i.test(String(t.status || ""))) { ok.push(l.chave); continue; } // já estava paga lá
-        if (!t.ownerId) { falhas.push({ chave: l.chave, os: l.os, erro: "ticket sem montador (ownerId)" }); continue; }
-        const g = porDono.get(t.ownerId) || { ids: [], chaves: [], oss: [] };
-        g.ids.push(t.id); g.chaves.push(l.chave); g.oss.push(l.os); porDono.set(t.ownerId, g);
-      } catch (x: any) { falhas.push({ chave: l.chave, os: l.os, erro: String(x?.message || x).slice(0, 200) }); }
+        const x = ts.find(y => String(y.externalId ?? "") === n) || ts.find(y => String(y.title || "").includes(n));
+        if (!x) { falhas.push({ chave: l.chave, os: l.os, erro: "não achei o ticket no Exact" }); continue; }
+        if (/FINALIZED/i.test(String(x.status || ""))) { ok.push(l.chave); continue; }
+        if (!x.ownerId) { falhas.push({ chave: l.chave, os: l.os, erro: "ticket sem montador (ownerId)" }); continue; }
+        somar(Number(x.ownerId), Number(x.id), l);
+      } catch (e: any) { falhas.push({ chave: l.chave, os: l.os, erro: String(e?.message || e).slice(0, 200) }); }
     }
 
-    // 2) um lote por montador
+    // um lote por montador
     for (const [ownerId, g] of porDono) {
       try {
         await exact(token, "POST", "/tickets/assemble/bulk-approve-payments", { ownerId, fieldReportIds: g.ids });
@@ -67,14 +100,16 @@ Deno.serve(async (req: Request) => {
     }
 
     const agora = new Date().toISOString();
-    for (let i = 0; i < ok.length; i += 100) await sb.from("montagem_efet").update({ exact_pag_em: agora, exact_pag_erro: null }).in("chave", ok.slice(i, i + 100));
+    for (let i = 0; i < ok.length; i += 40) await sb.from("montagem_efet").update({ exact_pag_em: agora, exact_pag_erro: null }).in("chave", ok.slice(i, i + 40));
     for (const f of falhas) await sb.from("montagem_efet").update({ exact_pag_erro: f.erro }).eq("chave", f.chave);
+    const naoAchadas = chaves.length - linhas.length;
 
     await sb.from("exact_log").insert({ tipo: "pagar", ok: falhas.length === 0,
-      detalhe: `${b.quem || "?"}: ${ok.length} aprovada(s) no Exact · ${falhas.length} falha(s)`
+      detalhe: `${b.quem || "?"}: ${ok.length} aprovada(s) no Exact · ${falhas.length} falha(s) · ${porDono.size} montador(es)`
+        + (naoAchadas ? ` · ${naoAchadas} chave(s) avulsas/excluídas/não pagar` : "")
         + (falhas.length ? " — " + falhas.slice(0, 6).map(f => f.os + ": " + f.erro).join(" | ") : "") });
 
-    return json({ ok: true, aprovadas: ok.length, falhas });
+    return json({ ok: true, aprovadas: ok.length, falhas, montadores: porDono.size });
   } catch (e: any) {
     await sb.from("exact_log").insert({ tipo: "pagar", ok: false, detalhe: String(e?.message || e).slice(0, 2000) });
     return json({ erro: String(e?.message || e) }, 500);
