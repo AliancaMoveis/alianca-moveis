@@ -13,6 +13,7 @@ import { A, comprimir } from "../lib/acoes";
 import { sb } from "../lib/supabase";
 import { ChecklistConclusao } from "./ChecklistConclusao";
 import { FotoViewer } from "../comp/Fotos";
+import { useVoltar, TopoTela } from "./voltar";
 
 const COR: Record<string, string> = { projetado: "#7a5bb5", pronta: "#1f9c7a", misto: "#b45309" };
 const CLASSE: Record<string, string> = { projetado: "🪵 Projetado", pronta: "📦 Linha pronta", misto: "🧩 Projetado + linha pronta" };
@@ -255,6 +256,7 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
   const [arq, setArq] = useState<any>(null);
   const [buscando, setBuscando] = useState(false);
   const [vendo, setVendo] = useState<any>(null);
+  const voltar = useVoltar(fechar);
   const [baixando, setBaixando] = useState(false);
   const [erroPdf, setErroPdf] = useState("");
   const baixarPdf = async () => { setBaixando(true); setErroPdf(""); try { await A.mtFichaPdf(os); } catch (e: any) { setErroPdf(e.message); } finally { setBaixando(false); } };
@@ -285,10 +287,7 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
   const horaDe = (dia: string) => { const h = (d?.horarios || []).find((x: any) => dataLocal(x.inicio) === dia);
     return h ? horaLocal(h.inicio) + (h.fim ? " às " + horaLocal(h.fim) : "") : ag?.hora && String(ag.hora).slice(0, 10) === dia ? String(ag.hora).slice(11, 16) : ag?.hora ? String(ag.hora).slice(11, 16) : ""; };
   return <div style={{ position: "fixed", inset: 0, background: "var(--bg)", zIndex: 300, overflow: "auto" }}>
-    <div style={{ position: "sticky", top: 0, background: "#15233f", color: "#fff", padding: "12px 14px", display: "flex", alignItems: "center", gap: 10, zIndex: 2 }}>
-      <button onClick={fechar} style={{ background: "none", border: 0, color: "#fff", fontSize: 24, cursor: "pointer", lineHeight: 1 }}>‹</button>
-      <b style={{ fontSize: 16 }}>O.S. {d?.numero || ""}</b>
-    </div>
+    <TopoTela titulo={"O.S. " + (d?.numero || "") + (d?.cliente ? " · " + d.cliente : "")} voltar={voltar} />
     <div style={{ padding: 12, maxWidth: 640, margin: "0 auto" }}>
       {erro ? <div style={card}>{erro}</div> : !d ? <div style={card}>Carregando…</div> : <>
         <div style={{ ...card, borderLeft: "5px solid var(--primary)", background: "var(--surface)" }}>
@@ -350,6 +349,7 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
         </div>
         <PedirAssistencia os={os} produtos={d.produtos || []} />
       </>}
+      <button onClick={voltar} style={{ ...bt("#15233f", true), width: "100%", marginTop: 8, marginBottom: "calc(16px + env(safe-area-inset-bottom, 0px))", fontWeight: 800 }}>‹ Voltar para a agenda</button>
     </div>
     {foto !== null && <FotoViewer fotos={fotos.map((f: any) => ({ url: f.url, nome: f.nome }))} inicio={foto} onFechar={() => setFoto(null)} />}
   </div>;

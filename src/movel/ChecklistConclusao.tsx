@@ -7,6 +7,7 @@ import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { sb } from "../lib/supabase";
 import { Quadro, Selfie } from "../telas/Contrato";
+import { useVoltar, TopoTela } from "./voltar";
 
 export const ITENS_CONCLUSAO: { p: string; bom: "sim" | "nao" }[] = [
   { p: "Todos os produtos da O.S. foram montados?", bom: "sim" },
@@ -94,6 +95,7 @@ const btn = (cor: string, cheio = true): any => ({ flex: 1, minHeight: 48, borde
 
 export function ChecklistConclusao({ info, montador, gps, fechar, salvo }: { info: any; montador: string; gps: () => Promise<any>; fechar: () => void; salvo: () => void }) {
   const { R, toast } = useApp() as any;
+  const voltar = useVoltar(fechar);
   const [etapa, setEtapa] = useState<1 | 2>(1);
   const [resp, setResp] = useState<string[]>(ITENS_CONCLUSAO.map(() => ""));
   const [assist, setAssist] = useState<boolean | null>(null);
@@ -137,10 +139,7 @@ export function ChecklistConclusao({ info, montador, gps, fechar, salvo }: { inf
   };
   const card: any = { background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 14, padding: 12, marginBottom: 10 };
   return <div style={{ position: "fixed", inset: 0, background: "var(--bg)", zIndex: 400, overflow: "auto" }}>
-    <div style={{ position: "sticky", top: 0, background: "#15233f", color: "#fff", padding: "12px 14px", display: "flex", alignItems: "center", gap: 10, zIndex: 2 }}>
-      <button onClick={etapa === 2 ? () => setEtapa(1) : fechar} style={{ background: "none", border: 0, color: "#fff", fontSize: 24, cursor: "pointer" }}>‹</button>
-      <b style={{ fontSize: 15.5 }}>Checklist de conclusão · {etapa === 1 ? "1/2 Montador" : "2/2 Cliente"}</b>
-    </div>
+    <TopoTela titulo={"Checklist · " + (etapa === 1 ? "1/2 Montador" : "2/2 Cliente")} voltar={etapa === 2 ? () => setEtapa(1) : voltar} />
     <div style={{ padding: 12, maxWidth: 640, margin: "0 auto" }}>
       {indo ? <div style={{ ...card, textAlign: "center", fontWeight: 800, padding: 30 }}>{indo}</div> : etapa === 1 ? <>
         <div style={card}><b>{info.cliente}</b><div style={{ color: "var(--ink-soft)", fontSize: 13 }}>O.S. {info.numero} · montador {montador}</div></div>
