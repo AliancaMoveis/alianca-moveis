@@ -106,20 +106,39 @@ const SIT: Record<string, { ic: string; cor: string; bg: string; t: string }> = 
 export default function SituacaoMontagem({ pedido, telefone, compacto, abrirOS }: { pedido?: string; telefone?: string; compacto?: boolean; abrirOS?: (os: number) => void }) {
   const [s, setS] = useState<any>(undefined);
   const [aberta, setAberta] = useState<Record<number, boolean>>({});
+  // Quando a busca principal não acha O.S., ainda pode haver montagem JÁ FEITA: o espelho de
+  // O.S. não guarda as finalizadas, e a tela dizia "não consta como entregue" para pedido com
+  // móvel montado. Medido em 07/12: 12 dos 70 chamados nessa situação já estavam montados.
+  const [feita, setFeita] = useState<any>(null);
   useEffect(() => {
     const p = String(pedido || "").replace(/\D/g, ""), t = String(telefone || "").replace(/\D/g, "");
     if (p.length < 5 && t.length < 8) { setS(undefined); return; }
-    setS(null);
+    setS(null); setFeita(null);
     const h = setTimeout(() => A.mtSituacaoPedido(pedido || "", telefone || "").then(r => setS(r || undefined)).catch(() => setS(undefined)), 400);
     return () => clearTimeout(h);
   }, [pedido, telefone]);
+  useEffect(() => {
+    if (!s || (s.os || []).length) return;
+    let vivo = true;
+    A.mtMontagemRealizada(pedido || "", telefone || "")
+      .then((r: any) => { if (vivo) setFeita(r && r.achou ? r : null); }).catch(() => { /* sem fallback, segue o aviso padrão */ });
+    return () => { vivo = false; };
+  }, [s, pedido, telefone]);
   if (s === undefined) return null;
   const box = (cor: string, bg: string, filhos: any, k?: any, onClick?: () => void) => <div key={k} onClick={onClick} title={onClick ? "Clique para ver os produtos" : undefined} style={{ cursor: onClick ? "pointer" : undefined, border: "2px solid " + cor, background: bg, color: cor, borderRadius: 12, padding: compacto ? "8px 10px" : "10px 14px", marginBottom: 8 }}>{filhos}</div>;
   if (s === null) return <div className="hint" style={{ margin: "6px 0" }}>Consultando a montagem deste pedido…</div>;
   const l: any[] = s.os || [];
   return <div style={{ margin: "8px 0 12px" }}>
     <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--ink-soft)", marginBottom: 4 }}>🔧 Situação na montagem {s.porTelefone ? "· achada pelo telefone (confira o cliente)" : ""}</div>
-    {!l.length ? box("#9b1c1c", "#fde8e8", <>
+    {!l.length && feita ? box("#14532d", "#dcfce7", <>
+      <div style={{ fontSize: 17, fontWeight: 900 }}>✅ MONTAGEM JÁ REALIZADA</div>
+      {(feita.montagens || []).map((m: any) => <div key={m.os} style={{ fontSize: 14.5, marginTop: 4 }}>
+        {m.quando}{m.montador ? " · montador " + m.montador : ""} · O.S. {m.os}{m.tipo && m.tipo !== "normal" ? " · " + m.tipo : ""}
+      </div>)}
+      <div style={{ fontSize: 13, marginTop: 5, color: "#14532d" }}>
+        A O.S. não aparece mais na fila porque já foi finalizada{feita.porTelefone ? " (achada pelo telefone — confira o cliente)" : ""}. Se o cliente está reclamando de algo, abra uma assistência.
+      </div>
+    </>) : !l.length ? box("#9b1c1c", "#fde8e8", <>
       <div style={{ fontSize: 17, fontWeight: 900 }}>⚠️ O pedido ainda NÃO CONSTA COMO ENTREGUE</div>
       <div style={{ fontSize: 13.5, marginTop: 4, color: "#5b1212" }}>Não existe O.S. de montagem para {s.pedido ? "o pedido " + s.pedido : "este cliente"}. A montagem só é agendada depois que a entrega é feita e a O.S. entra na montagem. Confira o número do pedido e a entrega com o cliente.</div>
     </>) : l.map((o: any) => { const x = SIT[o.situacao] || SIT.pendente; const ag = o.agendamento; const passou = ag && new Date(ag.inicio).getTime() < Date.now() - 12 * 3600e3;
