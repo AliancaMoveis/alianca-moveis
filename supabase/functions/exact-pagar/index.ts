@@ -5,6 +5,7 @@
 // v2 (07/12/2026): antes lia as chaves com um .in() de até 300 chaves longas → a URL estourava, a leitura voltava vazia
 // e respondia "0 aprovadas, 0 falhas". Agora lê em lotes de 40, sem limite total, e acha o ticket pelo espelho do 360
 // (mt_os: número da O.S. → ticket e montador); só pergunta ao Exact quando o espelho não resolve.
+// v4: assistência/desmontagem casa pelo código completo do filho (antes pegava a O.S. de origem, já paga, e dava "ok" falso).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const API = "https://alianca-api.ddnsking.com/api";
@@ -70,7 +71,7 @@ Deno.serve(async (req: Request) => {
     for (const l of alvo) {
       const n = String(l.os || "").match(/\d+/)?.[0] || "";
       if (!n) { falhas.push({ chave: l.chave, os: l.os, erro: "sem número de O.S." }); continue; }
-      const assist = /assist/i.test(String(l.os));
+      const assist = /assist|desm\.|-\d{5,}/i.test(String(l.os));
       // "O.S. 767920" = número externo; "S.A. 117797" = o próprio ticket; assistência ("763758-480145") → pergunta ao Exact
       const cand = assist ? [] : (porExterno.get(Number(n)) || (porId.has(Number(n)) ? [porId.get(Number(n))] : []));
       const t = cand.length === 1 ? cand[0] : cand.find((x: any) => x.status === "ASSEMBLE_APPROVED");
@@ -80,9 +81,17 @@ Deno.serve(async (req: Request) => {
         somar(Number(t.owner), Number(t.id), l); continue;
       }
       try {
-        const r = await exact(token, "GET", `/tickets/assemble?search=${encodeURIComponent(n)}&pageSize=10&page=1`);
+        // assistência/desmontagem: o ticket é o FILHO ("O.S. 764429-857885 (Assist. Téc.)", "O.S. 765490 .114426 (Desm.)"),
+        // não a O.S. de origem 764429 (que já está paga) — casar pelo código completo / pelo número do ticket
+        const os = String(l.os || "");
+        const idTicket = os.match(/\.(\d{5,})\b/)?.[1] || "";
+        const cod = os.match(/\d{5,}-\d{5,}/)?.[0] || "";
+        const busca = cod || idTicket || n;
+        const r = await exact(token, "GET", `/tickets/assemble?search=${encodeURIComponent(busca)}&pageSize=20&page=1`);
         const ts: any[] = r?.tickets || [];
-        const x = ts.find(y => String(y.externalId ?? "") === n) || ts.find(y => String(y.title || "").includes(n));
+        const x = idTicket ? ts.find(y => String(y.id) === idTicket)
+          : cod ? ts.find(y => String(y.title || "").includes(cod))
+          : (ts.find(y => String(y.externalId ?? "") === n) || ts.find(y => String(y.title || "").includes(n)));
         if (!x) { falhas.push({ chave: l.chave, os: l.os, erro: "não achei o ticket no Exact" }); continue; }
         if (/FINALIZED/i.test(String(x.status || ""))) { ok.push(l.chave); continue; }
         if (!x.ownerId) { falhas.push({ chave: l.chave, os: l.os, erro: "ticket sem montador (ownerId)" }); continue; }

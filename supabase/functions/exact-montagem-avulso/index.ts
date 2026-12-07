@@ -5,7 +5,7 @@
 //   importar  POST /clients/import { document }    (traz o cliente do Tático para o Exact — cria mais um cadastro)
 //   criar     POST /ticket/assemble/single { clientId, type, value, notes, priority, priorityReason }
 //   depois    GET  /ticket/assemble/{id} → _mt_os_aplicar: o ticket já aparece na fila do 360
-// (cópia do que está publicado no Supabase, versão 8 — + "zonas", "senioridade" e "analise" (lista de aprovação do Exact))
+// (cópia do que está publicado no Supabase, versão 9 — + "zonas", "senioridade", "analise" e "pagamento" (listas de aprovação do Exact))
 import { createClient } from "npm:@supabase/supabase-js@2";
 const API = "https://alianca-api.ddnsking.com/api";
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
@@ -124,6 +124,20 @@ Deno.serve(async (req) => {
       const lst: any[] = Array.isArray(r?.tickets) ? r.tickets : lista(r);
       const simples = (o: any) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v === null || typeof v !== "object"));
       return json({ ok: true, n: lst.length, tickets: lst.map(simples) });
+    }
+    // pagamento: a MESMA lista da janela "Aprovação de pagamento por montador" do Exact (só leitura)
+    if (b.acao === "pagamento") {
+      const q = new URLSearchParams({ status: "ASSEMBLE_APPROVED", forPayment: "1", pageSize: "10000" });
+      if (b.de && b.ate) { q.set("startDate", String(b.de)); q.set("endDate", String(b.ate)); }
+      const r: any = await exact(token, "GET", `/tickets/assemble/?${q}`);
+      const lst: any[] = Array.isArray(r?.tickets) ? r.tickets : lista(r);
+      const tickets = lst.map((x: any) => ({ id: x.id, titulo: x.title, externo: x.externalId, dono: x.owner?.fullName || x.ownerName || null, ownerId: x.ownerId,
+        produtos: (x.products || []).reduce((s: number, p: any) => s + Number(p?.value || 0), 0),
+        adicionais: (x.PaymentAdditions || []).filter((a: any) => String(a?.status) === "APPROVED").reduce((s: number, a: any) => s + Number(a?.value || 0), 0),
+        pendentes: (x.PaymentAdditions || []).filter((a: any) => String(a?.status) !== "APPROVED").length,
+        montagem: x.EventsAssemble?.[0]?.start || null, finalizado: x.finishedAt || null, status: x.status }));
+      await sb.from("exact_log").insert({ tipo: "mt-pagamento-lista", ok: true, detalhe: JSON.stringify({ de: b.de, ate: b.ate, n: tickets.length }) });
+      return json({ ok: true, n: tickets.length, tickets });
     }
     // assistência com peça: só LEITURA — situação do pedido de peça, dono (montador) e a O.S. de origem.
     // Sem dados pessoais do cliente: devolve chaves, status, datas, nomes de produto e de montador.
