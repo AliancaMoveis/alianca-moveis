@@ -240,11 +240,25 @@ Deno.serve(async (req: Request) => {
           let r: any;
           try { r = await exact(token, "POST", "/events/assemble", corpo); }
           catch (x: any) {
+            const m = String(x.message || x);
             // O.S. "A montar" sem evento (o evento sumiu): volta para pendente de agendamento e cria de novo
-            if (!/não está mais pendente/i.test(String(x.message || x))) throw x;
-            await exact(token, "PUT", `/ticket/assemble/${os}`, { status: "ASSEMBLE_PENDING_SCHEDULE" });
-            feitos.push({ op: "status", para: "ASSEMBLE_PENDING_SCHEDULE", motivo: "recriar evento" });
-            r = await exact(token, "POST", "/events/assemble", corpo);
+            if (/não está mais pendente/i.test(m)) {
+              await exact(token, "PUT", `/ticket/assemble/${os}`, { status: "ASSEMBLE_PENDING_SCHEDULE" });
+              feitos.push({ op: "status", para: "ASSEMBLE_PENDING_SCHEDULE", motivo: "recriar evento" });
+              r = await exact(token, "POST", "/events/assemble", corpo);
+            } else if (/conflita com outro evento/i.test(m)) {
+              // Dois envios da mesma O.S. quase juntos: os dois leem "sem evento", os dois criam, e o
+              // segundo recebe "o horário conflita com outro evento do montador" — conflitando com o
+              // evento que o primeiro acabou de criar. Ficava marcado como erro no 360 com a montagem
+              // agendada corretamente no Exact (medido em 07/12: 1 dos 3 erros era este caso).
+              // Então relê antes de dar erro: se o evento deste dia e deste montador já está lá, está feito.
+              const dep = await lerTicket(token, os);
+              const meu = dep.eventos.find((y) => y.dia === d.dia && Number(y.assemblerId) === Number(pl.assemblerId));
+              if (!meu) throw x; // conflito de verdade: o montador já tem outro serviço nesse horário
+              usados.add(meu.id);
+              feitos.push({ op: "criar", id: meu.id, dia: d.dia, nota: "já estava criado" });
+              continue;
+            } else throw x;
           }
           feitos.push({ op: "criar", id: r?.id ?? null, dia: d.dia });
         } else {
