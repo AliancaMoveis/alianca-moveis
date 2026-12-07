@@ -55,7 +55,12 @@ export function MtFila() {
   const [ate, setAte] = useState("");
   const [lista0, setLista] = useState<any[] | null>(null);
   const [dur, setDur] = useState("");              // duração da montagem (mesmo filtro do agendamento em massa)
-  const lista = lista0 === null ? null : lista0.filter((o: any) => passaDuracao(o.horas, dur));
+  const [fMont, setFMont] = useState("");        // aba "com montador": só as de um montador
+  useEffect(() => { if (tipo !== "assist_mont") setFMont(""); }, [tipo]);
+  const lista = lista0 === null ? null : lista0.filter((o: any) => passaDuracao(o.horas, dur) && (!fMont || o.montador === fMont));
+  // montadores donos das assistências que voltaram (com quantas cada um)
+  const montsFila: [string, number][] = tipo !== "assist_mont" || !lista0 ? [] : Object.entries(lista0.reduce((m: Record<string, number>, o: any) => { if (o.montador) m[o.montador] = (m[o.montador] || 0) + 1; return m; }, {}))
+    .sort((a: any, b: any) => b[1] - a[1] || a[0].localeCompare(b[0])) as [string, number][];
   const [resumo, setResumo] = useState<any>(null);
   const [ficha, setFicha] = useState<number | null>(null);
   const [respostas, setRespostas] = useState(false);
@@ -114,7 +119,7 @@ export function MtFila() {
       <p>A coluna <b>Pendente agendamento</b> do Exact. Clique no cliente para abrir a ficha com endereço de entrega, valor do montador, produtos e imagens. O que for agendado aqui vai junto para o Exact. Filtre por <b>cidade e bairro</b> para montar a rota do montador.</p></div></div>
 
     {resumo && <div className="chips" style={{ marginBottom: 10 }}>
-      {([["", "Todas", resumo.total], ["normal", "Normais", resumo.normal], ["assistencia", "Assistências", resumo.assistencia], ["avulsa", "Avulsas", resumo.avulsa], ["alta", "🔺 Alta prioridade", resumo.alta], ["indisponivel", "🚫 Cliente indisponível", resumo.indisponivel]] as [string, string, number][]).map(([k, nome, n]) =>
+      {([["", "Todas", resumo.total], ["normal", "Normais", resumo.normal], ["assist_sem", "Assistências sem montador", resumo.assist_sem], ["assist_mont", "🧰 Assistências entregues · com montador", resumo.assist_mont], ["avulsa", "Avulsas", resumo.avulsa], ["alta", "🔺 Alta prioridade", resumo.alta], ["indisponivel", "🚫 Cliente indisponível", resumo.indisponivel]] as [string, string, number][]).map(([k, nome, n]) =>
         <button key={k} className={"chip" + (tipo === k ? " on" : "")} onClick={() => setTipo(k)}>{nome} <span className="n">{n || 0}</span></button>)}
       <span className="chip" style={{ color: COR.projetado }}>🪵 Projetado <span className="n">{resumo.projetado || 0}</span></span>
       <span className="chip" style={{ color: COR.pronta }}>📦 Linha pronta <span className="n">{resumo.pronta || 0}</span></span>
@@ -160,6 +165,13 @@ export function MtFila() {
       {(de || ate) && <button className="btn ghost sm" onClick={() => { setDe(""); setAte(""); }}>limpar datas</button>}
       <button className="btn sm" onClick={atualizarDoExact}>↻ Atualizar do Exact agora</button>
     </div>
+    {tipo === "assist_mont" && <div className="aviso-anexo" style={{ marginBottom: 10, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <span>🧰 <b>Assistências entregues aguardando agendamento</b> — a peça foi entregue, a O.S. voltou para a fila e <b>já tem montador definido</b> no Exact. Ao abrir, o montador já vem escolhido: é só pôr na agenda dele. A data que aparece é a antiga (da entrega), que já passou.</span>
+      <select value={fMont} onChange={e => setFMont(e.target.value)} style={{ maxWidth: 260 }}>
+        <option value="">Todos os montadores ({montsFila.length})</option>
+        {montsFila.map(([n, q]) => <option key={n} value={n}>{n} · {q}</option>)}
+      </select>
+    </div>}
     {sinc && <div className="aviso-anexo" style={{ marginBottom: 10 }}>{sinc}</div>}
     {falha && <div className="aviso-anexo" style={{ marginBottom: 10 }}>⏳ {falha} <button className="btn sm" onClick={() => carregar(0)}>Tentar agora</button></div>}
 
@@ -186,6 +198,7 @@ export function MtFila() {
                 {o.kommo === "falhou" && o.etapa === "a_agendar" && <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 800, color: "#b91c1c" }}>⚠️ WhatsApp não saiu: {o.kommo_erro}</span>}</div>
               {o.resposta && ["manual", "outra_data"].includes(o.etapa) && <div className="meta" style={{ color: "#b91c1c" }}>💬 “{String(o.resposta).slice(0, 140)}”</div>}
               <div className="meta">📍 {o.endereco || "sem endereço de entrega"}{o.conflito ? <b style={{ color: "#b45309" }}> · ⚠️ endereço do título diferente</b> : null}</div>
+              {o.montador && o.tipo === "assistencia" && <div className="meta" style={{ fontWeight: 700, color: "#7c3aed" }}>🔧 Montador: {o.montador}{o.data_antiga ? <span style={{ fontWeight: 500, color: "var(--ink-faint)" }}> · data antiga {fmtDate(String(o.data_antiga).slice(0, 10))} (já passou — agendar de novo)</span> : null}</div>}
               <div className="meta">{TIPO[o.tipo] || o.tipo} · ⏱ {o.horas} h{Number(o.horas) > 10 ? " (mais de um dia)" : ""} · 💰 {fmtMoeda(o.valor)} ao montador{o.indisponivel ? " · 🚫 indisponível no Exact" : ""}</div>
             </div>
             <div className="dir"><SeloClasse c={o.classe} /><div className="venda">{o.tel1 ? fmtTel(o.tel1) : ""}</div>
@@ -656,7 +669,9 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
     catch (e: any) { toast(e.message); }
   };
   const [monts, setMonts] = useState<any[] | null>(null);
-  const [mont, setMont] = useState("");
+  // assistência que voltou para a fila com montador definido no Exact: ele já vem escolhido
+  const donoFila = os.status === "ASSEMBLE_PENDING_SCHEDULE" && os.donoId ? String(os.donoId) : "";
+  const [mont, setMont] = useState(donoFila);
   const [de, setDe] = useState("");
   const [ops, setOps] = useState<any[] | null>(null);
   const [escolha, setEscolha] = useState<any>(null);
@@ -721,6 +736,10 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
       {(os.horas_manual != null || hInfo?.manual) && <button className="btn sm ghost" onClick={() => ajustarHoras(true)}>voltar ao do Exact{os.horas_exact != null || hInfo?.horas_exact != null ? " (" + (hInfo?.horas_exact ?? os.horas_exact) + " h)" : ""}</button>}
       <span className="hint">Mude para encaixar (ex.: retorno para finalizar = 2 h). A jornada do montador é de {monts?.[0]?.horasDia || 10} h por dia; acima disso vira dias seguidos.</span>
     </div>
+    {donoFila && <div className="card" style={{ padding: 10, marginBottom: 10, borderLeft: "4px solid #7c3aed", background: "#f5f3ff" }}>
+      <b>🧰 Esta O.S. já tem montador: {os.dono}</b>
+      <div className="hint">Voltou para a fila depois da entrega{os.dataAntiga ? " (data antiga " + fmtDate(String(os.dataAntiga).slice(0, 10)) + ", já passou)" : ""}. Ele já está escolhido abaixo — escolha a data na agenda dele. Se for outro montador, é só trocar.</div>
+    </div>}
     <Disponiveis os={os} toast={toast} mont={mont} escolha={escolha} onPick={pegarDisponivel} />
     <div className="hint" style={{ margin: "10px 0 6px" }}>Ou escolha o montador direto:</div>
     <div className="toolbar" style={{ marginBottom: 8 }}>

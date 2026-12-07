@@ -1,0 +1,9 @@
+-- 0334 (aplicado via apply_migration em 07/12/2026): assistências entregues aguardando agendamento com montador definido.
+-- * _mt_os_aplicar: owner_nome lia owner.name, mas o Exact manda owner.fullName → o nome do montador ficava vazio. Corrigido + preenchidas as O.S. existentes.
+-- * mt_fila: novos tipos 'assist_sem' (assistência sem montador) e 'assist_mont' (assistência com montador = owner_id do Exact);
+--   devolve 'montador', 'montador_id' (montadores.id pelo exact_id) e 'data_antiga' (último evento do cartão no Exact); a busca acha pelo nome do montador.
+-- * mt_fila_resumo: contagens assist_sem / assist_mont ('assistencia' continua sendo todas, usada no agendamento em massa).
+-- * mt_ficha: 'dono', 'donoId', 'dataAntiga' — a tela de agendar já abre com esse montador escolhido.
+-- * mt_minhas_montagens / mt_minhas_assistencias: O.S. que voltou para a fila a agendar não aparece no app do montador com a data antiga
+--   (só fica se ele chegou a iniciar/finalizar naquele dia).
+-- Corpo completo das funções: ver o banco (pg_get_functiondef).
