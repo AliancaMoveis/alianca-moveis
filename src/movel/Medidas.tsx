@@ -373,8 +373,9 @@ function ContatoMedida({ c }: any) {
   const [dt, setDt] = useState(c.dataMedida ? String(c.dataMedida).slice(0, 16).replace(" ", "T") : "");
   const salvarData = () => {
     if (!dt || dt.length < 16) { toast("Escolha o dia e o horário combinados"); return; }
-    if (pz && dt.slice(0, 10) > pz.limite && !confirm("A data limite desta medida é " + fmtDate(pz.limite) + " (" + rotPrazo(pz) + ").\n\nMarcar mesmo assim, depois do limite?")) return;
-    ex(() => A.medidaContato(c.id, dt), "Data da medida combinada ✓");
+    // sem trava de prazo (07/12/2026): mesmo atrasada, a pessoa marca na agenda dela; o histórico registra "fora do prazo"
+    const fora = !!pz && dt.slice(0, 10) > pz.limite;
+    ex(() => A.medidaContato(c.id, dt), fora ? "Data combinada ✓ (fora do prazo de " + fmtDate(pz!.limite) + ")" : "Data da medida combinada ✓");
   };
   return <div className="mv-bloco">
     <div className="mv-passo"><span className={m.contatoEm ? "ok" : ""}>1</span><div>Contato com o cliente{m.contatoEm ? <small style={{ display: "block", color: "var(--ink-faint)" }}>{fmtDateTime(m.contatoEm)}</small> : null}</div>

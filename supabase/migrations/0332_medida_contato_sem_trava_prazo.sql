@@ -1,0 +1,4 @@
+-- 0332 (aplicado via apply_migration em 07/12/2026): medida_contato sem trava de prazo.
+-- Antes recusava data depois de (checklist - 5 dias) ou no passado. Agora aceita sempre;
+-- quando a data passa do limite (ou já passou), só registra "⚠️ fora do prazo" no histórico.
+-- Corpo completo da função: ver o banco (pg_get_functiondef('public.medida_contato'::regproc)).
