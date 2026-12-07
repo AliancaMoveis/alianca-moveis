@@ -5,7 +5,7 @@
 //   importar  POST /clients/import { document }    (traz o cliente do Tático para o Exact — cria mais um cadastro)
 //   criar     POST /ticket/assemble/single { clientId, type, value, notes, priority, priorityReason }
 //   depois    GET  /ticket/assemble/{id} → _mt_os_aplicar: o ticket já aparece na fila do 360
-// (cópia do que está publicado no Supabase, versão 7 — + ações "zonas" (regiões) e "senioridade" (nível dos montadores))
+// (cópia do que está publicado no Supabase, versão 8 — + "zonas", "senioridade" e "analise" (lista de aprovação do Exact))
 import { createClient } from "npm:@supabase/supabase-js@2";
 const API = "https://alianca-api.ddnsking.com/api";
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
@@ -113,6 +113,17 @@ Deno.serve(async (req) => {
       if (error) throw new Error(error.message);
       return json({ ok: true, montadores: montadores.length, gravados: n,
         niveis: lista(niveis).map((x: any) => ({ id: x?.id, nome: x?.name })) });
+    }
+    // aprovações: a MESMA lista da janela "Aprovar análises" do Exact (Conclusão inicial/final = startDate/endDate).
+    // Só leitura. Campos simples de cada ticket (sem objetos aninhados).
+    if (b.acao === "analise") {
+      const q = new URLSearchParams();
+      if (b.de && b.ate) { q.set("startDate", String(b.de)); q.set("endDate", String(b.ate)); }
+      if (b.dono) q.set("ownerId", String(b.dono));
+      const r: any = await exact(token, "GET", `tickets/assemble/analysis-approval?${q}`.replace(/^/, "/"));
+      const lst: any[] = Array.isArray(r?.tickets) ? r.tickets : lista(r);
+      const simples = (o: any) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v === null || typeof v !== "object"));
+      return json({ ok: true, n: lst.length, tickets: lst.map(simples) });
     }
     // assistência com peça: só LEITURA — situação do pedido de peça, dono (montador) e a O.S. de origem.
     // Sem dados pessoais do cliente: devolve chaves, status, datas, nomes de produto e de montador.
