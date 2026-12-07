@@ -13,7 +13,7 @@
 //
 // Cores, como ficou definido: projetado = roxo, linha pronta = verde.
 import { createPortal } from "react-dom";
-import { DURACOES, passaDuracao, zonasTxt, Nivel, NIVEL } from "../comp/OSFiltros";
+import { DURACOES, passaDuracao, zonasTxt, Nivel, NIVEL, horarios } from "../comp/OSFiltros";
 import { Conversa } from "../comp/Conversa";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
@@ -324,6 +324,38 @@ function RespostasWhats({ toast, fechar, abrir }: any) {
   </div>, document.body);
 }
 
+/* Horário livre do montador no dia: lê o que ele já tem (360 + calendário do Exact) e sugere o 1º horário
+   que não bate com nada, respeitando a 1 h que o Exact exige entre dois eventos. Troca a hora sozinho
+   quando muda o montador ou o dia; a pessoa ainda pode mudar à mão. */
+function useHoraLivre(montNome: string, dia: string, horas: number, osId: number, setHora: (h: string) => void) {
+  const [ocup, setOcup] = useState<{ ini: string; fim: string; cliente: string }[]>([]);
+  useEffect(() => {
+    if (!montNome || !dia) { setOcup([]); return; }
+    let vivo = true;
+    const nm = (s: any) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    const hm = (iso: any) => { const d = new Date(iso); return isNaN(+d) ? "" : d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/Sao_Paulo" }); };
+    const mais = (h: string, hs: number) => { const [a, b] = h.split(":").map(Number); const t = Math.min(a * 60 + b + Math.round(hs * 60), 23 * 60 + 59); return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
+    Promise.all([A.mtAgenda(dia, dia, null).catch(() => []), A.mtCalendario(dia, dia, null).catch(() => [])]).then(([ag, cal]: any) => {
+      if (!vivo) return;
+      const l: { ini: string; fim: string; cliente: string }[] = []; const vistos = new Set<any>();
+      (cal || []).forEach((e: any) => { if (nm(e.montadorNome) !== nm(montNome) || e.os === osId) return; vistos.add(e.os);
+        l.push({ ini: e.de === dia ? hm(e.inicio) : "00:00", fim: e.ate === dia ? hm(e.fim) : "23:59", cliente: String(e.cliente || e.descricao || "—").split(" - ")[0] }); });
+      (ag || []).forEach((a: any) => { if (nm(a.montadorNome) !== nm(montNome) || a.os === osId || vistos.has(a.os) || a.exact === "erro") return;
+        const i = (a.dias || []).indexOf(dia); if (i < 0) return; const h0 = i ? "08:00" : hm(a.inicio); if (!h0) return;
+        l.push({ ini: h0, fim: mais(h0, Math.min(Math.max(Number(a.horas || 0) - 10 * i, 0.5), 10)), cliente: String(a.cliente || "—").split(" - ")[0] }); });
+      l.sort((x, y) => x.ini.localeCompare(y.ini));
+      setOcup(l);
+      if (l.length) setHora(horarios([horas || 1], "08:00", l.map(x => [x.ini, x.fim] as [string, string]))[0]);
+    });
+    return () => { vivo = false; };
+  }, [montNome, dia, horas, osId]);
+  return ocup;
+}
+function OcupadoNoDia({ ocup, nome }: { ocup: { ini: string; fim: string; cliente: string }[]; nome: string }) {
+  if (!ocup.length) return null;
+  return <div className="hint" style={{ marginTop: 4 }}>🗓 {nome.split(" ")[0]} já tem nesse dia: {ocup.map(x => x.ini + "–" + x.fim + " " + x.cliente).join(" · ")} — a hora foi ajustada para não bater (o Exact exige 1 h entre um e outro).</div>;
+}
+
 /* 📨 "Enviar mensagem" direto da fila, como no checklist: mostra as sugestões de dia × montador,
    escolhe uma e o 360 reserva a data e manda o modelo aprovado pelo WhatsApp da montagem. */
 function ModalMtWhats({ o, toast, fechar, abrirTicket, mudou }: any) {
@@ -331,6 +363,7 @@ function ModalMtWhats({ o, toast, fechar, abrirTicket, mudou }: any) {
   const [hora, setHora] = useState("08:00");
   const [obs, setObs] = useState("");
   const [indo, setIndo] = useState(false);
+  const ocupW = useHoraLivre(esc?.nome || "", esc?.dias?.[0] || "", Number(o.horas || 0), o.id, setHora);
   const periodo = Number(hora.slice(0, 2)) < 12 ? "manhã" : "tarde";
   const enviar = async () => {
     if (!esc) { toast("Escolha o dia e o montador"); return; }
@@ -357,6 +390,7 @@ function ModalMtWhats({ o, toast, fechar, abrirTicket, mudou }: any) {
         <span className="hint">Começa às</span><input type="time" value={hora} onChange={e => setHora(e.target.value)} style={{ maxWidth: 120 }} />
         <input placeholder="Observação para o montador (opcional)" value={obs} onChange={e => setObs(e.target.value)} style={{ flex: 1, minWidth: 220 }} />
       </div>
+      <OcupadoNoDia ocup={ocupW} nome={esc?.nome || ""} />
       <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: "#f0fdf4", border: "1px solid #bbf7d0", fontSize: 13.5, whiteSpace: "pre-wrap" }}>
         {esc ? <>Vai pelo WhatsApp da montagem (modelo aprovado): <b>“Olá, {String(o.cliente || "").split(" ")[0]}! … disponibilidade em {faixa(esc.dias)}, no período da {periodo}…”</b> com os botões
           <b> Sim, confirmo a data · Quero outra data · Não preciso</b>.<br />Montador (o cliente não vê): <b>{esc.nome}</b>. A data fica reservada e só vai para o montador quando o cliente confirmar.</>
@@ -690,6 +724,8 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
   const [juntas, setJuntas] = useState<number[]>([]);
   useEffect(() => { A.mtOsIrmas(os.id).then(l => { setIrmas(l || []); setJuntas((l || []).filter((x: any) => x.mesmo_endereco).map((x: any) => x.id)); }).catch(() => setIrmas([])); }, [os.id]);
   const horasJuntas = Number(os.horas || 0) + irmas.filter(x => juntas.includes(x.id)).reduce((s, x) => s + Number(x.horas || 0), 0);
+  const nomeMont = (monts || []).find((m: any) => String(m.id) === String(mont))?.nome || "";
+  const ocupA = useHoraLivre(nomeMont, escolha?.inicio || "", horasJuntas, os.id, setHora);
 
   useEffect(() => { A.mtMontadores(undefined, undefined, os.classe || "").then(setMonts).catch(() => setMonts([])); }, [os.classe]);
   useEffect(() => {
@@ -754,6 +790,7 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
         <option value="telefone">Combinado por telefone</option><option value="whatsapp">Combinado por WhatsApp</option>
       </select>
     </div>
+    <OcupadoNoDia ocup={ocupA} nome={nomeMont} />
     {monts !== null && !monts.length && <div className="aviso-anexo">Nenhum montador ativo monta <b>{CLASSE[os.classe] || "esta classe"}</b>. Ajuste em Montadores.</div>}
     {!mont ? <div className="hint">A lista traz só quem monta <b>{CLASSE[os.classe] || "esta classe"}</b>. A data já desconta o que ele tem marcado, os dias que não trabalha e os bloqueios.</div>
       : ops === null ? <div className="hint">Procurando datas…</div>
@@ -1042,7 +1079,7 @@ const hhmmBR = (t: string) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2
 
 type EvCal = { key: string; os?: number | null; ficha: boolean; dia: string; n: number; total: number; montador: string; cliente: string; titulo: string;
   tipo?: string; classe?: string | null; manutencao?: boolean; origem: "exact" | "360"; etapa?: string; hora?: string; status?: string; semOS: boolean;
-  est?: "andamento" | "finalizada"; estHora?: string };
+  est?: "andamento" | "finalizada"; estHora?: string; exErro?: string };
 const hhmm = (iso: string) => iso ? new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "";
 
 function corEv(e: EvCal) {
@@ -1137,6 +1174,8 @@ export function MtCalendario() {
     evs.push({ key: "p" + a.os + d, os: a.os, ficha: true, dia: d, n: i + 1, total: (a.dias || []).length, montador: a.montadorNome || "—", cliente: a.cliente, titulo: a.cliente,
       // o 360 já gravou no Exact (exact = ok): mostra cheio, como os do Exact — a cópia do calendário só chega na próxima leitura
       tipo: a.tipo, classe: a.classe, origem: a.exact === "ok" ? "exact" : "360", etapa: a.etapa, semOS: false,
+      exErro: a.exact === "erro" ? String(a.exactErro || "o Exact recusou").replace(/^\["?|"?\]$/g, "").replace(/^(POST|PUT) [^{]*\{\\?"error\\?":\\?"|\\?"\}$/g, "") : "",
+      hora: a.inicio ? hhmm(a.inicio) : undefined,
       est: xe?.estado || undefined, estHora: xe ? (xe.finalizado ? "finalizada " + hhmm(xe.finalizado) : "iniciada " + hhmm(xe.iniciado)) : "" });
   }));
 
@@ -1203,12 +1242,12 @@ export function MtCalendario() {
     return <div onClick={ev => { ev.stopPropagation(); if (clicavel) setFicha(Number(e.os)); }}
       draggable={arrasta} onDragStart={ev => { ev.stopPropagation(); ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", String(e.os)); setArrastando(e); }}
       onDragEnd={() => { setArrastando(null); setAlvo(""); }}
-      title={`${e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 em andamento · " : ""}${e.estHora ? e.estHora + "\n" : ""}${e.montador}\n${e.titulo}${e.hora ? "\n" + e.hora : ""}${e.total > 1 ? "\ndia " + e.n + " de " + e.total : ""}${e.etapa === "aguardando" ? "\n⏳ aguardando o cliente confirmar pelo WhatsApp" : e.origem === "360" ? "\nagendado no 360 (ainda não está no Exact)" : ""}${!clicavel && e.os ? "\n(esta O.S. não está na fila do 360)" : ""}`}
+      title={`${e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 em andamento · " : ""}${e.estHora ? e.estHora + "\n" : ""}${e.montador}\n${e.titulo}${e.hora ? "\n" + e.hora : ""}${e.total > 1 ? "\ndia " + e.n + " de " + e.total : ""}${e.exErro ? "\n✗ NÃO FOI PARA O EXACT: " + e.exErro + "\nAbra a ficha e remarque (outro horário ou dia)." : e.etapa === "aguardando" ? "\n⏳ aguardando o cliente confirmar pelo WhatsApp" : e.origem === "360" ? "\nagendado no 360 (ainda não está no Exact)" : ""}${!clicavel && e.os ? "\n(esta O.S. não está na fila do 360)" : ""}`}
       style={{ cursor: arrasta ? "grab" : clicavel ? "pointer" : "default", borderRadius: 7, padding: compacto ? "2px 6px" : "5px 8px", marginBottom: 4, fontSize: compacto ? 11.5 : 12.5, lineHeight: 1.25,
-        background: vazado ? "#fff" : c.bg, color: vazado ? c.borda : c.fg, border: (vazado ? "2px dashed " : "1px solid ") + c.borda,
+        background: e.exErro ? "#fef2f2" : vazado ? "#fff" : c.bg, color: e.exErro ? "#b91c1c" : vazado ? c.borda : c.fg, border: e.exErro ? "2px solid #dc2626" : (vazado ? "2px dashed " : "1px solid ") + c.borda,
         outline: e.est === "andamento" ? "3px solid #f59e0b" : undefined, outlineOffset: e.est === "andamento" ? 1 : undefined, opacity: e.est === "finalizada" ? .6 : 1,
         whiteSpace: compacto ? "nowrap" : undefined, overflow: "hidden", textOverflow: "ellipsis" }}>
-      {agu ? "⏳ " : ""}{e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 " : ""}{e.origem === "360" && !agu && <b>360 · </b>}<b>{e.montador.split(" ")[0]}</b> · {e.cliente.split(" - ")[0]}{e.total > 1 && <b> · {e.n}/{e.total}</b>}
+      {agu ? "⏳ " : ""}{e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 " : ""}{e.exErro ? <b>✗ Exact · </b> : e.origem === "360" && !agu && <b>360 · </b>}<b>{e.montador.split(" ")[0]}</b> · {e.cliente.split(" - ")[0]}{e.total > 1 && <b> · {e.n}/{e.total}</b>}
       {!compacto && e.hora ? <span style={{ opacity: .85 }}> · {e.hora}</span> : null}
       {!compacto && e.origem === "360" && e.etapa ? <span style={{ opacity: .85 }}> · {ETAPA[e.etapa] || e.etapa}</span> : null}
     </div>;
@@ -1222,7 +1261,7 @@ export function MtCalendario() {
   return <section className="view active" id="view-mt-calendario">
     <div className="view-head"><div><h2>📅 Agenda da montagem</h2>
       <p>A mesma agenda do Exact (Agenda de montagem e Calendário de lá), com o que foi agendado pelo 360 e pelo Exact. Agendar no 360 grava no Exact; o que é marcado no Exact aparece aqui em até 15 minutos.
-        Borda tracejada = agendado no 360 e ainda não confirmado no Exact. Veja por dia, semana, mês ou em lista.</p></div></div>
+        Borda tracejada = agendado no 360 e ainda não confirmado no Exact. <b style={{ color: "#b91c1c" }}>Vermelho “✗ Exact”</b> = o Exact recusou (em geral horário batendo com outro evento do montador — ele exige 1 h entre um e outro): abra e remarque. Veja por dia, semana, mês ou em lista.</p></div></div>
 
     <div className="card" style={{ padding: "12px 14px", margin: "6px 0 14px" }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
