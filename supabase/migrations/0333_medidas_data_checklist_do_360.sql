@@ -1,0 +1,7 @@
+-- 0333 (aplicado via apply_migration em 07/12/2026): a data do checklist que aparece na medida
+-- (tratativa.medida.dataChecklistExact) passa a vir do checklist do 360, não do cartão de medição do Exact.
+-- Motivo: checklist tirado da agenda no 360 (volta para "a agendar") continuava com a data antiga no Exact,
+-- e o app do medidor mostrava "Checklist 07/12" (caso José Carlos Mangabeira Campos, venda 1322744).
+-- Regra em exact_medidas_aplicar: se a venda tem checklist no 360, vale _checklist_da_venda(venda)
+-- (agendado/realizado; senão fica sem data); só sem checklist no 360 usa a data do Exact.
+-- Também acertou de uma vez as medidas em aberto.
