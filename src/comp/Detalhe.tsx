@@ -1470,7 +1470,7 @@ function SituacaoMontagemComFicha({ c }: { c: any }) {
   const pode = R.temAcesso?.("montagem_360") || R.temAcesso?.("montagem_equipe") || R.mySetores?.().includes("montagem");
   return <>
     {pode && c.tipo === "vistoria" && <AvulsoDoChamado c={c} />}
-    <SituacaoMontagem key={v} pedido={c.pedido} telefone={c.telefone} abrirOS={pode ? setOs : undefined} />
+    <SituacaoMontagem key={v} pedido={c.pedido} telefone={c.telefone} chamadoId={c.id} abrirOS={pode ? setOs : undefined} />
     {os !== null && <FichaOS os={os} fechar={() => { setOs(null); setV(x => x + 1); }} mudou={() => setV(x => x + 1)} />}
   </>;
 }

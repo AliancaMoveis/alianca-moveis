@@ -1,4 +1,5 @@
 import { SeloVenda } from "./VendaValidar";
+import { useSelos, TOM } from "../lib/selos";
 import { useApp } from "../estado";
 import { SeloVinda } from "./Situacao";
 import { jaResolvido } from "../lib/resolvido";
@@ -18,6 +19,15 @@ export function SeloLitoral({ c }: { c: any }) {
   const pv = c && c.tratativa && c.tratativa.pedeVendedor && !c.atendenteId;
   if (!l && !pv) return null;
   return <>{l ? <span className={"selo-litoral " + l}>{LITORAL_TXT[l]}</span> : null}{pv ? <span className="selo-pedevend">🙋 Pediu vendedor</span> : null}</>;
+}
+
+/** o que esta ficha tem: O.S. e em que pé está, montagem já feita, ou ticket do cliente em outro
+ *  setor / outra venda. Serve para separar na lista sem abrir cada uma. Busca em lote (lib/selos). */
+export function SelosFicha({ c }: { c: any }) {
+  const selos = useSelos(c && c.status !== "concluida" ? c.id : "");
+  if (!selos.length) return null;
+  return <>{selos.map((s, i) => { const t = TOM[s.tom] || TOM.info;
+    return <span key={i} className="badge" style={{ background: t.bg, color: t.cor, marginLeft: 6 }}>{s.t}</span>; })}</>;
 }
 
 export function Ticket({ c, resposta }: { c: any; resposta?: boolean }) {
@@ -63,7 +73,7 @@ export function Ticket({ c, resposta }: { c: any; resposta?: boolean }) {
       <span className="bar"></span>
       <div className="idcol"><span className="tid">{c.id}</span><span className="tdate">{fmtDateTime(c.criadoEm)}</span></div>
       <div className="main">
-        <div className="cli">{presale ? <>{c.cliente} {c.telefone ? <span className="cli-tel">📞 {fmtTel(c.telefone)}</span> : null} {marcas}{urg}</> : <>{t.porGerencia && <><span className="badge b-gerencia">🚨 SOLICITADO PELA GERÊNCIA</span>{" "}</>}{c.cliente} {c.telefone ? <span className="cli-tel">📞 {fmtTel(c.telefone)}</span> : null}{R.ehFabrica(c) && c.fabrica ? <> · <b>{R.nomeFab(c.fabrica)}</b></> : null} {urg}</>}</div>
+        <div className="cli">{presale ? <>{c.cliente} {c.telefone ? <span className="cli-tel">📞 {fmtTel(c.telefone)}</span> : null} {marcas}{urg}</> : <>{t.porGerencia && <><span className="badge b-gerencia">🚨 SOLICITADO PELA GERÊNCIA</span>{" "}</>}{c.cliente} {c.telefone ? <span className="cli-tel">📞 {fmtTel(c.telefone)}</span> : null}{R.ehFabrica(c) && c.fabrica ? <> · <b>{R.nomeFab(c.fabrica)}</b></> : null} {urg}<SelosFicha c={c} /></>}</div>
         <div className="meta"><span className="pill">{R.tipoNome(c.tipo)}</span> <span className="pill setor">{R.setorNome(c.setorDestino)}</span>{!presale && t.retorno && t.retorno.atendenteId ? <> <span className="pill" style={{ background: "var(--primary)", color: "#fff", fontWeight: 700 }}>→ {R.nomeUser(t.retorno.atendenteId)}</span></> : null}{!presale && c.tipo === "entrega" && t.aguardandoCompra && c.status !== "concluida" ? <> <span className="pill" style={{ background: "#e0a84a", color: "#fff", fontWeight: 700 }} title="Interno — não informar assim ao cliente">🛒 Aguardando compra</span></> : null}{!presale && c.tipo === "solicitacao_medida" ? <> <span className="pill" style={{ fontWeight: 700 }}>{t.ordemMedida ? "📐 Encaminhado para medir · " + t.ordemMedida : "📐 Ainda não encaminhado"}</span></> : null}{!presale && c.tipo === "desmontagem_estofado" ? <> <span className="pill" style={{ fontWeight: 700 }}>{t.estofadorEnviado ? "🛋 Enviado ao estofador" : "🛋 Enviar ao estofador"}</span></> : null}{!presale && c.tipo === "erro_venda" && t.erroVenda && t.erroVenda.vendedorId ? <> <span className="pill" style={{ background: "var(--primary)", color: "#fff", fontWeight: 700 }}>→ {R.nomeUser(t.erroVenda.vendedorId)}</span>{(t.erroVenda.respostas || []).length ? <span className="pill" style={{ marginLeft: 4, background: "var(--st-concluida)", color: "#fff" }}>💬 vendedor respondeu</span> : null}</> : null} · {linha2} {att}</div>
         {resolv && <div className="ja-resolvido" title="Resolvido em outro atendimento do mesmo pedido/telefone — confira e finalize este">{resolv.txt} · <a href="#" onClick={e => { e.preventDefault(); e.stopPropagation(); abrirDetalhe(resolv.id); }}>ver</a></div>}
         {resposta && c.resposta && (

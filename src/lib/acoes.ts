@@ -226,8 +226,8 @@ export const A = {
   mtAvulsoClientes: (q: string) => rpc<number>("mt_avulso_clientes", { p_q: q }),
   mtAvulsoCriar: (p: any) => rpc<{ id: number; req: number }>("mt_avulso_criar", { p }),
   mtAvulsoLista: (chamado: string | null) => rpc<any[]>("mt_avulso_lista", { p_chamado: chamado }),
-  /** montagem já finalizada — o espelho de O.S. não guarda as finalizadas, então vem da agenda */
-  mtMontagemRealizada: (pedido: string, tel = "") => rpc<any>("mt_montagem_realizada", { p_pedido: pedido, p_tel: tel }),
+  /** o que o cliente já tem: montagem finalizada (que o espelho de O.S. não guarda) e tickets abertos em qualquer setor */
+  mtOQueTem: (pedido: string, tel = "", exceto?: string) => rpc<any>("mt_o_que_tem", { p_pedido: pedido, p_tel: tel, p_exceto: exceto || null }),
   mtSituacaoPedido: (pedido: string, tel = "") => rpc<any>("mt_situacao_pedido", { p_pedido: pedido, p_tel: tel }),
   mtMinhasDevolvidas: () => rpc<any[]>("mt_minhas_devolvidas"),
   mtReenviarAnalise: (os: number, obs = "") => rpc<any>("mt_reenviar_analise", { p_os: os, p_obs: obs }),

@@ -92,6 +92,15 @@ function MaisDaOS({ o }: { o: any }) {
 export const TIPOS_COM_MONTAGEM = ["montagem", "retorno_montador", "horario_montagem", "assistencia", "previsao_assistencia"];
 const DIA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const quando = (iso: string) => { const d = new Date(iso); return `${DIA[d.getDay()]} ${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`; };
+/** rótulo curto do tipo de ticket, para a caixa "já tem ticket aberto" */
+const ROTULO: Record<string, string> = {
+  montagem: "Montagem", retorno_montador: "Retorno do montador", assistencia: "Assistência", vistoria: "Vistoria",
+  checklist: "Checklist", medidas: "Medidas", posvenda: "Pós-venda", prazo_fabrica: "Prazo da fábrica",
+  entrega: "Entrega", agendamento_entrega: "Agendamento de entrega", horario_montagem: "Horário da montagem",
+  porta: "Porta", atualizacao_endereco: "Atualização de endereço", previsao_assistencia: "Previsão da assistência",
+  visita_consultor: "Visita do consultor", agendamento_loja: "Agendamento na loja", outros: "Outros",
+};
+
 const SIT: Record<string, { ic: string; cor: string; bg: string; t: string }> = {
   agendada: { ic: "📅", cor: "#14632f", bg: "#e3f5e9", t: "Montagem AGENDADA" },
   pendente: { ic: "⏳", cor: "#9a5b00", bg: "#fff3dc", t: "PENDENTE DE AGENDAMENTO" },
@@ -103,7 +112,7 @@ const SIT: Record<string, { ic: string; cor: string; bg: string; t: string }> = 
   rejeitada: { ic: "↩️", cor: "#9b1c1c", bg: "#fde8e8", t: "Montagem REJEITADA na análise — volta para agendar" },
 };
 
-export default function SituacaoMontagem({ pedido, telefone, compacto, abrirOS }: { pedido?: string; telefone?: string; compacto?: boolean; abrirOS?: (os: number) => void }) {
+export default function SituacaoMontagem({ pedido, telefone, compacto, abrirOS, chamadoId }: { pedido?: string; telefone?: string; compacto?: boolean; abrirOS?: (os: number) => void; chamadoId?: string }) {
   const [s, setS] = useState<any>(undefined);
   const [aberta, setAberta] = useState<Record<number, boolean>>({});
   // Quando a busca principal não acha O.S., ainda pode haver montagem JÁ FEITA: o espelho de
@@ -120,7 +129,7 @@ export default function SituacaoMontagem({ pedido, telefone, compacto, abrirOS }
   useEffect(() => {
     if (!s || (s.os || []).length) return;
     let vivo = true;
-    A.mtMontagemRealizada(pedido || "", telefone || "")
+    A.mtOQueTem(pedido || "", telefone || "", chamadoId)
       .then((r: any) => { if (vivo) setFeita(r && r.achou ? r : null); }).catch(() => { /* sem fallback, segue o aviso padrão */ });
     return () => { vivo = false; };
   }, [s, pedido, telefone]);
@@ -130,18 +139,27 @@ export default function SituacaoMontagem({ pedido, telefone, compacto, abrirOS }
   const l: any[] = s.os || [];
   return <div style={{ margin: "8px 0 12px" }}>
     <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--ink-soft)", marginBottom: 4 }}>🔧 Situação na montagem {s.porTelefone ? "· achada pelo telefone (confira o cliente)" : ""}</div>
-    {!l.length && feita ? box("#14532d", "#dcfce7", <>
+    {!l.length && feita && (feita.montagensFeitas || []).length ? box("#14532d", "#dcfce7", <>
       <div style={{ fontSize: 17, fontWeight: 900 }}>✅ MONTAGEM JÁ REALIZADA</div>
-      {(feita.montagens || []).map((m: any) => <div key={m.os} style={{ fontSize: 14.5, marginTop: 4 }}>
-        {m.quando}{m.montador ? " · montador " + m.montador : ""} · O.S. {m.os}{m.tipo && m.tipo !== "normal" ? " · " + m.tipo : ""}
+      {(feita.montagensFeitas || []).map((m: any) => <div key={m.os} style={{ fontSize: 14.5, marginTop: 4 }}>
+        {m.quando}{m.montador ? " · montador " + m.montador : ""} · O.S. {m.os}{m.tipo && m.tipo !== "normal" ? " · " + m.tipo : ""}{m.porTelefone ? " · achada pelo telefone (confira o cliente)" : ""}
       </div>)}
       <div style={{ fontSize: 13, marginTop: 5, color: "#14532d" }}>
-        A O.S. não aparece mais na fila porque já foi finalizada{feita.porTelefone ? " (achada pelo telefone — confira o cliente)" : ""}. Se o cliente está reclamando de algo, abra uma assistência.
+        A O.S. não aparece mais na fila da montagem porque já foi finalizada. Se o cliente está reclamando de algo, o caminho é abrir uma assistência.
       </div>
     </>) : !l.length ? box("#9b1c1c", "#fde8e8", <>
       <div style={{ fontSize: 17, fontWeight: 900 }}>⚠️ O pedido ainda NÃO CONSTA COMO ENTREGUE</div>
       <div style={{ fontSize: 13.5, marginTop: 4, color: "#5b1212" }}>Não existe O.S. de montagem para {s.pedido ? "o pedido " + s.pedido : "este cliente"}. A montagem só é agendada depois que a entrega é feita e a O.S. entra na montagem. Confira o número do pedido e a entrega com o cliente.</div>
-    </>) : l.map((o: any) => { const x = SIT[o.situacao] || SIT.pendente; const ag = o.agendamento; const passou = ag && new Date(ag.inicio).getTime() < Date.now() - 12 * 3600e3;
+    </>) : null}
+    {!l.length && feita && (feita.ticketsAbertos || []).length ? box("#3b4a63", "#eef1f6", <>
+      <div style={{ fontSize: 15, fontWeight: 900 }}>🎫 Este cliente já tem ticket aberto</div>
+      {(feita.ticketsAbertos || []).map((t: any) => <div key={t.id} style={{ fontSize: 14, marginTop: 4 }}>
+        <b>{ROTULO[t.tipo] || t.tipo}</b> · {t.id} · aberto em {t.abertoEm} ({t.dias} dia{t.dias === 1 ? "" : "s"})
+        {t.porTelefone ? <> · <b>em outra venda</b>{t.pedido ? " (pedido " + t.pedido + ")" : ""}</> : null}
+      </div>)}
+      <div style={{ fontSize: 12.5, marginTop: 5 }}>Antes de abrir outro, veja se é para vincular neste.</div>
+    </>) : null}
+    {!l.length ? null : l.map((o: any) => { const x = SIT[o.situacao] || SIT.pendente; const ag = o.agendamento; const passou = ag && new Date(ag.inicio).getTime() < Date.now() - 12 * 3600e3;
       return box(x.cor, x.bg, <>
         <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
           <span style={{ fontSize: 17, fontWeight: 900 }}>{x.ic} {x.t}</span>
