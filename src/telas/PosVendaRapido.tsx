@@ -39,8 +39,9 @@ export function mensagemPosVenda(v: any, sac: string) {
     + `• A entrega e a montagem são feitas em dias diferentes.\n`
     + `• A entrega não tem horário marcado — é importante ter um maior de idade no endereço no dia.\n`
     + `• Depois da entrega, temos até 5 dias para agendar o montador.\n`
+    + `• Se alguma peça vier avariada, a loja precisa de até 45 dias após a montagem para a reposição com a fábrica.\n`
     + `• Nosso canal oficial de atendimento é o SAC: ${sac || "(41) 3316-9080"}.\n\n`
-    + `Podemos confirmar com você o endereço de entrega e os produtos do pedido?`;
+    + `Vamos te mandar a foto, a descrição, as medidas e a cor de cada produto para você confirmar — e conferir se vai caber no seu espaço. Pode ser?`;
 }
 
 export default function PosVendaRapido({ aba }: { aba: string }) {
@@ -135,8 +136,12 @@ function Ficha({ numero, voltar }: { numero: string; voltar: () => void }) {
   const [busy, setBusy] = useState(false);
   const [msgAberta, setMsgAberta] = useState(false);
   const [foraMotivo, setForaMotivo] = useState<string | null>(null);
+  const [prods, setProds] = useState<any[]>([]);
+  const [fichas, setFichas] = useState<Record<string, any>>({});
   async function carregar() {
-    try { const d = await A.pvrFicha(numero); setF(d); setResp(d.venda.respostas || {}); setPrazo(d.venda.prazo_prometido || ""); setObs(d.venda.obs || ""); }
+    try { const d = await A.pvrFicha(numero); setF(d); setResp(d.venda.respostas || {}); setPrazo(d.venda.prazo_prometido || ""); setObs(d.venda.obs || "");
+      setProds(Array.isArray(d.venda.produtos) ? d.venda.produtos : []);
+      A.pvrFichaProdutos(numero).then(m => setFichas(m || {})).catch(() => null); }
     catch (e: any) { toast(e.message); voltar(); }
   }
   useEffect(() => { carregar(); }, [numero]);
@@ -145,18 +150,20 @@ function Ficha({ numero, voltar }: { numero: string; voltar: () => void }) {
   const fechado = v.etapa === "concluido" || v.etapa === "fora";
   const pend = roteiro.filter(i => !resp[i.id]?.r).length;
   const divs = roteiro.filter(i => resp[i.id]?.r === "div");
-  const semSolucao = divs.filter(i => !String(resp[i.id]?.solucao || "").trim()).length;
+  const semSolucao = divs.filter(i => !String(resp[i.id]?.solucao || "").trim()).length
+    + prods.filter(p => Object.values(p.v || {}).includes("div") && !String(p.solucao || "").trim()).length;
+  const prodPend = prods.filter(p => !["foto", "descricao", "medida", "cor"].every(k => (p.v || {})[k])).length;
   const fala = (s: string) => String(s || "").replace("{endereco}", v.endereco || "(sem endereço no relatório)").replace("{telefone}", v.telefone || "(sem telefone)");
   const marcar = (id: string, r: string) => setResp(p => ({ ...p, [id]: { ...(p[id] || {}), r: p[id]?.r === r ? undefined : r } }));
   const campo = (id: string, k: string, val: any) => setResp(p => ({ ...p, [id]: { ...(p[id] || {}), [k]: val } }));
   async function salvar(concluir: boolean) {
     setBusy(true);
-    try { await A.pvrSalvar(numero, resp, prazo, obs, concluir); toast(concluir ? "Pós-venda concluído." : "Salvo."); if (concluir) voltar(); else carregar(); }
+    try { await A.pvrProdutosSalvar(numero, prods); await A.pvrSalvar(numero, resp, prazo, obs, concluir); toast(concluir ? "Pós-venda concluído." : "Salvo."); if (concluir) voltar(); else carregar(); }
     catch (e: any) { toast(e.message); } finally { setBusy(false); }
   }
   async function etapa(tipo: "sem_resposta" | "whats_manual" | "fora" | "reabrir", o = "") {
     setBusy(true);
-    try { if (Object.keys(resp).length || prazo || obs) await A.pvrSalvar(numero, resp, prazo, obs, false); await A.pvrTentativa(numero, tipo, o); toast("Registrado."); if (tipo === "sem_resposta" || tipo === "fora") voltar(); else carregar(); }
+    try { if (prods.length) await A.pvrProdutosSalvar(numero, prods); if (Object.keys(resp).length || prazo || obs) await A.pvrSalvar(numero, resp, prazo, obs, false); await A.pvrTentativa(numero, tipo, o); toast("Registrado."); if (tipo === "sem_resposta" || tipo === "fora") voltar(); else carregar(); }
     catch (e: any) { toast(e.message); } finally { setBusy(false); }
   }
   const msg = mensagemPosVenda(v, f.sac);
@@ -193,6 +200,8 @@ function Ficha({ numero, voltar }: { numero: string; voltar: () => void }) {
             {!f.kommo_ativo && <div className="hint" style={{ marginTop: 6 }}>O número próprio do pós-venda na Kommo ainda não existe — quando ele for criado, o envio sai direto daqui. Por enquanto, copie a mensagem.</div>}
             {msgAberta && <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: 13, background: "var(--bg-soft, #f6f7f9)", padding: 10, borderRadius: 8, marginTop: 8 }}>{msg}</pre>}
           </div>
+
+          <ProdutosVenda prods={prods} setProds={setProds as any} fichas={fichas} setFichas={setFichas as any} fechado={fechado} />
 
           <div className="sec-label">Checklist linha pronta {pend > 0 ? `· ${pend} item(ns) sem resposta` : "· tudo respondido"}</div>
           {roteiro.map((i, n) => { const r = resp[i.id] || {}; const cor = r.r === "ok" ? "#1f9c7a" : r.r === "div" ? "#b91c1c" : r.r === "na" ? "#6b7280" : "var(--line, #e3e6ea)";
@@ -231,8 +240,8 @@ function Ficha({ numero, voltar }: { numero: string; voltar: () => void }) {
               : <span style={{ display: "inline-flex", gap: 6 }}><input autoFocus value={foraMotivo} onChange={e => setForaMotivo(e.target.value)} placeholder="Motivo (ex.: é projetado, já atendido)" style={{ minWidth: 220 }} />
                 <button className="btn sm danger" disabled={busy || !foraMotivo.trim()} onClick={() => etapa("fora", foraMotivo)}>Tirar</button><button className="btn sm" onClick={() => setForaMotivo(null)}>Cancelar</button></span>}
             <span style={{ flex: 1 }} />
-            {(pend > 0 || semSolucao > 0) && <span className="hint" style={{ margin: 0, color: "var(--warn, #b45309)" }}>⚠ {pend > 0 ? `${pend} sem resposta` : ""}{pend > 0 && semSolucao > 0 ? " · " : ""}{semSolucao > 0 ? `${semSolucao} erro(s) sem solução anotada` : ""}</span>}
-            <button className="btn primary sm" disabled={busy} onClick={() => salvar(true)}>✅ {pend > 0 || semSolucao > 0 ? "Concluir mesmo assim" : "Concluir pós-venda"}</button>
+            {(pend > 0 || semSolucao > 0 || prodPend > 0 || !prods.length) && <span className="hint" style={{ margin: 0, color: "var(--warn, #b45309)" }}>⚠ {[pend > 0 && `${pend} item(ns) sem resposta`, semSolucao > 0 && `${semSolucao} erro(s) sem solução anotada`, !prods.length && "nenhum produto informado", prodPend > 0 && `${prodPend} produto(s) sem validação do cliente`].filter(Boolean).join(" · ")}</span>}
+            <button className="btn primary sm" disabled={busy} onClick={() => salvar(true)}>✅ {pend > 0 || semSolucao > 0 || prodPend > 0 || !prods.length ? "Concluir mesmo assim" : "Concluir pós-venda"}</button>
           </div> : <div className="card" style={{ padding: "12px 14px", display: "flex", gap: 8, alignItems: "center" }}>
             <span className="hint" style={{ margin: 0, flex: 1 }}>{v.etapa === "concluido" ? `Concluído por ${v.concluido_por || "—"} em ${fmtDateTime(v.concluido_em)}.` : "Fora da fila."}</span>
             <button className="btn sm" disabled={busy} onClick={() => etapa("reabrir")}>↩ Reabrir</button>
@@ -315,7 +324,7 @@ function Numeros() {
           <div className="card" style={{ padding: "12px 14px" }}>
             <b>Erros de venda por item</b>
             <div style={{ marginTop: 8 }}>{!(d.por_item || []).length ? <div className="hint">Sem contatos concluídos no período.</div> :
-              d.por_item.map((x: any) => <BarRow key={x.item} nm={titulos[x.item] || x.item} pct={pct(x.div, x.tot)} v={`${x.div}/${x.tot}`} cor="#b91c1c" />)}</div>
+              d.por_item.map((x: any) => <BarRow key={x.item} nm={titulos[x.item] || (x.item.startsWith("produto_") ? "Produto · " + (VALIDA.find(([k]) => "produto_" + k === x.item)?.[1] || x.item.slice(8)) : x.item)} pct={pct(x.div, x.tot)} v={`${x.div}/${x.tot}`} cor="#b91c1c" />)}</div>
           </div>
           <div className="card" style={{ padding: "12px 14px" }}>
             <b>Reclamações no call center depois da venda</b>
@@ -398,4 +407,145 @@ function Roteiro() {
       <button className="btn sm" onClick={() => setItens(l => [...l!, { id: "item" + Date.now(), tipo: "conferir", titulo: "", fala: "" }])}>＋ Adicionar item</button>
     </section>
   );
+}
+
+/* ══════════════════════════════════════ PRODUTOS DA VENDA (ficha técnica + validação com o cliente) */
+// Washington: mandar foto, descrição, medida e cor e validar com o cliente — inclusive a altura do guarda-roupa
+// e se vai caber no espaço. A ficha técnica vem da IA (busca na internet), uma pessoa valida uma vez e ela fica
+// guardada para sempre (produto_ficha), servindo para todas as próximas vendas do mesmo produto.
+const ehRoupeiro = (nome: string) => /ROUPEIRO|GUARDA.?ROUPA|GUARDA-ROUPA/i.test(nome || "");
+const VALIDA: [string, string][] = [["foto", "Foto"], ["descricao", "Descrição"], ["medida", "Medidas"], ["cor", "Cor"], ["altura", "Altura"], ["espaco", "Cabe no espaço"]];
+const cm = (n: any) => (n === null || n === undefined || n === "" ? "?" : String(n).replace(".", ","));
+export function medidasTxt(f: any) { return f && (f.altura || f.largura || f.profundidade) ? `${cm(f.altura)} A × ${cm(f.largura)} L × ${cm(f.profundidade)} P cm` : ""; }
+/** guarda-roupa é montado deitado e levantado: o pé-direito precisa passar a diagonal da lateral (√(A²+P²)) */
+export function diagonal(f: any) { const a = Number(f?.altura), p = Number(f?.profundidade); return a && p ? Math.ceil(Math.sqrt(a * a + p * p)) : null; }
+export function mensagemProduto(pr: any, f: any) {
+  return `📦 *${pr.nome}*${pr.qtd > 1 ? ` (${pr.qtd} un.)` : ""}\n`
+    + (f?.cor || pr.cor ? `Cor: ${f?.cor || pr.cor}\n` : "")
+    + (medidasTxt(f) ? `Medidas: ${medidasTxt(f)}\n` : "")
+    + (f?.descricao ? `${f.descricao}\n` : "")
+    + (f?.foto_url ? `Foto: ${f.foto_url}\n` : "")
+    + `\nPode confirmar se é este o produto e a cor que você escolheu, e se as medidas cabem no espaço onde ele vai ficar?`
+    + (ehRoupeiro(pr.nome) && diagonal(f) ? ` No caso do guarda-roupa, o pé-direito precisa ter mais de ${diagonal(f)} cm para ele ser levantado depois de montado.` : "");
+}
+
+function ProdutosVenda({ prods, setProds, fichas, setFichas, fechado }: { prods: any[]; setProds: (f: (p: any[]) => any[]) => void; fichas: Record<string, any>; setFichas: (f: (p: Record<string, any>) => Record<string, any>) => void; fechado: boolean }) {
+  const { toast } = useApp() as any;
+  const [q, setQ] = useState("");
+  const [res, setRes] = useState<any[]>([]);
+  const [buscando, setBuscando] = useState(false);
+  useEffect(() => {
+    const t = q.trim(); if (t.length < 3) { setRes([]); return; }
+    const h = setTimeout(async () => { setBuscando(true); try { setRes(await A.pvrProdutoBuscar(t)); } catch (e: any) { toast(e.message); } finally { setBuscando(false); } }, 350);
+    return () => clearTimeout(h);
+  }, [q]);
+  async function adicionar(p: any) {
+    if (prods.some(x => x.codigo === p.codigo)) { toast("Esse produto já está na lista."); return; }
+    setProds(l => [...l, { codigo: p.codigo, nome: p.nome, cor: p.cor, fabricante: p.fabricante, qtd: 1, v: {}, espaco: {} }]);
+    setQ(""); setRes([]);
+    try { const f = await A.produtoFichas([p.codigo]); setFichas(m => ({ ...m, ...f })); } catch { /* */ }
+  }
+  const mudar = (i: number, fn: (x: any) => any) => setProds(l => l.map((x, n) => n === i ? fn(x) : x));
+  return <>
+    <div className="sec-label">🛋 Produtos da venda · foto, descrição, medida e cor validadas com o cliente</div>
+    {!fechado && <div className="card" style={{ padding: "10px 14px", marginBottom: 8, position: "relative" }}>
+      <input value={q} onChange={e => setQ(e.target.value)} placeholder="➕ Adicionar produto: código ou partes do nome (ex.: roupeiro vivacce)" style={{ width: "100%" }} />
+      {buscando && <div className="hint" style={{ margin: "4px 0 0" }}>Buscando…</div>}
+      {res.length > 0 && <div style={{ maxHeight: 260, overflowY: "auto", marginTop: 6, border: "1px solid var(--line, #e3e6ea)", borderRadius: 8 }}>
+        {res.map(p => <div key={p.codigo} onClick={() => adicionar(p)} style={{ padding: "6px 10px", cursor: "pointer", borderBottom: "1px solid var(--line, #eee)", fontSize: 13 }}>
+          <b>{p.nome}</b> <span className="hint" style={{ margin: 0 }}>· {p.codigo}{p.cor ? " · " + p.cor : ""}{p.ficha === "validada" ? " · ✅ ficha validada" : p.ficha ? " · ficha sugerida" : ""}</span></div>)}
+      </div>}
+      {!prods.length && <div className="hint" style={{ margin: "6px 0 0" }}>O relatório de vendas do Exact não traz os produtos — adicione aqui o que o cliente comprou.</div>}
+    </div>}
+    {prods.map((pr, i) => <ProdutoCard key={pr.codigo} pr={pr} f={fichas[pr.codigo]} fechado={fechado} mudar={fn => mudar(i, fn)}
+      remover={() => setProds(l => l.filter((_, n) => n !== i))} setFicha={(f: any) => setFichas(m => ({ ...m, [pr.codigo]: f }))} />)}
+  </>;
+}
+
+function ProdutoCard({ pr, f, fechado, mudar, remover, setFicha }: { pr: any; f: any; fechado: boolean; mudar: (fn: (x: any) => any) => void; remover: () => void; setFicha: (f: any) => void }) {
+  const { toast } = useApp() as any;
+  const [ia, setIa] = useState(false);
+  const [edit, setEdit] = useState<any>(null);
+  const validada = f?.status === "validada" && !f?.herdada_de;
+  const roupeiro = ehRoupeiro(pr.nome);
+  const itens = VALIDA.filter(([k]) => k !== "altura" || roupeiro);
+  const v = pr.v || {};
+  const esp = pr.espaco || {};
+  const diag = roupeiro ? diagonal(f) : null;
+  const cabeAlt = esp.altura && f?.altura ? Number(esp.altura) >= (diag || Number(f.altura)) : null;
+  const cabeLarg = esp.largura && f?.largura ? Number(esp.largura) >= Number(f.largura) : null;
+  async function buscarIA() {
+    setIa(true);
+    try { const s = await A.produtoFichaIA(pr.codigo); if (!s?.encontrado) toast("A IA não achou esse produto com segurança — preencha à mão."); setEdit({ ...(f || {}), ...s }); }
+    catch (e: any) { toast(e.message); } finally { setIa(false); }
+  }
+  async function validar() {
+    try { await A.produtoFichaSalvar(pr.codigo, { ...edit, nome: pr.nome }, true); setFicha({ ...edit, status: "validada", herdada_de: undefined, validado_em: new Date().toISOString() }); setEdit(null); toast("Ficha validada — fica guardada para as próximas vendas desse produto."); }
+    catch (e: any) { toast(e.message); }
+  }
+  const copiar = async () => { try { await navigator.clipboard.writeText(mensagemProduto(pr, f)); toast("Mensagem do produto copiada."); } catch { toast("Não consegui copiar."); } };
+  const tem = Object.values(v).some(x => x === "div");
+  return <div className="card" style={{ padding: "10px 14px", marginBottom: 8, borderLeft: "4px solid " + (tem ? "#b91c1c" : itens.every(([k]) => v[k]) ? "#1f9c7a" : "#2b5aa8") }}>
+    <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+      {f?.foto_url ? <a href={f.foto_url} target="_blank" rel="noreferrer"><img src={f.foto_url} alt="" style={{ width: 96, height: 96, objectFit: "contain", borderRadius: 8, border: "1px solid #ddd", background: "#fff" }} /></a>
+        : <div style={{ width: 96, height: 96, borderRadius: 8, border: "1px dashed #ccc", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#999", textAlign: "center" }}>sem foto</div>}
+      <div style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
+        <b>{pr.nome}</b> <span className="hint" style={{ margin: 0 }}>· {pr.codigo}</span>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 3 }}>
+          <span>Qtd</span><input type="number" min={1} value={pr.qtd || 1} disabled={fechado} onChange={e => mudar(x => ({ ...x, qtd: Number(e.target.value) || 1 }))} style={{ width: 60 }} />
+          <span>Cor: <b>{f?.cor || pr.cor || "—"}</b></span>
+          {validada ? <span className="pill" style={{ background: "#1f9c7a22", color: "#1f9c7a", fontWeight: 700 }}>✅ ficha validada{f.validado_por ? " · " + f.validado_por : ""}</span>
+            : f ? <span className="pill" style={{ background: "#b4530922", color: "#b45309", fontWeight: 700 }}>⚠ ficha {f.herdada_de ? "de produto igual (" + f.herdada_de + ")" : "sugerida pela IA"} — validar</span>
+            : <span className="pill">sem ficha técnica</span>}
+        </div>
+        {f && <div style={{ marginTop: 4 }}>{medidasTxt(f) ? <b>{medidasTxt(f)}</b> : <span className="hint" style={{ margin: 0 }}>medidas não informadas</span>}
+          {diag && <span className="hint" style={{ margin: 0 }}> · para levantar montado: pé-direito acima de {diag} cm</span>}
+          {f.descricao && <div style={{ color: "var(--ink-soft, #374151)" }}>{f.descricao}</div>}
+          {f.fonte_url && <a href={f.fonte_url} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>fonte</a>}</div>}
+      </div>
+      {!fechado && <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <button className="btn sm" disabled={ia} onClick={buscarIA}>{ia ? "🤖 Pesquisando…" : validada ? "🤖 Pesquisar de novo" : "🤖 Buscar ficha na internet"}</button>
+        <button className="btn sm" onClick={() => setEdit({ ...(f || {}) })}>{f ? "✏ Conferir / corrigir ficha" : "✏ Preencher ficha"}</button>
+        <button className="btn sm" onClick={copiar}>📋 Copiar para o cliente</button>
+        <button className="btn sm danger" onClick={remover}>Remover</button>
+      </div>}
+    </div>
+
+    {edit && <div style={{ marginTop: 10, padding: 10, borderRadius: 8, background: "#f6f7f9", display: "grid", gap: 6 }}>
+      <b style={{ fontSize: 13 }}>Ficha técnica — confira com a fonte antes de validar{edit.confianca ? ` · confiança da IA: ${edit.confianca}` : ""}</b>
+      {edit.observacao && <div className="hint" style={{ margin: 0 }}>IA: {edit.observacao}</div>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {[["altura", "Altura (cm)"], ["largura", "Largura (cm)"], ["profundidade", "Profundidade (cm)"], ["peso", "Peso (kg)"]].map(([k, l]) =>
+          <label key={k} style={{ fontSize: 12 }}>{l}<br /><input value={edit[k] ?? ""} onChange={e => setEdit((x: any) => ({ ...x, [k]: e.target.value }))} style={{ width: 110 }} /></label>)}
+        <label style={{ fontSize: 12, flex: 1, minWidth: 180 }}>Cor / acabamento<br /><input value={edit.cor || ""} onChange={e => setEdit((x: any) => ({ ...x, cor: e.target.value }))} style={{ width: "100%" }} /></label>
+      </div>
+      <textarea rows={2} value={edit.descricao || ""} onChange={e => setEdit((x: any) => ({ ...x, descricao: e.target.value }))} placeholder="Descrição (portas, gavetas, espelho, material)" />
+      <input value={edit.foto_url || ""} onChange={e => setEdit((x: any) => ({ ...x, foto_url: e.target.value }))} placeholder="Link da foto" />
+      <input value={edit.fonte_url || ""} onChange={e => setEdit((x: any) => ({ ...x, fonte_url: e.target.value }))} placeholder="Link da fonte (site do fabricante/loja)" />
+      {edit.foto_url && <img src={edit.foto_url} alt="" style={{ maxWidth: 180, maxHeight: 140, objectFit: "contain", background: "#fff", borderRadius: 6 }} />}
+      <div style={{ display: "flex", gap: 6 }}><button className="btn primary sm" onClick={validar}>✅ Validar ficha (fica guardada)</button><button className="btn sm" onClick={() => setEdit(null)}>Cancelar</button></div>
+    </div>}
+
+    <div style={{ marginTop: 10, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+      <span style={{ fontSize: 12.5, fontWeight: 700 }}>Cliente confirmou:</span>
+      {itens.map(([k, l]) => { const r = v[k]; return <span key={k} style={{ display: "inline-flex", border: "1px solid var(--line, #ddd)", borderRadius: 8, overflow: "hidden", fontSize: 12 }}>
+        <span style={{ padding: "3px 6px", background: r === "ok" ? "#1f9c7a22" : r === "div" ? "#fde8e8" : r === "na" ? "#eee" : "#fff" }}>{l}</span>
+        {!fechado && [["ok", "✔"], ["div", "✖"], ["na", "—"]].map(([x, s]) => <button key={x} onClick={() => mudar(p => ({ ...p, v: { ...(p.v || {}), [k]: p.v?.[k] === x ? undefined : x } }))}
+          style={{ border: "none", borderLeft: "1px solid #ddd", background: r === x ? (x === "ok" ? "#1f9c7a" : x === "div" ? "#b91c1c" : "#6b7280") : "#fff", color: r === x ? "#fff" : "#333", cursor: "pointer", padding: "3px 7px" }}>{s}</button>)}
+        {fechado && <span style={{ padding: "3px 6px" }}>{r === "ok" ? "✔" : r === "div" ? "✖" : r === "na" ? "—" : "?"}</span>}
+      </span>; })}
+    </div>
+    <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 12.5 }}>
+      <span>Espaço do cliente:</span>
+      <label>altura <input type="number" disabled={fechado} value={esp.altura ?? ""} onChange={e => mudar(p => ({ ...p, espaco: { ...(p.espaco || {}), altura: e.target.value } }))} style={{ width: 80 }} /> cm</label>
+      <label>largura <input type="number" disabled={fechado} value={esp.largura ?? ""} onChange={e => mudar(p => ({ ...p, espaco: { ...(p.espaco || {}), largura: e.target.value } }))} style={{ width: 80 }} /> cm</label>
+      {cabeAlt !== null && <b style={{ color: cabeAlt ? "#1f9c7a" : "#b91c1c" }}>{cabeAlt ? "✔ altura cabe" : `⚠ altura não cabe${diag ? ` (precisa de mais de ${diag} cm para levantar)` : ""}`}</b>}
+      {cabeLarg !== null && <b style={{ color: cabeLarg ? "#1f9c7a" : "#b91c1c" }}>{cabeLarg ? "✔ largura cabe" : "⚠ largura não cabe"}</b>}
+      {(cabeAlt === null && cabeLarg === null) && !f?.altura && <span className="hint" style={{ margin: 0 }}>sem as medidas do produto não dá para comparar</span>}
+    </div>
+    {tem && <div style={{ marginTop: 8, display: "grid", gap: 6 }}>
+      <textarea rows={2} disabled={fechado} value={pr.oque || ""} onChange={e => mudar(p => ({ ...p, oque: e.target.value }))} placeholder="O que o cliente esperava / o que está diferente" />
+      <textarea rows={2} disabled={fechado} value={pr.solucao || ""} onChange={e => mudar(p => ({ ...p, solucao: e.target.value }))} placeholder="Solução dada na hora (troca, ajuste no pedido, aviso ao depósito…)" style={!String(pr.solucao || "").trim() ? { borderColor: "var(--warn, #b45309)" } : {}} />
+    </div>}
+  </div>;
 }

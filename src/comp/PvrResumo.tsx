@@ -16,9 +16,10 @@ export default function PvrResumo({ pedido, doc }: { pedido?: string; doc?: stri
     {l.map(p => <div key={p.numero} style={{ fontSize: 13, marginTop: 6 }}>
       <div>Venda <b>{p.numero}</b> ({fmtDate(p.dia_venda)}, {p.vendedor || "—"}) · <b>{ETAPA[p.etapa] || p.etapa}</b>
         {p.concluido_em ? ` · ${p.concluido_por || ""} em ${fmtDateTime(p.concluido_em)}` : ""}</div>
+      {(p.produtos || []).length > 0 && <div>Produtos conferidos: {p.produtos.join(" · ")}</div>}
       {p.prazo_prometido && <div>Prazo que o vendedor prometeu: <b>{p.prazo_prometido}</b></div>}
       {(p.divergencias || []).map((d: any, i: number) => <div key={i} style={{ marginTop: 2 }}>
-        <span style={{ color: "#b91c1c", fontWeight: 700 }}>✖ {(p.titulos || {})[d.item] || d.item}</span>{d.oque ? `: ${d.oque}` : ""}
+        <span style={{ color: "#b91c1c", fontWeight: 700 }}>✖ {d.item === "produto" ? "Produto: " + (d.produto || "") : (p.titulos || {})[d.item] || d.item}</span>{d.oque ? `: ${d.oque}` : ""}
         {d.solucao && <div style={{ color: "#1f9c7a" }}>↳ solução: {d.solucao}</div>}</div>)}
       {p.obs && <div className="hint" style={{ margin: 0 }}>📝 {p.obs}</div>}
     </div>)}

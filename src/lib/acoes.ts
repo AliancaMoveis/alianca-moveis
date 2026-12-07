@@ -10,7 +10,7 @@ async function chamarFuncao(nome: string, corpo: BodyInit, ct?: string): Promise
 // Leituras (não mudam nada no banco): se o banco engasgar — rede caiu, tempo esgotado, 502/503/522 —
 // tenta de novo sozinha com espera crescente, em vez de a tela mostrar "Failed to fetch" e uma lista vazia.
 // Ações que gravam NÃO repetem: um "Failed to fetch" pode ter chegado ao banco e gravado.
-const SO_LEITURA = /^(pvr_(lista|ficha|numeros|resumo)|mt_conversa|mt_quadro_livre|mt_calendario|mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_avulso_lista|mt_exact_resultado|mt_distribuir)/;
+const SO_LEITURA = /^(pvr_(lista|ficha|ficha_produtos|numeros|resumo|produto_buscar)|mt_conversa|mt_quadro_livre|mt_calendario|mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_avulso_lista|mt_exact_resultado|mt_distribuir)/;
 const FALHA_PASSAGEIRA = /failed to fetch|fetch failed|network|timeout|statement timeout|57014|ocupado|connection|502|503|504|520|522|load failed/i;
 async function rpc<T = any>(fn: string, args: Record<string, any> = {}): Promise<T> {
   const tentativas = SO_LEITURA.test(fn) ? 4 : 1;
@@ -205,6 +205,19 @@ export const A = {
   pvrNumeros: (de: string, ate: string) => rpc<any>("pvr_numeros", { p_de: de, p_ate: ate }),
   pvrCfgSalvar: (chave: string, valor: any) => rpc<void>("pvr_cfg_salvar", { p_chave: chave, p_valor: valor }),
   pvrWhatsEnviar: (numero: string) => rpc<any>("pvr_whats_enviar", { p_numero: numero }),
+  pvrProdutoBuscar: (q: string) => rpc<any[]>("pvr_produto_buscar", { p_q: q }),
+  pvrProdutosSalvar: (numero: string, produtos: any[]) => rpc<void>("pvr_produtos_salvar", { p_numero: numero, p_produtos: produtos }),
+  produtoFichas: (codigos: string[]) => rpc<Record<string, any>>("produto_fichas", { p_codigos: codigos }),
+  pvrFichaProdutos: (numero: string) => rpc<Record<string, any>>("pvr_ficha_produtos", { p_numero: numero }),
+  produtoFichaSalvar: (codigo: string, ficha: any, validar: boolean) => rpc<any>("produto_ficha_salvar", { p_codigo: codigo, p: ficha, p_validar: validar }),
+  /** a IA pesquisa a ficha técnica do produto na internet (servidor do Vercel guarda a chave) */
+  produtoFichaIA: async (codigo: string) => {
+    const tok = (await sb.auth.getSession()).data.session?.access_token || "";
+    const r = await fetch("/api/produto-ficha", { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify({ codigo }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.erro) throw new Error(j.erro || "Não consegui pesquisar agora");
+    return j.sugestao;
+  },
   pvrResumo: (pedido: string, doc: string) => rpc<any[]>("pvr_resumo", { p_pedido: pedido || "", p_doc: doc || "" }),
   mtCcPedir: (os: number, tipo: "laudo" | "fotos" | "arquivos") => rpc<number>("mt_cc_pedir", { p_os: os, p_tipo: tipo }),
   mtCcResultado: (req: number) => rpc<any>("mt_cc_resultado", { p_req: req }),
