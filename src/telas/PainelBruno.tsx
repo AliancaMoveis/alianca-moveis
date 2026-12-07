@@ -247,16 +247,47 @@ async function resumoMont(de: string, ate: string): Promise<any> {
   if (MOCK) return null;
   const { data, error } = await sb.rpc("montagem_resumo", { p_de: de, p_ate: ate }); if (error) throw new Error(error.message); return data;
 }
+/** O que a montagem tem HOJE — sempre o dia de hoje, independente do período escolhido. */
+function MontagemHoje() {
+  const [h, setH] = useState<any>(undefined);
+  useEffect(() => { if (MOCK) { setH(null); return; }
+    let vivo = true;
+    (async () => { try { const { data, error } = await sb.rpc("montagem_hoje", {}); if (vivo) setH(error ? null : data); }
+                   catch { if (vivo) setH(null); } })();
+    return () => { vivo = false; }; }, []);
+  if (!h) return null;
+  const n = (x: any) => Number(x) || 0;
+  const feitas = n(h.feitas), total = n(h.total), pc = total ? Math.round(feitas / total * 100) : 0;
+  return <>
+    <div className="pb-sub" style={{ margin: "2px 0 6px", fontWeight: 800 }}>
+      Hoje · {fmtDate(h.dia)}
+      <span style={{ fontWeight: 400, color: "var(--ink-faint)", fontSize: 12, marginLeft: 8 }}>
+        agenda do Exact{h.atualizado ? ", lida às " + new Date(h.atualizado).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""}
+      </span>
+    </div>
+    <div className="kpis">
+      <Kpi n={n(h.montagem)} l="Montagens para hoje" />
+      <Kpi n={feitas} l={`Já feitas hoje (${pc}% do dia)`} cls={feitas ? "" : "alert"} />
+      <Kpi n={n(h.a_fazer)} l="Ainda por fazer hoje" cls={n(h.a_fazer) ? "alert" : ""} />
+      <Kpi n={n(h.assistencia)} l="Assistências para hoje" />
+      <Kpi n={n(h.agendados_hoje)} l="Agendamentos de montagem gerados hoje" />
+      <Kpi n={n(h.montadores)} l="Montadores com serviço hoje" />
+    </div>
+  </>;
+}
+
 function PainelMontagem({ de, ate, dePrev, atePrev }: { de: string; ate: string; dePrev: string; atePrev: string }) {
   const { irPara } = useApp() as any;
   const [m, setM] = useState<any>(undefined); const [m0, setM0] = useState<any>(null); const [erro, setErro] = useState("");
   useEffect(() => { setM(undefined); resumoMont(de, ate).then(setM).catch(e => { setErro(e.message); setM(null); }); resumoMont(dePrev, atePrev).then(setM0).catch(() => setM0(null)); }, [de, ate, dePrev, atePrev]);
-  if (m === undefined) return <div className="dn-vazio">Carregando a montagem…</div>;
-  if (!m) return <div className="dn-vazio">{erro || "Os números da montagem aparecem aqui depois que os relatórios do Exact forem enviados (Montagem → Agendamentos e Montagens efetivadas)."}</div>;
+  if (m === undefined) return <><MontagemHoje /><div className="dn-vazio">Carregando a montagem…</div></>;
+  if (!m) return <><MontagemHoje /><div className="dn-vazio">{erro || "Os números da montagem aparecem aqui depois que os relatórios do Exact forem enviados (Montagem → Agendamentos e Montagens efetivadas)."}</div></>;
   const n = (x: any) => Number(x) || 0; const p0 = m0 || {};
   const pc = (a: number, b: number) => (b ? Math.round(a / b * 100) : 0);
   const mxT = Math.max(1, ...(m.top_montadores || []).map((x: any) => n(x.total))); const mxA = Math.max(1, ...(m.agendadoras || []).map((x: any) => n(x.n)));
   return <>
+    <MontagemHoje />
+    <div className="pb-sub" style={{ margin: "10px 0 6px", fontWeight: 800 }}>No período escolhido</div>
     <div className="pb-bigs">
       <Big n={n(m.ag_total)} l={`Agendamentos feitos · ${n(m.ag_montagem)} montagens · ${n(m.ag_assist)} assistências`} a={n(m.ag_total)} b={m0 ? n(p0.ag_total) : null} />
       <Big n={n(m.ef_qtd)} l={`Montagens efetivadas (finalizadas) · ${n(m.ef_assist)} assistências`} a={n(m.ef_qtd)} b={m0 ? n(p0.ef_qtd) : null} cor="var(--st-concluida)" />
