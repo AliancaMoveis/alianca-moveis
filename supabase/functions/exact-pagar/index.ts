@@ -59,7 +59,9 @@ Deno.serve(async (req: Request) => {
     const ok: string[] = [];
     const falhas: { chave: string; os: string; erro: string }[] = [];
     const porDono = new Map<number, { ids: number[]; chaves: string[]; oss: string[] }>();
+    const idDe = new Map<string, number>();
     const somar = (ownerId: number, id: number, l: any) => {
+      idDe.set(l.chave, id);
       const g = porDono.get(ownerId) || { ids: [], chaves: [], oss: [] };
       if (!g.ids.includes(id)) g.ids.push(id);
       g.chaves.push(l.chave); g.oss.push(l.os); porDono.set(ownerId, g);
@@ -94,8 +96,18 @@ Deno.serve(async (req: Request) => {
         await exact(token, "POST", "/tickets/assemble/bulk-approve-payments", { ownerId, fieldReportIds: g.ids });
         ok.push(...g.chaves);
       } catch (x: any) {
-        const erro = String(x?.message || x).slice(0, 200);
-        g.chaves.forEach((c, i) => falhas.push({ chave: c, os: g.oss[i], erro }));
+        // o Exact recusa o lote inteiro se UM ticket tiver adicional pendente / mudou / é de outro montador:
+        // tenta um a um, para só o problemático ficar de fora
+        for (let i = 0; i < g.chaves.length; i++) {
+          const id = idDe.get(g.chaves[i]);
+          if (!id) { falhas.push({ chave: g.chaves[i], os: g.oss[i], erro: String(x?.message || x).slice(0, 200) }); continue; }
+          try { await exact(token, "POST", "/tickets/assemble/bulk-approve-payments", { ownerId, fieldReportIds: [id] }); ok.push(g.chaves[i]); }
+          catch (y: any) {
+            const m = String(y?.message || y);
+            falhas.push({ chave: g.chaves[i], os: g.oss[i], erro: /adicionais pendentes|alterados/i.test(m)
+              ? "no Exact: adicional pendente de aprovação ou ticket alterado — aprove o adicional e reenvie" : m.slice(0, 200) });
+          }
+        }
       }
     }
 
