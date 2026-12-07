@@ -48,6 +48,7 @@ import Financeiro from "./Financeiro";
 import Atividades from "./Atividades";
 import Relatorios from "./Relatorios";
 import PosVenda from "./PosVenda";
+import PosVendaRapido from "./PosVendaRapido";
 import Checklist from "./Checklist";
 import Medidas from "./Medidas";
 import EncontrarVendas from "./EncontrarVendas";
@@ -219,6 +220,7 @@ export default function Shell() {
             {atual === "admin_usuarios" && R.podeUsuarios() && <Admin soUsuarios />}
             {atual === "relatorios" && <Relatorios />}
             {(atual === "posvenda" || atual.startsWith("pv_")) && <PosVenda key={atual} aba={atual === "posvenda" ? "clientes" : atual.slice(3)} />}
+            {atual.startsWith("pvr_") && <PosVendaRapido key={atual} aba={atual.slice(4)} />}
             {atual === "ck_produtividade" && <ProdutividadeChecklist />}
             {atual === "ck_mensagens" && <MensagensChecklist />}
             {atual === "ck_recuperacao" && <RecuperacaoCk />}

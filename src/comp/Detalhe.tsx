@@ -2,6 +2,7 @@
 import { FichaOS } from "../telas/MontagemAgendar";
 import { AvulsoDoChamado } from "./AvulsoNovo";
 import SituacaoMontagem, { TIPOS_COM_MONTAGEM } from "./SituacaoMontagem";
+import PvrResumo from "./PvrResumo";
 import { jaResolvido } from "../lib/resolvido";
 import { FotoAnexo } from "./FotoAnexo";
 import { ImagensVenda, Anteriores } from "./MedidaArquivos";
@@ -135,6 +136,7 @@ export default function Detalhe({ id }: { id: string }) {
               </span>; })()}</Row>}
             {c.endereco ? <Row k="Endereço">{c.endereco}</Row> : null}
             <Row k="Pedido venda">{c.pedido}{c.dataVenda ? " · " + fmtDate(c.dataVenda) : ""}</Row>
+            <PvrResumo pedido={c.pedido} doc={c.clienteDoc} />
             {(c.setorDestino === "montagem" || TIPOS_COM_MONTAGEM.includes(c.tipo)) && <SituacaoMontagemComFicha c={c} />}
             <Row k="Produto">{c.produto}</Row>
             {ehFab && <>

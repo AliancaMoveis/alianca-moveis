@@ -10,7 +10,7 @@ async function chamarFuncao(nome: string, corpo: BodyInit, ct?: string): Promise
 // Leituras (não mudam nada no banco): se o banco engasgar — rede caiu, tempo esgotado, 502/503/522 —
 // tenta de novo sozinha com espera crescente, em vez de a tela mostrar "Failed to fetch" e uma lista vazia.
 // Ações que gravam NÃO repetem: um "Failed to fetch" pode ter chegado ao banco e gravado.
-const SO_LEITURA = /^(mt_conversa|mt_quadro_livre|mt_calendario|mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_avulso_lista|mt_exact_resultado|mt_distribuir)/;
+const SO_LEITURA = /^(pvr_(lista|ficha|numeros|resumo)|mt_conversa|mt_quadro_livre|mt_calendario|mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_avulso_lista|mt_exact_resultado|mt_distribuir)/;
 const FALHA_PASSAGEIRA = /failed to fetch|fetch failed|network|timeout|statement timeout|57014|ocupado|connection|502|503|504|520|522|load failed/i;
 async function rpc<T = any>(fn: string, args: Record<string, any> = {}): Promise<T> {
   const tentativas = SO_LEITURA.test(fn) ? 4 : 1;
@@ -196,6 +196,16 @@ export const A = {
   mtAnaliseFotos: (os: number) => rpc<number>("mt_analise_fotos", { p_os: os }),
   mtAnaliseDecidir: (oss: number[], acao: "aprovar" | "devolver", motivo = "") => rpc<any>("mt_analise_decidir", { p_oss: oss, p_acao: acao, p_motivo: motivo }),
   mtAnaliseDecisoes: (lim = 100) => rpc<any[]>("mt_analise_decisoes", { p_lim: lim }),
+  // ───────────── ⚡ pós-venda rápido (checklist linha pronta)
+  pvrSincronizar: () => rpc<any>("pvr_sincronizar"),
+  pvrLista: (de: string, ate: string, etapas: string[] | null) => rpc<any[]>("pvr_lista", { p_de: de, p_ate: ate, p_etapas: etapas }),
+  pvrFicha: (numero: string) => rpc<any>("pvr_ficha", { p_numero: numero }),
+  pvrSalvar: (numero: string, respostas: any, prazo: string, obs: string, concluir: boolean) => rpc<any>("pvr_salvar", { p_numero: numero, p_respostas: respostas, p_prazo: prazo, p_obs: obs, p_concluir: concluir }),
+  pvrTentativa: (numero: string, tipo: "sem_resposta" | "whats_manual" | "fora" | "reabrir", obs = "") => rpc<any>("pvr_tentativa", { p_numero: numero, p_tipo: tipo, p_obs: obs }),
+  pvrNumeros: (de: string, ate: string) => rpc<any>("pvr_numeros", { p_de: de, p_ate: ate }),
+  pvrCfgSalvar: (chave: string, valor: any) => rpc<void>("pvr_cfg_salvar", { p_chave: chave, p_valor: valor }),
+  pvrWhatsEnviar: (numero: string) => rpc<any>("pvr_whats_enviar", { p_numero: numero }),
+  pvrResumo: (pedido: string, doc: string) => rpc<any[]>("pvr_resumo", { p_pedido: pedido || "", p_doc: doc || "" }),
   mtCcPedir: (os: number, tipo: "laudo" | "fotos" | "arquivos") => rpc<number>("mt_cc_pedir", { p_os: os, p_tipo: tipo }),
   mtCcResultado: (req: number) => rpc<any>("mt_cc_resultado", { p_req: req }),
   mtCcAnexos: (os: number) => rpc<any[]>("mt_cc_anexos", { p_os: os }),
