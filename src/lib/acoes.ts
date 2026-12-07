@@ -151,6 +151,20 @@ export const A = {
     const fim = ate || (() => { const x = new Date(de + "T12:00"); x.setDate(x.getDate() + Math.max(1, dias) - 1); return x.toISOString().slice(0, 10); })();
     return rpc<any>("mt_minhas_montagens", { p_de: de, p_ate: fim });
   },
+  /** PDF "Imprimir Agenda" do Exact (itens com o valor do montador + imagens do projeto): baixa no aparelho */
+  mtFichaPdf: async (os: number) => {
+    const { data, error } = await sb.functions.invoke("montagem-ficha-pdf", { body: { os } });
+    if (error) { let m = error.message; try { const j = await (error as any).context?.json?.(); if (j?.erro) m = j.erro; } catch { /* */ } throw new Error(m || "Não foi possível gerar o PDF"); }
+    if (data?.erro) throw new Error(data.erro);
+    const bin = atob(String(data.pdf)); const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const blob = new Blob([u8], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = data.nome || `agenda-OS-${os}.pdf`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return true;
+  },
   mtMinhaOs: (os: number) => rpc<any>("mt_minha_os", { p_os: os }),
   mtMeuFinanceiro: (quinzenas = 8) => rpc<any>("mt_meu_financeiro", { p_quinzenas: quinzenas }),
   mtMeuHistorico: (dias = 90) => rpc<any[]>("mt_meu_historico", { p_dias: dias }),

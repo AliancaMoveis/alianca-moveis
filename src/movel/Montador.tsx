@@ -255,6 +255,9 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
   const [arq, setArq] = useState<any>(null);
   const [buscando, setBuscando] = useState(false);
   const [vendo, setVendo] = useState<any>(null);
+  const [baixando, setBaixando] = useState(false);
+  const [erroPdf, setErroPdf] = useState("");
+  const baixarPdf = async () => { setBaixando(true); setErroPdf(""); try { await A.mtFichaPdf(os); } catch (e: any) { setErroPdf(e.message); } finally { setBaixando(false); } };
   useEffect(() => { A.mtMinhaOs(os).then(setD).catch((e: any) => setErro(e.message)); }, [os]);
   // o projeto (imagens e desenhos da venda): a mesma busca da tela do escritório, sem o orçamento
   const buscarProjeto = async () => {
@@ -297,6 +300,9 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
           </div>) : <div style={{ ...suave, marginTop: 4 }}>Data ainda não definida.</div>}
           <div style={{ ...suave, fontSize: 12.5, marginTop: 6 }}>⏱ {ag?.horas || d.horas} h de montagem{ag?.por ? " · agendado por " + ag.por : ""}{ag?.em ? " em " + dataBR(ag.em) : ""}</div>
         </div>
+        <button onClick={baixarPdf} disabled={baixando} style={{ ...bt(AZ, true), width: "100%", marginBottom: 12, padding: "12px 14px", fontSize: 15.5, fontWeight: 800 }}>
+          {baixando ? "⏳ Gerando o PDF no Exact…" : "📄 Baixar a ficha da montagem (PDF)"}</button>
+        {erroPdf && <div style={{ ...card, borderLeft: "4px solid var(--danger, #dc2626)", marginTop: -4 }}>{erroPdf}</div>}
         <Execucao os={os} mudou={mudou} info={d} />
         <div style={card}>
           <div style={{ fontSize: 19, fontWeight: 900 }}>{d.cliente}</div>

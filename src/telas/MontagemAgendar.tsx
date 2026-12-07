@@ -545,6 +545,7 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
           </div>}
 
           <CaixaAgenda g={o.agendaAtual} />
+          <div style={{ marginBottom: 12 }}><button className="btn sm" onClick={async () => { toast("Gerando o PDF no Exact…"); try { await A.mtFichaPdf(os); } catch (e: any) { toast(e.message); } }}>📄 Baixar a ficha da agenda (PDF do Exact)</button></div>
 
           {o.indisponivel && <div className="aviso-anexo" style={{ marginBottom: 12 }}>🚫 Marcada como indisponível no Exact{o.motivoIndisp ? ": " + o.motivoIndisp : ""}</div>}
 
