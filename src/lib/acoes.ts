@@ -855,6 +855,7 @@ export async function comprimirVideo(file: File, progresso?: (pct: number) => vo
   const MR: any = (window as any).MediaRecorder;
   if (leve || !MR) { if (file.size > LIMITE_ARQUIVO) throw new Error("Vídeo muito grande (máx. 30 MB). Grave um vídeo mais curto."); return file; }
   const url = URL.createObjectURL(file);
+  let ac: any = null;
   try {
     const v = document.createElement("video");
     v.src = url; v.muted = true; v.playsInline = true; (v as any).preload = "auto";
@@ -863,7 +864,29 @@ export async function comprimirVideo(file: File, progresso?: (pct: number) => vo
     if (w > max || h > max) { const r = Math.min(max / w, max / h); w = Math.round(w * r / 2) * 2; h = Math.round(h * r / 2) * 2; }
     const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const ctx = cv.getContext("2d")!;
     const stream: MediaStream = (cv as any).captureStream(24);
-    try { const src: MediaStream = (v as any).captureStream ? (v as any).captureStream() : (v as any).mozCaptureStream(); src.getAudioTracks().forEach(t => stream.addTrack(t)); v.muted = false; v.volume = 0; } catch { /* sem áudio */ }
+    // O áudio não vem do canvas (canvas só tem imagem): tem de ser puxado do próprio vídeo.
+    // Antes isto era feito com v.captureStream() depois de o vídeo já estar com muted = true, e
+    // ainda com volume = 0 em seguida — ou seja, não havia faixa de áudio para gravar, ou ela vinha
+    // em silêncio, e todo vídeo acima de 6 MB subia mudo.
+    // Agora o som sai do vídeo por um grafo do WebAudio: a fonte é ligada só num destino de
+    // MediaStream, e NÃO na saída do aparelho — então grava com áudio sem tocar alto para quem envia.
+    v.muted = false;
+    try {
+      const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (AC) {
+        ac = new AC();
+        if (ac.state === "suspended") { try { await ac.resume(); } catch { /* segue */ } }
+        const destino = ac.createMediaStreamDestination();
+        ac.createMediaElementSource(v).connect(destino);   // sem connect(ac.destination): não sai no alto-falante
+        destino.stream.getAudioTracks().forEach((t: MediaStreamTrack) => stream.addTrack(t));
+      }
+    } catch { /* sem áudio: tratado abaixo */ }
+    if (!stream.getAudioTracks().length) {
+      // Som é mais importante que tamanho: em vez de entregar um vídeo mudo, sobe o original.
+      // Só reduz sem áudio quando o original não caberia de jeito nenhum.
+      try { ac && ac.close(); } catch { /* nada */ }
+      if (file.size <= LIMITE_ARQUIVO) return file;
+    }
     const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find(t => MR.isTypeSupported && MR.isTypeSupported(t)) || "";
     const rec = new MR(stream, { mimeType: mime || undefined, videoBitsPerSecond: 800_000, audioBitsPerSecond: 64_000 });
     const partes: Blob[] = [];
@@ -871,7 +894,12 @@ export async function comprimirVideo(file: File, progresso?: (pct: number) => vo
     const fim = new Promise<void>(res => { rec.onstop = () => res(); });
     let ativo = true;
     const desenhar = () => { if (!ativo) return; ctx.drawImage(v, 0, 0, w, h); if (progresso && v.duration) progresso(Math.min(99, Math.round(v.currentTime / v.duration * 100))); requestAnimationFrame(desenhar); };
-    rec.start(1000); await v.play(); desenhar();
+    rec.start(1000);
+    // tocar com som pode ser barrado pelo navegador quando a ação não veio de um toque recente;
+    // nesse caso não vale gravar (sairia mudo): sobe o original, que tem o áudio.
+    try { await v.play(); }
+    catch (x) { try { rec.stop(); } catch { /* nada */ } if (file.size <= LIMITE_ARQUIVO) return file; throw x; }
+    desenhar();
     await new Promise<void>(res => { v.onended = () => res(); });
     ativo = false; rec.stop(); await fim;
     const out = new Blob(partes, { type: (mime || "video/webm").split(";")[0] });
@@ -879,7 +907,7 @@ export async function comprimirVideo(file: File, progresso?: (pct: number) => vo
     if (out.size > LIMITE_ARQUIVO) throw new Error("Mesmo reduzido, o vídeo passou de 30 MB. Grave um vídeo mais curto.");
     progresso && progresso(100);
     return out;
-  } finally { URL.revokeObjectURL(url); }
+  } finally { URL.revokeObjectURL(url); try { ac && ac.close(); } catch { /* nada */ } }
 }
 // envia vídeos/PDFs já preparados para o armazenamento
 export async function enviarArquivos(chamadoId: string, arquivos: { nome: string; blob: Blob; tipo: "video" | "pdf" }[]) {
