@@ -40,19 +40,29 @@ export default async function handler(req: any, res: any) {
     if (!p) return res.status(403).json({ erro: "Sem acesso, ou produto não encontrado no cadastro." });
     const pergunta = `Produto do cadastro:\n- Nome: ${p.nome}\n- Fabricante: ${p.fabricante || "não informado"}\n- Cor no cadastro: ${p.cor || "não informada"}\n- Código interno: ${p.codigo}`
       + (p.tamanho ? `\n- Tamanho no cadastro: ${p.tamanho}` : "") + (p.altura ? `\n- Medidas no cadastro (A×L×P): ${p.altura}×${p.largura}×${p.profundidade} cm` : "");
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": String(process.env.ANTHROPIC_API_KEY), "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: MODELO, max_tokens: 1500, system: SISTEMA,
-        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 4, user_location: { type: "approximate", country: "BR" } }],
-        messages: [{ role: "user", content: pergunta }] }),
-    });
-    const j: any = await r.json().catch(() => ({}));
-    if (!r.ok) return res.status(502).json({ erro: (j && j.error && j.error.message) || "Erro ao falar com o Claude" });
+    // a busca roda no servidor da Anthropic; se a resposta vier pausada (pause_turn), continua de onde parou
+    const msgs: any[] = [{ role: "user", content: pergunta }];
+    let j: any = {}; const uso: any[] = [];
+    for (let volta = 0; volta < 4; volta++) {
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": String(process.env.ANTHROPIC_API_KEY), "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({ model: MODELO, max_tokens: 3000, system: SISTEMA,
+          tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 5, user_location: { type: "approximate", country: "BR" } }],
+          messages: msgs }),
+      });
+      j = await r.json().catch(() => ({}));
+      if (!r.ok) return res.status(502).json({ erro: (j && j.error && j.error.message) || "Erro ao falar com o Claude" });
+      uso.push(j.usage);
+      if (j.stop_reason !== "pause_turn") break;
+      msgs.push({ role: "assistant", content: j.content });
+    }
+    j.usage = uso;
     const texto = (j.content || []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
     const m = texto.match(/\{[\s\S]*\}/);
     let ficha: any = null; try { ficha = m ? JSON.parse(m[0]) : null; } catch { ficha = null; }
-    if (!ficha) return res.status(200).json({ ok: false, erro: "A IA não devolveu uma ficha legível. Tente de novo.", texto: texto.slice(0, 800) });
+    if (!ficha) return res.status(200).json({ ok: false, erro: "A IA não devolveu uma ficha legível. Tente de novo.", texto: texto.slice(0, 800),
+      parada: j.stop_reason, blocos: (j.content || []).map((c: any) => c.type + (c.type === "web_search_tool_result" && c.content && c.content.error_code ? ":" + c.content.error_code : "")), modelo: MODELO });
     const num = (v: any) => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? null : Number(v));
     const sug = { nome: p.nome, descricao: String(ficha.descricao || ficha.nome_comercial || "").slice(0, 500), altura: num(ficha.altura), largura: num(ficha.largura),
       profundidade: num(ficha.profundidade), peso: num(ficha.peso), cor: String(ficha.cor || p.cor || ""), foto_url: /^https?:\/\//.test(String(ficha.foto_url || "")) ? ficha.foto_url : "",
