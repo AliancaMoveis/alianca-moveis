@@ -25,6 +25,25 @@ Responda SOMENTE com um JSON, sem texto antes ou depois, neste formato:
 {"encontrado": true|false, "nome_comercial": "", "descricao": "até 300 caracteres: tipo do móvel, portas, gavetas, espelho, material", "altura": número em cm ou null, "largura": número em cm ou null, "profundidade": número em cm ou null, "peso": número em kg ou null, "cor": "cor/acabamento que bate com o cadastro", "foto_url": "link DIRETO de imagem (.jpg/.png/.webp) do produto, ou vazio", "fonte_url": "página onde achou as medidas", "fontes": ["outras páginas"], "confianca": "alta|media|baixa", "observacao": "diferenças entre fontes ou dúvidas"}
 Regras: nunca invente medida — se não achar, use null. Medidas sempre em centímetros. Se as fontes divergirem, use a do fabricante e explique em "observacao".`;
 
+async function fotoDasPaginas(urls: string[]): Promise<string> {
+  const lista = [...new Set(urls.filter(u => /^https?:\/\//.test(u)))]
+    // loja/fabricante com página do produto primeiro; listas e categorias por último
+    .sort((a, b) => Number(/\/(produtos|c|categoria)\/?$/.test(a)) - Number(/\/(produtos|c|categoria)\/?$/.test(b))).slice(0, 4);
+  for (const u of lista) {
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000);
+      const r = await fetch(u, { signal: ctl.signal, headers: { "User-Agent": "Mozilla/5.0 (compatible; Alianca360/1.0)", Accept: "text/html" } });
+      clearTimeout(t);
+      if (!r.ok) continue;
+      const html = (await r.text()).slice(0, 400000);
+      const m = html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)(?::secure_url)?["'][^>]+content=["']([^"']+)["']/i)
+        || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']/i);
+      if (m && m[1]) { const img = new URL(m[1].replace(/&amp;/g, "&"), u).toString(); if (/^https:\/\//.test(img)) return img; }
+    } catch { /* página não abriu: tenta a próxima */ }
+  }
+  return "";
+}
+
 export default async function handler(req: any, res: any) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ erro: "Método não permitido" });
@@ -68,6 +87,8 @@ export default async function handler(req: any, res: any) {
       profundidade: num(ficha.profundidade), peso: num(ficha.peso), cor: String(ficha.cor || p.cor || ""), foto_url: /^https?:\/\//.test(String(ficha.foto_url || "")) ? ficha.foto_url : "",
       fonte_url: /^https?:\/\//.test(String(ficha.fonte_url || "")) ? ficha.fonte_url : "", fontes: Array.isArray(ficha.fontes) ? ficha.fontes.slice(0, 6) : [],
       confianca: ficha.confianca || "", observacao: String(ficha.observacao || "").slice(0, 500), encontrado: !!ficha.encontrado };
+    // sem link direto da foto: pega a imagem principal (og:image) das páginas de onde a IA tirou as medidas
+    if (sug.encontrado && !sug.foto_url) sug.foto_url = await fotoDasPaginas([sug.fonte_url, ...sug.fontes]);
     if (sug.encontrado) await rpc(token, "produto_ficha_salvar", { p_codigo: codigo, p: { ...sug, modelo: MODELO, bruto: { ...ficha, uso: j.usage } }, p_validar: false });
     return res.status(200).json({ ok: true, sugestao: sug });
   } catch (e: any) {
