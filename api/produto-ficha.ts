@@ -23,7 +23,9 @@ Recebe o nome do produto como está no cadastro da loja (abreviado, em caixa alt
 Use a busca na internet para achar o produto exato no site do fabricante ou de lojas (Mobly, Madeira Madeira, Casas Bahia, Magazine Luiza etc.).
 Responda SOMENTE com um JSON, sem texto antes ou depois, neste formato:
 {"encontrado": true|false, "nome_comercial": "", "descricao": "até 300 caracteres: tipo do móvel, portas, gavetas, espelho, material", "altura": número em cm ou null, "largura": número em cm ou null, "profundidade": número em cm ou null, "peso": número em kg ou null, "cor": "cor/acabamento que bate com o cadastro", "foto_url": "link DIRETO de imagem (.jpg/.png/.webp) do produto, ou vazio", "fonte_url": "página onde achou as medidas", "fontes": ["outras páginas"], "confianca": "alta|media|baixa", "observacao": "diferenças entre fontes ou dúvidas"}
-Regras: nunca invente medida — se não achar, use null. Medidas sempre em centímetros. Se as fontes divergirem, use a do fabricante e explique em "observacao".`;
+Regras: nunca invente medida — se não achar, use null. Medidas sempre em centímetros.
+Quando as fontes divergirem, use o valor em que a MAIORIA das fontes concorda (o site do fabricante às vezes traz medida de embalagem ou erro de digitação), marque "confianca":"baixa" e explique a divergência em "observacao" começando com "DIVERGÊNCIA:" (ex.: "DIVERGÊNCIA: profundidade 47 cm em 7 lojas, 70 cm no fabricante").
+"fonte_url" deve ser uma página do MESMO modelo e cor (não de outro modelo parecido).`;
 
 async function fotoDasPaginas(urls: string[]): Promise<string> {
   const lista = [...new Set(urls.filter(u => /^https?:\/\//.test(u)))]

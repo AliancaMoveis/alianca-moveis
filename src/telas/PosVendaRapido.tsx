@@ -534,7 +534,7 @@ function ProdutoCard({ pr, f, fechado, mudar, remover, setFicha }: { pr: any; f:
 
     {edit && <div style={{ marginTop: 10, padding: 10, borderRadius: 8, background: "#f6f7f9", display: "grid", gap: 6 }}>
       <b style={{ fontSize: 13 }}>Ficha técnica — confira com a fonte antes de validar{edit.confianca ? ` · confiança da IA: ${edit.confianca}` : ""}</b>
-      {edit.observacao && <div className="hint" style={{ margin: 0 }}>IA: {edit.observacao}</div>}
+      {edit.observacao && <div className="hint" style={{ margin: 0, ...(/DIVERG/i.test(edit.observacao) ? { color: "#b91c1c", fontWeight: 700 } : {}) }}>{/DIVERG/i.test(edit.observacao) ? "⚠ " : ""}IA: {edit.observacao}</div>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {[["altura", "Altura (cm)"], ["largura", "Largura (cm)"], ["profundidade", "Profundidade (cm)"], ["peso", "Peso (kg)"]].map(([k, l]) =>
           <label key={k} style={{ fontSize: 12 }}>{l}<br /><input value={edit[k] ?? ""} onChange={e => setEdit((x: any) => ({ ...x, [k]: e.target.value }))} style={{ width: 110 }} /></label>)}
