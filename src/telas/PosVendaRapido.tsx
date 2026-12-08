@@ -9,7 +9,7 @@
 //
 // Canal WhatsApp: será um número próprio na Kommo (o 4º, só do pós-venda). Enquanto não existir, a tela dá a
 // mensagem pronta para copiar e registrar como enviada.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { fmtDate, fmtDateTime, fmtMoeda, hojeISO, isoLocal } from "../lib/regras";
@@ -138,9 +138,17 @@ function Ficha({ numero, voltar }: { numero: string; voltar: () => void }) {
   const [foraMotivo, setForaMotivo] = useState<string | null>(null);
   const [prods, setProds] = useState<any[]>([]);
   const [fichas, setFichas] = useState<Record<string, any>>({});
+  const prodsCarregados = useRef("");
+  // produto incluído/removido/validado já fica gravado (não depende de clicar em Salvar)
+  useEffect(() => {
+    const j = JSON.stringify(prods);
+    if (!f || j === prodsCarregados.current) return;
+    const h = setTimeout(() => { A.pvrProdutosSalvar(numero, prods).then(() => { prodsCarregados.current = j; }).catch((e: any) => toast("Produtos não salvos: " + e.message)); }, 700);
+    return () => clearTimeout(h);
+  }, [prods]);
   async function carregar() {
     try { const d = await A.pvrFicha(numero); setF(d); setResp(d.venda.respostas || {}); setPrazo(d.venda.prazo_prometido || ""); setObs(d.venda.obs || "");
-      setProds(Array.isArray(d.venda.produtos) ? d.venda.produtos : []);
+      const pl = Array.isArray(d.venda.produtos) ? d.venda.produtos : []; prodsCarregados.current = JSON.stringify(pl); setProds(pl);
       A.pvrFichaProdutos(numero).then(m => setFichas(m || {})).catch(() => null); }
     catch (e: any) { toast(e.message); voltar(); }
   }
@@ -434,11 +442,17 @@ function ProdutosVenda({ prods, setProds, fichas, setFichas, fechado }: { prods:
   const [q, setQ] = useState("");
   const [res, setRes] = useState<any[]>([]);
   const [buscando, setBuscando] = useState(false);
+  const [buscou, setBuscou] = useState("");
   useEffect(() => {
-    const t = q.trim(); if (t.length < 3) { setRes([]); return; }
-    const h = setTimeout(async () => { setBuscando(true); try { setRes(await A.pvrProdutoBuscar(t)); } catch (e: any) { toast(e.message); } finally { setBuscando(false); } }, 350);
+    const t = q.trim(); if (t.length < 3) { setRes([]); setBuscou(""); return; }
+    const h = setTimeout(async () => { setBuscando(true); try { setRes(await A.pvrProdutoBuscar(t)); setBuscou(t); } catch (e: any) { toast(e.message); } finally { setBuscando(false); } }, 350);
     return () => clearTimeout(h);
   }, [q]);
+  /** produto que não está no cadastro: entra pelo nome (a IA pesquisa do mesmo jeito) */
+  function incluirPeloNome() {
+    const nome = q.trim().toUpperCase(); if (nome.length < 3) return;
+    adicionar({ codigo: "nome:" + nome, nome, cor: "", fabricante: "" });
+  }
   async function adicionar(p: any) {
     if (prods.some(x => x.codigo === p.codigo)) { toast("Esse produto já está na lista."); return; }
     setProds(l => [...l, { codigo: p.codigo, nome: p.nome, cor: p.cor, fabricante: p.fabricante, qtd: 1, v: {}, espaco: {} }]);
@@ -449,10 +463,17 @@ function ProdutosVenda({ prods, setProds, fichas, setFichas, fechado }: { prods:
   return <>
     <div className="sec-label">🛋 Produtos da venda · foto, descrição, medida e cor validadas com o cliente</div>
     {!fechado && <div className="card" style={{ padding: "10px 14px", marginBottom: 8, position: "relative" }}>
-      <input value={q} onChange={e => setQ(e.target.value)} placeholder="➕ Adicionar produto: código ou partes do nome (ex.: roupeiro vivacce)" style={{ width: "100%" }} />
-      {buscando && <div className="hint" style={{ margin: "4px 0 0" }}>Buscando…</div>}
+      <div style={{ display: "flex", gap: 8 }}>
+        <input value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && res.length === 1) adicionar(res[0]); }}
+          placeholder="Digite o código ou parte do nome (ex.: guarda-roupa 4 portas vivacce) e clique no produto da lista" style={{ flex: 1 }} />
+        {q.trim().length >= 3 && <button className="btn sm" onClick={incluirPeloNome} title="Incluir com o nome digitado, sem código do cadastro">➕ Incluir assim mesmo</button>}
+      </div>
+      {buscando && <div className="hint" style={{ margin: "4px 0 0" }}>Buscando no cadastro…</div>}
+      {!buscando && buscou && buscou === q.trim() && res.length === 0 && <div className="hint" style={{ margin: "6px 0 0", color: "var(--warn, #b45309)" }}>
+        Nenhum produto com "{buscou}" no cadastro. Tente menos palavras (ex.: só o modelo) ou clique em <b>➕ Incluir assim mesmo</b>.</div>}
+      {res.length > 0 && <div className="hint" style={{ margin: "6px 0 0" }}>{res.length >= 40 ? "Mais de 40 produtos — digite mais detalhes. " : ""}Clique no produto para incluir:</div>}
       {res.length > 0 && <div style={{ maxHeight: 260, overflowY: "auto", marginTop: 6, border: "1px solid var(--line, #e3e6ea)", borderRadius: 8 }}>
-        {res.map(p => <div key={p.codigo} onClick={() => adicionar(p)} style={{ padding: "6px 10px", cursor: "pointer", borderBottom: "1px solid var(--line, #eee)", fontSize: 13 }}>
+        {res.map((p, i) => <div key={p.codigo + "_" + i} onClick={() => adicionar(p)} style={{ padding: "6px 10px", cursor: "pointer", borderBottom: "1px solid var(--line, #eee)", fontSize: 13 }}>
           <b>{p.nome}</b> <span className="hint" style={{ margin: 0 }}>· {p.codigo}{p.cor ? " · " + p.cor : ""}{p.ficha === "validada" ? " · ✅ ficha validada" : p.ficha ? " · ficha sugerida" : ""}</span></div>)}
       </div>}
       {!prods.length && <div className="hint" style={{ margin: "6px 0 0" }}>O relatório de vendas do Exact não traz os produtos — adicione aqui o que o cliente comprou.</div>}
@@ -490,7 +511,7 @@ function ProdutoCard({ pr, f, fechado, mudar, remover, setFicha }: { pr: any; f:
       {f?.foto_url ? <a href={f.foto_url} target="_blank" rel="noreferrer"><img src={f.foto_url} alt="" style={{ width: 96, height: 96, objectFit: "contain", borderRadius: 8, border: "1px solid #ddd", background: "#fff" }} /></a>
         : <div style={{ width: 96, height: 96, borderRadius: 8, border: "1px dashed #ccc", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#999", textAlign: "center" }}>sem foto</div>}
       <div style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
-        <b>{pr.nome}</b> <span className="hint" style={{ margin: 0 }}>· {pr.codigo}</span>
+        <b>{pr.nome}</b> <span className="hint" style={{ margin: 0 }}>· {String(pr.codigo).startsWith("nome:") ? "fora do cadastro" : pr.codigo}</span>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 3 }}>
           <span>Qtd</span><input type="number" min={1} value={pr.qtd || 1} disabled={fechado} onChange={e => mudar(x => ({ ...x, qtd: Number(e.target.value) || 1 }))} style={{ width: 60 }} />
           <span>Cor: <b>{f?.cor || pr.cor || "—"}</b></span>
