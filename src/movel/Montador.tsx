@@ -77,6 +77,46 @@ async function subirFoto(uid: string, os: number, pasta: string, file: File): Pr
   if (error) throw new Error("A foto não subiu: " + error.message);
   return path;
 }
+/** sobe foto (comprimida), vídeo ou arquivo do celular para o 360 e devolve o caminho */
+async function subirArquivo(uid: string, os: number, pasta: string, file: File): Promise<string> {
+  if ((file.type || "").startsWith("image/")) return subirFoto(uid, os, pasta, file);
+  if (file.size > 50 * 1024 * 1024) throw new Error(`"${file.name}" tem ${(file.size / 1048576).toFixed(0)} MB — o limite é 50 MB. Grave um vídeo mais curto.`);
+  const ext = (file.name.match(/\.(\w{2,5})$/) || [, (file.type.split("/")[1] || "bin")])[1]!.toLowerCase();
+  const path = `campo/${uid}/${os}/${pasta}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+  const { error } = await sb.storage.from("montagem").upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false });
+  if (error) throw new Error("O arquivo não subiu: " + error.message);
+  return path;
+}
+const ehVideo = (p: string) => /\.(mp4|mov|m4v|3gp|webm|avi|mkv)$/i.test(p);
+const ehFoto = (p: string) => /\.(jpe?g|png|webp|heic|gif)$/i.test(p);
+
+/** fotos, vídeos e arquivos do pedido de assistência: câmera, gravar vídeo, galeria e arquivos */
+function MidiaAssist({ paths, links, onAdd, onRemover }: { paths: string[]; links: Record<string, string>; onAdd: (f: FileList) => void; onRemover: (p: string) => void }) {
+  const [ver, setVer] = useState<number | null>(null);
+  const fotos = paths.filter(ehFoto);
+  const bot: any = { flex: "1 1 45%", minHeight: 46, borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface-2)", fontWeight: 800, fontSize: 14,
+    display: "flex", alignItems: "center", justifyContent: "center", gap: 6, cursor: "pointer", color: "var(--ink)" };
+  const inp = (accept: string, capture?: "environment" | "user") => <input type="file" accept={accept} {...(capture ? { capture } : {})} multiple={!capture} style={{ display: "none" }}
+    onChange={e => { if (e.target.files?.length) onAdd(e.target.files); e.target.value = ""; }} />;
+  return <div style={{ marginTop: 8 }}>
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      <label style={bot}>📷 Tirar foto{inp("image/*", "environment")}</label>
+      <label style={bot}>🎥 Gravar vídeo{inp("video/*", "environment")}</label>
+      <label style={bot}>🖼 Galeria{inp("image/*,video/*")}</label>
+      <label style={bot}>📎 Arquivos{inp("image/*,video/*,application/pdf,*/*")}</label>
+    </div>
+    {paths.length > 0 && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+      {paths.map(p => <div key={p} style={{ position: "relative" }}>
+        {ehFoto(p) && links[p] ? <img src={links[p]} onClick={() => setVer(fotos.indexOf(p))} style={{ width: 84, height: 84, objectFit: "cover", borderRadius: 10, border: "1px solid var(--line)", cursor: "zoom-in" }} />
+          : <a href={links[p] || "#"} target="_blank" rel="noreferrer" style={{ width: 84, height: 84, borderRadius: 10, background: "var(--surface-2)", border: "1px solid var(--line)", display: "grid", placeItems: "center", textAlign: "center", fontSize: 11, fontWeight: 800, color: "var(--ink)", textDecoration: "none" }}>
+            {ehVideo(p) ? "🎥" : "📎"}<br />{ehVideo(p) ? "vídeo" : "arquivo"}</a>}
+        <button onClick={() => onRemover(p)} style={{ position: "absolute", top: -6, right: -6, width: 24, height: 24, borderRadius: 12, border: 0, background: "#c0392b", color: "#fff", fontWeight: 900, cursor: "pointer" }}>✕</button>
+      </div>)}
+    </div>}
+    {ver !== null && ver >= 0 && <FotoViewer fotos={fotos.map(p => ({ url: links[p] || "", nome: p.split("/").pop() }))} inicio={ver} onFechar={() => setVer(null)} />}
+  </div>;
+}
+
 async function linksDe(paths: string[]): Promise<Record<string, string>> {
   if (!paths.length) return {};
   const { data } = await sb.storage.from("montagem").createSignedUrls(paths, 3600);
@@ -216,15 +256,15 @@ function PedirAssistencia({ os, produtos }: { os: number; produtos: any[] }) {
   const [links, setLinks] = useState<Record<string, string>>({});
   const [indo, setIndo] = useState("");
   const add = async (fl: FileList) => {
-    setIndo("Enviando foto(s)…");
-    try { const novos: string[] = []; for (const f of Array.from(fl)) novos.push(await subirFoto(R.currentUserId, os, "assistencia", f));
+    setIndo("Enviando " + fl.length + " arquivo(s)… (vídeo pode levar um pouco)");
+    try { const novos: string[] = []; for (const f of Array.from(fl)) novos.push(await subirArquivo(R.currentUserId, os, "assistencia", f));
       const todas = [...fotos, ...novos]; setFotos(todas); setLinks(await linksDe(todas)); }
     catch (e: any) { toast(e.message); } finally { setIndo(""); }
   };
   const enviar = async () => {
     if (!desc.trim()) { toast("Escreva o que aconteceu"); return; }
     setIndo("Enviando…");
-    try { await A.mtAssistAbrir(os, tipo, produto, desc, fotos); toast("🛠 Pedido enviado para a assistência"); setAberto(false); setDesc(""); setFotos([]); setProduto(""); }
+    try { await A.mtAssistAbrir(os, tipo, produto, desc, fotos); toast("🛠 Pedido enviado — abrindo a assistência no Exact"); setAberto(false); setDesc(""); setFotos([]); setProduto(""); }
     catch (e: any) { toast(e.message); } finally { setIndo(""); }
   };
   if (!aberto) return <button style={{ ...bt("#b45309", false), width: "100%", marginBottom: 10 }} onClick={() => setAberto(true)}>🛠 Abrir assistência / pedir peça</button>;
@@ -238,7 +278,7 @@ function PedirAssistencia({ os, produtos }: { os: number; produtos: any[] }) {
     </select>
     <textarea value={desc} onChange={e => setDesc(e.target.value)} rows={3} placeholder="O que aconteceu? Ex.: faltou a porta do armário 2 · lateral chegou riscada"
       style={{ width: "100%", marginTop: 8, fontSize: 15, padding: 8, borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)" }} />
-    <FotosCampo paths={fotos} links={links} onAdd={add} onRemover={p => setFotos(f => f.filter(x => x !== p))} titulo="Foto do problema" />
+    <MidiaAssist paths={fotos} links={links} onAdd={add} onRemover={p => setFotos(f => f.filter(x => x !== p))} />
     {indo ? <div style={{ fontWeight: 800, marginTop: 8 }}>{indo}</div>
       : <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
         <button style={bt("#b45309")} onClick={enviar}>Enviar para a assistência</button>

@@ -5,7 +5,7 @@
 //   importar  POST /clients/import { document }    (traz o cliente do Tático para o Exact — cria mais um cadastro)
 //   criar     POST /ticket/assemble/single { clientId, type, value, notes, priority, priorityReason }
 //   depois    GET  /ticket/assemble/{id} → _mt_os_aplicar: o ticket já aparece na fila do 360
-// (cópia do que está publicado no Supabase, versão 10 — + "reabrir_lote"; + "zonas", "senioridade", "analise" e "pagamento" (listas de aprovação do Exact))
+// (cópia do que está publicado no Supabase, versão 12 — + "gerar_assist" (assistência pedida no app do 360); + "reabrir_lote"; + "zonas", "senioridade", "analise" e "pagamento" (listas de aprovação do Exact))
 import { createClient } from "npm:@supabase/supabase-js@2";
 const API = "https://alianca-api.ddnsking.com/api";
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
@@ -105,6 +105,84 @@ Deno.serve(async (req) => {
       }
       await sb.from("exact_log").insert({ tipo: "mt-reabrir-lote", ok: res.every(r => r.ok), detalhe: JSON.stringify({ por: b.por || "", res }).slice(0, 8000) });
       return json({ ok: true, res });
+    }
+    // Montador pediu assistência no app do 360 → o mesmo que o botão do app do Exact faz (lido em 09/12/2026 nos
+    // pedidos do Acir e do Rafael Lucas):
+    //   1) fotos/vídeos sobem como anexo do ticket ORIGINAL           POST /attachments (multipart)
+    //   2) uma solicitação de peça no ticket original                  POST /parts-request
+    //      { name, fieldReport:{connect:{id}}, PartsRequestProduct:{create:[{ partNumber, reason, product:{connect:{id}}, issueImages:{connect:[{id}]} }]} }
+    //   3) "Enviar solicitações": o Exact abre o ticket de assistência POST /parts-request/approve
+    //      (filho do original, coluna Assistência Técnica), move a solicitação para ele e avisa a assistência por e-mail.
+    //   Depois a assistência informa o código da Assist. Téc. no Exact e o ticket vai para Aguardando Peça (como sempre).
+    if (b.acao === "gerar_assist") {
+      const idp = Number(b.pedido);
+      const { data: p } = await sb.from("mt_assist_pedido").select("*").eq("id", idp).maybeSingle();
+      if (!p) throw new Error("pedido de assistência não achado no 360");
+      if (p.exact_assist_os) return json({ ok: true, assist: p.exact_assist_os, jaExistia: true });
+      const os = Number(p.os_id);
+      try {
+        const tk: any = await exact(token, "GET", `/ticket/assemble/${os}`);
+        const filhosAntes = new Set((tk?.childFieldReports || []).map((c: any) => Number(c?.id)));
+        let prs: number[] = (p.exact_pr || []).map(Number).filter(Boolean);
+        if (!prs.length) {
+          // produto: o que o montador escolheu (pelo nome); senão o primeiro da O.S.
+          const itens: any[] = (tk?.products || tk?.FieldReportProduct || []).map((x: any) => ({ id: Number(x?.product?.id ?? x?.productId), nome: String(x?.product?.description ?? x?.description ?? "") })).filter((x: any) => x.id);
+          if (!itens.length) throw new Error("a O.S. não tem produto no Exact para ligar a solicitação");
+          const norm = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+          const esc = p.produto ? itens.find((x: any) => norm(x.nome) === norm(p.produto)) || itens.find((x: any) => norm(x.nome).includes(norm(p.produto)) || norm(p.produto).includes(norm(x.nome))) : null;
+          const prod = esc || itens[0];
+          // 1) anexos (fotos e vídeos) no ticket original
+          const anexos: number[] = [];
+          for (const path of (p.fotos || []) as string[]) {
+            const { data: blob, error: ed } = await sb.storage.from("montagem").download(path);
+            if (ed || !blob) throw new Error("não achei o arquivo no 360: " + (ed?.message || path));
+            const nome = String(path).split("/").pop() || "arquivo";
+            const fd = new FormData();
+            fd.append("file", new Blob([await blob.arrayBuffer()], { type: blob.type || "application/octet-stream" }), nome);
+            fd.append("referenceType", "ASSEMBLE"); fd.append("referenceId", "0"); fd.append("fieldReportId", String(os));
+            const r = await fetch(API + "/attachments", { method: "POST", headers: { Authorization: "Bearer " + token }, body: fd });
+            const txt = await r.text();
+            if (!r.ok) throw new Error(`anexo ${nome} → ${r.status} ${txt.slice(0, 200)}`);
+            let d: any = null; try { d = JSON.parse(txt); } catch { /* */ }
+            const idA = Number((d && typeof d === "object" && "data" in d ? d.data : d)?.id) || 0;
+            if (idA) anexos.push(idA);
+          }
+          // 2) solicitação de peça no ticket original
+          const tipo = p.tipo === "peca" ? "Peça faltando" : p.tipo === "avaria" ? "Avaria / defeito" : "Assistência";
+          const pr: any = await exact(token, "POST", "/parts-request", {
+            name: (p.produto || tipo).slice(0, 120),
+            fieldReport: { connect: { id: os } },
+            PartsRequestProduct: { create: [{ partNumber: "", reason: `${tipo}: ${p.descricao}`.slice(0, 1000), product: { connect: { id: prod.id } },
+              ...(anexos.length ? { issueImages: { connect: anexos.map(id => ({ id })) } } : {}) }] } });
+          const prId = Number(pr?.id);
+          if (!prId) throw new Error("o Exact não devolveu o número da solicitação de peça");
+          prs = [prId];
+          await sb.from("mt_assist_pedido").update({ exact_pr: prs }).eq("id", idp);
+        }
+        // 3) enviar as solicitações → o Exact abre o ticket de assistência
+        await exact(token, "POST", "/parts-request/approve", { partsRequestIds: prs, fieldReportId: os, type: "INTEGRAL_SUPPORT", newTicketValue: 0, newPartsValue: 0, reason: String(p.descricao || "").slice(0, 500) });
+        const dep: any = await exact(token, "GET", `/ticket/assemble/${os}`);
+        const novo = (dep?.childFieldReports || []).map((c: any) => Number(c?.id)).filter((id: number) => id && !filhosAntes.has(id)).sort((a: number, b2: number) => b2 - a)[0] || null;
+        let dono = "";
+        if (novo) {
+          try {
+            // o ticket novo fica com o montador que pediu (igual ao app do Exact)
+            const ch: any = await exact(token, "GET", `/ticket/assemble/${novo}`);
+            if (tk?.ownerId && Number(ch?.ownerId) !== Number(tk.ownerId)) { await exact(token, "PUT", `/ticket/assemble/${novo}`, { ownerId: Number(tk.ownerId) }); dono = "ajustado"; }
+            const ch2: any = await exact(token, "GET", `/ticket/assemble/${novo}`);
+            if (ch2 && /^\d+$/.test(String(ch2.status))) ch2.status = ETAPA[Number(ch2.status)] || String(ch2.status);
+            await sb.rpc("_mt_os_aplicar", { p: [ch2] });
+          } catch { /* a leitura do quadro traz depois */ }
+        }
+        await sb.rpc("_mt_assist_exact_ok", { p_id: idp, p: { prs, assist: novo, erro: novo ? "" : "o Exact aceitou, mas não achei o ticket novo de assistência" } });
+        await sb.from("exact_log").insert({ tipo: "mt-gerar-assist", ok: !!novo, detalhe: JSON.stringify({ pedido: idp, os, prs, assist: novo, dono }) });
+        return json({ ok: !!novo, prs, assist: novo });
+      } catch (e: any) {
+        const m = String(e?.message || e).slice(0, 800);
+        await sb.rpc("_mt_assist_exact_ok", { p_id: idp, p: { erro: m } });
+        await sb.from("exact_log").insert({ tipo: "mt-gerar-assist", ok: false, detalhe: JSON.stringify({ pedido: idp, os, erro: m }) });
+        return json({ ok: false, erro: m });
+      }
     }
     // leitura: regiões (zonas) do Exact com os usuários (montadores), municípios e bairros de cada uma
     // (Regiões › Zonas do Exact). Grava no 360 (mt_exact_zona) só id, nome, municípios, bairros e id+nome dos
