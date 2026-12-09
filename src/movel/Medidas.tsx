@@ -106,9 +106,15 @@ export function prazoMedida(st: any, c: any): Prazo | null {
   const ex = String(m.dataChecklistExact || "").slice(0, 16);
   if (!ds.length && ex) ds.push(ex);
   const ck = ds[0] || "";
-  if (m.dataLimite) return { ck, limite: String(m.dataLimite).slice(0, 10), fonte: "360" };
+  const ckLim = ck ? (() => { const d = new Date(ck.slice(0, 10) + "T12:00:00"); d.setDate(d.getDate() - 5); return isoLocal(d); })() : "";
+  // data limite manual (Supervisão de Medidas) só vale se: ano certo, não passa de 5 dias antes do checklist
+  // e o checklist ainda é o mesmo de quando ela foi definida (remarcou o checklist → volta a valer o checklist)
+  const dl = String(m.dataLimite || "").slice(0, 10);
+  const anoOk = /^20\d\d-/.test(dl);
+  const mesmoCk = !("dataLimiteCk" in m) || String(m.dataLimiteCk || "") === ck.slice(0, 10);
+  if (dl && anoOk && mesmoCk && (!ckLim || dl <= ckLim)) return { ck, limite: dl, fonte: "360" };
   const op: Prazo[] = [];
-  if (ck) { const d = new Date(ck.slice(0, 10) + "T12:00:00"); d.setDate(d.getDate() - 5); op.push({ ck, limite: isoLocal(d), fonte: "checklist" }); }
+  if (ck) op.push({ ck, limite: ckLim, fonte: "checklist" });
   if (m.prazoExact) { const d = new Date(String(m.prazoExact).replace(" ", "T").replace(/\+00$/, "+00:00")); if (!isNaN(+d)) op.push({ ck, limite: isoLocal(d), fonte: "exact" }); }
   if (!op.length) return null;
   return op.sort((a, b) => a.limite.localeCompare(b.limite))[0];
@@ -276,14 +282,19 @@ export function DataLimite({ c, compacto }: { c: any; compacto?: boolean }) {
   const [d, setD] = useState(String(m.dataLimite || "").slice(0, 10));
   useEffect(() => { setD(String(m.dataLimite || "").slice(0, 10)); }, [m.dataLimite]);
   const salvar = (v: string) => ex(() => A.medidaDataLimite(c.id, v || null), v ? "Data limite: " + fmtDate(v) : "Data limite removida");
+  // o máximo é 5 dias antes do checklist (o banco também recusa)
+  const { st } = useApp() as any;
+  const pz = prazoMedida(st, { ...c, tratativa: { ...(c.tratativa || {}), medida: { ...m, dataLimite: undefined } } });
+  const maxD = pz && pz.ck ? pz.limite : "";
+  const hoje = hojeISO();
   return <div className={compacto ? "" : "mv-bloco"} style={compacto ? { display: "inline-flex", gap: 4, alignItems: "center" } : undefined} onClick={e => e.stopPropagation()}>
     {!compacto && <div className="mv-bloco-t">📅 Data limite da medida</div>}
     <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-      <input type="date" value={d} onChange={e => setD(e.target.value)} style={{ width: compacto ? 140 : "auto", flex: compacto ? "none" : 1 }} title="Data limite da medida" />
+      <input type="date" value={d} min={hoje} max={maxD || undefined} onChange={e => setD(e.target.value)} style={{ width: compacto ? 140 : "auto", flex: compacto ? "none" : 1 }} title="Data limite da medida" />
       <button type="button" className={compacto ? "btn sm" : "mv-principal"} style={compacto ? undefined : { width: "auto", padding: "8px 14px" }} disabled={d === String(m.dataLimite || "").slice(0, 10)} onClick={() => salvar(d)}>Salvar</button>
       {m.dataLimite && <button type="button" className={compacto ? "btn sm ghost" : "mv-link"} onClick={() => { setD(""); salvar(""); }}>limpar</button>}
     </div>
-    {!compacto && <div className="mv-dica">Vale acima da data limite do Exact e do checklist.</div>}
+    {!compacto && <div className="mv-dica">Vale acima da data limite do Exact{maxD ? <> — até <b>{fmtDate(maxD)}</b> (5 dias antes do checklist de {fmtDate(pz!.ck).slice(0, 5)})</> : ""}. Se o checklist for remarcado, ela deixa de valer e o prazo volta a seguir o checklist novo.</div>}
   </div>;
 }
 
