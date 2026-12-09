@@ -229,6 +229,7 @@ export const A = {
   /* Cupons do Exact a conferir: o relatório de vendas de cupom cruzado com o que subiu para o checklist */
   ckCuponsLista: (de: string, ate: string, mostrar = "faltando") => rpc<any[]>("ck_cupons_lista", { p_de: de, p_ate: ate, p_mostrar: mostrar }),
   ckCuponsAtualizar: (de: string, ate: string) => rpc<any>("ck_cupons_atualizar", { p_de: de, p_ate: ate }),
+  ckCuponsResultado: (req: number) => rpc<any>("ck_cupons_resultado", { p_req: req }),
   ckCupomImportar: (venda: string) => rpc<any>("ck_cupom_importar", { p_venda: venda }),
   ckCupomDispensar: (venda: string, motivo = "") => rpc<any>("ck_cupom_dispensar", { p_venda: venda, p_motivo: motivo }),
   ckCupomRestaurar: (venda: string) => rpc<any>("ck_cupom_restaurar", { p_venda: venda }),

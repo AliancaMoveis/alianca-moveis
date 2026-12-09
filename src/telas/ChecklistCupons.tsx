@@ -55,14 +55,27 @@ export default function ChecklistCupons() {
   };
   useEffect(() => { carregar(aba); /* eslint-disable-next-line */ }, [de, ate, aba]);
 
+  // O relatório é pesado e o período é fatiado no servidor, então isso passa do tempo de uma
+  // chamada normal da tela. Mesmo caminho do Exact da montagem: dispara, e pergunta o resultado
+  // de tempos em tempos até ficar pronto.
   const atualizar = async () => {
     setIndo("Puxando o relatório do Exact…"); setMsg(""); setErro("");
     try {
-      const r = await A.ckCuponsAtualizar(de, ate);
-      setMsg(r?.lidas != null
-        ? `Relatório lido: ${r.lidas} venda${r.lidas === 1 ? "" : "s"} de cupom no período.${r.falhas?.length ? ` ${r.falhas.length} pedaço(s) do período falharam — tente de novo.` : ""}`
-        : "Relatório atualizado.");
-      await carregar(aba);
+      const { req } = await A.ckCuponsAtualizar(de, ate);
+      for (let i = 0; i < 100; i++) {
+        await new Promise(r => setTimeout(r, 3000));
+        setIndo(`Puxando o relatório do Exact… (${(i + 1) * 3}s)`);
+        const r = await A.ckCuponsResultado(req);
+        if (!r?.pronto) continue;
+        if (!r.ok) throw new Error(r.erro || "o Exact não respondeu o relatório");
+        const f = Array.isArray(r.falhas) ? r.falhas.length : 0;
+        setMsg(`Relatório lido: ${r.lidas} venda${r.lidas === 1 ? "" : "s"} de cupom no período`
+          + (r.novos ? `, ${r.novos} nova${r.novos === 1 ? "" : "s"}` : "") + "."
+          + (f ? ` ${f} pedaço${f === 1 ? "" : "s"} do período falhou — clique de novo para completar.` : ""));
+        await carregar(aba);
+        return;
+      }
+      setErro("O Exact está demorando demais para gerar o relatório. Tente um período menor.");
     } catch (e: any) { setErro(String(e.message || e)); }
     finally { setIndo(""); }
   };
