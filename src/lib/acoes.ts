@@ -10,7 +10,7 @@ async function chamarFuncao(nome: string, corpo: BodyInit, ct?: string): Promise
 // Leituras (não mudam nada no banco): se o banco engasgar — rede caiu, tempo esgotado, 502/503/522 —
 // tenta de novo sozinha com espera crescente, em vez de a tela mostrar "Failed to fetch" e uma lista vazia.
 // Ações que gravam NÃO repetem: um "Failed to fetch" pode ter chegado ao banco e gravado.
-const SO_LEITURA = /^(pvr_(lista|ficha|ficha_produtos|numeros|resumo|produto_buscar)|mt_conversa|mt_quadro_livre|mt_calendario|mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_avulso_lista|mt_exact_resultado|mt_distribuir)/;
+const SO_LEITURA = /^(pvr_(lista|ficha|ficha_produtos|numeros|resumo|produto_buscar)|mt_conversa|mt_quadro_livre|mt_calendario|mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_avulso_lista|mt_exact_resultado|mt_distribuir|ck_cupons_lista)/;
 const FALHA_PASSAGEIRA = /failed to fetch|fetch failed|network|timeout|statement timeout|57014|ocupado|connection|502|503|504|520|522|load failed/i;
 async function rpc<T = any>(fn: string, args: Record<string, any> = {}): Promise<T> {
   const tentativas = SO_LEITURA.test(fn) ? 4 : 1;
@@ -226,6 +226,13 @@ export const A = {
   mtAvulsoClientes: (q: string) => rpc<number>("mt_avulso_clientes", { p_q: q }),
   mtAvulsoCriar: (p: any) => rpc<{ id: number; req: number }>("mt_avulso_criar", { p }),
   mtAvulsoLista: (chamado: string | null) => rpc<any[]>("mt_avulso_lista", { p_chamado: chamado }),
+  /* Cupons do Exact a conferir: o relatório de vendas de cupom cruzado com o que subiu para o checklist */
+  ckCuponsLista: (de: string, ate: string, mostrar = "faltando") => rpc<any[]>("ck_cupons_lista", { p_de: de, p_ate: ate, p_mostrar: mostrar }),
+  ckCuponsAtualizar: (de: string, ate: string) => rpc<any>("ck_cupons_atualizar", { p_de: de, p_ate: ate }),
+  ckCupomImportar: (venda: string) => rpc<any>("ck_cupom_importar", { p_venda: venda }),
+  ckCupomDispensar: (venda: string, motivo = "") => rpc<any>("ck_cupom_dispensar", { p_venda: venda, p_motivo: motivo }),
+  ckCupomRestaurar: (venda: string) => rpc<any>("ck_cupom_restaurar", { p_venda: venda }),
+
   /** o que o cliente já tem: montagem finalizada (que o espelho de O.S. não guarda) e tickets abertos em qualquer setor */
   mtOQueTem: (pedido: string, tel = "", exceto?: string) => rpc<any>("mt_o_que_tem", { p_pedido: pedido, p_tel: tel, p_exceto: exceto || null }),
   mtSituacaoPedido: (pedido: string, tel = "") => rpc<any>("mt_situacao_pedido", { p_pedido: pedido, p_tel: tel }),

@@ -60,6 +60,7 @@ import Consultores from "./Consultores";
 import { MensagensChecklist, ProdutividadeChecklist } from "./PainelChecklist";
 import RecuperacaoCk, { AgendaGeralProjetista, ValidacoesDoDia } from "./RecuperacaoCk";
 import ChecklistEmMassa from "./ChecklistEmMassa";
+import ChecklistCupons from "./ChecklistCupons";
 import ProjetistaChecklist from "./ProjetistaChecklist";
 import BaseClientes from "./BaseClientes";
 import ClientesVisitados from "./ClientesVisitados";
@@ -225,6 +226,7 @@ export default function Shell() {
             {atual === "ck_mensagens" && <MensagensChecklist />}
             {atual === "ck_recuperacao" && <RecuperacaoCk />}
             {atual === "ck_massa" && <ChecklistEmMassa />}
+            {atual === "ck_cupons" && <ChecklistCupons />}
             {atual === "ck_validacoes" && <ValidacoesDoDia />}
             {atual === "ck_agenda_geral" && <AgendaGeralProjetista />}
             {atual === "projetista_ck" && <ProjetistaChecklist />}
