@@ -5,7 +5,7 @@
 //   importar  POST /clients/import { document }    (traz o cliente do Tático para o Exact — cria mais um cadastro)
 //   criar     POST /ticket/assemble/single { clientId, type, value, notes, priority, priorityReason }
 //   depois    GET  /ticket/assemble/{id} → _mt_os_aplicar: o ticket já aparece na fila do 360
-// (cópia do que está publicado no Supabase, versão 9 — + "zonas", "senioridade", "analise" e "pagamento" (listas de aprovação do Exact))
+// (cópia do que está publicado no Supabase, versão 10 — + "reabrir_lote"; + "zonas", "senioridade", "analise" e "pagamento" (listas de aprovação do Exact))
 import { createClient } from "npm:@supabase/supabase-js@2";
 const API = "https://alianca-api.ddnsking.com/api";
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
@@ -83,6 +83,28 @@ Deno.serve(async (req) => {
       const st = /^\d+$/.test(String(depois?.status)) ? (ETAPA[Number(depois.status)] || String(depois.status)) : String(depois?.status);
       await sb.from("exact_log").insert({ tipo: "mt-reabrir", ok: st === "ASSEMBLE_PENDING_SCHEDULE", detalhe: JSON.stringify({ os, antes: antes?.status, depois: depois?.status, por: b.por || "" }) });
       return json({ ok: st === "ASSEMBLE_PENDING_SCHEDULE", antes: antes?.status, depois: st });
+    }
+    // reabrir em lote (reverter uma limpeza): uma O.S. por vez — PUT Pendente de agendamento, confere com GET e,
+    // dando certo, desfaz a finalização no 360 (mt_os volta ao status anterior e sai de mt_finalizacao)
+    if (b.acao === "reabrir_lote") {
+      const oss: number[] = (Array.isArray(b.oss) ? b.oss : []).map(Number).filter(Boolean).slice(0, 60);
+      const res: any[] = [];
+      for (const os of oss) {
+        try {
+          await exact(token, "PUT", `/ticket/assemble/${os}`, { status: "ASSEMBLE_PENDING_SCHEDULE" });
+          const depois: any = await exact(token, "GET", `/ticket/assemble/${os}`);
+          const st = /^\d+$/.test(String(depois?.status)) ? (ETAPA[Number(depois.status)] || String(depois.status)) : String(depois?.status);
+          const ok = st === "ASSEMBLE_PENDING_SCHEDULE";
+          if (ok) {
+            const { data: o } = await sb.from("mt_os").select("bruto").eq("id", os).maybeSingle();
+            await sb.from("mt_os").update({ status: st, saiu_em: null, bruto: { ...(o?.bruto || {}), status: st } }).eq("id", os);
+            await sb.from("mt_finalizacao").delete().eq("os_id", os);
+          }
+          res.push({ os, ok, st });
+        } catch (e) { res.push({ os, ok: false, erro: String((e as Error)?.message || e).slice(0, 200) }); }
+      }
+      await sb.from("exact_log").insert({ tipo: "mt-reabrir-lote", ok: res.every(r => r.ok), detalhe: JSON.stringify({ por: b.por || "", res }).slice(0, 8000) });
+      return json({ ok: true, res });
     }
     // leitura: regiões (zonas) do Exact com os usuários (montadores), municípios e bairros de cada uma
     // (Regiões › Zonas do Exact). Grava no 360 (mt_exact_zona) só id, nome, municípios, bairros e id+nome dos

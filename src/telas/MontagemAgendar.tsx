@@ -578,6 +578,11 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
             </div>)}
           </div>}
 
+          {o.oque && <div style={{ border: "2px solid #d97706", background: "#fffbeb", borderRadius: 12, padding: "10px 12px", marginBottom: 12 }}>
+            <div style={{ fontWeight: 900, color: "#92400e" }}>🔧 O que fazer nesta assistência · ⏱ {o.horas} h</div>
+            <div style={{ marginTop: 4, fontWeight: 700 }}>{o.oque}</div>
+            <div className="hint" style={{ marginTop: 2 }}>O tempo conta só os itens de assistência — não o produto inteiro que o Exact copia da venda. Ajuste se precisar.</div>
+          </div>}
           <CaixaAgenda g={o.agendaAtual} />
           <div style={{ marginBottom: 12 }}><button className="btn sm" onClick={async () => { toast("Gerando o PDF no Exact…"); try { await A.mtFichaPdf(os); } catch (e: any) { toast(e.message); } }}>📄 Baixar a ficha da agenda (PDF do Exact)</button></div>
 
@@ -762,9 +767,15 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
       {irmas.map((x: any) => <label key={x.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "3px 0", cursor: "pointer" }}>
         <input type="checkbox" checked={juntas.includes(x.id)} onChange={e => setJuntas(j => e.target.checked ? [...j, x.id] : j.filter(y => y !== x.id))} />
         <span><b>O.S. {x.externo || x.id}</b>{x.venda ? " · venda " + x.venda : ""} · {CLASSE[x.classe] || x.classe || "—"} · ⏱ {x.horas} h · 💰 {fmtMoeda(x.valor)}
-          {!x.mesmo_endereco && <b style={{ color: "#b45309" }}> · ⚠️ outro endereço: {x.endereco}</b>}</span>
+          {!x.mesmo_endereco && <b style={{ color: "#b45309" }}> · ⚠️ outro endereço: {x.endereco}</b>}
+          {x.oque && <span style={{ display: "block", color: "#92400e", fontWeight: 700, fontSize: 12.5 }}>🔧 {x.oque}</span>}</span>
       </label>)}
-      {juntas.length > 0 && <div className="hint" style={{ marginTop: 4 }}>Total da visita: <b>{horasJuntas} h</b> (esta O.S. {os.horas} h + {juntas.length} junto).</div>}
+      {juntas.length > 0 && (() => {
+        const lst = [{ id: os.id, externo: os.externo, horas: Number(os.horas || 0) }, ...irmas.filter(x => juntas.includes(x.id)).map(x => ({ id: x.id, externo: x.externo, horas: Number(x.horas || 0) }))];
+        const hs = horarios(lst.map(x => x.horas), hora);
+        return <div className="hint" style={{ marginTop: 4 }}>Total da visita: <b>{horasJuntas} h</b> (esta O.S. {os.horas} h + {juntas.length} junto).
+          {" "}No Exact cada O.S. vira um horário, uma depois da outra com 1 h entre elas (regra do Exact): {lst.map((x, i) => <b key={x.id}>{i ? " → " : ""}{hs[i]} O.S. {x.externo || x.id}</b>)}. O que não couber no dia vai para o dia seguinte escolhido.</div>;
+      })()}
     </div>}
     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10, padding: "8px 10px", borderRadius: 10, background: "#f8fafc", border: "1px solid var(--line)" }}>
       <b>⏱ Tempo desta montagem</b>

@@ -108,12 +108,21 @@ function Check({ on }: { on: boolean }) {
 }
 
 /** cartões por bairro. Bolinha = marcar; nome = abrir a ficha da O.S. */
+/** mesmo cliente: CPF/CNPJ; sem documento, o telefone (igual ao mt_os_irmas do banco) */
+export const chaveCliente = (o: any) => String(o?.doc || "").replace(/\D/g, "") || (o?.tel1 ? "t" + String(o.tel1).replace(/\D/g, "") : "");
+
 export function ListaPorBairro({ lista, sel, onToggle, onBairro, onAbrir, alturaMax = 520, marcar = true }:
   { lista: any[]; sel: number[]; onToggle: (o: any) => void; onBairro?: (l: any[]) => void; onAbrir: (o: any) => void; alturaMax?: number | string; marcar?: boolean }) {
   const grupos = useMemo(() => {
     const g: Record<string, any[]> = {};
     lista.forEach(o => { const k = (o.bairro || "(sem bairro)") + (o.cidade ? " · " + o.cidade : ""); (g[k] = g[k] || []).push(o); });
     return Object.entries(g).sort((a, b) => b[1].length - a[1].length);
+  }, [lista]);
+  // mesmo cliente (CPF, ou telefone sem CPF) com mais de uma O.S. na lista: vão juntas na mesma visita
+  const porCliente = useMemo(() => {
+    const c: Record<string, number> = {};
+    lista.forEach(o => { const k = chaveCliente(o); if (k) c[k] = (c[k] || 0) + 1; });
+    return c;
   }, [lista]);
   return <div style={{ maxHeight: alturaMax, overflowY: "auto", paddingRight: 4 }}>
     {grupos.map(([b, l]) => {
@@ -133,8 +142,10 @@ export function ListaPorBairro({ lista, sel, onToggle, onBairro, onAbrir, altura
                   style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 800, fontSize: 13.5, color: "#1d4ed8",
                     textDecoration: "underline", textDecorationColor: "#bfdbfe", textUnderlineOffset: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{o.cliente}</button>
                 <span style={{ display: "block", fontSize: 12, color: "var(--ink-faint)" }}>O.S. {o.externo || o.id} · {CLS_OS[o.classe] || o.classe || "—"} · {fmtMoeda(o.valor || 0)}</span>
+                {o.oque && <span title={o.oque} style={{ fontSize: 12, color: "#92400e", fontWeight: 700, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" } as any}>🔧 {o.oque}</span>}
                 <span style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
                   <span style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: "#f1f5f9" }}>⏱ {o.horas} h</span>
+                  {(porCliente[chaveCliente(o)] || 0) > 1 && <span title="este cliente tem mais O.S. nesta lista — dá para agendar tudo na mesma visita" style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: "#ffedd5", color: "#c2410c" }}>🔗 {porCliente[chaveCliente(o)]} O.S. do cliente</span>}
                   {Number(o.nivel) === 1 && <span title="pede montador Sênior" style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: "#ede9fe", color: "#6d28d9" }}>⭐ Sênior</span>}
                   <span style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: d >= 90 ? "#fee2e2" : d >= 30 ? "#fef3c7" : "#dcfce7", color: d >= 90 ? "#b91c1c" : d >= 30 ? "#92400e" : "#166534" }}>{d} d parada</span>
                   {o.etapa && o.etapa !== "a_agendar" && <span style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: "#fef3c7", color: "#92400e" }}>{o.etapa === "outra_data" ? "pediu nova data" : o.etapa === "sem_resposta" ? "sem resposta" : o.etapa === "ligar" ? "ligar" : o.etapa}</span>}

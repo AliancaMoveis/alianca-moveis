@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { FichaOS } from "./MontagemAgendar";
-import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, atendeRegiao, zonasTxt, Nivel, nivelOk, NIVEL } from "../comp/OSFiltros";
+import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, atendeRegiao, zonasTxt, Nivel, nivelOk, NIVEL, chaveCliente } from "../comp/OSFiltros";
 
 const iso = (d: Date) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const soma = (s: string, n: number) => { const d = new Date(s + "T12:00"); d.setDate(d.getDate() + n); return iso(d); };
@@ -175,12 +175,34 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
   const foraRegiao = temRegiao ? cabe.filter(o => !atendeRegiao(m, o)) : [];
   const [verFora, setVerFora] = useState(false);
   const lista = cabe;
-  const escolhidas = (f.fila || []).filter(o => sel.includes(o.id));
+  // O.S. que vieram de "outras O.S. do cliente" e não estão na lista filtrada
+  const [extraObj, setExtraObj] = useState<Record<number, any>>({});
+  // outras O.S. pendentes do mesmo cliente, por O.S. marcada (mt_os_irmas)
+  const [irmasDe, setIrmasDe] = useState<Record<number, any[]>>({});
+  const porId = useMemo(() => { const r: Record<number, any> = { ...extraObj }; (f.fila || []).forEach(o => { r[o.id] = o; }); return r; }, [f.fila, extraObj]);
+  // na ordem em que foram marcadas: as do mesmo cliente entram logo depois da principal → horários seguidos
+  const escolhidas = sel.map(id => porId[id]).filter(Boolean);
   const horasSel = escolhidas.reduce((s, o) => s + Number(o.horas || 0), 0);
   const horas = horarios(escolhidas.map(o => Number(o.horas || 0)), inicio, ocupados);
+  // mesmo cliente com mais de uma O.S. marcada: WhatsApp mandaria uma mensagem por O.S. → por telefone
+  const grupoCliente = useMemo(() => { const c: Record<string, number> = {}; escolhidas.forEach(o => { const k = chaveCliente(o); if (k) c[k] = (c[k] || 0) + 1; }); return Object.values(c).some(n => n > 1); }, [escolhidas]);
 
-  const toggle = (o: any) => setSel(s => s.includes(o.id) ? s.filter(x => x !== o.id)
-    : (horasSel + Number(o.horas || 0) > livre + 0.01 ? (toast(`Passa das ${livre} h livres de ${pn(m.nome)} nesse dia`), s) : [...s, o.id]));
+  const buscarIrmas = (o: any) => A.mtOsIrmas(o.id).then(l => setIrmasDe(x => ({ ...x, [o.id]: l || [] }))).catch(() => {});
+  const toggle = (o: any) => setSel(s => {
+    if (s.includes(o.id)) return s.filter(x => x !== o.id);
+    if (horasSel + Number(o.horas || 0) > livre + 0.01) { toast(`Passa das ${livre} h livres de ${pn(m.nome)} nesse dia`); return s; }
+    buscarIrmas(o);
+    return [...s, o.id];
+  });
+  const juntar = (principal: number, xs: any[]) => {
+    const novas = xs.filter(x => !sel.includes(x.id));
+    const h = novas.reduce((s, x) => s + Number(x.horas || 0), 0);
+    if (horasSel + h > livre + 0.01) toast(`Atenção: junto passa das ${livre} h livres de ${pn(m.nome)} nesse dia — o que não couber vai dar erro`);
+    setExtraObj(e => { const r = { ...e }; novas.forEach(x => { if (!porId[x.id]) r[x.id] = x; }); return r; });
+    setSel(s => { const i = s.indexOf(principal); const r = s.filter(id => !novas.some(x => x.id === id)); r.splice(i + 1, 0, ...novas.map(x => x.id)); return r; });
+  };
+  // aviso: O.S. marcada cujo cliente ainda tem outras O.S. pendentes fora da seleção
+  const faltando = escolhidas.map(o => ({ o, irmas: (irmasDe[o.id] || []).filter((x: any) => !sel.includes(x.id)) })).filter(x => x.irmas.length);
 
   const executar = async (whats: boolean) => {
     setConferir(false);
@@ -229,6 +251,21 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
           </>}
       </div>
       <div style={{ padding: 14, borderTop: "1px solid var(--line)" }}>
+        {faltando.map(({ o, irmas }) => <div key={o.id} style={{ padding: 10, marginBottom: 8, borderRadius: 10, borderLeft: "4px solid #f59e0b", background: "#fffbeb", border: "1px solid #fde68a" }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <b>🔗 {pn(o.cliente)} tem mais {irmas.length} O.S. para agendar</b>
+            <span className="hint">— mesma visita: entram logo depois, com 1 h entre uma e outra (regra do Exact)</span>
+            <span style={{ flex: 1 }} />
+            {irmas.length > 1 && <button className="btn sm primary" onClick={() => juntar(o.id, irmas)}>+ juntar todas ({irmas.reduce((s: number, x: any) => s + Number(x.horas || 0), 0)} h)</button>}
+          </div>
+          {irmas.map((x: any) => <div key={x.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "4px 0", fontSize: 13 }}>
+            <button className="btn sm" onClick={() => juntar(o.id, [x])}>+ juntar</button>
+            <span style={{ flex: 1 }}><b>O.S. {x.externo || x.id}</b> · {x.tipo === "assistencia" ? "assistência" : (x.classe === "projetado" ? "projetado" : x.classe === "pronta" ? "linha pronta" : x.classe || "—")} · ⏱ <b>{x.horas} h</b>
+              {!x.mesmo_endereco && <b style={{ color: "#b45309" }}> · ⚠️ outro endereço: {x.endereco}</b>}
+              {x.oque && <span style={{ display: "block", color: "#92400e", fontWeight: 700 }}>🔧 {x.oque}</span>}</span>
+          </div>)}
+        </div>)}
+        {grupoCliente && podeWhats && <div className="hint" style={{ marginBottom: 6 }}>Com mais de uma O.S. do mesmo cliente, agende por <b>telefone</b> — pelo WhatsApp o cliente receberia uma mensagem por O.S.</div>}
         {escolhidas.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
           {escolhidas.map((o, i) => <span key={o.id} style={{ fontSize: 12.5, padding: "3px 9px", borderRadius: 999, background: "#eff6ff", border: "1px solid #bfdbfe" }}>
             <b>{horas[i]}</b> {pn(o.cliente)} · {o.horas} h</span>)}
@@ -242,7 +279,7 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
         </div>
       </div>
     </div>
-    {conferir && <ConfirmarAgendamentos podeWhats={podeWhats} fechar={() => setConferir(false)} confirmar={executar}
+    {conferir && <ConfirmarAgendamentos podeWhats={podeWhats && !grupoCliente}fechar={() => setConferir(false)} confirmar={executar}
       linhas={escolhidas.map((o, i) => ({ os: o.id, externo: o.externo, cliente: o.cliente, montador: m.nome, dia, hora: horas[i], horas: Number(o.horas || 0), bairro: [o.bairro, o.cidade].filter(Boolean).join(", "), valor: Number(o.valor || 0) }))} />}
     {ficha !== null && <div onClick={e => e.stopPropagation()}><FichaOS os={ficha} fechar={() => setFicha(null)} mudou={() => { f.recarregar(); pronto(); }} /></div>}
   </div>, document.body);
