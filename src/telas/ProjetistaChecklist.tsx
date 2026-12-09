@@ -13,7 +13,7 @@ import { lerListagemArquivo, type LinhaListagem, type Listagem } from "../lib/li
 import { ambienteDaListagem, financeiroHtml, impressaoHtml, termoHtml, FICHA_AMBIENTE, type AmbTermo, type DadosFinanceiro, type DadosTermo, type Eletro, type Mat } from "../lib/termoChecklist";
 import { FotoViewer } from "../comp/Fotos";
 import { Modal } from "../comp/Modal";
-import { BotaoConversa } from "../comp/Conversa";
+import { BotaoConversa360 } from "../comp/Conversa";
 import { blobParaJpeg, pdfParaImagens, qrDataUrl } from "../lib/contratoUtil";
 import { contratoHtml, faltaNoTermo, termoVazio, type ContratoDados, type TermoAmb } from "../lib/contratoDoc";
 import TermoMaterial from "../comp/TermoMaterial";
@@ -508,7 +508,7 @@ function LinhaCliente({ e, hj, segura, todos, onAbrir }: { e: any; hj: string; s
       <button className="btn sm" style={{ background: "var(--primary,#284b8f)", color: "#fff", borderColor: "var(--primary,#284b8f)" }} onClick={onAbrir}>{e.reserva ? "👁 Ver" : feito(c) ? "📂 Abrir" : "📋 Fazer checklist"}</button>
       {/* o projetista não tem o WhatsApp do checklist no aparelho dele: abrir wa.me mandaria
           do número pessoal. Aqui ele conversa pelo número da loja, com a janela de 24h à vista. */}
-      {tel && <BotaoConversa c={c} rotulo="💬 WhatsApp" />}
+      {tel && <BotaoConversa360 c={c} rotulo="💬 WhatsApp" />}
     </div>
   </div>;
 }
@@ -768,7 +768,7 @@ function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: {
           </div></div>
         <div className="acts">
           {/* conversa pelo número da loja, não pelo celular do projetista */}
-          {tels[0] && <BotaoConversa c={c} rotulo="💬 WhatsApp" />}
+          {tels[0] && <BotaoConversa360 c={c} rotulo="💬 WhatsApp" />}
           {reserva ? <span className="selo" style={{ background: "#faf1df", color: "#8a5d00" }}>⏳ Reserva · aguardando o cliente</span>
             : e5 ? <><span className="selo" style={{ background: "#e6f4e9", color: "#3f8f4f" }}>✅ Realizado · {fmtDateTime(t0.finalizadoEm)}</span>
               <button className="btn sm" disabled={!!ocupado} title="Volta o checklist para ajustes (gerar contrato de novo, corrigir ambientes). O contrato assinado continua guardado."
@@ -1768,63 +1768,26 @@ function DocsDoCliente({ c, t0, ass, arqs, toast, recarregar }: { c: any; t0: an
     try { await A.ckDocCliente(c.id, tipo, nome, b); await recarregar?.(); } catch (e: any) { toast("Gerado, mas não consegui guardar na ficha: " + e.message); }
   };
   /**
-   * Manda o link do PDF pelo WhatsApp e registra quem mandou e quando.
-   * Primeiro tenta pelo número do checklist (Kommo): sai da empresa, fica registrado
-   * na conversa do cliente e ninguém usa o WhatsApp pessoal. A Meta só entrega texto
-   * livre se o cliente escreveu nas últimas 24h — se ela barrar, o 360 abre o WhatsApp
-   * com a mensagem pronta para a pessoa mandar na mão, e diz por que caiu nessa.
+   * Envia contrato + imagens pelo WhatsApp da MONTAGEM (Conversa 360) — nunca pelo número do checklist.
+   * Janela aberta (cliente escreveu nas últimas 24h): os links saem na hora.
+   * Janela fechada: sai o modelo aprovado "Podemos dar continuidade na conversa?" e, quando o
+   * cliente responder qualquer coisa, os documentos saem sozinhos.
    */
   const enviar = async (tipo: "contrato" | "imagens") => {
     const d = doc(tipo); if (!d) { toast("Gere o documento primeiro"); return; }
     if (!tel) { toast("Este cliente está sem telefone na ficha"); return; }
     setIndo("e" + tipo);
     try {
-      // A JANELA DECIDE, ANTES DE MANDAR. Isto era um try/catch: mandava o link e, se
-      // falhasse, perguntava ao cliente se podia mandar. Só que kommoMensagem NÃO falha
-      // quando a Meta bloqueia — ela devolve sucesso assim que a Kommo aceita o disparo,
-      // e aceitar não é entregar. Resultado: com a janela fechada o link ia para o vazio,
-      // a tela dizia "Enviado" e a pergunta de autorização nunca saía (caso do Jacy,
-      // venda 1313716, 24/11 17:33 — cliente que nunca tinha escrito).
-      let janelaAberta = true;
-      try { janelaAberta = !!(await A.ckConversa(c.id))?.janela?.aberta; } catch { /* sem resposta, tenta mandar */ }
-      if (!janelaAberta) {
-        const r = await A.ckLiberacaoPedir({ id: c.id, cliente: c.cliente, telefone: tel, pedido: venda });
-        setErro(e => ({ ...e, [tipo]: "" }));
-        await recarregar?.();
-        toast("O cliente não fala com a gente há mais de um dia — perguntei se posso mandar. Assim que ele responder qualquer coisa, " + (r.docs.length > 1 ? "os documentos vão" : "o documento vai") + " sozinho.");
-        return;
-      }
-
-      const r = await A.ckContratoAbrir(c.id, d.path);
-      const link = r.urlBaixar || r.url;
-      const txt = tipo === "contrato"
-        ? `Olá, ${primeiroNome(cap(c.cliente))}! Aqui está o contrato do checklist do seu projeto da Aliança Móveis, com a sua assinatura. Venda ${venda}.\n\n${link}`
-        : `Olá, ${primeiroNome(cap(c.cliente))}! Aqui estão as imagens do projeto final que você conferiu no checklist da Aliança Móveis. Venda ${venda}.\n\n${link}`;
-      // Sai SEMPRE pelo número do checklist, pela Kommo. Não abre o WhatsApp de ninguém:
-      // abrir a tela escondia o motivo da falha e fazia a mensagem sair do aparelho da
-      // pessoa, que é justamente o que a gente não quer.
-      try {
-        await A.kommoMensagem({ chamado: c.id, cliente: c.cliente, telefone: tel, pedido: venda || null, texto: txt, assunto: tipo });
-        setErro(e => ({ ...e, [tipo]: "" }));
-        await A.ckDocEnviado(c.id, d.path, { via: "checklist", para: tel });
-        await recarregar?.();
-        toast("Enviado pelo WhatsApp do checklist");
-      } catch (x: any) {
-        // Texto livre não passou: o cliente não escreve para a gente há mais de 24h e a
-        // Meta bloqueia. Em vez de devolver o problema para quem clicou, o 360 já pergunta
-        // ao cliente se pode mandar. Ele respondendo qualquer coisa, o documento sai
-        // sozinho — ninguém precisa voltar aqui e clicar de novo.
-        try {
-          const r = await A.ckLiberacaoPedir({ id: c.id, cliente: c.cliente, telefone: tel, pedido: venda });
-          setErro(e => ({ ...e, [tipo]: "" }));
-          await recarregar?.();
-          toast("O cliente não fala com a gente há mais de um dia — perguntei se posso mandar. Assim que ele responder, " + (r.docs.length > 1 ? "os documentos vão" : "o documento vai") + " sozinho.");
-        } catch (y: any) {
-          setErro(e => ({ ...e, [tipo]: (x.message || "a Kommo não confirmou o envio") + " · o pedido de liberação também não saiu: " + (y.message || "sem motivo") }));
-          toast("Não enviou — veja o motivo na linha do documento");
-        }
-      }
-    } catch (e: any) { toast(e.message || "Não consegui enviar"); }
+      const r = await A.conversaMtContrato(c.id);
+      setErro(e => ({ ...e, [tipo]: "" }));
+      await recarregar?.();
+      toast(r.agora
+        ? `Enviado pelo WhatsApp da montagem (${r.docs} documento${r.docs > 1 ? "s" : ""})`
+        : "O cliente não falou com a gente nas últimas 24h — mandei \"Podemos dar continuidade na conversa?\". Assim que ele responder, " + (r.docs > 1 ? "os documentos vão" : "o documento vai") + " sozinho.");
+    } catch (e: any) {
+      setErro(x => ({ ...x, [tipo]: e.message || "Não consegui enviar" }));
+      toast(e.message || "Não consegui enviar");
+    }
     finally { setIndo(""); }
   };
 
@@ -1916,7 +1879,7 @@ function DocsDoCliente({ c, t0, ass, arqs, toast, recarregar }: { c: any; t0: an
         {d && <button className="btn sm" style={{ background: "var(--wa,#1fa855)", color: "#fff", borderColor: "var(--wa,#1fa855)" }}
           disabled={!!indo || !tel} onClick={() => enviar(tipo)}>{indo === "e" + tipo ? "Enviando…" : "💬 Enviar ao cliente"}</button>}
         {d && <span className="hint">gerado {fmtDateTime(d.em)}{d.por ? " · " + d.por : ""}</span>}
-        {envios.length > 0 && <span className="pjpill p-ok" style={{ margin: 0 }} title={envios.map((e: any) => fmtDateTime(e.em) + (e.por ? " · " + e.por : "") + (e.via === "checklist" ? " · pelo número do checklist" : " · pelo WhatsApp de quem enviou")).join("\n")}>
+        {envios.length > 0 && <span className="pjpill p-ok" style={{ margin: 0 }} title={envios.map((e: any) => fmtDateTime(e.em) + (e.por ? " · " + e.por : "") + (e.via === "montagem" ? " · pelo WhatsApp da montagem" : e.via === "checklist" ? " · pelo número do checklist" : " · pelo WhatsApp de quem enviou")).join("\n")}>
           ✓ enviado {envios[envios.length - 1].via === "checklist" ? "pelo checklist" : "no WhatsApp"} {fmtDateTime(envios[envios.length - 1].em)}{envios[envios.length - 1].por ? " · por " + envios[envios.length - 1].por : ""}{envios.length > 1 ? " (" + envios.length + "x)" : ""}</span>}
         {erro[tipo] && <span className="pjpill p-w" style={{ margin: 0 }}>⚠️ não enviou: {erro[tipo]}</span>}
       </div>;
@@ -1937,7 +1900,7 @@ function DocsDoCliente({ c, t0, ass, arqs, toast, recarregar }: { c: any; t0: an
       if (lib?.status === "enviado") return <div className="note" style={{ marginTop: 10 }}>✅ O cliente liberou e os documentos já foram enviados pelo WhatsApp do checklist.</div>;
       return null;
     })()}
-    <div className="hint" style={{ marginTop: 6 }}>O <b>contrato</b> sai igualzinho ao que o cliente assinou, com a assinatura, a selfie e o hash. O <b>detalhamento</b> traz só as imagens do projeto, uma por página, com o ambiente — sem valor, sem listagem e sem dado interno.<br />Clique uma vez em <b>Enviar ao cliente</b> e pronto: sai pelo <b>número do checklist</b> (41 3316-9095), nunca pelo seu WhatsApp. Se o cliente não fala com a gente há mais de um dia, o 360 pergunta a ele se pode mandar — e quando ele responder <b>qualquer coisa</b>, o documento vai sozinho, sem você voltar aqui.</div>
+    <div className="hint" style={{ marginTop: 6 }}>O <b>contrato</b> sai igualzinho ao que o cliente assinou, com a assinatura, a selfie e o hash. O <b>detalhamento</b> traz só as imagens do projeto, uma por página, com o ambiente — sem valor, sem listagem e sem dado interno.<br />Clique uma vez em <b>Enviar ao cliente</b> e pronto: sai pelo <b>WhatsApp da montagem</b> (41 3316-9063), nunca pelo seu WhatsApp. Se o cliente não falou com a gente nas últimas 24h, o 360 manda “Podemos dar continuidade na conversa?” — e quando ele responder <b>qualquer coisa</b>, o documento vai sozinho, sem você voltar aqui. Acompanhe pelo botão 💬 WhatsApp.</div>
   </div>;
 }
 

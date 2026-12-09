@@ -20,7 +20,7 @@ import {
   LITORAL_TXT, litoralDe, EM_ATENDIMENTO, ETAPA_MEDIDA, itensVenda, competenciaItem, PV_DESFECHO, PV_ENCAMINHAR, PV_ORIGEM, PV_REEMB, PV_SITUACAO, pvPrazo, PV_RESP, PV_TIPOS, fmtMoeda, ORDEM, STATUS, STATUS_CLIENTE, VENDA_STATUS, estaAtrasado, fmtDate, fmtDateTime, fmtDT, hojeISO, isoLocal, mesmaPessoa, parseMoeda, situacaoPrazo,
 } from "../lib/regras";
 import { ScBadge } from "./Ticket";
-import { BotaoConversa } from "./Conversa";
+import { BotaoConversa360 } from "./Conversa";
 import { LinhasVenda, Promissorias, SeloVenda, ValidarVenda, conferirLinhas, linhasDoTipo, type Linha } from "./VendaValidar";
 import { SeloMedidaVenda, ondeMedida, origemMedida } from "../telas/Medidas";
 import { achar360, AprovarMedida, Galeria360 } from "./Visita360";
@@ -838,26 +838,12 @@ function MontagemFeita({ c }: any) {
   </div>;
 }
 
-// 💬 Os dois botões de conversa do cliente, lado a lado.
-// Antes o botão do contato abria o aplicativo do WhatsApp direto — e aí a mensagem saía do
-// celular de quem clicou, fora do histórico. Agora o atendimento tem os dois caminhos certos:
-// a conversa dentro do 360 (verde = janela de 24h aberta, laranja = fechada) e a mesma
-// conversa aberta na Kommo, para quem precisa ver o lead inteiro.
+// 💬 Conversa 360 — pelo WhatsApp da MONTAGEM (pedido do Bruno, 09/12/2026): o call center e o
+// checklist conversam com o cliente sem usar o número do checklist e sem abrir a Kommo.
+// Janela fechada → "Iniciar conversa" (modelo aprovado); o cliente respondendo, abre a janela.
 function ConversasCliente({ c }: any) {
-  const [kommo, setKommo] = useState<{ url: string | null } | null>(null);
-  useEffect(() => {
-    let vivo = true;
-    A.ckKommoConversa(c.id).then((k: any) => { if (vivo) setKommo(k || { url: null }); }).catch(() => { if (vivo) setKommo({ url: null }); });
-    return () => { vivo = false; };
-  }, [c.id]);
   return <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-    <BotaoConversa c={c} rotulo="💬 Conversa 360" />
-    {kommo?.url
-      ? <button className="btn sm" title="Abrir a conversa deste cliente dentro da Kommo"
-          onClick={ev => { ev.stopPropagation(); window.open(kommo.url!, "_blank", "noopener"); }}>↗ Abrir no Kommo</button>
-      : <button className="btn sm" disabled
-          title={kommo ? "Este cliente ainda não tem conversa vinculada na Kommo" : "Procurando a conversa na Kommo…"}
-          style={{ opacity: .55 }}>↗ Abrir no Kommo</button>}
+    <BotaoConversa360 c={c} />
   </span>;
 }
 

@@ -11,6 +11,7 @@
 //
 // 03/12/2026 — MONTAGEM: resposta numa conversa do funil MONTAGEM (número 3316-9063) não é
 // do checklist: vai inteira para a função kommo-montagem e sai daqui.
+// 09/12/2026 — CONVERSA 360: resposta no lead "Conversa 360 · …" (número da montagem) só abre a janela.
 //
 // Regra: só mexe em cliente que ESTE sistema colocou em "aguardando resposta".
 // Mensagem de qualquer outra conversa da equipe é ignorada sem ruído.
@@ -269,6 +270,39 @@ Deno.serve(async (req) => {
     // a Kommo reenvia o webhook quando não recebe 200: a mesma mensagem não pode agendar duas vezes
     const ja = await fetch(`${SB()}/rest/v1/kommo_resposta?mensagem_id=eq.${encodeURIComponent(msg_id)}&select=mensagem_id`, { headers: cab() });
     if (((await ja.json()) || []).length) return ok({ ignorado: "mensagem já processada" });
+
+    // --- CONVERSA 360 (09/12/2026): call center / checklist falando pelo número da MONTAGEM ---
+    // Lead próprio "Conversa 360 · …" no funil MONTAGEM. A resposta só abre a janela de 24h
+    // (e, se havia contrato pedido, manda os documentos). NUNCA conta como resposta de agendamento.
+    {
+      let cc = lead_id ? await rpc("_conversa_mt_por_lead", { p_lead: lead_id, p_contato: null }) : null;
+      if (!cc && contato_id && lead_id && !(await rpc("_mt_os_por_lead", { p_lead: lead_id, p_contato: null }))) {
+        const cand = await rpc("_conversa_mt_por_lead", { p_lead: null, p_contato: contato_id });
+        if (cand) {
+          const { st, d } = await kommo(`/api/v4/leads/${lead_id}`);
+          if (st === 200 && Number(d?.pipeline_id) === FUNIL_MT) cc = cand;
+        }
+      }
+      if (cc) {
+        let decisaoCc = "conversa 360 (montagem)";
+        const r = await rpcJson("_conversa_mt_resposta", { p_chamado: cc });
+        if (r?.docs) {
+          try {
+            const seg = (await (await fetch(`${SB()}/rest/v1/exact_config?id=eq.1&select=segredo`, { headers: cab() })).json())?.[0]?.segredo;
+            const x = await fetch(`${SB()}/functions/v1/kommo-montagem`, {
+              method: "POST", headers: { "Content-Type": "application/json", "x-exact-segredo": String(seg || "") },
+              body: JSON.stringify({ acao: "cc_docs", chamado: cc, por: "automático · resposta do cliente" }),
+            });
+            decisaoCc += " · documentos: " + (await x.text()).slice(0, 200);
+          } catch (e) { decisaoCc += " · documentos falharam: " + String((e as Error).message || e).slice(0, 120); }
+        }
+        await fetch(`${SB()}/rest/v1/kommo_resposta`, {
+          method: "POST", headers: { ...cab(), Prefer: "resolution=ignore-duplicates" },
+          body: JSON.stringify([{ mensagem_id: msg_id, lead_id, contato_id, chamado_id: cc, texto, decisao: decisaoCc, erro: null, bruto: m }]),
+        }).catch(() => null);
+        return ok({ ok: true, conversa360: cc, decisao: decisaoCc });
+      }
+    }
 
     // --- MONTAGEM (número 3316-9063, funil MONTAGEM) ---
     // 1) o lead é um que a montagem usou para uma O.S. → é da montagem, sem consultar a Kommo;

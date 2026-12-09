@@ -703,6 +703,14 @@ export const A = {
     mensagens: { de: "cliente" | "loja"; texto: string; em: string; por?: string }[];
     janela: { aberta: boolean; ultimaDoCliente: string | null; fechaEm: string | null };
   }>("ck_conversa", { p_chamado: id }),
+  /** CONVERSA 360 pelo número da MONTAGEM (3316-9063) — call center e checklist. Lead próprio na Kommo,
+   *  separado do agendamento: a resposta do cliente só abre a janela, nunca vira resposta de data. */
+  conversaMtLer: (id: string) => rpc<any>("conversa_mt_ler", { p_chamado: id }),
+  /** manda o modelo aprovado "Podemos dar continuidade na conversa?" — a janela abre quando o cliente responder */
+  conversaMtAbrir: (id: string) => rpc<number>("conversa_mt_abrir", { p_chamado: id }),
+  conversaMtTexto: (id: string, texto: string) => rpc<number>("conversa_mt_texto", { p_chamado: id, p_texto: texto }),
+  /** contrato + imagens do checklist: janela aberta → sai agora; fechada → inicia a conversa e sai quando ele responder */
+  conversaMtContrato: (id: string) => rpc<{ ok: boolean; agora: boolean; docs: number }>("conversa_mt_contrato", { p_chamado: id }),
   /** quem recebeu a mensagem do agendamento e não respondeu há mais de N dias */
   ckSemRetornoPendentes: (dias = 3) => rpc<any[]>("ck_sem_retorno_pendentes", { p_dias: dias }),
   /** avisa o cliente que a data reservada foi liberada e que vamos sugerir outra.

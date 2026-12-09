@@ -37,10 +37,12 @@ function quandoFecha(fechaEm: string | null): string {
   return mesmoDia ? `hoje às ${hh}` : `amanhã às ${hh}`;
 }
 
-export function Conversa({ c, onFechar, onModelo, onJanela, ler, mandar, rodapeFechada }:
+export function Conversa({ c, onFechar, onModelo, onJanela, ler, mandar, rodapeFechada, iniciar, titulo }:
   { c: any; onFechar: () => void; onModelo?: () => void; onJanela?: (j: { aberta: boolean; fechaEm: string | null }) => void;
     /** montagem: lê e envia pelas funções dela (número da montagem) em vez das do checklist */
-    ler?: () => Promise<any>; mandar?: (texto: string) => Promise<void>; rodapeFechada?: string }) {
+    ler?: () => Promise<any>; mandar?: (texto: string) => Promise<void>; rodapeFechada?: string;
+    /** Conversa 360: janela fechada → botão "Iniciar conversa" (modelo aprovado) */
+    iniciar?: () => Promise<void>; titulo?: string }) {
   const { R, toast, recarregar } = useApp() as any;
   const [v, setV] = useState<any>(null);
   const [erro, setErro] = useState("");
@@ -92,6 +94,14 @@ export function Conversa({ c, onFechar, onModelo, onJanela, ler, mandar, rodapeF
     finally { setEnviando(false); }
   }
 
+  async function iniciarAgora() {
+    if (!iniciar) return;
+    setEnviando(true);
+    try { await iniciar(); toast("Enviado: \"Podemos dar continuidade na conversa?\" — quando o cliente responder, a janela abre aqui"); await carregar(); recarregar?.(); }
+    catch (e: any) { toast(e.message || "Não consegui iniciar a conversa"); }
+    finally { setEnviando(false); }
+  }
+
   const aberta = !!v?.janela?.aberta;
   const falta = restante(v?.janela?.fechaEm || null);
 
@@ -103,7 +113,7 @@ export function Conversa({ c, onFechar, onModelo, onJanela, ler, mandar, rodapeF
         <div className="as-av">💬</div>
         <div className="as-tt">
           <b style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v?.cliente || c.cliente}</b>
-          <span>{(v?.pedido || c.pedido) ? "Venda " + (v?.pedido || c.pedido) + " · " : ""}{v?.telefone || c.telefone || "sem telefone"}</span>
+          <span>{titulo ? titulo + " · " : ""}{(v?.pedido || c.pedido) ? "Venda " + (v?.pedido || c.pedido) + " · " : ""}{v?.telefone || c.telefone || "sem telefone"}</span>
         </div>
         <button className="as-ic" onClick={alternarTamanho}
           title={grande ? "Voltar ao tamanho normal" : "Maximizar a conversa"}
@@ -175,7 +185,17 @@ export function Conversa({ c, onFechar, onModelo, onJanela, ler, mandar, rodapeF
           {v?.janela?.ultimaDoCliente
             ? `O cliente não escreve desde ${hhmm(v.janela.ultimaDoCliente)}.`
             : "Este cliente ainda não respondeu nenhuma mensagem."}
-          {rodapeFechada ? " " + rodapeFechada : onModelo
+          {iniciar ? <>
+              {v?.abriuEm ? ` Já pedimos para continuar a conversa em ${hhmm(v.abriuEm)}.` : ""} Para falar com ele, envie o modelo aprovado:
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                <button className="btn primary sm" disabled={enviando || !v} onClick={iniciarAgora}>
+                  {enviando ? "Enviando…" : "👋 Iniciar conversa"}
+                </button>
+              </div>
+              <div style={{ fontSize: 11.5, marginTop: 6 }}>Vai: “Olá! Aqui é da Aliança Móveis. Podemos dar continuidade na conversa?” — quando o cliente responder, a janela abre e dá para escrever.</div>
+              {v?.docsPendentes && <div style={{ fontSize: 11.5, marginTop: 4, color: "#7A4B00" }}>📄 Contrato pedido: sai sozinho assim que o cliente responder.</div>}
+            </>
+            : rodapeFechada ? " " + rodapeFechada : onModelo
             ? <> Para falar com ele agora, use um modelo aprovado:
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
                   <button className="btn sm" onClick={() => { onFechar(); onModelo(); }}>📅 Enviar nova data</button>
@@ -229,5 +249,31 @@ export function BotaoConversa({ c, rotulo = "💬 Conversa com o cliente", onMod
       {rotulo}
     </button>
     {aberto && <Conversa c={c} onFechar={() => setAberto(false)} onModelo={onModelo} onJanela={setReal} />}
+  </>;
+}
+
+/** CONVERSA 360 — call center e checklist pelo WhatsApp da MONTAGEM (3316-9063). Não usa o número
+ *  do checklist, e a resposta do cliente aqui não conta como resposta de agendamento. */
+export function BotaoConversa360({ c, rotulo = "💬 Conversa 360" }: { c: any; rotulo?: string }) {
+  const [aberto, setAberto] = useState(false);
+  const [j, setJ] = useState<{ aberta: boolean; fechaEm: string | null } | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    A.conversaMtLer(c.id).then((d: any) => { if (vivo && d?.janela) setJ({ aberta: !!d.janela.aberta, fechaEm: d.janela.fechaEm || null }); }).catch(() => null);
+    return () => { vivo = false; };
+  }, [c.id]);
+  const aberta = !!j?.aberta;
+  return <>
+    <button className="btn sm" onClick={ev => { ev.stopPropagation(); setAberto(true); }}
+      title={aberta ? "Janela de 24h aberta — dá para escrever (WhatsApp da montagem)" : "Janela fechada — use \"Iniciar conversa\" (WhatsApp da montagem)"}
+      style={aberta
+        ? { borderColor: "#1AA06D", boxShadow: "0 0 0 2px rgba(26,160,109,.28), 0 0 9px 1px rgba(26,160,109,.45)" }
+        : { borderColor: "#E07A1F", boxShadow: "0 0 0 2px rgba(224,122,31,.25), 0 0 9px 1px rgba(224,122,31,.40)" }}>
+      {rotulo}
+    </button>
+    {aberto && <Conversa c={c} titulo="WhatsApp da montagem" onFechar={() => setAberto(false)} onJanela={setJ}
+      ler={() => A.conversaMtLer(c.id)}
+      mandar={async (t) => { await A.conversaMtTexto(c.id, t); }}
+      iniciar={async () => { await A.conversaMtAbrir(c.id); }} />}
   </>;
 }

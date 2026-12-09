@@ -10,6 +10,12 @@
 //   resposta  — { os, texto, lead, contato } → o que o cliente respondeu: agenda, libera ou finaliza
 //               (no banco) e manda a mensagem de volta (texto livre, dentro das 24h)
 //   mensagem  — { os, texto } → texto livre pelo número da montagem
+//   CONVERSA 360 (09/12/2026) — clientes do call center e do checklist falam pelo número da montagem, num lead
+//   PRÓPRIO no funil MONTAGEM ("Conversa 360 · …"), separado do agendamento (a resposta não vira resposta de data):
+//   cc_modelo — cria o modelo UTILITY "Conversa 360 - Iniciar conversa" na conta da montagem e manda para a Meta
+//   cc_abrir  — { chamado, por } → lead da conversa + robô do modelo aprovado (abre a janela quando o cliente responde)
+//   cc_texto  — { chamado, texto, por } → texto livre (dentro das 24h)
+//   cc_docs   — { chamado, por } → contrato/imagens do checklist em link, dentro das 24h
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const FUNIL = 14858467, FONTE = 23072764;
@@ -144,12 +150,110 @@ async function textoLivre(lead: number, d: any, texto: string): Promise<string |
   return run.st >= 200 && run.st < 300 ? null : `a Kommo recusou o disparo (${run.st})`;
 }
 
+
+// ───────── Conversa 360 (call center e checklist) pelo número da montagem ─────────
+const CC_MODELO = {
+  name: "Conversa 360 - Iniciar conversa", type: "waba", waba_category: "UTILITY", waba_language: "pt_BR", waba_footer: "Aliança Móveis",
+  content: "Olá, {{contact.first_name}}! Aqui é da Aliança Móveis.\n\nPodemos dar continuidade na conversa?",
+  buttons: [{ type: "inline", text: "Sim, podemos" }],
+  waba_examples: { "{{contact.first_name}}": "Matheus" },
+};
+const CC_TEXTO_ABRIR = "Olá! Aqui é da Aliança Móveis. Podemos dar continuidade na conversa?";
+async function ccLog(chamado: string, tipo: string, modelo: string, texto: string, por: string, erro: string | null = null) {
+  await sb().from("kommo_eventos").insert({ chamado_id: chamado, tipo, modelo, canal: "montagem", texto: texto.slice(0, 4000), por, erro });
+}
+async function ccChamado(chamado: string) {
+  const { data } = await sb().from("chamados").select("id, cliente, telefone, pedido, tratativa").eq("id", chamado).maybeSingle();
+  return data;
+}
+/** lead PRÓPRIO da Conversa 360 no funil MONTAGEM (etapa "tratar na mão"), nunca o lead de uma O.S. */
+async function ccLead(c: any): Promise<{ lead: number; contato: number | null } | { erro: string }> {
+  const { data: v } = await sb().from("conversa_mt").select("lead_id, contato_id").eq("chamado_id", c.id).maybeSingle();
+  if (v?.lead_id) {
+    const { st, d: l } = await kommo(`/api/v4/leads/${v.lead_id}`);
+    if (st === 200 && l?.pipeline_id === FUNIL && ![142, 143].includes(l?.status_id)) return { lead: Number(v.lead_id), contato: v.contato_id || null };
+  }
+  const fone = so(c.telefone);
+  if (fone.length < 10) return { erro: "telefone do cliente inválido" };
+  const nome = String(c.cliente || "Cliente").trim();
+  const nomeLead = `Conversa 360 · ${nome} · ${c.id}`;
+  const contato = await acharContato(fone);
+  if (contato) {
+    const r = await kommo(`/api/v4/leads`, { method: "POST", body: JSON.stringify([{ name: nomeLead, pipeline_id: FUNIL, status_id: ETAPA.manual, _embedded: { contacts: [{ id: contato }] } }]) });
+    const id = r.d?._embedded?.leads?.[0]?.id;
+    return id ? { lead: id, contato } : { erro: `não consegui criar a conversa na Kommo (${r.st})` };
+  }
+  const r = await kommo(`/api/v4/leads/complex`, { method: "POST", body: JSON.stringify([{
+    name: nomeLead, pipeline_id: FUNIL, status_id: ETAPA.manual,
+    _embedded: { contacts: [{ name: nome, custom_fields_values: [{ field_code: "PHONE", values: [{ enum_code: "MOB", value: "+55" + fone.replace(/^55(?=\d{10,11}$)/, "") }] }] }] },
+  }]) });
+  const x = Array.isArray(r.d) ? r.d[0] : null;
+  return x?.id ? { lead: x.id, contato: x.contact_id || null } : { erro: `não consegui criar o cliente na Kommo (${r.st})` };
+}
+async function ccTextoDocs(c: any): Promise<string | null> {
+  const docs: any[] = ((c.tratativa?.checklist?.termo?.docsCliente) || []).filter((d: any) => String(d?.path || "").startsWith(c.id + "/"));
+  if (!docs.length) return null;
+  const ROT: Record<string, string> = { contrato: "📄 Contrato assinado", imagens: "🖼 Detalhamento das imagens" };
+  const linhas: string[] = [];
+  for (const d of docs) {
+    const { data } = await sb().storage.from("checklist").createSignedUrl(String(d.path), 30 * 24 * 3600);
+    if (data?.signedUrl) linhas.push(`${ROT[String(d.tipo)] || "📎 Documento"}:\n${data.signedUrl}`);
+  }
+  if (!linhas.length) return null;
+  const nome = String(c.cliente || "").trim().split(/\s+/)[0] || "";
+  const cap = nome ? nome.charAt(0).toUpperCase() + nome.slice(1).toLowerCase() : "";
+  return `Olá${cap ? ", " + cap : ""}! Aqui estão os documentos do seu projeto da Aliança Móveis` + (c.pedido ? ` — venda ${c.pedido}` : "") + `.\n\n${linhas.join("\n\n")}\n\n`
+    + `📥 Abra cada link e toque no botão de baixar para guardar o arquivo no seu celular. Os links saem do ar depois de 30 dias.`;
+}
+
 Deno.serve(async (req) => {
   const db = sb();
   const { data: ec } = await db.from("exact_config").select("segredo").eq("id", 1).maybeSingle();
   if (!ec?.segredo || req.headers.get("x-exact-segredo") !== ec.segredo) return json({ erro: "não autorizado" }, 401);
   const b: any = await req.json().catch(() => ({}));
   try {
+    if (b.acao === "cc_modelo") {
+      const ja = (await cfg("mt_kommo_modelos")) || {};
+      let id = ja.cc;
+      if (!id) {
+        const r = await kommo(`/api/v4/chats/templates`, { method: "POST", body: JSON.stringify([{ ...CC_MODELO, waba_selected_waba_ids: [WABA] }]) });
+        id = r.d?._embedded?.chat_templates?.[0]?.id;
+        if (!id) return json({ ok: false, erro: `a Kommo não criou o modelo (${r.st})`, d: JSON.stringify(r.d).slice(0, 600) });
+        ja.cc = id;
+        await db.from("montagem_cfg").upsert({ chave: "mt_kommo_modelos", valor: ja });
+      }
+      const rv = await kommo(`/api/v4/chats/templates/${id}/review`, { method: "POST", body: JSON.stringify({}) });
+      return json({ ok: true, id, revisao: rv.st, d: JSON.stringify(rv.d).slice(0, 600) });
+    }
+    if (b.acao === "cc_abrir" || b.acao === "cc_texto" || b.acao === "cc_docs") {
+      const chamado = String(b.chamado || ""); const por = String(b.por || "");
+      const c = await ccChamado(chamado);
+      if (!c) return json({ ok: false, erro: "cliente não encontrado no 360" });
+      const g: any = await ccLead(c);
+      if (g.erro) { await ccLog(chamado, "falhou", b.acao === "cc_abrir" ? "abrir" : "texto", "", por, g.erro); return json({ ok: false, erro: g.erro }); }
+      await db.rpc("_conversa_mt_ok", { p_chamado: chamado, p: { lead: g.lead, contato: g.contato } });
+      const bots = (await cfg("mt_kommo_bots")) || {};
+      if (b.acao === "cc_abrir") {
+        const bot = Number(bots.abrir);
+        if (!bot) { const e = "o robô \"Iniciar conversa\" ainda não está ligado na Kommo (modelo aguardando aprovação da Meta)"; await ccLog(chamado, "falhou", "abrir", CC_TEXTO_ABRIR, por, e); return json({ ok: false, erro: e }); }
+        const run = await rodar(bot, g.lead);
+        const ok = run.st >= 200 && run.st < 300;
+        await ccLog(chamado, ok ? "enviado" : "falhou", "abrir", CC_TEXTO_ABRIR, por, ok ? null : `a Kommo recusou o disparo (${run.st})`);
+        if (ok) await db.rpc("_conversa_mt_ok", { p_chamado: chamado, p: { abriu: true, por } });
+        return json({ ok, lead: g.lead });
+      }
+      let texto = String(b.texto || "");
+      if (b.acao === "cc_docs") {
+        const t = await ccTextoDocs(c);
+        if (!t) { await ccLog(chamado, "falhou", "documentos", "", por, "nenhum documento gerado na ficha"); return json({ ok: false, erro: "nenhum documento gerado na ficha" }); }
+        texto = t;
+      }
+      if (!texto.trim()) return json({ ok: false, erro: "mensagem vazia" });
+      const e = await textoLivre(g.lead, { os: "" }, texto);
+      await ccLog(chamado, e ? "falhou" : "enviado", b.acao === "cc_docs" ? "documentos" : "texto", texto, por, e);
+      if (!e && b.acao === "cc_docs") await db.rpc("_conversa_mt_ok", { p_chamado: chamado, p: { docs_enviados: true, por: por || "automático · resposta do cliente" } });
+      return json({ ok: !e, erro: e });
+    }
     if (b.acao === "modelos") {
       let ja = (await cfg("mt_kommo_modelos")) || {};
       // recriar: apaga os rascunhos anteriores (ex.: os que nasceram sem a conta WABA da montagem)
