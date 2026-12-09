@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { FichaOS } from "./MontagemAgendar";
-import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, atendeRegiao, zonasTxt, Nivel, nivelOk, NIVEL, chaveCliente } from "../comp/OSFiltros";
+import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, atendeRegiao, zonasTxt, Nivel, nivelOk, NIVEL, chaveCliente, gravarTempos, type AjusteAgenda } from "../comp/OSFiltros";
 
 const iso = (d: Date) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const soma = (s: string, n: number) => { const d = new Date(s + "T12:00"); d.setDate(d.getDate() + n); return iso(d); };
@@ -168,7 +168,9 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
 
   // região do montador primeiro, depois quem está mais tempo parado (a ordem da fila)
   const temRegiao = (m.regioes || []).length > 0;
-  const todasCabem = [...f.lista].filter(o => Number(o.horas || 0) <= livre + 0.01);
+  // TODOS os clientes, independente do tempo: o tempo do Exact muitas vezes está errado (16 h que são 4 h)
+  // e pode ser ajustado na conferência. Só some quem pede montador acima do nível dele (o Exact recusa).
+  const todasCabem = [...f.lista];
   const cabe = todasCabem.filter(o => nivelOk(m, o));
   const acimaNivel = todasCabem.length - cabe.length;
   const naRegiao = temRegiao ? cabe.filter(o => (atendeRegiao(m, o) || 0) > 0) : cabe;
@@ -190,7 +192,7 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
   const buscarIrmas = (o: any) => A.mtOsIrmas(o.id).then(l => setIrmasDe(x => ({ ...x, [o.id]: l || [] }))).catch(() => {});
   const toggle = (o: any) => setSel(s => {
     if (s.includes(o.id)) return s.filter(x => x !== o.id);
-    if (horasSel + Number(o.horas || 0) > livre + 0.01) { toast(`Passa das ${livre} h livres de ${pn(m.nome)} nesse dia`); return s; }
+    if (horasSel + Number(o.horas || 0) > livre + 0.01) toast(`Passa das ${livre} h livres de ${pn(m.nome)} — ajuste o tempo na conferência`);
     buscarIrmas(o);
     return [...s, o.id];
   });
@@ -204,21 +206,24 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
   // aviso: O.S. marcada cujo cliente ainda tem outras O.S. pendentes fora da seleção
   const faltando = escolhidas.map(o => ({ o, irmas: (irmasDe[o.id] || []).filter((x: any) => !sel.includes(x.id)) })).filter(x => x.irmas.length);
 
-  const executar = async (whats: boolean) => {
+  const executar = async (whats: boolean, ajuste: AjusteAgenda) => {
     setConferir(false);
     let ok = 0; const erros: string[] = [];
+    setIndo("gravando os tempos ajustados…");
+    await gravarTempos(ajuste, erros);
     for (let i = 0; i < escolhidas.length; i++) {
       const o = escolhidas[i];
+      const hr = ajuste?.[o.id]?.hora || horas[i];
       setIndo(`${i + 1} de ${escolhidas.length} — ${o.cliente}`);
       try {
-        if (whats) await A.mtAgendarWhats(o.id, m.id, [dia], horas[i], "Agenda dos montadores");
-        else await A.mtAgendar(o.id, m.id, [dia], horas[i], false, "telefone", "Agenda dos montadores");
+        if (whats) await A.mtAgendarWhats(o.id, m.id, [dia], hr, "Agenda dos montadores");
+        else await A.mtAgendar(o.id, m.id, [dia], hr, false, "telefone", "Agenda dos montadores");
         ok++;
       } catch (e: any) { erros.push(o.cliente + ": " + e.message); }
     }
     setIndo("");
     toast(`${ok} de ${escolhidas.length} ${whats ? "reservado(s) e enviado(s)" : "agendado(s)"} para ${pn(m.nome)}` + (erros.length ? " — " + erros[0] : ""));
-    setLivre(l => Math.max(0, l - horasSel));
+    setLivre(l => Math.max(0, l - Object.values(ajuste || {}).reduce((t, a) => t + a.horas, 0)));
     setSel([]); f.recarregar(); pronto(); if (!erros.length) fechar();
   };
 
@@ -236,7 +241,7 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
           <button className="btn sm ghost" onClick={fechar}>✕</button>
         </div>
         <FiltrosOS f={f} compacto />
-        <div className="hint">Mostrando só o que cabe nas {livre} h livres{temRegiao ? "; primeiro os clientes da região dele" : ""}{acimaNivel ? `; ${acimaNivel} O.S. escondida(s) porque pedem montador acima de ${NIVEL[Number(m.senioridade)]}` : ""}. <b>Bolinha</b> marca · <b>nome</b> abre a O.S.</div>
+        <div className="hint">Mostrando <b>todos</b> os clientes, de qualquer tempo ({livre} h livres nesse dia — o tempo de cada um pode ser ajustado na conferência){temRegiao ? "; primeiro os da região dele" : ""}{acimaNivel ? `; ${acimaNivel} O.S. escondida(s) porque pedem montador acima de ${NIVEL[Number(m.senioridade)]}` : ""}. <b>Bolinha</b> marca · <b>nome</b> abre a O.S.</div>
       </div>
       <div style={{ flex: 1, overflowY: "auto", padding: "8px 16px" }}>
         {f.carregando ? <div className="hint">Buscando a fila…</div> : !lista.length ? <div className="empty">Nenhum cliente da fila cabe em {livre} h para {pn(m.nome)} com esses filtros.</div>
@@ -279,8 +284,8 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
         </div>
       </div>
     </div>
-    {conferir && <ConfirmarAgendamentos podeWhats={podeWhats && !grupoCliente}fechar={() => setConferir(false)} confirmar={executar}
-      linhas={escolhidas.map((o, i) => ({ os: o.id, externo: o.externo, cliente: o.cliente, montador: m.nome, dia, hora: horas[i], horas: Number(o.horas || 0), bairro: [o.bairro, o.cidade].filter(Boolean).join(", "), valor: Number(o.valor || 0) }))} />}
+    {conferir && <ConfirmarAgendamentos podeWhats={podeWhats && !grupoCliente} ocupados={{ [m.nome + "|" + dia]: ocupados }} fechar={() => setConferir(false)} confirmar={executar}
+      linhas={escolhidas.map((o, i) => ({ os: o.id, externo: o.externo, cliente: o.cliente, montador: m.nome, dia, hora: horas[i], horas: Number(o.horas || 0), bairro: [o.bairro, o.cidade].filter(Boolean).join(", "), valor: Number(o.valor || 0), oque: o.oque }))} />}
     {ficha !== null && <div onClick={e => e.stopPropagation()}><FichaOS os={ficha} fechar={() => setFicha(null)} mudou={() => { f.recarregar(); pronto(); }} /></div>}
   </div>, document.body);
 }

@@ -186,44 +186,91 @@ export function horarios(horas: number[], inicio = "08:00", ocupados: [string, s
 }
 
 /** antes de gravar: a lista que vai ser agendada, por montador e dia, com hora e período */
-export function ConfirmarAgendamentos({ linhas, podeWhats, fechar, confirmar }:
-  { linhas: { os: number; cliente: string; externo?: any; montador: string; dia: string; hora: string; horas: number; bairro?: string; valor?: number }[];
-    podeWhats: boolean; fechar: () => void; confirmar: (whats: boolean) => void }) {
+export type AjusteAgenda = Record<number, { hora: string; horas: number; mudouHoras: boolean }>;
+
+/** Conferência antes de gravar/enviar. Dá para mudar o TEMPO de montagem e o HORÁRIO de cada cliente aqui mesmo
+ *  (deslocamento, serviço menor do que o Exact diz): os seguintes do mesmo montador e dia andam junto.
+ *  O tempo alterado é gravado na O.S. (vale em todas as telas) antes de agendar. */
+export function ConfirmarAgendamentos({ linhas, podeWhats, fechar, confirmar, ocupados = {} }:
+  { linhas: { os: number; cliente: string; externo?: any; montador: string; dia: string; hora: string; horas: number; bairro?: string; valor?: number; oque?: string }[];
+    podeWhats: boolean; fechar: () => void; confirmar: (whats: boolean, ajuste: AjusteAgenda) => void; ocupados?: Record<string, [string, string][]> }) {
+  // edição: tempo (h) e horário digitado à mão (fixo) por O.S.
+  const [hEd, setHEd] = useState<Record<number, string>>({});
+  const [fixo, setFixo] = useState<Record<number, string>>({});
+  const horasDe = (x: any) => { const v = Number(String(hEd[x.os] ?? x.horas).replace(",", ".")); return v > 0 ? v : Number(x.horas || 0); };
   const grupos = useMemo(() => {
-    const g: Record<string, typeof linhas> = {};
+    const g: Record<string, any[]> = {};
     [...linhas].sort((a, b) => a.montador.localeCompare(b.montador) || a.dia.localeCompare(b.dia) || a.hora.localeCompare(b.hora))
       .forEach(x => { (g[x.montador + "|" + x.dia] = g[x.montador + "|" + x.dia] || []).push(x); });
-    return Object.entries(g);
-  }, [linhas]);
+    // recalcula os horários do grupo: o 1º fica onde estava (ou onde foi digitado); cada seguinte começa
+    // depois do anterior + 1 h (regra do Exact), pulando o almoço e o que o montador já tem — salvo se digitado
+    return Object.entries(g).map(([k, l]) => {
+      const occ = ocupados[k] || [];
+      let prox = "";
+      const calc = l.map((x, i) => {
+        const h = horasDe(x);
+        const hora = fixo[x.os] || (i === 0 ? x.hora : horarios([h], prox, occ)[0]);
+        const fimMin = min(hora) + Math.round(h * 60) + INTERVALO;
+        prox = hhmm(fimMin);
+        return { ...x, hora, horasNovo: h };
+      });
+      return [k, calc] as [string, any[]];
+    });
+  }, [linhas, hEd, fixo, ocupados]);
+  const todas = grupos.flatMap(([, l]) => l);
   const total = linhas.reduce((s, x) => s + Number(x.valor || 0), 0);
+  const tarde = todas.filter(x => min(x.hora) + x.horasNovo * 60 > 19 * 60);
+  const ajuste = (): AjusteAgenda => Object.fromEntries(todas.map(x => [x.os, { hora: x.hora, horas: x.horasNovo, mudouHoras: Math.abs(x.horasNovo - Number(x.horas || 0)) > 0.001 }]));
+  const mudou = todas.some(x => Math.abs(x.horasNovo - Number(x.horas || 0)) > 0.001 || x.hora !== linhas.find(y => y.os === x.os)?.hora);
   return createPortal(<div onClick={fechar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.55)", zIndex: 1300, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "4vh 12px", overflowY: "auto" }}>
-    <div onClick={e => e.stopPropagation()} style={{ background: "#fff", borderRadius: 16, width: "min(820px, 100%)", padding: 18, boxShadow: "0 20px 50px rgba(0,0,0,.3)" }}>
+    <div onClick={e => e.stopPropagation()} style={{ background: "#fff", borderRadius: 16, width: "min(860px, 100%)", padding: 18, boxShadow: "0 20px 50px rgba(0,0,0,.3)" }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 19, fontWeight: 900 }}>Confira antes de agendar</div>
-          <div className="hint">{linhas.length} cliente(s){total ? " · " + fmtMoeda(total) + " aos montadores" : ""}. Nada foi gravado ainda.</div>
+          <div className="hint">{linhas.length} cliente(s){total ? " · " + fmtMoeda(total) + " aos montadores" : ""}. Nada foi gravado ainda. Ajuste o <b>tempo</b> e o <b>horário</b> aqui mesmo — os clientes seguintes do mesmo montador se reorganizam sozinhos.</div>
         </div>
         <button className="btn sm ghost" onClick={fechar}>✕</button>
       </div>
       <div style={{ marginTop: 12, maxHeight: "60vh", overflowY: "auto" }}>
         {grupos.map(([k, l]) => <div key={k} style={{ marginBottom: 12, border: "1px solid var(--line)", borderRadius: 12, overflow: "hidden" }}>
           <div style={{ background: "#f1f5f9", padding: "8px 12px", fontWeight: 900 }}>🔧 {l[0].montador} · {brDia(l[0].dia)}
-            <span className="hint" style={{ fontWeight: 600 }}> · {l.reduce((s, x) => s + Number(x.horas || 0), 0)} h</span></div>
-          {l.map(x => <div key={x.os} style={{ display: "flex", gap: 12, alignItems: "center", padding: "8px 12px", borderTop: "1px solid var(--line-soft)" }}>
-            <div style={{ minWidth: 92 }}><div style={{ fontSize: 18, fontWeight: 900 }}>{x.hora}</div><div className="hint" style={{ fontSize: 11 }}>{periodo(x.hora)} · {x.horas} h</div></div>
-            <div style={{ flex: 1, minWidth: 0 }}>
+            <span className="hint" style={{ fontWeight: 600 }}> · {l.reduce((s: number, x: any) => s + x.horasNovo, 0)} h de montagem · termina ~{hhmm(min(l[l.length - 1].hora) + Math.round(l[l.length - 1].horasNovo * 60))}</span></div>
+          {l.map((x: any) => { const mH = Math.abs(x.horasNovo - Number(x.horas || 0)) > 0.001;
+            return <div key={x.os} style={{ display: "flex", gap: 12, alignItems: "center", padding: "8px 12px", borderTop: "1px solid var(--line-soft)", flexWrap: "wrap" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 118 }}>
+              <input type="time" value={x.hora} onChange={e => setFixo(f => ({ ...f, [x.os]: e.target.value }))} title="horário de chegada"
+                style={{ fontSize: 17, fontWeight: 900, padding: "2px 6px", maxWidth: 118, borderColor: fixo[x.os] ? "#2563eb" : undefined }} />
+              <span className="hint" style={{ fontSize: 11 }}>{periodo(x.hora)}{fixo[x.os] ? <> · <a href="#" onClick={e => { e.preventDefault(); setFixo(f => { const r = { ...f }; delete r[x.os]; return r; }); }}>automático</a></> : ""}</span>
+            </div>
+            <label style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 92 }}>
+              <span className="hint" style={{ fontSize: 11 }}>⏱ tempo (h)</span>
+              <input type="number" min={0.5} step={0.5} value={hEd[x.os] ?? String(x.horas)} onChange={e => setHEd(h => ({ ...h, [x.os]: e.target.value }))}
+                style={{ maxWidth: 80, fontWeight: 800, borderColor: mH ? "#d97706" : undefined, background: mH ? "#fffbeb" : undefined }} />
+              {mH && <span style={{ fontSize: 10.5, color: "#b45309", fontWeight: 700 }}>era {x.horas} h</span>}
+            </label>
+            <div style={{ flex: 1, minWidth: 200 }}>
               <div style={{ fontWeight: 800 }}>{x.cliente} <small className="hint">O.S. {x.externo || x.os}</small></div>
               <div className="hint">{x.bairro ? "📍 " + x.bairro : ""}{x.valor ? " · " + fmtMoeda(x.valor) : ""}</div>
+              {x.oque && <div style={{ fontSize: 12, color: "#92400e", fontWeight: 700 }}>🔧 {x.oque}</div>}
             </div>
-          </div>)}
+          </div>; })}
         </div>)}
       </div>
+      {tarde.length > 0 && <div className="aviso-anexo" style={{ marginBottom: 8 }}>⚠️ {tarde.map(x => x.cliente.split(" ")[0]).join(", ")} termina(m) depois das 19 h — diminua o tempo ou passe para outro dia.</div>}
+      {mudou && <div className="hint" style={{ marginBottom: 6 }}>O tempo que você mudou é gravado na O.S. (fila, ficha e agenda passam a mostrar o novo tempo) antes de agendar.</div>}
       <div className="hint" style={{ margin: "6px 0 10px" }}>📲 Com WhatsApp, cada cliente recebe a data, o período e o <b>horário aproximado</b> acima, e a data fica reservada até ele confirmar. Sem WhatsApp, vai direto para a agenda do montador e para o Exact.</div>
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
         <button className="btn" onClick={fechar}>Voltar e ajustar</button>
-        <button className="btn primary" onClick={() => confirmar(false)}>✅ Confirmar e agendar (sem mensagem)</button>
-        {podeWhats && <button className="btn" onClick={() => confirmar(true)} style={{ background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }}>📲 Confirmar e enviar WhatsApp</button>}
+        <button className="btn primary" onClick={() => confirmar(false, ajuste())}>✅ Confirmar e agendar (sem mensagem)</button>
+        {podeWhats && <button className="btn" onClick={() => confirmar(true, ajuste())} style={{ background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }}>📲 Confirmar e enviar WhatsApp</button>}
       </div>
     </div>
   </div>, document.body);
+}
+
+/** grava o tempo alterado na conferência antes de agendar (mt_os.horas_manual — vale em todas as telas) */
+export async function gravarTempos(ajuste: AjusteAgenda | undefined, erros: string[]) {
+  for (const [os, a] of Object.entries(ajuste || {})) if (a.mudouHoras) {
+    try { await A.mtOsHoras(Number(os), a.horas); } catch (e: any) { erros.push("tempo da O.S. " + os + ": " + (e.message || e)); }
+  }
 }

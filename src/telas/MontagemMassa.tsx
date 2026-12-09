@@ -10,7 +10,7 @@ import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { fmtMoeda } from "../lib/regras";
 import { FichaOS } from "./MontagemAgendar";
-import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, periodo, atendeRegiao, zonasTxt, Nivel, nivelOk, NIVEL } from "../comp/OSFiltros";
+import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, periodo, atendeRegiao, zonasTxt, Nivel, nivelOk, NIVEL, gravarTempos, type AjusteAgenda } from "../comp/OSFiltros";
 
 const hojeIso = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const soma = (s: string, n: number) => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -135,17 +135,22 @@ export function MtMassa() {
     return { dias: usados, linhas: Object.entries(g).sort((a, b) => a[1].nome.localeCompare(b[1].nome)) };
   }, [previa, monts, de, ate]);
 
-  const executar = async (whats: boolean) => {
+  const executar = async (whats: boolean, ajuste?: AjusteAgenda) => {
     setConferir(null);
     if (!ok.length) return;
     const res: Record<number, string> = {};
+    const errosT: string[] = [];
+    setIndo("gravando os tempos ajustados…");
+    await gravarTempos(ajuste, errosT);
+    if (errosT.length) toast(errosT[0]);
     for (let i = 0; i < ok.length; i++) {
       const x = ok[i];
       if (feitos[x.os] === "ok") { res[x.os] = "ok"; continue; }
       setIndo(`${i + 1} de ${ok.length} — ${x.cliente}`);
       try {
-        if (whats) await A.mtAgendarWhats(x.os, x.montador, [x.dia], x.hora, "Agendamento em massa");
-        else await A.mtAgendar(x.os, x.montador, [x.dia], x.hora, false, "telefone", "Agendamento em massa");
+        const hr = ajuste?.[x.os]?.hora || x.hora;
+        if (whats) await A.mtAgendarWhats(x.os, x.montador, [x.dia], hr, "Agendamento em massa");
+        else await A.mtAgendar(x.os, x.montador, [x.dia], hr, false, "telefone", "Agendamento em massa");
         res[x.os] = "ok";
       } catch (e: any) { res[x.os] = e.message || "erro"; }
       setFeitos({ ...res });
@@ -313,7 +318,7 @@ export function MtMassa() {
     </div>}
     {conferir && <ConfirmarAgendamentos podeWhats={!!pode} fechar={() => setConferir(null)} confirmar={executar}
       linhas={ok.filter(x => feitos[x.os] !== "ok").map(x => ({ os: x.os, externo: porOS[x.os]?.externo, cliente: x.cliente, montador: x.montador_nome, dia: x.dia, hora: x.hora, horas: Number(x.horas || 0),
-        bairro: [x.bairro, porOS[x.os]?.cidade].filter(Boolean).join(", "), valor: Number(porOS[x.os]?.valor || 0) }))} />}
+        bairro: [x.bairro, porOS[x.os]?.cidade].filter(Boolean).join(", "), valor: Number(porOS[x.os]?.valor || 0), oque: porOS[x.os]?.oque }))} />}
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={() => f.recarregar()} />}
   </section>;
 }
