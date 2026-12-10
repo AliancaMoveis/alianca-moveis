@@ -2,6 +2,7 @@
 // nome, acabamento/cor, medidas, referência, estoque, especificações e as outras opções (tamanhos e cores) do mesmo produto.
 // Leitura: BarcodeDetector do navegador (Android/Chrome) e, quando não tem, a biblioteca ZXing (iPhone e outros).
 import { useEffect, useRef, useState } from "react";
+import FotoTatico from "../comp/FotoTatico";
 import { createPortal } from "react-dom";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
@@ -318,7 +319,7 @@ export default function ConsultaProduto({ movel = false }: { movel?: boolean }) 
 
     {precoLido != null && <div className="cp-card cp-preco-lido"><span>Preço da etiqueta</span><b>{fmtMoeda(precoLido)}</b><small>preço bruto · código {cod}</small></div>}
     {prod && !form && <div className="cp-card">
-      {prod.imagem_url ? <img className="cp-img" src={prod.imagem_url} alt={prod.nome} /> : null}
+      {prod.imagem_url ? <img className="cp-img" src={prod.imagem_url} alt={prod.nome} /> : <FotoTatico codigo={prod.codigo} alt={prod.nome} className="cp-img" />}
       <div className="cp-nome">{prod.nome}</div>
       <div className="cp-sub">{[prod.fabricante, prod.modulo].filter(Boolean).join(" · ")}</div>
       <div className="cp-tags">

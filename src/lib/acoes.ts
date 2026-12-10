@@ -10,7 +10,7 @@ async function chamarFuncao(nome: string, corpo: BodyInit, ct?: string): Promise
 // Leituras (não mudam nada no banco): se o banco engasgar — rede caiu, tempo esgotado, 502/503/522 —
 // tenta de novo sozinha com espera crescente, em vez de a tela mostrar "Failed to fetch" e uma lista vazia.
 // Ações que gravam NÃO repetem: um "Failed to fetch" pode ter chegado ao banco e gravado.
-const SO_LEITURA = /^(pvr_(lista|ficha|ficha_produtos|numeros|resumo|produto_buscar)|mt_conversa|mt_quadro_livre|mt_calendario|mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_avulso_lista|mt_exact_resultado|mt_distribuir|ck_cupons_lista)/;
+const SO_LEITURA = /^(produto_foto_tatico|pvr_(lista|ficha|ficha_produtos|numeros|resumo|produto_buscar)|mt_conversa|mt_quadro_livre|mt_calendario|mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_avulso_lista|mt_exact_resultado|mt_distribuir|ck_cupons_lista)/;
 const FALHA_PASSAGEIRA = /failed to fetch|fetch failed|network|timeout|statement timeout|57014|ocupado|connection|502|503|504|520|522|load failed/i;
 async function rpc<T = any>(fn: string, args: Record<string, any> = {}): Promise<T> {
   const tentativas = SO_LEITURA.test(fn) ? 4 : 1;
@@ -218,6 +218,15 @@ export const A = {
     if (!r.ok || j.erro) throw new Error(j.erro || "Não consegui pesquisar agora");
     return j.sugestao;
   },
+  /** foto do item vendido (cadastro do Tático, via relatório de vendas do Exact) — o 360 guarda e devolve um link de 1 h */
+  exactFotoItem: async (item: number) => {
+    const { data, error } = await sb.functions.invoke("exact-vendas", { body: { acao: "foto", item } });
+    if (error) throw new Error(error.message);
+    if (!data?.url) throw new Error(data?.erro || "Foto indisponível");
+    return String(data.url);
+  },
+  /** código de produto → item vendido com foto do Tático (para a foto sair pela função exact-vendas) */
+  produtoFotoTatico: (codigos: string[]) => rpc<Record<string, number>>("produto_foto_tatico", { p_codigos: codigos }),
   pvrResumo: (pedido: string, doc: string) => rpc<any[]>("pvr_resumo", { p_pedido: pedido || "", p_doc: doc || "" }),
   mtCcPedir: (os: number, tipo: "laudo" | "fotos" | "arquivos") => rpc<number>("mt_cc_pedir", { p_os: os, p_tipo: tipo }),
   mtCcResultado: (req: number) => rpc<any>("mt_cc_resultado", { p_req: req }),
