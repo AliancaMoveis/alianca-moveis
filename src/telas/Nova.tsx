@@ -44,6 +44,7 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
   const [resposta, setResposta] = useState("");
   const [acionar, setAcionar] = useState(false);
   const [motivoSup, setMotivoSup] = useState("");
+  const [entregaPrev, setEntregaPrev] = useState("");
   const modo = useRef<"aberto" | "finalizar">("aberto");
   const dest = f.tipo ? R.destinoDe(f.tipo) : null;
   const u = R.me()!;
@@ -182,6 +183,7 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
         ...(!ehMkt && finalizar ? { finalizar: true, resposta: resposta.trim() } : {}),
         ...(!ehMkt && acionar && !finalizar ? { acionarSupervisao: true, motivoSupervisao: motivoSup.trim() } : {}) });
       if (f.tipo === "erro_venda") await A.erroVendaDefinir(id, { vendedorId: f.evVendedor, comprado: f.evComprado, lancado: f.evLancado }).catch((e: any) => toast("Solicitação aberta, mas: " + e.message));
+      if (f.tipo === "montagem" && entregaPrev && !finalizar) await A.ccAguardaEntrega(id, entregaPrev).catch((e: any) => toast("Solicitação aberta, mas a data da entrega não foi gravada: " + e.message));
       if (f.tipo === "retorno_montador") await A.retornoMontadorDefinir(id, f.rmMontador === "saiu" ? { montadorSaiu: true, montadorNome: f.rmSaiuNome.trim(), atendenteId: f.rmAtendente } : { montadorId: f.rmMontador, atendenteId: f.rmAtendente }).catch((e: any) => toast("Solicitação aberta, mas: " + e.message));
       if (ehPv) await A.posvendaAbertura(id, { origem: f.pvOrigem, peca: f.pvPeca, montadorId: f.pvMontador, paradoObra: f.pvParado, categoria: pvMont ? "" : f.pvTipo, situacao: pvMont ? f.pvSituacao : "", projetista: pvMont ? f.pvProjetista : "" }).catch((e: any) => toast("Atendimento aberto, mas: " + e.message));
       const fotos = anexos.filter(a => a.tipo === "img");
@@ -199,7 +201,7 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
       await recarregar();
       if (extrasIds.length) { toast("Cobranças abertas: " + [id, ...extrasIds].join(", ") + " (uma por fábrica, ligadas)"); }
       else toast(finalizar ? "Atendimento " + id + " registrado e finalizado" : acionar ? "Solicitação " + id + " aberta — supervisão avisada" : "Solicitação " + id + " aberta");
-      setResposta(""); setAcionar(false); setMotivoSup(""); modo.current = "aberto";
+      setResposta(""); setAcionar(false); setMotivoSup(""); setEntregaPrev(""); modo.current = "aberto";
       if (pronto) { pronto(id); return; }
       const menu = R.menuPerfil().flatMap((g: any) => g.itens.map((i: string[]) => i[0]));
       irPara(menu.includes("fila") && !presale ? "fila" : menu.includes("acompmkt") && presale ? "acompmkt" : menu.includes("carteira") && presale ? "carteira" : "dashboard");
@@ -283,7 +285,11 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
             </div>
           </div>}
           {!ehMkt && <div className="field" id="fieldPedido"><label>Nº venda {rapido ? <span className="hint">(opcional)</span> : <span className="req-star">*</span>}</label><input name="pedido" required={!rapido} placeholder="Ex.: 48213" value={f.pedido} onChange={set("pedido")} /></div>}
-          {!ehMkt && TIPOS_COM_MONTAGEM.includes(f.tipo) && <div className="field full"><SituacaoMontagem pedido={f.pedido} telefone={f.telefone} /></div>}
+          {!ehMkt && TIPOS_COM_MONTAGEM.includes(f.tipo) && <div className="field full"><SituacaoMontagem pedido={f.pedido} telefone={f.telefone} tipo={f.tipo} />
+            {f.tipo === "montagem" && <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
+              <label style={{ margin: 0 }}>📦 Ainda não foi entregue? Data prevista da entrega <span className="hint">(opcional — o chamado fica aguardando a entrega, sem contar como atrasado)</span></label>
+              <input type="date" value={entregaPrev} onChange={e => setEntregaPrev(e.target.value)} style={{ maxWidth: 170 }} />
+            </div>}</div>}
           {!ehMkt && <div className="field" id="fieldDataVenda"><label>Data da venda</label><input name="dataVenda" type="date" value={f.dataVenda} onChange={set("dataVenda")} /></div>}
           {ehFab && <div className="field" id="fieldPedidoFabrica"><label>Nº do nosso pedido na fábrica <span className="hint">(opcional)</span></label><input name="pedidoFabrica" placeholder="Se souber" value={f.pedidoFabrica} onChange={set("pedidoFabrica")} /></div>}
         </div>

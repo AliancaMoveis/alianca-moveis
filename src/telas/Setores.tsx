@@ -32,8 +32,13 @@ export function SetorFila({ setor, aba }: { setor: string; aba: string }) {
     : "Tudo que chegou do call center para o setor e ainda não foi resolvido. Ordenado por prioridade.";
   let base = listaSetor(R, st, setor, aba).filter((c: any) => (!fTipo || c.tipo === fTipo) && bate(c, q));
   const tipos = Array.from(new Set(listaSetor(R, st, setor, aba).map((c: any) => c.tipo))) as string[];
+  // 📦 montagem pedida antes da entrega: fica na aba própria até a data prevista, fora do "pendente"
+  const hoje = new Date().toLocaleDateString("sv-SE");
+  const aguarda = (c: any) => aba !== "resolvidos" && !!c.tratativa?.aguardaEntrega?.previsao && String(c.tratativa.aguardaEntrega.previsao) >= hoje;
+  const nEntrega = base.filter(aguarda).length;
+  if (pr === "entrega") base = base.filter(aguarda); else base = base.filter((c: any) => !aguarda(c));
   const cont = (k: string) => base.filter((c: any) => R.prioridade(c) === k).length;
-  if (pr) base = base.filter((c: any) => R.prioridade(c) === pr);
+  if (pr && pr !== "entrega") base = base.filter((c: any) => R.prioridade(c) === pr);
   const arr = aba === "resolvidos" ? base.slice().sort((a: any, b: any) => String(b.criadoEm).localeCompare(String(a.criadoEm))) : R.ordenar(base);
   return (
     <section className="view active">
@@ -42,7 +47,7 @@ export function SetorFila({ setor, aba }: { setor: string; aba: string }) {
         <div className="search"><input placeholder="Buscar cliente, CPF, telefone, venda, nº" value={q} onChange={e => setQ(e.target.value)} /></div>
         {tipos.length > 1 && <select value={fTipo} onChange={e => setFTipo(e.target.value)}><option value="">Todos os motivos</option>{tipos.map(k => <option key={k} value={k}>{R.tipoNome(k)}</option>)}</select>}
       </div>
-      {aba !== "resolvidos" && <div className="chips">{[["", "Todos", base.length], ["critico", "Críticos (+24h)", cont("critico")], ["atrasado", "Atrasados", cont("atrasado")], ["urgente", "Urgentes", cont("urgente")]].map(([k, l, n]: any) =>
+      {aba !== "resolvidos" && <div className="chips">{[["", "Todos", base.length], ["critico", "Críticos (+24h)", cont("critico")], ["atrasado", "Atrasados", cont("atrasado")], ["urgente", "Urgentes", cont("urgente")], ...(nEntrega ? [["entrega", "📦 Aguardando entrega", nEntrega]] : [])].map(([k, l, n]: any) =>
         <button key={k} className={"chip" + (pr === k ? " on" : "")} onClick={() => setPr(k)}>{l}<span className="n">{n}</span></button>)}</div>}
       <div className="list">{arr.length ? arr.map((c: any) => <Ticket key={c.id} c={c} resposta={aba === "resolvidos"} />) : <Vazio big={aba === "resolvidos" ? "Nada resolvido ainda" : "Nada pendente 👍"}>{aba === "mim" ? "Nada direcionado para você agora." : ""}</Vazio>}</div>
     </section>

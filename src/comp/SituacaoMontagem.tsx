@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { A } from "../lib/acoes";
 import { FotoViewer } from "./Fotos";
+import { useApp } from "../estado";
 
 /** pede ao Exact (pelo 360) e espera a resposta — laudo, fotos da análise ou arquivos da venda */
 async function buscar(os: number, tipo: "laudo" | "fotos" | "arquivos", voltas = 1): Promise<any> {
@@ -112,7 +113,58 @@ const SIT: Record<string, { ic: string; cor: string; bg: string; t: string }> = 
   rejeitada: { ic: "↩️", cor: "#9b1c1c", bg: "#fde8e8", t: "Montagem REJEITADA na análise — volta para agendar" },
 };
 
-export default function SituacaoMontagem({ pedido, telefone, compacto, abrirOS, chamadoId }: { pedido?: string; telefone?: string; compacto?: boolean; abrirOS?: (os: number) => void; chamadoId?: string }) {
+const dataBR = (d: string) => d ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4) : "";
+const hojeISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
+/** 📦 Montagem pedida antes de o produto chegar: em vez de "pendente/atrasado", fica AGUARDANDO ENTREGA até a data.
+ *  Quando a O.S. entra na montagem (depois da entrega), este bloco some e aparece a O.S. para agendar. */
+export function EntregaPendente({ c, compacto }: { c: any; compacto?: boolean }) {
+  const ag = c?.tratativa?.aguardaEntrega;
+  const [ed, setEd] = useState(!ag);
+  const [dt, setDt] = useState<string>(ag?.previsao || "");
+  const [obs, setObs] = useState<string>(ag?.obs || "");
+  const [indo, setIndo] = useState(false);
+  const [msg, setMsg] = useState("");
+  const { recarregar, toast } = (useApp() as any) || {};
+  const salvar = async (limpar = false) => {
+    if (!limpar && !dt) { setMsg("Informe a data prevista da entrega"); return; }
+    setIndo(true); setMsg("");
+    try { await A.ccAguardaEntrega(c.id, limpar ? null : dt, obs); toast?.(limpar ? "Voltou para a fila normal" : "📦 Aguardando entrega em " + dataBR(dt)); setEd(false); await recarregar?.(); }
+    catch (e: any) { setMsg(e.message || "Não consegui salvar"); }
+    finally { setIndo(false); }
+  };
+  const passou = ag?.previsao && ag.previsao < hojeISO();
+  const cor = ag && !passou ? "#1d4ed8" : "#9a5b00", bg = ag && !passou ? "#e8f0fe" : "#fff3dc";
+  return <div style={{ border: "2px solid " + cor, background: bg, color: cor, borderRadius: 12, padding: compacto ? "8px 10px" : "10px 14px", marginBottom: 8 }}>
+    {ag && !ed ? <>
+      <div style={{ fontSize: 17, fontWeight: 900 }}>📦 {passou ? "ENTREGA ERA PARA " + dataBR(ag.previsao) + " — AINDA SEM O.S." : "AGUARDANDO ENTREGA · prevista " + dataBR(ag.previsao)}</div>
+      <div style={{ fontSize: 13.5, marginTop: 4, color: "#1f2937" }}>
+        {passou ? "A data passou e a O.S. ainda não entrou na montagem. Confirme com a expedição/cliente se a entrega foi feita e atualize a data."
+          : "A montagem só é agendada depois da entrega. Até lá este chamado não conta como atrasado; quando a O.S. entrar na montagem, ela aparece aqui para agendar."}
+        {ag.obs ? <div style={{ marginTop: 3 }}>📝 {ag.obs}</div> : null}
+        <div style={{ fontSize: 12, opacity: .75, marginTop: 3 }}>Registrado por {ag.por || "—"}</div>
+      </div>
+      <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+        <button type="button" className="btn sm" onClick={() => setEd(true)}>✏️ Mudar a data</button>
+        <button type="button" className="btn ghost sm" disabled={indo} onClick={() => salvar(true)}>Já foi entregue / retirar</button>
+      </div>
+    </> : <>
+      <div style={{ fontSize: 15.5, fontWeight: 900 }}>📦 O produto ainda não foi entregue?</div>
+      <div style={{ fontSize: 13, marginTop: 3, color: "#1f2937" }}>Informe a data prevista da entrega. O chamado sai de atrasado/urgente e fica <b>aguardando entrega</b> — a montagem é agendada quando a O.S. entrar, depois da entrega.</div>
+      <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <input type="date" value={dt} min={hojeISO()} onChange={e => setDt(e.target.value)} style={{ maxWidth: 170 }} />
+        <input value={obs} onChange={e => setObs(e.target.value)} placeholder="Obs. (ex.: cliente quer montar 15 ou 16/12)" style={{ flex: "1 1 220px" }} />
+        <button type="button" className="btn primary sm" disabled={indo} onClick={() => salvar()}>{indo ? "Salvando…" : "📦 Aguardar entrega"}</button>
+        {ag && <button type="button" className="btn ghost sm" onClick={() => setEd(false)}>cancelar</button>}
+      </div>
+      {msg && <div style={{ color: "#9b1c1c", fontSize: 12.5, marginTop: 5 }}>{msg}</div>}
+    </>}
+  </div>;
+}
+
+export default function SituacaoMontagem({ pedido, telefone, compacto, abrirOS, chamadoId, tipo, chamado }: { pedido?: string; telefone?: string; compacto?: boolean; abrirOS?: (os: number) => void; chamadoId?: string;
+  /** motivo do chamado: retorno do montador / assistência sem O.S. é montagem ANTIGA, não "pedido não entregue" */
+  tipo?: string; chamado?: any }) {
   const [s, setS] = useState<any>(undefined);
   const [aberta, setAberta] = useState<Record<number, boolean>>({});
   // Quando a busca principal não acha O.S., ainda pode haver montagem JÁ FEITA: o espelho de
@@ -147,9 +199,13 @@ export default function SituacaoMontagem({ pedido, telefone, compacto, abrirOS, 
       <div style={{ fontSize: 13, marginTop: 5, color: "#14532d" }}>
         A O.S. não aparece mais na fila da montagem porque já foi finalizada. Se o cliente está reclamando de algo, o caminho é abrir uma assistência.
       </div>
-    </>) : !l.length ? box("#9b1c1c", "#fde8e8", <>
-      <div style={{ fontSize: 17, fontWeight: 900 }}>⚠️ O pedido ainda NÃO CONSTA COMO ENTREGUE</div>
-      <div style={{ fontSize: 13.5, marginTop: 4, color: "#5b1212" }}>Não existe O.S. de montagem para {s.pedido ? "o pedido " + s.pedido : "este cliente"}. A montagem só é agendada depois que a entrega é feita e a O.S. entra na montagem. Confira o número do pedido e a entrega com o cliente.</div>
+    </>) : !l.length && tipo && tipo !== "montagem" ? box("#3b4a63", "#eef1f6", <>
+      <div style={{ fontSize: 16, fontWeight: 900 }}>🔧 Montagem antiga — não está no espelho do Exact no 360</div>
+      <div style={{ fontSize: 13.5, marginTop: 4 }}>O 360 só enxerga as O.S. do Exact importadas a partir de out/2026{s.pedido ? " e o pedido " + s.pedido + " não tem O.S. nesse período" : ""}. Para {tipo === "retorno_montador" ? "o retorno do montador" : "este atendimento"} o pedido já foi entregue e montado — a montagem abre a O.S. de vistoria/assistência no Exact. Para ver o histórico completo, busque o cliente pelo CPF no Exact.</div>
+    </>) : !l.length && chamado ? <EntregaPendente c={chamado} compacto={compacto} />
+    : !l.length ? box("#9b1c1c", "#fde8e8", <>
+      <div style={{ fontSize: 17, fontWeight: 900 }}>⚠️ Entrega ainda NÃO CONFIRMADA — sem O.S. de montagem</div>
+      <div style={{ fontSize: 13.5, marginTop: 4, color: "#5b1212" }}>Não existe O.S. de montagem para {s.pedido ? "o pedido " + s.pedido : "este cliente"}. A montagem só é agendada depois que a entrega é feita e a O.S. entra na montagem. Se o produto ainda não foi entregue, informe a <b>data prevista da entrega</b>.</div>
     </>) : null}
     {!l.length && feita && (feita.ticketsAbertos || []).length ? box("#3b4a63", "#eef1f6", <>
       <div style={{ fontSize: 15, fontWeight: 900 }}>🎫 Este cliente já tem ticket aberto</div>

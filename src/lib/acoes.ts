@@ -712,6 +712,8 @@ export const A = {
     mensagens: { de: "cliente" | "loja"; texto: string; em: string; por?: string }[];
     janela: { aberta: boolean; ultimaDoCliente: string | null; fechaEm: string | null };
   }>("ck_conversa", { p_chamado: id }),
+  /** 📦 montagem pedida antes da entrega: fica "aguardando entrega" até a data (sem atraso/urgência). null retira. */
+  ccAguardaEntrega: (id: string, previsao: string | null, obs = "") => rpc<any>("cc_aguarda_entrega", { p_chamado: id, p_previsao: previsao || null, p_obs: obs }),
   /** CONVERSA 360 pelo número da MONTAGEM (3316-9063) — call center e checklist. Lead próprio na Kommo,
    *  separado do agendamento: a resposta do cliente só abre a janela, nunca vira resposta de data. */
   conversaMtLer: (id: string) => rpc<any>("conversa_mt_ler", { p_chamado: id }),

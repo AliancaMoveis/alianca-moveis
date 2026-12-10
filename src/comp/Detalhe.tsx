@@ -92,7 +92,9 @@ export default function Detalhe({ id }: { id: string }) {
         <div className="mh">
           <div><span className="tid">{c.id}</span>{" "}
             {presale ? <span style={{ marginLeft: 8 }}><ScBadge c={c} /></span> : <span className={"badge " + st_.cls} style={{ marginLeft: 8 }}>{st_.label}</span>}{" "}
-            {!presale && c.tratativa && c.tratativa.porGerencia && <span className="badge b-gerencia" style={{ marginLeft: 6 }}>🚨 SOLICITADO PELA GERÊNCIA · URGENTE</span>}
+            {!presale && c.tratativa?.aguardaEntrega?.previsao && c.status !== "concluida"
+              ? <span className="badge" style={{ marginLeft: 6, background: "#e8f0fe", color: "#1d4ed8", border: "1px solid #1d4ed8" }}>📦 AGUARDANDO ENTREGA · {String(c.tratativa.aguardaEntrega.previsao).slice(8, 10)}/{String(c.tratativa.aguardaEntrega.previsao).slice(5, 7)}</span>
+              : !presale && c.tratativa && c.tratativa.porGerencia && <span className="badge b-gerencia" style={{ marginLeft: 6 }}>🚨 SOLICITADO PELA GERÊNCIA · URGENTE</span>}
             {!presale && R.acompAtivo(c) && <span className="badge b-critico" style={{ marginLeft: 6 }}>🚨 {c.tratativa.acomp.status === "pendente" ? "Supervisão chamada" : "Em acompanhamento"}</span>}
             {presale && c.venda && <span style={{ marginLeft: 6 }}><SeloVenda c={c} /></span>}
             {presale && R.semAnexo(c) && <span className="badge b-semanexo" style={{ marginLeft: 6 }}>⚠️ Sem anexo</span>}
@@ -1456,7 +1458,7 @@ function SituacaoMontagemComFicha({ c }: { c: any }) {
   const pode = R.temAcesso?.("montagem_360") || R.temAcesso?.("montagem_equipe") || R.mySetores?.().includes("montagem");
   return <>
     {pode && c.tipo === "vistoria" && <AvulsoDoChamado c={c} />}
-    <SituacaoMontagem key={v} pedido={c.pedido} telefone={c.telefone} chamadoId={c.id} abrirOS={pode ? setOs : undefined} />
+    <SituacaoMontagem key={v} pedido={c.pedido} telefone={c.telefone} chamadoId={c.id} tipo={c.tipo} chamado={c} abrirOS={pode ? setOs : undefined} />
     {os !== null && <FichaOS os={os} fechar={() => { setOs(null); setV(x => x + 1); }} mudou={() => setV(x => x + 1)} />}
   </>;
 }
