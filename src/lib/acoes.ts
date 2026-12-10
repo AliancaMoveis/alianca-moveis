@@ -225,6 +225,8 @@ export const A = {
     if (!data?.url) throw new Error(data?.erro || "Foto indisponível");
     return String(data.url);
   },
+  /** 📷 fotos da venda (relatório Venda do Exact) de cada produto da O.S. de montagem: frp → { codigo, fotos: item_ids } */
+  mtOsFotosVenda: (os: number) => rpc<Record<string, { codigo: string | null; fotos: number[] }>>("mt_os_fotos_venda", { p_os: os }),
   /** código de produto → item vendido com foto do Tático (para a foto sair pela função exact-vendas) */
   produtoFotoTatico: (codigos: string[]) => rpc<Record<string, number>>("produto_foto_tatico", { p_codigos: codigos }),
   pvrResumo: (pedido: string, doc: string) => rpc<any[]>("pvr_resumo", { p_pedido: pedido || "", p_doc: doc || "" }),

@@ -18,6 +18,7 @@ import { Conversa } from "../comp/Conversa";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
+import FotoTatico from "../comp/FotoTatico";
 import { fmtDate, fmtDateTime, fmtMoeda } from "../lib/regras";
 import { fmtTel } from "../lib/baseClientes";
 import { FotoViewer } from "../comp/Fotos";
@@ -1706,6 +1707,28 @@ export function MtAnalise() {
   </section>;
 }
 
+/** 📷 debaixo do nome de cada produto: as fotos tiradas na venda (Exact); sem nenhuma, a foto do cadastro pelo código */
+function FotosProdutoOS({ f }: { f?: { codigo: string | null; fotos: number[] } }) {
+  const [urls, setUrls] = useState<string[] | null>(null);
+  const ids = (f?.fotos || []).slice(0, 6);
+  useEffect(() => {
+    let vivo = true;
+    if (!ids.length) { setUrls([]); return; }
+    Promise.all(ids.map(i => A.exactFotoItem(i).catch(() => ""))).then(l => { if (vivo) setUrls(l.filter(Boolean)); });
+    return () => { vivo = false; };
+  }, [ids.join(",")]);
+  if (!f) return null;
+  if (urls === null) return <div className="hint" style={{ margin: "6px 0 0", fontSize: 12 }}>📷 carregando foto…</div>;
+  if (!urls.length) return f.codigo ? <div style={{ marginTop: 6, maxWidth: 170 }}><FotoTatico codigo={f.codigo} style={{ width: 160, height: 120, objectFit: "contain", borderRadius: 8, border: "1px solid #ddd", background: "#fff" }} /></div> : null;
+  return <div style={{ marginTop: 6 }}>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      {urls.map((u, i) => <a key={i} href={u} target="_blank" rel="noreferrer" title="Abrir a foto em tamanho grande">
+        <img src={u} alt="" style={{ width: 160, height: 120, objectFit: "cover", borderRadius: 8, border: "1px solid #ddd", background: "#fff" }} /></a>)}
+    </div>
+    <div style={{ fontSize: 11, color: "#1f9c7a", fontWeight: 700, marginTop: 2 }}>📷 foto da venda (Exact)</div>
+  </div>;
+}
+
 /* ═══════════════ 💰 VALOR DO MONTADOR (só o gestor altera) + ADICIONAIS (as meninas lançam, o gestor aprova) */
 function ValoresOS({ os, produtosFicha, mudou }: { os: number; produtosFicha: any[]; mudou?: () => void }) {
   const { toast } = useApp() as any;
@@ -1715,6 +1738,9 @@ function ValoresOS({ os, produtosFicha, mudou }: { os: number; produtosFicha: an
   const [indo, setIndo] = useState(false);
   const ler = () => A.mtValores(os).then(setV).catch((e: any) => toast(e.message));
   useEffect(() => { ler(); }, [os]);
+  // 📷 fotos da venda de cada produto (relatório Venda do Exact); sem foto da venda, tenta a do cadastro pelo código
+  const [fotos, setFotos] = useState<Record<string, { codigo: string | null; fotos: number[] }>>({});
+  useEffect(() => { A.mtOsFotosVenda(os).then(m => setFotos(m || {})).catch(() => setFotos({})); }, [os]);
   useEffect(() => { if (!v) return; const pend = [...(v.ajustes || []), ...(v.adicionais360 || [])].some((x: any) => (x.exact || x.exactEstado) === "enviando");
     if (!pend) return; const t = setTimeout(ler, 3000); return () => clearTimeout(t); }, [v]);
   const num = (s: string) => Number(String(s).replace(/\./g, "").replace(",", "."));
@@ -1741,7 +1767,8 @@ function ValoresOS({ os, produtosFicha, mudou }: { os: number; produtosFicha: an
     <div className="list">
       {(v.produtos || []).map((p: any) => <div key={p.frp} className="cli-row" style={{ cursor: "default", borderLeft: "4px solid " + (COR[classe(p.frp, p.nome)] || "transparent") }}>
         <div style={{ flex: 1 }}><div className="nome" style={{ fontSize: 14 }}>{p.nome || "—"}</div>
-          <div className="meta">{p.qtd} un · {p.horas} h{p.senioridade ? " · " + p.senioridade + (p.hora ? " (" + fmtMoeda(p.hora) + "/h)" : "") : ""}</div></div>
+          <div className="meta">{p.qtd} un · {p.horas} h{p.senioridade ? " · " + p.senioridade + (p.hora ? " (" + fmtMoeda(p.hora) + "/h)" : "") : ""}</div>
+          <FotosProdutoOS f={fotos[String(p.frp)]} /></div>
         <div className="dir" style={{ display: "flex", gap: 6, alignItems: "center" }}>
           {v.podeEditar && edit[p.frp] !== undefined ? <>
             <input value={edit[p.frp]} onChange={e => setEdit(x => ({ ...x, [p.frp]: e.target.value }))} autoFocus style={{ width: 100, textAlign: "right" }} />
