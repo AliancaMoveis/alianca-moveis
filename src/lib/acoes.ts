@@ -218,6 +218,13 @@ export const A = {
     if (!r.ok || j.erro) throw new Error(j.erro || "Não consegui pesquisar agora");
     return j.sugestao;
   },
+  /** foto do item vendido (cadastro do Tático, via relatório de vendas do Exact) — o 360 guarda e devolve um link de 1 h */
+  exactFotoItem: async (item: number) => {
+    const { data, error } = await sb.functions.invoke("exact-vendas", { body: { acao: "foto", item } });
+    if (error) throw new Error(error.message);
+    if (!data?.url) throw new Error(data?.erro || "Foto indisponível");
+    return String(data.url);
+  },
   pvrResumo: (pedido: string, doc: string) => rpc<any[]>("pvr_resumo", { p_pedido: pedido || "", p_doc: doc || "" }),
   mtCcPedir: (os: number, tipo: "laudo" | "fotos" | "arquivos") => rpc<number>("mt_cc_pedir", { p_os: os, p_tipo: tipo }),
   mtCcResultado: (req: number) => rpc<any>("mt_cc_resultado", { p_req: req }),

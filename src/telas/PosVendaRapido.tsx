@@ -160,7 +160,7 @@ function Ficha({ numero, voltar }: { numero: string; voltar: () => void }) {
   const divs = roteiro.filter(i => resp[i.id]?.r === "div");
   const semSolucao = divs.filter(i => !String(resp[i.id]?.solucao || "").trim()).length
     + prods.filter(p => Object.values(p.v || {}).includes("div") && !String(p.solucao || "").trim()).length;
-  const prodPend = prods.filter(p => !["foto", "descricao", "medida", "cor"].every(k => (p.v || {})[k])).length;
+  const prodPend = prods.filter(p => !ehProjetado(p.nome) && !["foto", "descricao", "medida", "cor"].every(k => (p.v || {})[k])).length;
   const fala = (s: string) => String(s || "").replace("{endereco}", v.endereco || "(sem endereço no relatório)").replace("{telefone}", v.telefone || "(sem telefone)");
   const marcar = (id: string, r: string) => setResp(p => ({ ...p, [id]: { ...(p[id] || {}), r: p[id]?.r === r ? undefined : r } }));
   const campo = (id: string, k: string, val: any) => setResp(p => ({ ...p, [id]: { ...(p[id] || {}), [k]: val } }));
@@ -421,6 +421,27 @@ function Roteiro() {
 // Washington: mandar foto, descrição, medida e cor e validar com o cliente — inclusive a altura do guarda-roupa
 // e se vai caber no espaço. A ficha técnica vem da IA (busca na internet), uma pessoa valida uma vez e ela fica
 // guardada para sempre (produto_ficha), servindo para todas as próximas vendas do mesmo produto.
+/** item de projetado vindo do Exact (#Cupom do checklist ou arquivo do Promob): só informativo no pós-venda de linha pronta */
+export const ehProjetado = (nome: string) => /^\s*(#cupom|promob)/i.test(nome || "");
+/** fotos do cadastro do Tático que vieram com a venda (relatório "Venda" do Exact) */
+function FotosExact({ ids, tamanho = 96 }: { ids: number[]; tamanho?: number }) {
+  const [urls, setUrls] = useState<Record<number, string | null>>({});
+  useEffect(() => {
+    let vivo = true;
+    (ids || []).slice(0, 4).forEach(id => {
+      A.exactFotoItem(id).then(u => { if (vivo) setUrls(m => ({ ...m, [id]: u })); }).catch(() => { if (vivo) setUrls(m => ({ ...m, [id]: null })); });
+    });
+    return () => { vivo = false; };
+  }, [JSON.stringify(ids)]);
+  if (!ids?.length) return null;
+  return <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+    {ids.slice(0, 4).map(id => urls[id] === undefined
+      ? <div key={id} style={{ width: tamanho, height: tamanho, borderRadius: 8, background: "#f1f3f5", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#888" }}>carregando…</div>
+      : urls[id] ? <a key={id} href={urls[id]!} target="_blank" rel="noreferrer" title="Foto do cadastro (Tático) — abrir / baixar para mandar ao cliente">
+          <img src={urls[id]!} alt="" style={{ width: tamanho, height: tamanho, objectFit: "contain", borderRadius: 8, border: "1px solid #ddd", background: "#fff" }} /></a>
+      : <div key={id} style={{ width: tamanho, height: tamanho, borderRadius: 8, border: "1px dashed #ccc", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#999", textAlign: "center" }}>foto indisponível</div>)}
+  </div>;
+}
 const ehRoupeiro = (nome: string) => /ROUPEIRO|GUARDA.?ROUPA|GUARDA-ROUPA/i.test(nome || "");
 const VALIDA: [string, string][] = [["foto", "Foto"], ["descricao", "Descrição"], ["medida", "Medidas"], ["cor", "Cor"], ["altura", "Altura"], ["espaco", "Cabe no espaço"]];
 const cm = (n: any) => (n === null || n === undefined || n === "" ? "?" : String(n).replace(".", ","));
@@ -478,7 +499,9 @@ function ProdutosVenda({ prods, setProds, fichas, setFichas, fechado }: { prods:
       </div>}
       {!prods.length && <div className="hint" style={{ margin: "6px 0 0" }}>O relatório de vendas do Exact não traz os produtos — adicione aqui o que o cliente comprou.</div>}
     </div>}
-    {prods.map((pr, i) => <ProdutoCard key={pr.codigo} pr={pr} f={fichas[pr.codigo]} fechado={fechado} mudar={fn => mudar(i, fn)}
+    {prods.some(p => ehProjetado(p.nome)) && <div className="card hint" style={{ padding: "8px 14px", marginBottom: 8 }}>
+      🪵 Também na venda (projetado — vai pelo checklist): {prods.filter(p => ehProjetado(p.nome)).map(p => p.nome).join(" · ")}</div>}
+    {prods.map((pr, i) => ehProjetado(pr.nome) ? null : <ProdutoCard key={pr.codigo} pr={pr} f={fichas[pr.codigo]} fechado={fechado} mudar={fn => mudar(i, fn)}
       remover={() => setProds(l => l.filter((_, n) => n !== i))} setFicha={(f: any) => setFichas(m => ({ ...m, [pr.codigo]: f }))} />)}
   </>;
 }
@@ -489,6 +512,7 @@ function ProdutoCard({ pr, f, fechado, mudar, remover, setFicha }: { pr: any; f:
   const [edit, setEdit] = useState<any>(null);
   const validada = f?.status === "validada" && !f?.herdada_de;
   const roupeiro = ehRoupeiro(pr.nome);
+  const fotosExact: number[] = Array.isArray(pr.exact?.fotos) ? pr.exact.fotos : [];
   const itens = VALIDA.filter(([k]) => k !== "altura" || roupeiro);
   const v = pr.v || {};
   const esp = pr.espaco || {};
@@ -508,10 +532,12 @@ function ProdutoCard({ pr, f, fechado, mudar, remover, setFicha }: { pr: any; f:
   const tem = Object.values(v).some(x => x === "div");
   return <div className="card" style={{ padding: "10px 14px", marginBottom: 8, borderLeft: "4px solid " + (tem ? "#b91c1c" : itens.every(([k]) => v[k]) ? "#1f9c7a" : "#2b5aa8") }}>
     <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-      {f?.foto_url ? <a href={f.foto_url} target="_blank" rel="noreferrer"><img src={f.foto_url} alt="" style={{ width: 96, height: 96, objectFit: "contain", borderRadius: 8, border: "1px solid #ddd", background: "#fff" }} /></a>
+      {fotosExact.length > 0 ? <div style={{ display: "grid", gap: 2, justifyItems: "center" }}><FotosExact ids={fotosExact.slice(0, 1)} /><span style={{ fontSize: 10.5, color: "#1f9c7a", fontWeight: 700 }}>📷 foto do Tático</span></div>
+        : f?.foto_url ? <a href={f.foto_url} target="_blank" rel="noreferrer"><img src={f.foto_url} alt="" style={{ width: 96, height: 96, objectFit: "contain", borderRadius: 8, border: "1px solid #ddd", background: "#fff" }} /></a>
         : <div style={{ width: 96, height: 96, borderRadius: 8, border: "1px dashed #ccc", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#999", textAlign: "center" }}>sem foto</div>}
       <div style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
         <b>{pr.nome}</b> <span className="hint" style={{ margin: 0 }}>· {String(pr.codigo).startsWith("nome:") ? "fora do cadastro" : pr.codigo}</span>
+        {pr.exact && <span className="pill" style={{ marginLeft: 6, background: "#2b5aa81a", color: "#2b5aa8", fontWeight: 700 }}>da venda no Exact</span>}
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 3 }}>
           <span>Qtd</span><input type="number" min={1} value={pr.qtd || 1} disabled={fechado} onChange={e => mudar(x => ({ ...x, qtd: Number(e.target.value) || 1 }))} style={{ width: 60 }} />
           <span>Cor: <b>{f?.cor || pr.cor || "—"}</b></span>
