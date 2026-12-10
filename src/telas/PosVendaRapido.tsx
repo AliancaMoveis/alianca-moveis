@@ -15,6 +15,7 @@ import { A } from "../lib/acoes";
 import { fmtDate, fmtDateTime, fmtMoeda, hojeISO, isoLocal } from "../lib/regras";
 import { BarRow, Kpi } from "./Dashboard";
 import SituacaoMontagem from "../comp/SituacaoMontagem";
+import FotoTatico from "../comp/FotoTatico";
 
 const ETAPA: Record<string, { l: string; cor: string }> = {
   a_contatar: { l: "a contatar", cor: "#2b5aa8" },
@@ -45,15 +46,15 @@ export function mensagemPosVenda(v: any, sac: string) {
 }
 
 export default function PosVendaRapido({ aba }: { aba: string }) {
-  const [abrir, setAbrir] = useState<string | null>(null);
+  const [abrir, setAbrir] = useState<string[] | null>(null);
   if (aba === "numeros") return <Numeros />;
   if (aba === "roteiro") return <Roteiro />;
-  if (abrir) return <Ficha numero={abrir} voltar={() => setAbrir(null)} />;
+  if (abrir) return <Ficha numeros={abrir} voltar={() => setAbrir(null)} />;
   return <Fila concluidos={aba === "concluidos"} abrir={setAbrir} />;
 }
 
 /* ══════════════════════════════════════ FILA */
-function Fila({ concluidos, abrir }: { concluidos: boolean; abrir: (n: string) => void }) {
+function Fila({ concluidos, abrir }: { concluidos: boolean; abrir: (n: string[]) => void }) {
   const { toast } = useApp() as any;
   const [de, setDe] = useState(concluidos ? diasAtras(7) : ontem());
   const [ate, setAte] = useState(concluidos ? hojeISO() : ontem());
@@ -79,6 +80,12 @@ function Fila({ concluidos, abrir }: { concluidos: boolean; abrir: (n: string) =
     String(x.cliente || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(t) || x.numero === q.trim() ||
     (dig.length >= 4 && (String(x.doc || "").includes(dig) || String(x.telefone || "").replace(/\D/g, "").includes(dig)))));
   const per = (a: string, b: string) => { setDe(a); setAte(b); };
+  // o mesmo cliente (CPF) com mais de uma venda vira UMA linha e UMA ficha — o contato é um só
+  const grupos = useMemo(() => {
+    const m = new Map<string, any[]>();
+    for (const x of vis) { const k = x.doc || "v" + x.numero; m.set(k, [...(m.get(k) || []), x]); }
+    return [...m.values()].map(l => l.sort((a, b) => String(a.incluida_em).localeCompare(String(b.incluida_em))));
+  }, [vis]);
 
   return (
     <section className="view active">
@@ -103,31 +110,32 @@ function Fila({ concluidos, abrir }: { concluidos: boolean; abrir: (n: string) =
       <div className="card" style={{ padding: "10px 14px", marginBottom: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <input placeholder="🔎 Cliente, nº da venda, CPF ou telefone" value={q} onChange={e => setQ(e.target.value)} style={{ flex: 1, minWidth: 220 }} />
         <select value={vend} onChange={e => setVend(e.target.value)} style={{ maxWidth: 260 }}><option value="">Todos os vendedores</option>{vendedores.map(v => <option key={v} value={v}>{v}</option>)}</select>
-        <span className="hint" style={{ margin: 0 }}>{lista ? vis.length + " venda(s)" : ""}</span>
+        <span className="hint" style={{ margin: 0 }}>{lista ? `${grupos.length} cliente(s) · ${vis.length} venda(s)` : ""}</span>
       </div>
 
       {lista === null ? <div className="hint">Carregando…</div> : !vis.length ? <div className="card hint" style={{ padding: 16 }}>
         Nenhuma venda nesse filtro. As vendas entram sozinhas a cada hora (relatório de vendas do Exact); use "Buscar vendas novas" para puxar agora.</div> :
         <div className="card" style={{ padding: "6px 10px", overflowX: "auto" }}>
           <table className="ng-tab"><thead><tr><th>Cliente</th><th>Venda</th><th>Vendido em</th><th>Vendedor</th><th>Situação</th><th>Histórico</th><th>Checklist</th><th>Etapa</th></tr></thead>
-            <tbody>{vis.map(x => <tr key={x.numero} style={{ cursor: "pointer" }} onClick={() => abrir(x.numero)}>
+            <tbody>{grupos.map(g => { const x = g[0]; return <tr key={x.numero} style={{ cursor: "pointer" }} onClick={() => abrir(g.map(y => y.numero))}>
               <td><b>{x.cliente}</b><div className="hint" style={{ margin: 0 }}>{x.telefone || "sem telefone"}</div></td>
-              <td>{x.numero}</td>
+              <td>{g.map(y => y.numero).join(" + ")}{g.length > 1 && <div><span className="pill" style={{ background: "#2b5aa81a", color: "#2b5aa8", fontWeight: 700 }}>{g.length} vendas do mesmo cliente</span></div>}</td>
               <td>{fmtDateTime(x.incluida_em)}</td>
-              <td>{x.vendedor || "—"}</td>
+              <td>{[...new Set(g.map(y => y.vendedor || "—"))].join(" · ")}</td>
               <td><span className="hint" style={{ margin: 0 }}>{x.situacao}</span></td>
               <td>{x.chamados > 0 && <span className="pill" style={{ background: "#fde8e8", color: "#b91c1c", fontWeight: 700 }} title="Solicitações no call center (mesma venda ou mesmo CPF)">☎ {x.chamados}</span>}
                 {x.outras_vendas > 0 && <span className="pill" style={{ marginLeft: 4 }} title="Outras vendas no mesmo CPF">🛒 +{x.outras_vendas}</span>}</td>
               <td>{x.respondidos > 0 ? `${x.respondidos} itens` : "—"}{x.divergencias > 0 && <b style={{ color: "#b91c1c" }}> · {x.divergencias} erro(s)</b>}</td>
               <td><Etapa e={x.etapa} />{x.tentativas > 0 && <div className="hint" style={{ margin: 0 }}>{x.tentativas} tentativa(s)</div>}
                 {x.etapa === "fora" && x.fora_motivo && <div className="hint" style={{ margin: 0 }}>{x.fora_motivo}</div>}</td>
-            </tr>)}</tbody></table></div>}
+            </tr>; })}</tbody></table></div>}
     </section>
   );
 }
 
 /* ══════════════════════════════════════ FICHA (roteiro + histórico do cliente) */
-function Ficha({ numero, voltar }: { numero: string; voltar: () => void }) {
+function Ficha({ numeros, voltar }: { numeros: string[]; voltar: () => void }) {
+  const numero = numeros[0]; // a primeira venda do cliente guia a ficha; checklist e contato valem para todas
   const { R, toast, abrirDetalhe } = useApp() as any;
   const [f, setF] = useState<any>(null);
   const [resp, setResp] = useState<Record<string, any>>({});
@@ -139,20 +147,29 @@ function Ficha({ numero, voltar }: { numero: string; voltar: () => void }) {
   const [prods, setProds] = useState<any[]>([]);
   const [fichas, setFichas] = useState<Record<string, any>>({});
   const prodsCarregados = useRef("");
+  const [outras, setOutras] = useState<any[]>([]); // as outras vendas do mesmo cliente abertas juntas
+  /** grava os produtos de cada venda no lugar certo (cada produto sabe de qual venda veio) */
+  const salvarProdutos = (lista: any[]) => Promise.all(numeros.map(n => A.pvrProdutosSalvar(n, lista.filter(p => (p.venda || numero) === n).map(({ venda: _v, ...r }) => r))));
   // produto incluído/removido/validado já fica gravado (não depende de clicar em Salvar)
   useEffect(() => {
     const j = JSON.stringify(prods);
     if (!f || j === prodsCarregados.current) return;
-    const h = setTimeout(() => { A.pvrProdutosSalvar(numero, prods).then(() => { prodsCarregados.current = j; }).catch((e: any) => toast("Produtos não salvos: " + e.message)); }, 700);
+    const h = setTimeout(() => { salvarProdutos(prods).then(() => { prodsCarregados.current = j; }).catch((e: any) => toast("Produtos não salvos: " + e.message)); }, 700);
     return () => clearTimeout(h);
   }, [prods]);
   async function carregar() {
-    try { const d = await A.pvrFicha(numero); setF(d); setResp(d.venda.respostas || {}); setPrazo(d.venda.prazo_prometido || ""); setObs(d.venda.obs || "");
-      const pl = Array.isArray(d.venda.produtos) ? d.venda.produtos : []; prodsCarregados.current = JSON.stringify(pl); setProds(pl);
-      A.pvrFichaProdutos(numero).then(m => setFichas(m || {})).catch(() => null); }
+    try {
+      const ds = await Promise.all(numeros.map(n => A.pvrFicha(n)));
+      const d = ds[0]; const comResp = ds.find(x => Object.keys(x.venda.respostas || {}).length) || d;
+      setF(d); setOutras(ds.slice(1).map(x => x.venda));
+      setResp(comResp.venda.respostas || {}); setPrazo(comResp.venda.prazo_prometido || ""); setObs(ds.map(x => x.venda.obs).find(Boolean) || "");
+      const pl = ds.flatMap(x => (Array.isArray(x.venda.produtos) ? x.venda.produtos : []).map((p: any) => ({ ...p, venda: x.venda.numero })));
+      prodsCarregados.current = JSON.stringify(pl); setProds(pl);
+      Promise.all(numeros.map(n => A.pvrFichaProdutos(n).catch(() => ({})))).then(ms => setFichas(Object.assign({}, ...ms))).catch(() => null);
+    }
     catch (e: any) { toast(e.message); voltar(); }
   }
-  useEffect(() => { carregar(); }, [numero]);
+  useEffect(() => { carregar(); }, [numeros.join(",")]);
   if (!f) return <section className="view active"><div className="hint">Carregando a ficha…</div></section>;
   const v = f.venda; const roteiro: any[] = Array.isArray(f.roteiro) ? f.roteiro : [];
   const fechado = v.etapa === "concluido" || v.etapa === "fora";
@@ -166,12 +183,13 @@ function Ficha({ numero, voltar }: { numero: string; voltar: () => void }) {
   const campo = (id: string, k: string, val: any) => setResp(p => ({ ...p, [id]: { ...(p[id] || {}), [k]: val } }));
   async function salvar(concluir: boolean) {
     setBusy(true);
-    try { await A.pvrProdutosSalvar(numero, prods); await A.pvrSalvar(numero, resp, prazo, obs, concluir); toast(concluir ? "Pós-venda concluído." : "Salvo."); if (concluir) voltar(); else carregar(); }
+    try { await salvarProdutos(prods); for (const n of numeros) await A.pvrSalvar(n, resp, prazo, obs, concluir); toast(concluir ? "Pós-venda concluído." : "Salvo."); if (concluir) voltar(); else carregar(); }
     catch (e: any) { toast(e.message); } finally { setBusy(false); }
   }
   async function etapa(tipo: "sem_resposta" | "whats_manual" | "fora" | "reabrir", o = "") {
     setBusy(true);
-    try { if (prods.length) await A.pvrProdutosSalvar(numero, prods); if (Object.keys(resp).length || prazo || obs) await A.pvrSalvar(numero, resp, prazo, obs, false); await A.pvrTentativa(numero, tipo, o); toast("Registrado."); if (tipo === "sem_resposta" || tipo === "fora") voltar(); else carregar(); }
+    try { if (prods.length) await salvarProdutos(prods);
+      for (const n of numeros) { if (Object.keys(resp).length || prazo || obs) await A.pvrSalvar(n, resp, prazo, obs, false); await A.pvrTentativa(n, tipo, o); } toast("Registrado."); if (tipo === "sem_resposta" || tipo === "fora") voltar(); else carregar(); }
     catch (e: any) { toast(e.message); } finally { setBusy(false); }
   }
   const msg = mensagemPosVenda(v, f.sac);
@@ -181,7 +199,9 @@ function Ficha({ numero, voltar }: { numero: string; voltar: () => void }) {
   return (
     <section className="view active">
       <div className="view-head"><div><h2>⚡ {v.cliente}</h2>
-        <p>Venda <b>{v.numero}</b> · {fmtDateTime(v.incluida_em)} · vendedor <b>{v.vendedor || "—"}</b> · {v.situacao}{R.ehGestao() && v.valor ? " · " + fmtMoeda(v.valor) : ""}</p></div>
+        <p>Venda <b>{v.numero}</b> · {fmtDateTime(v.incluida_em)} · vendedor <b>{v.vendedor || "—"}</b> · {v.situacao}{R.ehGestao() && v.valor ? " · " + fmtMoeda(v.valor) : ""}
+          {outras.map(o => <span key={o.numero}><br />+ venda <b>{o.numero}</b> · {fmtDateTime(o.incluida_em)} · vendedor <b>{o.vendedor || "—"}</b> · {o.situacao}{R.ehGestao() && o.valor ? " · " + fmtMoeda(o.valor) : ""}</span>)}
+          {outras.length > 0 && <><br /><span className="pill" style={{ background: "#2b5aa81a", color: "#2b5aa8", fontWeight: 700 }}>{numeros.length} vendas do mesmo cliente — um contato e um checklist para todas</span></>}</p></div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}><Etapa e={v.etapa} /><button className="btn ghost sm" onClick={voltar}>← Voltar para a lista</button></div></div>
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.35fr) minmax(0,1fr)", gap: 14, alignItems: "start" }} className="pvr-grid">
@@ -209,7 +229,7 @@ function Ficha({ numero, voltar }: { numero: string; voltar: () => void }) {
             {msgAberta && <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: 13, background: "var(--bg-soft, #f6f7f9)", padding: 10, borderRadius: 8, marginTop: 8 }}>{msg}</pre>}
           </div>
 
-          <ProdutosVenda prods={prods} setProds={setProds as any} fichas={fichas} setFichas={setFichas as any} fechado={fechado} />
+          <ProdutosVenda prods={prods} setProds={setProds as any} fichas={fichas} setFichas={setFichas as any} fechado={fechado} variasVendas={numeros.length > 1} />
 
           <div className="sec-label">Checklist linha pronta {pend > 0 ? `· ${pend} item(ns) sem resposta` : "· tudo respondido"}</div>
           {roteiro.map((i, n) => { const r = resp[i.id] || {}; const cor = r.r === "ok" ? "#1f9c7a" : r.r === "div" ? "#b91c1c" : r.r === "na" ? "#6b7280" : "var(--line, #e3e6ea)";
@@ -458,7 +478,7 @@ export function mensagemProduto(pr: any, f: any) {
     + (ehRoupeiro(pr.nome) && diagonal(f) ? ` No caso do guarda-roupa, o pé-direito precisa ter mais de ${diagonal(f)} cm para ele ser levantado depois de montado.` : "");
 }
 
-function ProdutosVenda({ prods, setProds, fichas, setFichas, fechado }: { prods: any[]; setProds: (f: (p: any[]) => any[]) => void; fichas: Record<string, any>; setFichas: (f: (p: Record<string, any>) => Record<string, any>) => void; fechado: boolean }) {
+function ProdutosVenda({ prods, setProds, fichas, setFichas, fechado, variasVendas = false }: { prods: any[]; setProds: (f: (p: any[]) => any[]) => void; fichas: Record<string, any>; setFichas: (f: (p: Record<string, any>) => Record<string, any>) => void; fechado: boolean; variasVendas?: boolean }) {
   const { toast } = useApp() as any;
   const [q, setQ] = useState("");
   const [res, setRes] = useState<any[]>([]);
@@ -501,12 +521,12 @@ function ProdutosVenda({ prods, setProds, fichas, setFichas, fechado }: { prods:
     </div>}
     {prods.some(p => ehProjetado(p.nome)) && <div className="card hint" style={{ padding: "8px 14px", marginBottom: 8 }}>
       🪵 Também na venda (projetado — vai pelo checklist): {prods.filter(p => ehProjetado(p.nome)).map(p => p.nome).join(" · ")}</div>}
-    {prods.map((pr, i) => ehProjetado(pr.nome) ? null : <ProdutoCard key={pr.codigo} pr={pr} f={fichas[pr.codigo]} fechado={fechado} mudar={fn => mudar(i, fn)}
+    {prods.map((pr, i) => ehProjetado(pr.nome) ? null : <ProdutoCard key={(pr.venda || "") + "_" + pr.codigo} variasVendas={variasVendas} pr={pr} f={fichas[pr.codigo]} fechado={fechado} mudar={fn => mudar(i, fn)}
       remover={() => setProds(l => l.filter((_, n) => n !== i))} setFicha={(f: any) => setFichas(m => ({ ...m, [pr.codigo]: f }))} />)}
   </>;
 }
 
-function ProdutoCard({ pr, f, fechado, mudar, remover, setFicha }: { pr: any; f: any; fechado: boolean; mudar: (fn: (x: any) => any) => void; remover: () => void; setFicha: (f: any) => void }) {
+function ProdutoCard({ pr, f, fechado, mudar, remover, setFicha, variasVendas = false }: { pr: any; f: any; fechado: boolean; mudar: (fn: (x: any) => any) => void; remover: () => void; setFicha: (f: any) => void; variasVendas?: boolean }) {
   const { toast } = useApp() as any;
   const [ia, setIa] = useState(false);
   const [edit, setEdit] = useState<any>(null);
@@ -534,10 +554,12 @@ function ProdutoCard({ pr, f, fechado, mudar, remover, setFicha }: { pr: any; f:
     <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
       {fotosExact.length > 0 ? <div style={{ display: "grid", gap: 2, justifyItems: "center" }}><FotosExact ids={fotosExact.slice(0, 1)} /><span style={{ fontSize: 10.5, color: "#1f9c7a", fontWeight: 700 }}>📷 foto do Tático</span></div>
         : f?.foto_url ? <a href={f.foto_url} target="_blank" rel="noreferrer"><img src={f.foto_url} alt="" style={{ width: 96, height: 96, objectFit: "contain", borderRadius: 8, border: "1px solid #ddd", background: "#fff" }} /></a>
+        : !String(pr.codigo || "").startsWith("nome:") ? <FotoTatico codigo={pr.codigo} style={{ width: 96, height: 96, objectFit: "contain", borderRadius: 8, border: "1px solid #ddd", background: "#fff" }} />
         : <div style={{ width: 96, height: 96, borderRadius: 8, border: "1px dashed #ccc", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#999", textAlign: "center" }}>sem foto</div>}
       <div style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
         <b>{pr.nome}</b> <span className="hint" style={{ margin: 0 }}>· {String(pr.codigo).startsWith("nome:") ? "fora do cadastro" : pr.codigo}</span>
         {pr.exact && <span className="pill" style={{ marginLeft: 6, background: "#2b5aa81a", color: "#2b5aa8", fontWeight: 700 }}>da venda no Exact</span>}
+        {variasVendas && pr.venda && <span className="pill" style={{ marginLeft: 6, fontWeight: 700 }}>venda {pr.venda}</span>}
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 3 }}>
           <span>Qtd</span><input type="number" min={1} value={pr.qtd || 1} disabled={fechado} onChange={e => mudar(x => ({ ...x, qtd: Number(e.target.value) || 1 }))} style={{ width: 60 }} />
           <span>Cor: <b>{f?.cor || pr.cor || "—"}</b></span>
