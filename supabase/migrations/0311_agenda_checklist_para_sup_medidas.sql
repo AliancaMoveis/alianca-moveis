@@ -1,0 +1,11 @@
+-- O menu da Supervisão de Medidas já oferecia "📅 Agenda do checklist (próximos dias)", mas a
+-- consulta por trás (ck_projetista_agenda) só aceitava o setor Checklist, a Gestão ou o próprio
+-- projetista. Resultado: o item aparecia no menu e dava erro ao clicar — o Felipe (montagem +
+-- supervisão de medidas) não conseguia ver as próximas agendas.
+--
+-- Liberado só a LEITURA, que é o que o menu promete e o que ele precisa para se organizar.
+-- Marcar, remarcar, propor data e mexer na ficha seguem com o Checklist e a Gestão — por isso
+-- não foi dado o setor Checklist inteiro a ele, que viria com poder de edição junto.
+--
+-- A alteração é a condição da linha do "if": acrescenta public.eh_sup_medidas().
+-- (corpo completo aplicado no banco em 11/12/2026)
