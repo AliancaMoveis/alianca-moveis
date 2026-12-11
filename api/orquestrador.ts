@@ -8,12 +8,12 @@
 //   2) a rotina agendada do Supabase (pg_cron), com o cabeçalho x-orq-segredo → a cada 10 min faz um "passo".
 // A chave do Claude fica só aqui no servidor (ANTHROPIC_API_KEY do Vercel).
 
-export const config = { maxDuration: 60 };
+export const config = { maxDuration: 300 };
 
 const SUPA_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://byunwadtkvgwqnlxhpcn.supabase.co";
 const SUPA_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_ONP-uDLUTJruInBWEfaabA_2kn_OQrc";
 const MODELO = process.env.ORQ_MODELO || "claude-sonnet-5-5";
-const LIMITE_MS = 50_000; // o Vercel corta em 60s
+const LIMITE_MS = 280_000; // a função pode rodar até 300s no Vercel
 
 type Ctx = { token: string; seg: string | null; ini: number };
 
@@ -46,7 +46,7 @@ function menosDias(iso: string, n: number) { const d = new Date(iso + "T12:00:00
 // ---------- Claude ----------
 async function claude(system: string, messages: any[], tools: any[], maxTokens = 4000, semFerramenta = false) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
+    method: "POST", signal: AbortSignal.timeout(110_000),
     headers: { "content-type": "application/json", "x-api-key": String(process.env.ANTHROPIC_API_KEY), "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model: MODELO, max_tokens: maxTokens, system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
       ...(tools.length ? { tools: tools.map((t, i) => (i === tools.length - 1 ? { ...t, cache_control: { type: "ephemeral" } } : t)), ...(semFerramenta ? { tool_choice: { type: "none" } } : {}) } : {}), messages }),
@@ -60,7 +60,7 @@ async function claude(system: string, messages: any[], tools: any[], maxTokens =
 async function rodarAgente(c: Ctx, agente: string, system: string, messages: any[], tools: any[]): Promise<{ texto: string; criadas: number[] }> {
   const criadas: number[] = [];
   for (let volta = 0; volta < 8; volta++) {
-    const semTempo = Date.now() - c.ini > LIMITE_MS - 15_000;
+    const semTempo = Date.now() - c.ini > LIMITE_MS - 60_000;
     // sem tempo: chama sem ferramentas para ele fechar em texto
     const j = await claude(system, messages, tools, 6000, semTempo);
     const content = (j.content || []).filter((b: any) => b.type === "text" || (b.type === "tool_use" && !semTempo));
@@ -80,7 +80,7 @@ async function rodarAgente(c: Ctx, agente: string, system: string, messages: any
       try { out = await executar(c, agente, u.name, u.input || {}, criadas); } catch (e: any) { out = { erro: e.message }; }
       resultados.push({ type: "tool_result", tool_use_id: u.id, content: JSON.stringify(out).slice(0, 30000) });
     }
-    if (Date.now() - c.ini > LIMITE_MS - 15_000) resultados.push({ type: "text", text: "O tempo está acabando: termine agora com o resumo em texto." });
+    if (Date.now() - c.ini > LIMITE_MS - 60_000) resultados.push({ type: "text", text: "O tempo está acabando: termine agora com o resumo em texto." });
     messages.push({ role: "user", content: resultados });
   }
   return { texto: "Parei aqui para não passar do limite. Peça para eu continuar.", criadas };
@@ -189,7 +189,7 @@ async function passo(c: Ctx) {
 
   // 2) execução: tarefas da fila, enquanto houver tempo
   let n = 0;
-  while (Date.now() - c.ini < 25_000 && n < 3) {
+  while (Date.now() - c.ini < 150_000 && n < 4) {
     const t = await rpc(c, "orq_proxima", {});
     if (!t) break;
     n++;
