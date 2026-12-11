@@ -496,7 +496,12 @@ export function criarRegras(state: Estado, currentUserId: string) {
   const podeEditarAgenda = () => ehGestao() || temMarketing() || mySetores().some((x: string) => x === "suporte_consultores" || x === "presenca") || !!(me() as any)?.editaAgenda;
   const podeMudarDataLoja = (c: Chamado) => !(c.venda && c.venda.status !== "cancelada") && (podeEditarAgenda() || (c.consultorId && c.consultorId === currentUserId) || (c.setorDestino === "atendente_cliente" && c.atendenteId === currentUserId));
   const podeMudarDataVisita = (c: Chamado) => ["marketing_supervisao", "consultor_externo"].includes(c.setorDestino) && (ehGestao() || temMarketing() || (!!c.consultorId && c.consultorId === currentUserId));
-  const podeEditarCliente = () => ehGestao() || mySetores().some((s: string) => ["supervisao", "marketing_supervisao"].includes(s));
+  // Dados do cliente (nome, CPF, telefone, e-mail, endereço). Toda alteração vai para o histórico.
+  // Quem cadastrou a ficha corrige a DELA — era o caso de quem erra ao digitar e ficava sem saída.
+  // Além disso, as equipes de marketing, checklist e medidas editam dentro do que enxergam.
+  const podeEditarCliente = (c?: any) => ehGestao()
+    || mySetores().some((s: string) => ["supervisao", "marketing_supervisao", "marketing_operadora", "checklist", "medidas", "medidas_supervisao"].includes(s))
+    || !!(c && c.cadastradoPorId && c.cadastradoPorId === currentUserId);
   const ehProspeccao = (c: Chamado) => (c as any).origem === "prospeccao_consultor";
 
   // gerente que negociou a venda (obrigatório no registro): Gerentes de Loja e Gestão
@@ -579,7 +584,8 @@ export function criarRegras(state: Estado, currentUserId: string) {
     || ["00000000-0000-4000-a000-000000000007", "412d3e57-c869-493e-b298-28916054ed72",
     // também vendem (só consulta): Salete, Francyne, Francilene, Sônia (assistência)
     "00000000-0000-4000-a000-000000000006", "77248fc5-ae30-4e94-9cdd-528d02ce66d6", "89bf0975-5c78-4de2-bf17-fe0b6986a638", "3b2766ca-cd6f-4377-a65e-e33d9c7082cc"].includes(currentUserId)
-    || ["produtos", "gerente_loja", "atendente_cliente", "callcenter", "proprietario"].some(x => mySetores().includes(x)); // vendedores e call center: só consulta
+    || ["produtos", "gerente_loja", "atendente_cliente", "callcenter", "proprietario",
+        "marketing_operadora", "marketing_supervisao"].some(x => mySetores().includes(x)); // vendedores, call center e marketing: só consulta
   // editar/importar/excluir/tirar de venda: só Gestão e TI; liberar o mostruário: também os gerentes da loja. Vendedor só consulta.
   // 🧾 pré-pedido: todos os vendedores e gerentes da loja (e a Gestão)
   // 🤝 negociação do pré-pedido: gerentes da loja, proprietários e Gestão

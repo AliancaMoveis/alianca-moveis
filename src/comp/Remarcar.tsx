@@ -46,7 +46,7 @@ export function EditarCliente({ c }: { c: any }) {
   const { R, executar: ex, toast } = useApp() as any;
   const ini = () => ({ cliente: c.cliente || "", clienteDoc: c.clienteDoc || "", telefone: c.telefone || "", email: c.email || "", endereco: c.endereco || "" });
   const [f, setF] = useState<any>(ini); const [aberto, setAberto] = useState(false);
-  if (!R.podeEditarCliente()) return null;
+  if (!R.podeEditarCliente(c)) return null;
   const s = (k: string) => (e: any) => setF((x: any) => ({ ...x, [k]: e.target.value }));
   const salvar = () => {
     if (!f.cliente.trim()) { toast("Informe o nome do cliente"); return; }

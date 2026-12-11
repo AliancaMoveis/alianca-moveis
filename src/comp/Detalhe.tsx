@@ -856,7 +856,7 @@ function AddTelefone({ c }: any) {
   const [abrir, setAbrir] = useState(false);
   const [tel, setTel] = useState("");
   const ehMedida = c.tipo === "medidas" || c.tipo === "solicitacao_medida";
-  if (!(R.podeEditarCliente() || (ehMedida && R.ehSupMedidas()))) return null;
+  if (!(R.podeEditarCliente(c) || (ehMedida && R.ehSupMedidas()))) return null;
   const ok = async () => {
     const d = tel.replace(/\D/g, "");
     if (d.length < 10 || d.length > 13) { toast("Telefone com DDD, por favor"); return; }
