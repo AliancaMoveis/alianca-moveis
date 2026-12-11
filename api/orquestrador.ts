@@ -15,8 +15,8 @@ const SUPA_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABA
 const MODELO = process.env.ORQ_MODELO || "claude-sonnet-5-5";
 const LIMITE_MS = 280_000; // a função pode rodar até 300s no Vercel
 
-import { gerarImagem, gerarNarracao, gerarVideo, runwayOk, verificar, assinar } from "./_midia";
-import { pilotoTestes } from "./_testes";
+import { gerarImagem, gerarNarracao, gerarVideo, runwayOk, verificar, assinar } from "./_midia.js";
+import { pilotoTestes } from "./_testes.js";
 
 type Ctx = { token: string; seg: string | null; ini: number; tarefa?: number | null };
 

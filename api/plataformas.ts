@@ -5,8 +5,8 @@
 //   no mesmo padrão do Elyon. O Lucas confere no Gerenciador e liga. Nada é ativado aqui.
 // Só quem vê anúncios (Lucas, Gestão, proprietário) — conferido no banco (orq_estado / _ve_anuncios).
 
-import { baixarBase64 } from "./_midia";
-import { iniciarTeste, pararTeste } from "./_testes";
+import { baixarBase64 } from "./_midia.js";
+import { iniciarTeste, pararTeste } from "./_testes.js";
 
 export const config = { maxDuration: 120 };
 

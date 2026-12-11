@@ -3,7 +3,7 @@
 //  - gasto da campanha chegou na verba → pausa a campanha e encerra o teste (além do limite de gasto gravado na própria campanha);
 //  - anúncio que já gastou o mínimo e está com custo por conversa acima do teto (ou sem nenhuma conversa) → pausa o anúncio;
 //  - sempre deixa pelo menos um anúncio rodando enquanto houver verba.
-import { rpcM, type CtxM } from "./_midia";
+import { rpcM, type CtxM } from "./_midia.js";
 
 const META = "https://graph.facebook.com/v21.0";
 const CONV = ["onsite_conversion.messaging_conversation_started_7d", "messaging_conversation_started_7d"];
