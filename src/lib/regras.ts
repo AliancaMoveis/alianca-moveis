@@ -573,7 +573,10 @@ export function criarRegras(state: Estado, currentUserId: string) {
   const podeUsuarios = () => ehGestao() || mySetores().includes("produtos");
   const setorRestrito = (id: string) => { const s: any = getSetor(id); return id === "proprietario" || !!(s && s.liberacoes && (s.liberacoes.admin || s.liberacoes.verTudo || s.liberacoes.verMarketing)); };
   const podeMexerUsuario = (u: any) => ehGestao() || (podeUsuarios() && (!u || (u.id !== currentUserId && !(u.setores || []).some(setorRestrito))));
-  const podeConsultaProduto = () => ["00000000-0000-4000-a000-000000000007", "412d3e57-c869-493e-b298-28916054ed72",
+  // Quem precisa só consultar produto ganha o acesso extra "consulta_produto" no cadastro do
+  // usuário, em vez de entrar na lista de ids aqui — liberar vira um clique, sem publicar versão.
+  const podeConsultaProduto = () => temAcesso("consulta_produto")
+    || ["00000000-0000-4000-a000-000000000007", "412d3e57-c869-493e-b298-28916054ed72",
     // também vendem (só consulta): Salete, Francyne, Francilene, Sônia (assistência)
     "00000000-0000-4000-a000-000000000006", "77248fc5-ae30-4e94-9cdd-528d02ce66d6", "89bf0975-5c78-4de2-bf17-fe0b6986a638", "3b2766ca-cd6f-4377-a65e-e33d9c7082cc"].includes(currentUserId)
     || ["produtos", "gerente_loja", "atendente_cliente", "callcenter", "proprietario"].some(x => mySetores().includes(x)); // vendedores e call center: só consulta
