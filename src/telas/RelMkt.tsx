@@ -28,9 +28,9 @@ export default function RelMkt({ de, ate }: { de: string; ate: string }) {
   }).filter((x: any) => x.f.total).sort((a: any, b: any) => b.f.vendas - a.f.vendas);
   const V = (n: number) => veValor ? fmtMoeda(n) : "—";
   // Linha pronta x planejado — é o que mede o retorno das campanhas de linha pronta. Pega todo
-  // cliente do marketing com âncora no período, venha de consultor ou do agendamento direto;
+  // cliente do marketing com âncora no período — só do agendamento direto na loja (visita de consultor é sempre projetado);
   // antes de 11/12/2026 ninguém marcava, por isso a coluna "não informado".
-  const todosMkt = mkt.filter((c: any) => noPer(c.dataLoja || R.ancoraVisita(c) || c.criadoEm));
+  const todosMkt = mkt.filter((c: any) => R.ehDireto(c) && noPer(c.dataLoja || R.ancoraVisita(c) || c.criadoEm));
   const porLinha = [
     { k: "sim", rot: "🛋 Linha pronta", l: todosMkt.filter((c: any) => (c.tratativa || {}).linhaPronta === "sim") },
     { k: "nao", rot: "📐 Planejado", l: todosMkt.filter((c: any) => (c.tratativa || {}).linhaPronta === "nao") },

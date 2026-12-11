@@ -115,7 +115,7 @@ export default function Detalhe({ id }: { id: string }) {
             {!presale && R.acompAtivo(c) && <span className="badge b-critico" style={{ marginLeft: 6 }}>🚨 {c.tratativa.acomp.status === "pendente" ? "Supervisão chamada" : "Em acompanhamento"}</span>}
             {presale && c.venda && <span style={{ marginLeft: 6 }}><SeloVenda c={c} /></span>}
             {presale && R.semAnexo(c) && <span className="badge b-semanexo" style={{ marginLeft: 6 }}>⚠️ Sem anexo</span>}
-            {presale && <span style={{ marginLeft: 6 }}><LinhaPronta c={c} /></span>}
+            {presale && R.ehDireto(c) && <span style={{ marginLeft: 6 }}><LinhaPronta c={c} /></span>}
             {presale ? (R.clienteCriticoInatividade(c) ? <span className="badge b-critico" style={{ marginLeft: 6 }}>🔴 Crítico — sem atualização</span> : null)
               : (prio === "critico" ? <span className="badge b-critico" style={{ marginLeft: 6 }}>🔴 Crítico</span> : prio === "atrasado" ? <span className="badge b-urgente" style={{ marginLeft: 6 }}>⏰ Atrasado</span> : prio === "urgente" ? <span className="badge b-urgente" style={{ marginLeft: 6 }}>⚠ Urgente</span> : null)}
           </div>
