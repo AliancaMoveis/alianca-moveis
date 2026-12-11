@@ -6,8 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
 
-type Agente = { id: string; nome: string; emoji: string; papel: string; missao: string; status: string; ultima_acao: string | null; ultima_em: string | null };
-type Tarefa = { id: number; agente_id: string; titulo: string; pedido: string; resultado: string | null; status: string; precisa_aprovacao: boolean; origem: string; pai_id: number | null; plataforma: string | null; obs_decisao: string | null; decidido_por_nome: string | null; criado_em: string; atualizado_em: string };
+export type Agente = { id: string; nome: string; emoji: string; papel: string; missao: string; status: string; ultima_acao: string | null; ultima_em: string | null };
+export type Tarefa = { id: number; agente_id: string; titulo: string; pedido: string; resultado: string | null; status: string; precisa_aprovacao: boolean; origem: string; pai_id: number | null; plataforma: string | null; obs_decisao: string | null; decidido_por_nome: string | null; criado_em: string; atualizado_em: string; depende_de?: number[] };
 type Msg = { id: number; agente_id: string; papel: "user" | "assistant"; texto: string; usuario_nome: string | null; criado_em: string };
 
 const STATUS: Record<string, [string, string]> = {
@@ -15,10 +15,10 @@ const STATUS: Record<string, [string, string]> = {
   aguardando_aprovacao: ["Aguardando o Lucas", "#d98a00"], aprovada: ["Aprovada", "#1f9d6b"], rejeitada: ["Rejeitada", "#c0392b"],
   concluida: ["Concluída", "#1f9d6b"], erro: ["Erro", "#c0392b"],
 };
-const quando = (v: string | null) => { if (!v) return "—"; const d = new Date(v); const h = new Date(); const mesmoDia = d.toDateString() === h.toDateString();
+export const quando = (v: string | null) => { if (!v) return "—"; const d = new Date(v); const h = new Date(); const mesmoDia = d.toDateString() === h.toDateString();
   return mesmoDia ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); };
 
-async function api(body: any) {
+export async function api(body: any) {
   const { data } = await sb.auth.getSession();
   const r = await fetch("/api/orquestrador", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session?.access_token || "") }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
@@ -26,7 +26,7 @@ async function api(body: any) {
   return j;
 }
 
-function Pill({ s }: { s: string }) { const [t, c] = STATUS[s] || [s, "#8b94a3"]; return <span className="oq-pill" style={{ color: c, borderColor: c }}>{t}</span>; }
+export function Pill({ s }: { s: string }) { const [t, c] = STATUS[s] || [s, "#8b94a3"]; return <span className="oq-pill" style={{ color: c, borderColor: c }}>{t}</span>; }
 
 export default function Orquestrador() {
   const { toast } = useApp() as any;
@@ -155,7 +155,7 @@ export default function Orquestrador() {
   </div>;
 }
 
-function CartaoTarefa({ t, ag, aberta, abrir, decidir }: { t: Tarefa; ag?: Agente; aberta: boolean; abrir: () => void; decidir: (id: number, d: string, obs?: string) => void }) {
+export function CartaoTarefa({ t, ag, aberta, abrir, decidir }: { t: Tarefa; ag?: Agente; aberta: boolean; abrir: () => void; decidir: (id: number, d: string, obs?: string) => void }) {
   const [obs, setObs] = useState("");
   const copiar = () => { try { navigator.clipboard.writeText(t.resultado || ""); } catch { /* */ } };
   return <div className={"oq-t" + (aberta ? " ab" : "")}>
@@ -181,7 +181,7 @@ function CartaoTarefa({ t, ag, aberta, abrir, decidir }: { t: Tarefa; ag?: Agent
   </div>;
 }
 
-function Conversa({ agente, aoFim }: { agente: Agente; aoFim: () => void }) {
+export function Conversa({ agente, aoFim }: { agente: Agente; aoFim: () => void }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [texto, setTexto] = useState("");
   const [pensando, setPensando] = useState(false);
