@@ -29,7 +29,19 @@ const horasDesde = (iso: string) => (Date.now() - new Date(iso).getTime()) / 36e
 const espera = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 60 ? m + " min" : m < 1440 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : Math.floor(m / 1440) + " d"; };
 
 let bip: AudioContext | null = null;
-function tocar() { try { if (!somLigado()) return; bip = bip || new (window as any).AudioContext(); const o = bip!.createOscillator(), g = bip!.createGain(); o.frequency.value = 740; g.gain.value = 0.05; o.connect(g); g.connect(bip!.destination); o.start(); o.stop(bip!.currentTime + 0.15); } catch { /* sem som */ } }
+function tocar() { // "gotinha" suave (duas notas curtas e macias); só toca com a tela do chat aberta
+  try {
+    if (!somLigado()) return;
+    bip = bip || new (window as any).AudioContext();
+    const c = bip!, t0 = c.currentTime;
+    [[659, 0], [880, 0.11]].forEach(([f, d]) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.06, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.28);
+      o.connect(g); g.connect(c.destination); o.start(t0 + d); o.stop(t0 + d + 0.3);
+    });
+  } catch { /* sem som */ }
+}
 
 async function enviarPeloChat(corpo: any, funcao = "chat-leads-enviar") {
   const { data } = await sb.auth.getSession();
@@ -233,7 +245,7 @@ export function LeadChat() {
         const c = p.new, antes = convRef.current.find(x => x.id === c.id);
         const nova = c.ultima_dir === "in" && c.estado !== "encerrada" && (!antes || +new Date(c.ultima_em) > +new Date(antes.ultima_em || 0)) && c.id !== selRef.current;
         setConvs(prev => { const i = prev.findIndex(x => x.id === c.id); const o = i >= 0 ? prev.map(x => x.id === c.id ? { ...x, ...c } : x) : [c, ...prev]; return o.sort((a, b) => String(b.ultima_em || "").localeCompare(String(a.ultima_em || ""))); });
-        if (nova && (c.atendente_id === eu || !c.atendente_id)) tocar();
+        if (nova && c.atendente_id === eu) tocar(); // só nas conversas da própria pessoa
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "lc_mensagem" }, (p: any) => {
         const m = p.new; if (!m || m.conversa_id !== selRef.current) return;
