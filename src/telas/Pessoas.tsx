@@ -126,8 +126,10 @@ export function Carteira() {
 export function Clientes() {
   const { R, st, abrirDetalhe } = useApp();
   const [filtro, setFiltro] = useState("todos");
-  const [q, setQ] = useState(""); const [de, setDe] = useState(mesAtual().de); const [ate, setAte] = useState(mesAtual().ate);
-  // período (padrão: mês atual) pela data da venda / loja / visita / cadastro
+  // começa em "todo o período": aqui a tela serve para procurar cliente, e com o mês atual
+  // ligado o cliente antigo não aparecia na busca e parecia que não existia.
+  const [q, setQ] = useState(""); const [de, setDe] = useState(""); const [ate, setAte] = useState("");
+  // período (padrão: todo o período) pela data da venda / loja / visita / cadastro
   const [orig, setOrig] = useState<"" | "marketing" | "externo">("");
   // filtros: vendedor, consultor e período rápido (para achar tudo de uma pessoa sem rolar a lista)
   const [fVend, setFVend] = useState(""); const [fCons, setFCons] = useState("");
