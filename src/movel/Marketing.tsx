@@ -171,12 +171,12 @@ export function MktNovo({ pronto }: { pronto: (id: string) => void }) {
     if (!f.produto.trim()) { toast("Informe o ambiente de interesse"); return; }
     if (direto && !f.dataVisita) { toast("Informe a data e o horário na loja"); return; }
     if (direto && !querProj) { toast("Informe se o cliente quer projeto pronto"); return; }
-    if (!linha) { toast("Informe se o cliente procura linha pronta ou planejado"); return; }
+    if (direto && !linha) { toast("Informe se o cliente procura linha pronta ou planejado"); return; }
     setEnv(true);
     try {
       const id = await A.criarChamado({ tipo, cliente: f.cliente.trim(), telefone: f.telefone, produto: f.produto.trim(), motivo: f.motivo.trim(), email: f.email,
         dataVisita: f.dataVisita, endereco: direto ? "" : f.endereco, consultorId: "", clienteDoc: "", pedido: "", dataVenda: "", pedidoFabrica: "", fabrica: "", prazoTatico: "", slaManual: "",
-        vinculadoA: dups.length ? dups[0].id : null, litoral: !direto && litoral, querProjeto: direto ? querProj : "", linhaPronta: linha, responsavelId: resp });
+        vinculadoA: dups.length ? dups[0].id : null, litoral: !direto && litoral, querProjeto: direto ? querProj : "", linhaPronta: direto ? linha : "", responsavelId: resp });
       setLitoral(false); setQuerProj(""); setResp(""); setLinha("");
       const fotos = anexos.filter(a => a.tipo === "img");
       const itens: any[] = fotos.length ? await enviarFotos(id, fotos.map(a => ({ nome: a.nome, blob: a.blob! }))) : [];
@@ -198,12 +198,12 @@ export function MktNovo({ pronto }: { pronto: (id: string) => void }) {
       {tCons && <button className={tipo === tCons[0] ? "on" : ""} onClick={() => setTipo(tCons[0])}>📍 Visita do consultor</button>}
       {tDireto && <button className={tipo === tDireto[0] ? "on" : ""} onClick={() => setTipo(tDireto[0])}>🏬 Direto na loja</button>}
     </div>
-    <div className="mv-sec">O cliente procura o quê? *</div>
+    {direto && <><div className="mv-sec">O cliente procura o quê? *</div>
     <div className="mv-area">
       <button className={linha === "sim" ? "on" : ""} onClick={() => setLinha("sim")}>🛋 Linha pronta</button>
       <button className={linha === "nao" ? "on" : ""} onClick={() => setLinha("nao")}>📐 Planejado</button>
     </div>
-    <div className="mv-dica" style={{ marginTop: 0 }}>Serve para medir o retorno das campanhas de linha pronta. Não é a mesma pergunta do projeto pronto mais abaixo.</div>
+    <div className="mv-dica" style={{ marginTop: 0 }}>Serve para medir o retorno das campanhas de linha pronta. Só vale para agendamento na loja — visita de consultor é sempre projetado. Não é a mesma pergunta do projeto pronto mais abaixo.</div></>}
     {!direto && <button type="button" className={"mv-litoral" + (litoral ? " on" : "")} onClick={() => setLitoral(!litoral)}>🏖 {litoral ? "É LITORAL — a Supervisão vai aprovar" : "É litoral? Toque aqui"}</button>}
     {direto && <><div className="mv-sec">Cliente quer projeto pronto? *</div>
       <div className="mv-area"><button className={querProj === "sim" ? "on" : ""} onClick={() => setQuerProj("sim")}>📐 Sim, quer projeto</button><button className={querProj === "nao" ? "on" : ""} onClick={() => setQuerProj("nao")}>Não</button></div>
