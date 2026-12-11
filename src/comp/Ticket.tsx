@@ -51,6 +51,7 @@ export function Ticket({ c, resposta }: { c: any; resposta?: boolean }) {
     <SeloLitoral c={c} />{" "}
     {R.semAnexo(c) && <><span className="badge b-semanexo">⚠️ Sem anexo</span>{" "}</>}
     {t.querProjeto === "sim" && <><span className="marca-loja sim">📐 Quer projeto</span>{" "}</>}
+    {t.linhaPronta === "sim" && <><span className="marca-loja">🛋 Linha pronta</span>{" "}</>}
     {c.tipo === "medidas" ? <><span className="badge" style={{ background: R.etapaMedida(c) === "agendada" ? "var(--warn)" : R.etapaMedida(c) === "liberada" ? "var(--st-concluida)" : "var(--primary)", color: "#fff" }}>📐 {ETAPA_MEDIDA[R.etapaMedida(c)]}{c.medidorId && R.etapaMedida(c) === "agendada" ? " · " + R.nomeUser(c.medidorId) : ""}</span>{" "}</> : null}
     {R.acompAtivo(c) ? <><span className="badge b-critico">🚨 {c.tratativa.acomp.status === "pendente" ? "Supervisão chamada" : "Em acompanhamento"}</span>{" "}</> : null}
     {R.parecerCobrado(c) ? <><span className="badge b-critico">Parecer cobrado</span>{" "}</> : R.semParecer(c) ? <><span className="badge b-urgente">Sem parecer</span>{" "}</> : null}

@@ -238,6 +238,8 @@ export const A = {
   mtAvulsoCriar: (p: any) => rpc<{ id: number; req: number }>("mt_avulso_criar", { p }),
   mtAvulsoLista: (chamado: string | null) => rpc<any[]>("mt_avulso_lista", { p_chamado: chamado }),
   /* Cupons do Exact a conferir: o relatório de vendas de cupom cruzado com o que subiu para o checklist */
+  /** linha pronta x planejado — corrige a marcação feita no cadastro (vai para o histórico) */
+  mktLinhaPronta: (id: string, valor: string) => rpc<any>("mkt_linha_pronta", { p_id: id, p_valor: valor }),
   ckCuponsLista: (de: string, ate: string, mostrar = "faltando") => rpc<any[]>("ck_cupons_lista", { p_de: de, p_ate: ate, p_mostrar: mostrar }),
   ckCuponsAtualizar: (de: string, ate: string) => rpc<any>("ck_cupons_atualizar", { p_de: de, p_ate: ate }),
   ckCuponsResultado: (req: number) => rpc<any>("ck_cupons_resultado", { p_req: req }),

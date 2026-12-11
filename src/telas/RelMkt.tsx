@@ -27,6 +27,15 @@ export default function RelMkt({ de, ate }: { de: string; ate: string }) {
       abertos: l.filter((c: any) => !statusFinalCliente.includes(R.statusClienteDe(c)) && !c.venda).length };
   }).filter((x: any) => x.f.total).sort((a: any, b: any) => b.f.vendas - a.f.vendas);
   const V = (n: number) => veValor ? fmtMoeda(n) : "—";
+  // Linha pronta x planejado — é o que mede o retorno das campanhas de linha pronta. Pega todo
+  // cliente do marketing com âncora no período, venha de consultor ou do agendamento direto;
+  // antes de 11/12/2026 ninguém marcava, por isso a coluna "não informado".
+  const todosMkt = mkt.filter((c: any) => noPer(c.dataLoja || R.ancoraVisita(c) || c.criadoEm));
+  const porLinha = [
+    { k: "sim", rot: "🛋 Linha pronta", l: todosMkt.filter((c: any) => (c.tratativa || {}).linhaPronta === "sim") },
+    { k: "nao", rot: "📐 Planejado", l: todosMkt.filter((c: any) => (c.tratativa || {}).linhaPronta === "nao") },
+    { k: "", rot: "— não informado", l: todosMkt.filter((c: any) => !(c.tratativa || {}).linhaPronta) },
+  ].map((x) => ({ ...x, f: R.funil(x.l) })).filter((x) => x.f.total);
   return (
     <>
       <div className="sec-label" style={{ margin: "4px 0 8px" }}>Visitas dos consultores externos <span className="hint" style={{ textTransform: "none", letterSpacing: 0 }}>· clientes com visita no período</span></div>
@@ -40,6 +49,11 @@ export default function RelMkt({ de, ate }: { de: string; ate: string }) {
         <Kpi n={pc(F.pLojaVenda)} l="Loja → venda (vendas ÷ vieram)" />
         {veValor && <><Kpi n={V(F.valor)} l="Valor vendido" /><Kpi n={V(F.comissao)} l={`Comissão dos consultores (${R.cfg().comissaoPct}%, efetivadas)`} /></>}
       </div>
+      <div className="panel" style={{ marginBottom: 16 }}><h3>Linha pronta x planejado <span className="hint" style={{ textTransform: "none", letterSpacing: 0 }}>· o que o cliente procurava quando foi cadastrado</span></h3>
+        {porLinha.length ? <div style={{ overflowX: "auto" }}><table className="dl-tab"><thead><tr><th>Procura</th><th>Clientes</th><th>Vieram à loja</th><th>Vendas</th><th>% loja→venda</th>{veValor && <><th>Valor vendido</th><th>Ticket médio</th></>}</tr></thead>
+          <tbody>{porLinha.map((x: any) => <tr key={x.k || "nd"}><td><b>{x.rot}</b></td><td>{x.f.total}</td><td>{x.f.vieram}</td><td style={{ fontWeight: 700, color: "var(--st-concluida)" }}>{x.f.vendas}</td><td>{pc(x.f.pLojaVenda)}</td>{veValor && <><td>{V(x.f.valor)}</td><td>{x.f.vendas ? V(Math.round(x.f.valor / x.f.vendas)) : "—"}</td></>}</tr>)}</tbody></table></div>
+          : <p className="hint">Nenhum cliente do marketing no período.</p>}
+        <p className="hint" style={{ marginTop: 8 }}>A marcação começou em 11/12/2026 — clientes cadastrados antes disso aparecem como não informado. Dá para corrigir a procura na ficha do cliente.</p></div>
       <div className="panel" style={{ marginBottom: 16 }}><h3>Por consultor</h3>
         {cons.length ? <div style={{ overflowX: "auto" }}><table className="dl-tab"><thead><tr><th>Consultor</th><th>Encaminhadas</th><th>Realizadas</th><th>A realizar</th><th>Agend. loja</th><th>Vieram</th><th>Não vieram</th><th>Vendas</th><th>% presença</th><th>% visita→venda</th><th>% loja→venda</th>{veValor && <><th>Valor vendido</th><th>Comissão</th></>}</tr></thead>
           <tbody>{cons.map(({ u, f }: any) => <tr key={u.id}><td><b>{u.nome}</b></td><td>{f.total}</td><td>{f.realizadas}</td><td>{f.pendentes}</td><td>{f.agendadas}</td><td>{f.vieram}</td><td>{f.faltaram}</td><td style={{ fontWeight: 700, color: "var(--st-concluida)" }}>{f.vendas}{f.aConfirmar ? <small style={{ color: "var(--warn)", fontWeight: 400 }}> (+{f.aConfirmar} a conf.)</small> : null}</td><td>{pc(f.pPresenca)}</td><td>{pc(f.pVisitaVenda)}</td><td>{pc(f.pLojaVenda)}</td>{veValor && <><td>{V(f.valor)}</td><td>{V(f.comissao)}</td></>}</tr>)}</tbody></table></div>

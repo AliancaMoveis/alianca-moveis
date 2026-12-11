@@ -58,6 +58,23 @@ function FinalizarMedida({ c, med, obs }: { c: any; med: string; obs: string }) 
   </div>;
 }
 
+/** Linha pronta x planejado. É o que separa o retorno das campanhas de linha pronta do resto;
+ *  quem cadastra erra às vezes, então dá para corrigir aqui — a troca vai para o histórico. */
+function LinhaPronta({ c }: { c: any }) {
+  const { R, executar: ex } = useApp() as any;
+  const v = c.tratativa?.linhaPronta || "";
+  const pode = R.ehGestao() || R.mySetores().some((x: string) => ["marketing_supervisao", "marketing_operadora", "suporte_consultores"].includes(x))
+    || c.cadastradoPorId === R.currentUserId || c.responsavelMkt === R.currentUserId;
+  if (!pode) return v ? <span className="marca-loja">{v === "sim" ? "🛋 Linha pronta" : "📐 Planejado"}</span> : null;
+  return <select value={v} title="Linha pronta ou planejado — usado para medir as campanhas"
+    style={{ fontSize: 12, padding: "2px 4px" }}
+    onChange={e => ex(() => A.mktLinhaPronta(c.id, e.target.value), "Procura atualizada")}>
+    <option value="">procura não informada</option>
+    <option value="sim">🛋 Linha pronta</option>
+    <option value="nao">📐 Planejado</option>
+  </select>;
+}
+
 export default function Detalhe({ id }: { id: string }) {
   const app = useApp();
   const { R, st, fecharDetalhe, focoDetalhe, abrirDetalhe } = app;
@@ -98,6 +115,7 @@ export default function Detalhe({ id }: { id: string }) {
             {!presale && R.acompAtivo(c) && <span className="badge b-critico" style={{ marginLeft: 6 }}>🚨 {c.tratativa.acomp.status === "pendente" ? "Supervisão chamada" : "Em acompanhamento"}</span>}
             {presale && c.venda && <span style={{ marginLeft: 6 }}><SeloVenda c={c} /></span>}
             {presale && R.semAnexo(c) && <span className="badge b-semanexo" style={{ marginLeft: 6 }}>⚠️ Sem anexo</span>}
+            {presale && <span style={{ marginLeft: 6 }}><LinhaPronta c={c} /></span>}
             {presale ? (R.clienteCriticoInatividade(c) ? <span className="badge b-critico" style={{ marginLeft: 6 }}>🔴 Crítico — sem atualização</span> : null)
               : (prio === "critico" ? <span className="badge b-critico" style={{ marginLeft: 6 }}>🔴 Crítico</span> : prio === "atrasado" ? <span className="badge b-urgente" style={{ marginLeft: 6 }}>⏰ Atrasado</span> : prio === "urgente" ? <span className="badge b-urgente" style={{ marginLeft: 6 }}>⚠ Urgente</span> : null)}
           </div>

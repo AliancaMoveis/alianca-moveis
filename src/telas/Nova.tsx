@@ -172,6 +172,7 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
     if (acionar && !finalizar && (motivoSup.trim() || f.motivo || "").trim().length < 5) { toast("Escreva por que a supervisão precisa acompanhar"); return; }
     if (!f.cliente.trim()) { toast("Informe o nome do cliente"); return; }
     if (presale && direto && !f.querProjeto) { toast("Informe se o cliente quer projeto pronto"); return; }
+    if (presale && !f.linhaPronta) { toast("Informe se o cliente procura linha pronta ou planejado"); return; }
     if (!ehMkt && !pvMont && soDigitos(f.clienteDoc).length < 11) { toast("Informe o CPF/CNPJ do cliente"); (document.querySelector('input[name="clienteDoc"]') as HTMLInputElement | null)?.focus(); return; }
     if (telefonesInvalidos(f.telefone).length) { toast("Telefone incompleto: " + telefonesInvalidos(f.telefone)[0] + " — informe com DDD (um número por linha)"); return; }
     if (!pvMont && String(f.telefone || "").replace(/\D/g, "").length < 10) { toast("Informe o telefone do cliente com DDD"); (document.querySelector('input[name="telefone"]') as HTMLInputElement | null)?.focus(); return; }
@@ -348,6 +349,9 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
               {presale && !direto && <div className="field full"><button type="button" className={"btn-litoral" + (f.litoral ? " on" : "")} onClick={() => setF((x: any) => ({ ...x, litoral: !x.litoral }))}>🏖 {f.litoral ? "É LITORAL — a Supervisão Marketing vai aprovar (toque para desmarcar)" : "É litoral? Clique aqui"}</button></div>}
               {presale && !(R.mySetores().includes("consultor_externo") && !R.ehGestao() && !R.temMarketing()) && <SelRespMkt valor={f.responsavelId || ""} mudar={v => setF((x: any) => ({ ...x, responsavelId: v }))} />}
               {presale && direto && <div className="field"><label>Cliente quer projeto pronto? <span className="req-star">*</span></label><select value={f.querProjeto || ""} onChange={e => setF((x: any) => ({ ...x, querProjeto: e.target.value }))}><option value="">Selecione…</option><option value="sim">Sim — vai para definir o vendedor</option><option value="nao">Não — fila automática da loja</option></select></div>}
+              {/* linha pronta x planejado: mede o retorno das campanhas de linha pronta. Pergunta
+                  diferente da de cima — aquela é sobre o atendimento, esta é sobre o produto. */}
+              {presale && <div className="field"><label>O cliente procura o quê? <span className="req-star">*</span></label><select value={f.linhaPronta || ""} onChange={e => setF((x: any) => ({ ...x, linhaPronta: e.target.value }))}><option value="">Selecione…</option><option value="sim">🛋 Linha pronta</option><option value="nao">📐 Planejado</option></select></div>}
               {!direto && (R.ehGestao() || R.temMarketing()) && <div className="field" id="fieldConsultor"><label>Consultor designado <span className="hint">(se já souber)</span></label>
                 <select name="consultorId" value={f.consultorId} onChange={set("consultorId")}><option value="">Selecione…</option>{R.consultores().map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></div>}
               <div className="field"><label id="lblDataAgendamento">{direto ? <>Data/horário na loja <span className="hint">(cliente já vem direto)</span></> : <>Data/horário da visita <span className="hint">(se já souber)</span></>}</label>
