@@ -32,6 +32,7 @@ export function ConexoesPlataformas() {
   return <div className="oq-con">
     <span className={m.ok ? "bom" : "ruim"}>Ⓜ Meta: {m.ok ? `${m.conta?.nome || "conta"}${m.conta?.ativa ? "" : " (conta inativa)"} · ${(m.paginas || []).map((p: any) => p.nome).join(", ") || "sem página"}${dias != null ? ` · token vence em ${dias} dia(s)` : m.token ? " · token sem vencimento" : ""}${m.token && !m.token.permissoes?.includes("ads_management") ? " · ⚠ sem permissão ads_management" : ""}` : m.configurado ? "erro — " + m.erro : "não configurado"}</span>
     <span className={g.ok ? "bom" : "ruim"}>Ⓖ Google: {g.ok ? `${g.conta?.nome || g.conta?.id}${g.conta?.gerente ? " (é conta gerente: use o ID da conta de anúncios)" : ""}` : g.configurado ? "erro — " + g.erro : "não configurado"}</span>
+    {!g.ok && <button className="btn primary" onClick={async () => { try { const { data } = await sb.auth.getSession(); const r = await fetch("/api/google-oauth", { method: "POST", headers: { Authorization: "Bearer " + (data.session?.access_token || "") } }); const j = await r.json().catch(() => ({})); if (j.url) window.open(j.url, "_blank"); else alert(j.erro || "Não consegui abrir o Google."); } catch (e: any) { alert(e.message); } }}>Ⓖ Conectar Google</button>}
   </div>;
 }
 

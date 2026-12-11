@@ -7,6 +7,9 @@ import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
 import { api, quando, Conversa, CartaoTarefa, type Agente, type Tarefa } from "./Orquestrador";
 import Campanhas, { useTestes } from "../comp/Campanhas";
+import Orientacoes from "../comp/Orientacoes";
+import Renderizador from "../comp/Renderizador";
+import { useUrls, CartaoArquivo } from "./Galeria";
 
 // posições no mapa (viewBox 1100 x 440)
 const POS: Record<string, [number, number]> = {
@@ -34,6 +37,16 @@ function proximoCiclo(agora: Date) {
   return null;
 }
 
+// peças criadas pela IA esperando o OK (dentro da gaveta "Suas decisões")
+function GaleriaAprovar() {
+  const [l, setL] = useState<any[]>([]);
+  const ler = () => sb.from("orq_arquivos").select("*").eq("origem", "ia").eq("status", "pronto").order("id", { ascending: false }).limit(20).then(({ data }) => setL(data || []));
+  useEffect(() => { ler(); }, []);
+  const urls = useUrls(l.map(a => a.path));
+  if (!l.length) return null;
+  return <div className="oq-arqs">{l.map(a => <CartaoArquivo key={a.id} a={a} url={a.path ? urls[a.path] : undefined} aoMudar={ler} compacto />)}</div>;
+}
+
 export default function OrquestradorVisual() {
   const { toast } = useApp() as any;
   const [agentes, setAgentes] = useState<Agente[]>([]);
@@ -45,9 +58,18 @@ export default function OrquestradorVisual() {
   const [aberta, setAberta] = useState<number | null>(null);
   const [agora, setAgora] = useState(new Date());
   const [rodando, setRodando] = useState(false);
+  const [ordem, setOrdem] = useState(""); const [enviando, setEnviando] = useState(false); const [resposta, setResposta] = useState("");
+  async function darOrdem() {
+    const m = ordem.trim(); if (!m) return; setEnviando(true); setResposta("");
+    try { const r = await api({ acao: "chat", agente: "diretor", mensagem: m }); setResposta(r.texto || "Ordem recebida."); setOrdem(""); carregar(); }
+    catch (e: any) { setResposta("⚠ " + e.message); }
+    setEnviando(false);
+  }
   const { testes } = useTestes();
   const [gerados, setGerados] = useState<any[]>([]);
-  useEffect(() => { const ler = () => sb.from("orq_arquivos").select("id,tipo,status,agente_id,tarefa_id,nome").eq("origem", "ia").order("id", { ascending: false }).limit(30).then(({ data }) => setGerados(data || [])); ler(); const iv = setInterval(ler, 15000); return () => clearInterval(iv); }, []);
+  const lerGerados = () => sb.from("orq_arquivos").select("id,tipo,status,agente_id,tarefa_id,nome,path").eq("origem", "ia").order("id", { ascending: false }).limit(40).then(({ data }) => setGerados(data || []));
+  useEffect(() => { lerGerados(); const iv = setInterval(lerGerados, 12000); return () => clearInterval(iv); }, []);
+  const urlsG = useUrls(gerados.filter(g => g.tipo === "imagem" && g.status !== "gerando").map(g => g.path));
 
   async function carregar() {
     const [a, t, c, cy] = await Promise.all([
@@ -183,6 +205,35 @@ export default function OrquestradorVisual() {
       <button className="sala-btn" disabled={rodando} onClick={rodar}>{rodando ? "◌ PROCESSANDO…" : "▶ RODAR AGORA"}</button>
     </div>
 
+    <Renderizador aoTerminar={() => { lerGerados(); carregar(); }} />
+    <div className="sala-ordem">
+      <div className="sala-sec">DÊ UMA ORDEM PARA O DIRETOR</div>
+      <div className="sl-ord"><span className="sl-ordav">🧭</span>
+        <textarea rows={2} value={ordem} placeholder="Ex.: Quero 3 artes de cozinha planejada para stories com a condição de Natal, e veja se alguma campanha está cara demais." onChange={e => setOrdem(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); darOrdem(); } }} />
+        <button className="sala-btn" disabled={enviando || !ordem.trim()} onClick={darOrdem}>{enviando ? "◌ O DIRETOR ESTÁ PLANEJANDO…" : "➤ ENVIAR ORDEM"}</button></div>
+      {resposta && <div className="sl-resp"><b>🧭 Diretor:</b> {resposta}<button onClick={() => setResposta("")}>✕</button></div>}
+      <div className="sl-passos">{[
+        ["1", "Você dá a ordem", "aqui em cima", 0],
+        ["2", "Diretor distribui", "cria as tarefas e as dependências", passos.prontas.length + passos.bloq.length],
+        ["3", "Equipe cria", "análise, plano, textos, artes", passos.exec.length],
+        ["4", "Revisor confere", "texto e imagens", tarefas.filter(t => t.status === "revisao").length],
+        ["5", "Você aprova", "no painel abaixo", aguardando.length + gerados.filter(g => g.status === "pronto").length],
+        ["6", "Publica e testa", "Meta pausado → verba de teste", testes.filter(t => t.status === "rodando").length],
+      ].map(([n, t, d, q]) => <div key={n as string} className={"sl-passo-e" + ((q as number) > 0 ? " on" : "")}><i>{n}</i><b>{t}</b><small>{d}</small>{(q as number) > 0 && <em>{q}</em>}</div>)}</div>
+    </div>
+
+    <div className="sala-aprov">
+      <div className="sala-sec">PARA VOCÊ APROVAR</div>
+      <div className="sl-ap">
+        {aguardando.map(t => <button key={t.id} className="sl-apc" onClick={() => setSel("aprovacao")}><span>{ag(t.agente_id)?.emoji} #{t.id}</span><b>{t.titulo}</b><small>{ag(t.agente_id)?.nome.split(" (")[0]} · revisado</small></button>)}
+        {gerados.filter(g => g.status === "pronto" && g.tipo === "imagem").slice(0, 12).map(g => <button key={"g" + g.id} className="sl-apc img" onClick={() => setSel("aprovacao")}>{g.path && urlsG[g.path] ? <img src={urlsG[g.path]} alt="" /> : <span>🖼️</span>}<small>arte #{g.id}{g.tarefa_id ? " · tarefa #" + g.tarefa_id : ""}</small></button>)}
+        {gerados.filter(g => g.status === "gerando").map(g => <div key={"x" + g.id} className="sl-apc ger"><span className="gl-spin" /><small>criando arte #{g.id}</small></div>)}
+        {!aguardando.length && !gerados.some(g => g.status === "pronto" || g.status === "gerando") && <div className="sl-vz">Nada esperando você. Dê uma ordem ao Diretor acima.</div>}
+      </div>
+    </div>
+
+    <Orientacoes escuro max={6} />
+
     <div className="sala-mapa">
       <svg viewBox="0 0 1100 450" preserveAspectRatio="xMidYMid meet">
         <defs>
@@ -268,6 +319,7 @@ export default function OrquestradorVisual() {
       </> : sel === "aprovacao" || sel === "lucas" ? <>
         <div className="sl-gh"><span className="sl-tav g">🛂</span><div><b>Suas decisões</b><small>Peças revisadas e programações esperando o seu OK. Nada vai para o Meta/Google sem você.</small></div></div>
         <div className="sl-gt">
+          <GaleriaAprovar />
           {[...aguardando, ...aprovadasMidia].map(t => <CartaoTarefa key={t.id} t={t} ag={ag(t.agente_id)} aberta={aberta === t.id} abrir={() => setAberta(aberta === t.id ? null : t.id)} decidir={decidir} aoFim={carregar} />)}
           {!aguardando.length && !aprovadasMidia.length && <div className="sl-vz">Nada esperando você agora.</div>}
         </div>

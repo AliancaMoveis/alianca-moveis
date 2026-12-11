@@ -6,7 +6,7 @@
 // Só quem vê anúncios (Lucas, Gestão, proprietário) — conferido no banco (orq_estado / _ve_anuncios).
 
 import { baixarBase64 } from "./_midia.js";
-import { iniciarTeste, pararTeste } from "./_testes.js";
+import { iniciarTeste, pararTeste, campanhaStatus, campanhaOrcamento } from "./_testes.js";
 
 export const config = { maxDuration: 120 };
 
@@ -41,10 +41,19 @@ async function meta(path: string, params: Record<string, string> = {}, escrever 
   return j;
 }
 
+async function refreshGoogle() {
+  // o botão "Conectar Google" grava o token certo no banco; senão usa o do Vercel
+  try {
+    const r = await fetch(`${SUPA_URL}/rest/v1/rpc/orq_segredo_ler`, { method: "POST", headers: { apikey: SUPA_KEY, Authorization: "Bearer " + SUPA_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_seg: env("ORQ_SEGREDO"), p_chave: "google_refresh_token" }) });
+    const v = await r.json().catch(() => null); if (r.ok && typeof v === "string" && v) return v;
+  } catch { /* */ }
+  return env("GOOGLE_REFRESH_TOKEN");
+}
 async function googleToken() {
+  const rt = await refreshGoogle();
   const r = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), refresh_token: env("GOOGLE_REFRESH_TOKEN"), grant_type: "refresh_token" }),
+    body: new URLSearchParams({ client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), refresh_token: rt, grant_type: "refresh_token" }),
   });
   const j: any = await r.json().catch(() => ({}));
   if (!r.ok || !j.access_token) throw new Error("Google recusou o login: " + (j.error_description || j.error || r.status));
@@ -65,7 +74,7 @@ async function googleBusca(gaql: string) {
 }
 
 async function status() {
-  const out: any = { meta: { configurado: !!(env("META_ACCESS_TOKEN") && conta()) }, google: { configurado: !!(env("GOOGLE_ADS_DEVELOPER_TOKEN") && env("GOOGLE_REFRESH_TOKEN") && env("GOOGLE_ADS_CUSTOMER_ID")) } };
+  const out: any = { meta: { configurado: !!(env("META_ACCESS_TOKEN") && conta()) }, google: { configurado: !!(env("GOOGLE_ADS_DEVELOPER_TOKEN") && env("GOOGLE_CLIENT_ID") && env("GOOGLE_ADS_CUSTOMER_ID")) } };
   if (out.meta.configurado) {
     try {
       const [eu, ct, pg] = await Promise.all([
@@ -193,6 +202,13 @@ export default async function handler(req: any, res: any) {
       const r = await publicarMeta(b);
       if (b.tarefa_id) await rpcUser(token, "orq_tarefa_publicacao", { p_id: Number(b.tarefa_id), p_pub: { plataforma: "meta", ...r } }).catch(() => {});
       return res.status(r.ok ? 200 : 502).json(r);
+    }
+    if (acao === "campanha_status" || acao === "campanha_orcamento") {
+      if (rotina) return res.status(403).json({ erro: "Só com o login do Lucas." });
+      const id = String(b.campanha_id || ""); if (!/^\d+$/.test(id)) return res.status(400).json({ erro: "Campanha inválida." });
+      const r = acao === "campanha_status" ? await campanhaStatus(id, b.status === "ACTIVE" ? "ACTIVE" : "PAUSED") : await campanhaOrcamento(id, Number(b.valor));
+      if (b.recomendacao_id) await rpcUser(token, "orq_recomendacao_decidir", { p_id: Number(b.recomendacao_id), p_status: "feita", p_resposta: acao === "campanha_status" ? `Campanha ${r.status === "ACTIVE" ? "ligada" : "pausada"}` : `Orçamento ${(r as any).de} → ${(r as any).para}` }).catch(() => {});
+      return res.status(200).json(r);
     }
     if (acao === "teste_iniciar" || acao === "teste_pausar") {
       if (rotina) return res.status(403).json({ erro: "Só com o login do Lucas." });

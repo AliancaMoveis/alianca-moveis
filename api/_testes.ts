@@ -80,3 +80,32 @@ export async function pilotoTestes(c: CtxM) {
   }
   return log;
 }
+
+// ---------- campanhas (para os agentes recomendarem e para os botões de pausar/ligar) ----------
+export async function campanhasMeta() {
+  const act = String(process.env.META_AD_ACCOUNT_ID || "").replace(/^act_/, "");
+  const [cs, s7] = await Promise.all([
+    meta(`act_${act}/campaigns`, { fields: "id,name,effective_status,daily_budget", limit: "100", filtering: JSON.stringify([{ field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED"] }]) }),
+    meta(`act_${act}/insights`, { level: "campaign", fields: "campaign_id,spend,actions,ctr", date_preset: "last_7d", limit: "200" }),
+  ]);
+  const ix: Record<string, any> = {}; (s7.data || []).forEach((x: any) => { ix[x.campaign_id] = x; });
+  return (cs.data || []).map((c: any) => { const i = ix[c.id] || {}; const g = Number(i.spend || 0), cv = conversas(i.actions);
+    return { id: c.id, nome: c.name, status: c.effective_status, orcamento_dia: c.daily_budget ? Number(c.daily_budget) / 100 : null, gasto_7d: g, conversas_7d: cv, custo_conversa_7d: cv ? Math.round((g / cv) * 100) / 100 : null, ctr_7d: i.ctr ? Number(i.ctr) : null }; });
+}
+async function daConta(id: string) {
+  const info = await meta(id, { fields: "id,name,account_id,effective_status,daily_budget" });
+  if (String(info.account_id) !== String(process.env.META_AD_ACCOUNT_ID || "").replace(/^act_/, "")) throw new Error("Essa campanha não é da conta da Aliança.");
+  return info;
+}
+export async function campanhaStatus(id: string, status: "ACTIVE" | "PAUSED") {
+  const info = await daConta(id);
+  await meta(id, { status }, true);
+  return { ok: true, nome: info.name, status };
+}
+export async function campanhaOrcamento(id: string, valor: number) {
+  const info = await daConta(id);
+  if (!info.daily_budget) throw new Error("Essa campanha não tem orçamento na campanha (o orçamento está nos conjuntos). Ajuste no Gerenciador.");
+  if (!(valor >= 6 && valor <= 20000)) throw new Error("Orçamento diário entre R$ 6 e R$ 20.000.");
+  await meta(id, { daily_budget: String(Math.round(valor * 100)) }, true);
+  return { ok: true, nome: info.name, de: Number(info.daily_budget) / 100, para: valor };
+}

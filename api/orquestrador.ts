@@ -16,7 +16,9 @@ const MODELO = process.env.ORQ_MODELO || "claude-sonnet-5-5";
 const LIMITE_MS = 280_000; // a função pode rodar até 300s no Vercel
 
 import { gerarImagem, gerarNarracao, gerarVideo, runwayOk, verificar, assinar } from "./_midia.js";
-import { pilotoTestes } from "./_testes.js";
+import { pilotoTestes, campanhasMeta } from "./_testes.js";
+import { comporArte } from "./_arte.js";
+const comRunway = () => runwayOk() && process.env.ORQ_RUNWAY === "1";
 
 type Ctx = { token: string; seg: string | null; ini: number; tarefa?: number | null };
 
@@ -102,8 +104,11 @@ const T_DIRETRIZ = { name: "salvar_diretriz", description: "Grava uma diretriz P
 
 const T_GALERIA = { name: "ver_galeria", description: "Galeria da Aliança: logos, arquivos enviados (fotos reais de produto/ambiente), peças geradas (imagem, vídeo, narração) com id, status e tarefa, e as pessoas com voz autorizada para narração.",
   input_schema: { type: "object", properties: { pasta: { type: "string", enum: ["logos", "arquivos", "gerados"] } }, required: [] } };
-const T_IMG = { name: "gerar_imagem", description: "Gera DE VERDADE uma imagem de anúncio (Runway, gasta créditos). Prompt em inglês, detalhado (cena, luz, enquadramento, estilo fotográfico realista de móveis). Para mostrar produto real, passe em referencias o id da foto do produto da galeria (pasta arquivos) e cite-a no prompt como @ref1; para o logo use usar_logo=true e cite @logo. Gere no máximo 2 por tarefa. O resultado fica 'gerando' alguns minutos e cai na galeria.",
-  input_schema: { type: "object", properties: { prompt: { type: "string" }, formato: { type: "string", enum: ["feed", "stories", "quadrado", "paisagem"] }, usar_logo: { type: "boolean" }, referencias: { type: "array", items: { type: "number" } } }, required: ["prompt"] } };
+const T_IMG = { name: "gerar_imagem", description: "Cria DE VERDADE a arte do anúncio (o Claude monta o layout com a FOTO REAL do produto e o logo da galeria e o 360 transforma em imagem PNG). Em 'pedido' descreva em português: objetivo, título, linha de apoio, condição/selo (só se estiver nas diretrizes), chamada (ex.: Chame no WhatsApp), estilo e cores. Passe em referencias os ids das fotos reais da galeria (pasta arquivos). O logo entra sozinho. Até 2 artes por tarefa, formatos conforme o pedido.",
+  input_schema: { type: "object", properties: { pedido: { type: "string" }, formato: { type: "string", enum: ["feed", "stories", "quadrado", "paisagem"] }, referencias: { type: "array", items: { type: "number" } } }, required: ["pedido"] } };
+const T_CAMP = { name: "ver_campanhas_meta", description: "Campanhas do Meta AO VIVO (id, nome, situação, orçamento por dia, gasto, conversas, custo por conversa e CTR dos últimos 7 dias). Use para recomendar pausar, ligar ou mudar orçamento de uma campanha específica.", input_schema: { type: "object", properties: {}, required: [] } };
+const T_REC = { name: "recomendar", description: "Deixa uma ORIENTAÇÃO para o Lucas no painel 'Orientações da equipe', com botão de ação. Tipos: pausar | ativar | orcamento (valor = novo orçamento por dia em R$) | testar | criar | alerta | ideia. Para pausar/ativar/orcamento informe campanha_id e campanha_nome (de ver_campanhas_meta). Motivo curto com o dado (ex.: 'R$ 85 por conversa em 7 dias, 3x a média'). Use com critério: só o que importa.",
+  input_schema: { type: "object", properties: { tipo: { type: "string", enum: ["pausar", "ativar", "orcamento", "testar", "criar", "alerta", "ideia"] }, titulo: { type: "string" }, motivo: { type: "string" }, campanha_id: { type: "string" }, campanha_nome: { type: "string" }, valor: { type: "number" }, prioridade: { type: "string", enum: ["alta", "media", "baixa"] } }, required: ["tipo", "titulo", "motivo"] } };
 const T_VID = { name: "gerar_video", description: "Gera DE VERDADE um vídeo curto (Runway, gasta créditos) a partir de uma IMAGEM PRONTA da galeria (id). Prompt em inglês descrevendo o movimento de câmera/cena. 5 a 10 s, formato stories por padrão. No máximo 1 por tarefa.",
   input_schema: { type: "object", properties: { imagem_id: { type: "number" }, prompt: { type: "string" }, formato: { type: "string", enum: ["stories", "feed", "quadrado", "paisagem"] }, duracao: { type: "number" } }, required: ["imagem_id"] } };
 const T_VOZ = { name: "gerar_narracao", description: "Gera DE VERDADE a narração em áudio (Runway, gasta créditos) em português. Use pessoa_id de alguém com voz autorizada (ver_galeria) quando o roteiro pedir, senão voz padrão.",
@@ -120,7 +125,9 @@ async function executar(c: Ctx, agente: string, nome: string, a: any, criadas: n
     out.runway_configurado = runwayOk();
     return out;
   }
-  if (nome === "gerar_imagem") return gerarImagem(c, { ...a, tarefa_id: c.tarefa || null, agente });
+  if (nome === "gerar_imagem") return comporArte(c, { pedido: a.pedido || a.prompt, formato: a.formato, referencias: a.referencias, tarefa_id: c.tarefa || null, agente });
+  if (nome === "ver_campanhas_meta") return campanhasMeta();
+  if (nome === "recomendar") { const id = await rpc(c, "orq_recomendar", { p: { ...a, agente, tarefa_id: c.tarefa || null } }); return { ok: true, recomendacao: id }; }
   if (nome === "gerar_video") return gerarVideo(c, { ...a, tarefa_id: c.tarefa || null, agente });
   if (nome === "gerar_narracao") return gerarNarracao(c, { ...a, tarefa_id: c.tarefa || null, agente });
   if (nome === "ajustar_agente") { const v = await rpc(c, "orq_agente_instrucao", { p_agente: a.agente, p_texto: a.instrucao, p_modo: "acrescentar" }); return { ok: true, instrucoes_atuais: v }; }
@@ -143,10 +150,11 @@ async function executar(c: Ctx, agente: string, nome: string, a: any, criadas: n
 }
 
 function ferramentasDe(agente: string, conversa: boolean) {
-  if (agente === "diretor") return conversa ? [T_NUMEROS, T_TAREFAS, T_CRIAR, T_DIRETRIZ, T_AJUSTE, T_GALERIA] : [T_NUMEROS, T_TAREFAS, T_CRIAR, T_GALERIA];
-  if (agente === "analista" || agente === "estrategista") return conversa ? [T_NUMEROS, T_TAREFAS, T_CRIAR] : [T_NUMEROS];
+  const meta = process.env.META_ACCESS_TOKEN ? [T_CAMP, T_REC] : [T_REC];
+  if (agente === "diretor") return conversa ? [T_NUMEROS, T_TAREFAS, T_CRIAR, T_DIRETRIZ, T_AJUSTE, T_GALERIA, ...meta] : [T_NUMEROS, T_TAREFAS, T_CRIAR, T_GALERIA, ...meta];
+  if (agente === "analista" || agente === "estrategista") return conversa ? [T_NUMEROS, T_TAREFAS, T_CRIAR, ...meta] : [T_NUMEROS, ...meta];
   if (agente === "imagem") return conversa ? [T_GALERIA, T_IMG, T_TAREFAS] : [T_GALERIA, T_IMG];
-  if (agente === "video") return conversa ? [T_GALERIA, T_VID, T_VOZ, T_TAREFAS] : [T_GALERIA, T_VID, T_VOZ];
+  if (agente === "video") return comRunway() ? (conversa ? [T_GALERIA, T_VID, T_VOZ, T_TAREFAS] : [T_GALERIA, T_VID, T_VOZ]) : (conversa ? [T_GALERIA, T_TAREFAS] : [T_GALERIA]);
   if (agente === "revisor") return conversa ? [T_GALERIA, T_TAREFAS] : [T_GALERIA];
   return conversa ? [T_NUMEROS, T_TAREFAS] : [T_NUMEROS];
 }
@@ -196,7 +204,7 @@ VOCÊ ESTÁ CONVERSANDO COM ${agente === "diretor" ? "O LUCAS (ou a Gestão). El
   return base + `
 
 VOCÊ ESTÁ EXECUTANDO UMA TAREFA
-Entregue o trabalho pronto para uso, em texto organizado (títulos curtos e listas). ${agente === "copy" ? "Para Meta: 3 variações (texto principal até 125 caracteres no início, título até 40, chamada para o WhatsApp). Para Google pesquisa: 5 títulos (até 30 caracteres) e 3 descrições (até 90)." : ""}${agente === "imagem" ? "Primeiro veja a galeria (ver_galeria): use a foto real do produto como referência quando existir e o logo. Depois GERE as peças com gerar_imagem (até 2, formatos que o pedido pedir). Na entrega: para cada peça, o id gerado, a ideia, o texto que vai na legenda/arte e por que funciona. Se não houver foto real do produto, diga isso e gere só cenário/ambiente sem inventar um móvel específico." : ""}${agente === "video" ? "Roteiro com: gancho (0-3s), cenas com tempo, texto na tela, locução, chamada final para o WhatsApp. Depois, se houver imagem pronta/aprovada adequada na galeria, GERE o vídeo com gerar_video (5 a 10 s). Se o roteiro tiver locução, GERE a narração com gerar_narracao (use a voz de uma pessoa autorizada quando o pedido citar). Informe os ids gerados." : ""}${agente === "revisor" ? "Comece com VEREDITO: APROVADO, APROVADO COM AJUSTES ou REPROVADO. Avalie o texto E as imagens anexadas (se vierem): produto fiel ao real, texto legível, marca, promessa que a loja cumpre e políticas do Meta. Liste os problemas por peça (#id) e já entregue a versão corrigida do texto." : ""}${agente === "midia" ? "Entregue a programação passo a passo para o Lucas executar: plataforma, campanha/conjunto, ação (subir, pausar, ajustar), orçamento diário, público, região, datas e o motivo com o dado." : ""}${agente === "analista" ? "Traga: o que melhorou, o que piorou, as 3 melhores e as 3 piores campanhas por custo por contato, e 2 a 3 recomendações." : ""}${agente === "estrategista" ? "Traga o plano: manter, pausar, escalar, testar — com verba sugerida por plataforma e o motivo." : ""}`;
+Entregue o trabalho pronto para uso, em texto organizado (títulos curtos e listas). ${agente === "copy" ? "Para Meta: 3 variações (texto principal até 125 caracteres no início, título até 40, chamada para o WhatsApp). Para Google pesquisa: 5 títulos (até 30 caracteres) e 3 descrições (até 90)." : ""}${agente === "imagem" ? "Primeiro veja a galeria (ver_galeria): use a foto real do produto como referência quando existir e o logo. Depois CRIE as artes com gerar_imagem (até 2, formatos que o pedido pedir), descrevendo título, apoio, chamada e estilo. Na entrega: para cada peça, o id gerado, a ideia, o texto que vai na legenda/arte e por que funciona. Se não houver foto real do produto, diga isso e gere só cenário/ambiente sem inventar um móvel específico." : ""}${agente === "video" ? "Roteiro com: gancho (0-3s), cenas com tempo, texto na tela, locução, chamada final para o WhatsApp. Indique quais imagens/fotos da galeria (ids) usar em cada cena. Se as ferramentas gerar_video/gerar_narracao estiverem disponíveis, gere; senão entregue o roteiro pronto para gravar ou montar." : ""}${agente === "revisor" ? "Comece com VEREDITO: APROVADO, APROVADO COM AJUSTES ou REPROVADO. Avalie o texto E as imagens anexadas (se vierem): produto fiel ao real, texto legível, marca, promessa que a loja cumpre e políticas do Meta. Liste os problemas por peça (#id) e já entregue a versão corrigida do texto." : ""}${agente === "midia" ? "Entregue a programação passo a passo para o Lucas executar: plataforma, campanha/conjunto, ação (subir, pausar, ajustar), orçamento diário, público, região, datas e o motivo com o dado." : ""}${agente === "analista" ? "Traga: o que melhorou, o que piorou, as 3 melhores e as 3 piores campanhas por custo por contato, e 2 a 3 recomendações. Para cada recomendação acionável numa campanha (pausar, ligar, mudar orçamento), consulte ver_campanhas_meta e registre com a ferramenta recomendar (vai para o painel do Lucas com botão)." : ""}${agente === "estrategista" ? "Traga o plano: manter, pausar, escalar, testar — com verba sugerida por plataforma e o motivo. Registre cada ação concreta com a ferramenta recomendar (pausar/ativar/orcamento/testar/ideia), usando o id da campanha de ver_campanhas_meta." : ""}`;
 }
 
 // ---------- um "passo" da equipe ----------
@@ -208,7 +216,7 @@ async function passo(c: Ctx) {
   const planoHoje = est.config?.ultimo_plano === est.hoje;
   const log: string[] = [];
   // mídias em geração e verba de teste: conferidos em todo passo
-  if (runwayOk()) { try { const v = await verificar(c); v.filter((x: any) => x.status).forEach((x: any) => log.push(`Mídia #${x.id}: ${x.status}`)); } catch (e: any) { log.push("Falha ao conferir mídias: " + e.message); } }
+  if (comRunway()) { try { const v = await verificar(c); v.filter((x: any) => x.status).forEach((x: any) => log.push(`Mídia #${x.id}: ${x.status}`)); } catch (e: any) { log.push("Falha ao conferir mídias: " + e.message); } }
   if (process.env.META_ACCESS_TOKEN) { try { log.push(...await pilotoTestes(c)); } catch (e: any) { log.push("Falha no piloto de testes: " + e.message); } }
 
   // 1) planejamento: uma vez por dia (primeiro passo do dia)
