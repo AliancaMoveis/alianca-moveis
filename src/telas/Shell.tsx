@@ -18,6 +18,7 @@ import PainelGeral from "./PainelGeral";
 import RhConsultaDia from "./RhConsultaDia";
 import Presenca from "./Presenca";
 import Anuncios from "./Anuncios";
+import Orquestrador from "./Orquestrador";
 import Qualidade from "./Qualidade";
 import AgendaConsultores from "./AgendaConsultores";
 import VisitasRealizadas from "./VisitasRealizadas";
@@ -259,6 +260,7 @@ export default function Shell() {
             {(atual === "presenca" || atual === "presenca_porta") && R.temPresenca() && <Presenca key={atual} novoPorta={atual === "presenca_porta"} />}
             {atual === "qualidade" && R.veQualidade() && <Qualidade />}
             {atual === "anuncios" && R.veAnuncios() && <section className="view active"><div className="view-head"><div><h2>📣 Anúncios</h2><p>Investimento e resultado das campanhas do Meta (Instagram/Facebook) e do Google, e o que viraram no 360. Dados do Reportei.</p></div></div><Anuncios /></section>}
+            {atual === "orquestrador" && R.veAnuncios() && <section className="view active"><div className="view-head"><div><h2>🧭 Orquestrador</h2><p>A equipe de agentes de IA dos anúncios. Você dá a direção, o Diretor distribui o trabalho, e as peças chegam aqui revisadas para você aprovar. Nada vai para o Meta/Google sem a sua aprovação.</p></div></div><Orquestrador /></section>}
             {atual === "ce_realizadas" && <VisitasRealizadas />}
             {atual === "ce_vendas" && (R.ehGestao() || R.mySetores().includes("marketing_supervisao")) && <VendasConsultores />}
             {atual === "montagem_pag" && <MontagemPagamento />}
