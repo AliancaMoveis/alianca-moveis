@@ -9,10 +9,10 @@ export const TREINAMENTO: Secao[] = [
 Quem manda é o Lucas (e a Gestão): ele dá a direção, a equipe executa, e nada vai para o Meta ou o Google sem a aprovação dele.
 
 O caminho de um anúncio:
-1. Direção — o Lucas grava diretrizes (foco, verba, metas, datas) ou conversa com o Diretor.
+1. Direção — o Lucas grava diretrizes (foco, verba, metas, datas) ou dá a ordem ao Diretor (na Sala de operação, na caixa "Dê uma ordem para o Diretor").
 2. Planejamento — o Diretor lê os números (Meta e Google pelo Reportei + cadastros do marketing no 360) e cria as tarefas do dia, ligando as dependências (ex.: o plano do Estrategista só começa depois da análise).
-3. Execução — cada agente pega a sua tarefa da fila: análise, plano, textos, imagens, vídeos, narração, programação.
-4. Revisão — toda peça criada passa pelo Revisor, que olha o texto e as imagens de verdade.
+3. Execução — cada agente pega a sua tarefa da fila: análise, plano, textos, artes (criadas pelo Claude com as fotos reais), roteiros, programação.
+4. Revisão — toda peça criada passa pelo Revisor, que olha o texto e as artes de verdade.
 5. Aprovação — a peça revisada para em "Aguardando o Lucas". Ele aprova, ou rejeita com um comentário (volta para o mesmo agente refazer).
 6. Publicação — aprovada, vira campanha no Meta criada TODA PAUSADA. O Lucas confere no Gerenciador.
 7. Teste com verba — o Lucas libera uma verba de teste; o piloto automático liga, acompanha, pausa o que está caro e para quando a verba acaba.
@@ -41,15 +41,14 @@ Depende normalmente do Analista.` },
 `O que faz: textos de anúncio. Meta: 3 variações (texto principal, título até 40 caracteres, chamada para o WhatsApp). Google pesquisa: 5 títulos (até 30) e 3 descrições (até 90).
 Regras: tom próximo e confiável; nunca prometer prazo de entrega, montagem junto com a entrega ou preço que não esteja nas diretrizes.
 Depois: passa pelo Revisor e chega ao Lucas.` },
-  { id: "imagem", icone: "🖼️", titulo: "Designer (imagens)", texto:
-`O que faz: olha a Galeria, usa a FOTO REAL do produto (pasta Arquivos) e o logo como referência e GERA as imagens de verdade (Runway, até 2 por tarefa, formatos feed 4:5, stories 9:16, quadrado ou paisagem).
-Por que foto real: imagem de IA não pode mostrar um móvel que a loja não vende — vira reclamação. Sem foto real, ele gera só cenário/ambiente.
-A imagem fica "gerando" alguns minutos e cai em Galeria → Gerados, ligada à tarefa. O Revisor só começa quando ela fica pronta.
-Para melhorar: suba boas fotos dos produtos em Arquivos e o logo em Logos; dê ajustes ("sempre fundo claro", "logo no canto inferior direito", "sem pessoas na cena").` },
-  { id: "video", icone: "🎬", titulo: "Vídeo (Reels e narração)", texto:
-`O que faz: roteiro (gancho de 0 a 3 s, cenas, texto na tela, locução, chamada final) e GERA: o vídeo a partir de uma imagem pronta/aprovada da Galeria (5 a 10 s) e a narração em áudio, com a voz padrão ou a voz autorizada de uma pessoa (ex.: Washington).
-A voz de uma pessoa só existe se ela mesma gravou e autorizou em Galeria → Pessoas e vozes. Pode ser revogada a qualquer momento.
-Para melhorar: tenha imagens aprovadas na Galeria; diga a duração, o formato e de quem é a voz.` },
+  { id: "imagem", icone: "🖼️", titulo: "Designer (artes)", texto:
+`O que faz: CRIA a arte do anúncio com o Claude — monta o layout com a FOTO REAL do produto, o título, a linha de apoio, o selo/condição, o botão de chamada e o logo (como um designer faria no Canva). O 360 transforma a arte em imagem PNG pronta para o Meta.
+Importante: o Claude não inventa foto. Por isso a foto do produto vem da Galeria (pasta Arquivos) ou é anexada na hora em "Criar arte".
+A arte fica "criando" alguns segundos e cai em Galeria → Gerados, ligada à tarefa. O Revisor só começa quando ela fica pronta.
+Para melhorar: suba boas fotos dos produtos e o logo em Logos; dê ajustes ("sempre fundo escuro elegante", "logo no canto inferior direito", "no máximo 6 palavras no título").` },
+  { id: "video", icone: "🎬", titulo: "Vídeo (Reels)", texto:
+`O que faz: roteiro de Reels (gancho de 0 a 3 s, cenas com tempo, texto na tela, locução, chamada final) indicando quais fotos/artes da Galeria usar em cada cena — pronto para gravar ou montar.
+Vídeo e narração gerados por IA precisam de um serviço próprio (o Claude não gera vídeo nem áudio). As vozes autorizadas ficam guardadas em Galeria → Pessoas e vozes para quando esse serviço for ligado.` },
   { id: "revisor", icone: "✅", titulo: "Revisor", texto:
 `O que faz: confere TODA peça antes do Lucas — texto e imagens de verdade (ele enxerga as imagens geradas). Começa com o veredito (APROVADO, APROVADO COM AJUSTES, REPROVADO), lista os problemas por peça e já entrega o texto corrigido.
 O que olha: produto fiel ao real, texto legível, marca, promessa que a loja cumpre, políticas do Meta e do Google.
@@ -63,12 +62,19 @@ Publicar: na tarefa aprovada, "📤 Publicar no Meta" cria campanha de clique pa
 • Teto por conversa (ex.: R$ 30) e gasto mínimo para julgar (ex.: R$ 40).
 A cada 10 minutos o piloto: lê gasto e conversas de cada variação; pausa a variação que, depois do gasto mínimo, está acima do teto por conversa (ou sem nenhuma conversa após 1,5× o teto); sempre mantém uma rodando; quando o gasto chega na verba, pausa a campanha e encerra o teste.
 Tudo fica no histórico do teste e aparece na Sala de operação (barra de verba usada e a parte de cada variação).` },
+  { id: "orientacoes", icone: "💡", titulo: "Orientações da equipe", texto:
+`O Analista, o Estrategista e o Diretor deixam orientações com botão de ação no painel "💡 Orientações da equipe" (no Orquestrador e na Sala):
+• ⏸ Pausar campanha / ▶ Ligar campanha — executa no Meta na hora (com confirmação).
+• 💰 Mudar orçamento — muda o orçamento por dia da campanha (com confirmação).
+• 🧪 Testar, ✨ Criar, 💡 Ideia, ⚠ Alerta — "Aceitar" vira tarefa para o Diretor distribuir.
+"Ignorar" pede o motivo (opcional), que ajuda a equipe a acertar mais. Tudo fica no Histórico.
+Também dá para pausar, ligar e mudar orçamento direto na tabela de Campanhas (botões ⏸ ▶ 💰).` },
   { id: "galeria", icone: "🗂️", titulo: "Galeria, logos e vozes", texto:
-`• Logos: o logo mais recente é usado como referência (@logo).
-• Arquivos: fotos reais de produtos e ambientes (@ref1, @ref2), vídeos, PDFs.
-• Gerados: tudo que a IA criou, com status (gerando, para revisar, aprovado, reprovado) e "como foi criado". Aprovar/reprovar com observação.
-• Pessoas e vozes: cadastre a pessoa; ela mesma lê um texto curto (até 30 s) e marca a autorização. Sem autorização, a voz não pode ser usada. "Revogar voz" apaga o áudio.
-Créditos: imagem, vídeo e narração gastam créditos do Runway. Há um limite diário de gerações (padrão 30).` },
+`• Logos: o logo mais recente entra nas artes.
+• Arquivos: fotos reais de produtos e ambientes, vídeos, PDFs. Também dá para anexar a foto direto na tela "Criar arte".
+• Gerados: tudo que a IA criou, com status (criando, para revisar, aprovado, reprovado) e "como foi criado". Aprovar/reprovar com observação.
+• Pessoas e vozes: cadastre a pessoa e adicione a voz gravando na hora ou enviando um arquivo de áudio (até 30 s). A própria pessoa marca a autorização; "Revogar voz" apaga o áudio.
+Há um limite diário de criações por IA (padrão 30).` },
   { id: "ajustes", icone: "🛠️", titulo: "Como fazer um agente melhorar", texto:
 `Três jeitos, do mais rápido ao mais permanente:
 1. Rejeitar a peça com comentário — volta para o mesmo agente refazer com o motivo.
@@ -80,7 +86,7 @@ Bons ajustes são concretos e verificáveis ("no máximo 6 palavras na arte") e 
 • Uma tarefa está "bloqueada"? Ela espera outra terminar (veja Dependências na Sala).
 • A imagem ficou "gerando" muito tempo? O Runway pode levar alguns minutos; depois de 40 min sem resposta ela vira erro.
 • Publiquei e não aparece no ar? A campanha é criada PAUSADA de propósito: ligue no Gerenciador ou use "Testar com verba".
-• O Google não conecta? As chaves GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET e GOOGLE_REFRESH_TOKEN precisam ser do mesmo conjunto.` },
+• O Google não conecta? Clique em "Ⓖ Conectar Google" no topo do Orquestrador e entre com a conta do Google Ads — o 360 guarda a autorização certa sozinho.` },
 ];
 
 export const TREINAMENTO_TEXTO = TREINAMENTO.map(s => `## ${s.titulo}\n${s.texto}`).join("\n\n");

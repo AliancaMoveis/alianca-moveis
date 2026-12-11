@@ -2478,3 +2478,31 @@ html.compacto .list{gap:4px!important}
 .tr-aj textarea{border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:var(--surface);color:var(--ink);font:inherit}
 .tr-ajl{display:flex;flex-direction:column;gap:4px}.tr-dica{font-size:13px;color:var(--ink-soft);background:var(--surface-2);border-radius:9px;padding:8px 10px;margin:0}
 @media (max-width:900px){.tr{grid-template-columns:1fr}.tr-nav{position:static;flex-direction:row;flex-wrap:wrap}}
+/* Sala: ordem, passos, aprovações, orientações */
+.sala-ordem,.sala-aprov{border:1px solid rgba(34,211,238,.3);border-radius:14px;background:rgba(8,14,28,.7);padding:12px;display:flex;flex-direction:column;gap:10px}
+.sl-ord{display:flex;gap:10px;align-items:stretch}.sl-ordav{font-size:28px;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;border:2px solid #22d3ee;box-shadow:0 0 14px rgba(34,211,238,.35);flex:none}
+.sl-ord textarea{flex:1;background:#0c1527;color:#e8f1ff;border:1px solid #1e2b45;border-radius:10px;padding:10px 12px;font:inherit;font-size:14.5px;resize:vertical}
+.sl-resp{position:relative;background:#0c1527;border:1px solid #2a3a5c;border-radius:10px;padding:10px 34px 10px 12px;font-size:13.5px;white-space:pre-wrap;color:#d8e6ff}.sl-resp button{position:absolute;top:6px;right:8px;border:0;background:transparent;color:#7f93b8;cursor:pointer}
+.sl-passos{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.sl-passo-e{position:relative;border:1px solid #1e2b45;background:#0b1424;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:2px;font-size:12px}
+.sl-passo-e i{font:700 11px ui-monospace,monospace;color:#4b5f84;font-style:normal}.sl-passo-e b{color:#e8f1ff;font-size:12.5px}.sl-passo-e small{color:#7f93b8;font-size:10.5px}
+.sl-passo-e.on{border-color:#22d3ee;box-shadow:0 0 12px rgba(34,211,238,.2)}.sl-passo-e.on i{color:#22d3ee}
+.sl-passo-e em{position:absolute;top:6px;right:8px;font:700 12px ui-monospace,monospace;color:#a78bfa;font-style:normal}
+.sl-ap{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.sl-apc{flex:none;width:170px;min-height:110px;border:1px solid #f472b6;background:#0c1527;color:#e8f1ff;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:4px;text-align:left;cursor:pointer}
+.sl-apc b{font-size:12.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.sl-apc small{font-size:10.5px;color:#7f93b8}
+.sl-apc.img{padding:0;overflow:hidden}.sl-apc.img img{width:100%;height:150px;object-fit:cover}.sl-apc.img small{padding:4px 8px}
+.sl-apc.ger{border-color:#2a3a5c;align-items:center;justify-content:center}
+@media (max-width:900px){.sl-passos{grid-template-columns:repeat(3,minmax(0,1fr))}.sl-ord{flex-direction:column}}
+/* Orientações */
+.orz{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.orz-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.orz-n{background:#f59e0b;color:#fff;border-radius:20px;padding:1px 9px;font-size:12px;font-weight:700}.orz-f{margin-left:auto;display:flex;gap:4px}
+.orz-vz{font-size:13px;color:var(--ink-faint)}.orz-l{display:flex;flex-direction:column;gap:6px}
+.orz-c{display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:start;border:1px solid var(--line);border-left:4px solid #a78bfa;border-radius:0 10px 10px 0;padding:8px 10px}
+.orz-c.alta{border-left-color:#ef4444}.orz-c.baixa{border-left-color:#8b94a3}.orz-c:not(.nova){opacity:.65}
+.orz-ic{font-size:22px;text-align:center}.orz-tx b{display:block;font-size:14px}.orz-tx p{margin:2px 0;font-size:13px}.orz-tx small{font-size:11.5px;color:var(--ink-faint)}.orz-camp{display:block;color:var(--ink-soft)!important;font-weight:600}
+.orz-ac{display:flex;flex-direction:column;gap:4px}
+.orz.escuro{background:rgba(8,14,28,.7);border-color:rgba(245,158,11,.35);color:#d8e6ff}.orz.escuro .orz-c{border-color:#1e2b45;border-left-color:#a78bfa;background:#0c1527}.orz.escuro .orz-c.alta{border-left-color:#ef4444}.orz.escuro .orz-tx small,.orz.escuro .orz-vz{color:#7f93b8}
+@media (max-width:700px){.orz-c{grid-template-columns:30px 1fr}.orz-ac{grid-column:1/-1;flex-direction:row}}
+.cp-bt{display:flex;gap:2px}.cp-bt .btn{padding:4px 8px}
+.gl-anexo{display:flex;gap:10px;align-items:center;flex-wrap:wrap}

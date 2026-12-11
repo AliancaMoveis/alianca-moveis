@@ -38,6 +38,14 @@ export default function Campanhas({ escuro }: { escuro?: boolean }) {
     catch (e: any) { toast(e.message); }
     setEnv(false);
   }
+  async function mudarStatus(c: any, st: "ACTIVE" | "PAUSED") {
+    if (!confirm(`${st === "PAUSED" ? "Pausar" : "Ligar"} a campanha "${c.nome}" no Meta agora?${st === "ACTIVE" ? "\n\nEla volta a gastar o orçamento por dia." : ""}`)) return;
+    try { await plat("campanha_status", { campanha_id: c.id, status: st }); toast(st === "PAUSED" ? "Campanha pausada." : "Campanha ligada."); carregar(); } catch (e: any) { toast(e.message); }
+  }
+  async function mudarOrc(c: any) {
+    const v = prompt(`Novo orçamento por dia para "${c.nome}" (R$). Hoje: ${R$(c.orcamento_dia)}`, String(c.orcamento_dia || "")); if (!v) return;
+    try { const r = await plat("campanha_orcamento", { campanha_id: c.id, valor: Number(v.replace(",", ".")) }); toast(`Orçamento: ${R$(r.de)} → ${R$(r.para)}`); carregar(); } catch (e: any) { toast(e.message); }
+  }
   async function pausar(t: any) { if (!confirm(`Pausar o teste "${t.nome}" (campanha fica pausada no Meta)?`)) return; try { await plat("teste_pausar", { id: t.id, campanha_id: t.campanha_id }); toast("Teste pausado."); ler(); carregar(); } catch (e: any) { toast(e.message); } }
 
   const ativas = (cs || []).filter(c => c.status === "ACTIVE");
@@ -68,13 +76,15 @@ export default function Campanhas({ escuro }: { escuro?: boolean }) {
     <div className="cp-sec"><h4>📊 Campanhas do Meta (conta da Aliança)</h4>
       {erro && <div className="oq-obs">{erro}</div>}
       {!cs && !erro && <div className="dn-vazio">Lendo as campanhas no Meta…</div>}
-      {cs && <div className="cp-tab"><div className="cp-row cab"><span>Campanha</span><span>Situação</span><span>Orç./dia</span><span>Gasto 7d</span><span>Conv. 7d</span><span>R$/conv.</span><span>Gasto mês</span><span /></div>
+      {cs && <div className="cp-tab"><div className="cp-row cab"><span>Campanha</span><span>Situação</span><span>Orç./dia</span><span>Gasto 7d</span><span>Conv. 7d</span><span>R$/conv.</span><span>Gasto mês</span><span>Ações</span></div>
         {cs.map(c => { const tst = testes.find(t => t.campanha_id === c.id && t.status === "rodando"); const maxG = Math.max(1, ...cs.map(x => x.gasto_7d));
           return <div key={c.id} className={"cp-row" + (c.status === "ACTIVE" ? " on" : "")}>
             <span className="cp-nm"><b>{c.nome}</b><i className="cp-mini" style={{ width: (c.gasto_7d / maxG) * 100 + "%" }} /></span>
             <span>{ST[c.status] || c.status}{tst ? " · 🧪" : ""}</span><span>{c.orcamento_dia ? R$(c.orcamento_dia) : "—"}</span><span>{R$(c.gasto_7d)}</span><span>{Math.round(c.conversas_7d)}</span>
             <span className={c.custo_conversa_7d && c.custo_conversa_7d > 30 ? "ruim" : ""}>{R$(c.custo_conversa_7d)}</span><span>{R$(c.gasto_mes)}</span>
-            <span>{!tst && c.status !== "ACTIVE" && <button className="btn ghost" onClick={() => setAbrir(c)}>🧪 Testar com verba</button>}</span>
+            <span className="cp-bt">{c.status === "ACTIVE" ? <button className="btn ghost" title="Pausar no Meta" onClick={() => mudarStatus(c, "PAUSED")}>⏸</button> : <button className="btn ghost" title="Ligar no Meta" onClick={() => mudarStatus(c, "ACTIVE")}>▶</button>}
+              {c.cbo && <button className="btn ghost" title="Mudar orçamento por dia" onClick={() => mudarOrc(c)}>💰</button>}
+              {!tst && c.status !== "ACTIVE" && <button className="btn ghost" title="Ligar com verba de teste e piloto automático" onClick={() => setAbrir(c)}>🧪</button>}</span>
           </div>; })}</div>}
     </div>
 

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
 import { quando } from "./Orquestrador";
+import Renderizador from "../comp/Renderizador";
 
 export type Arq = { id: number; pasta: string; nome: string; tipo: string; path: string | null; mime: string | null; status: string; prompt: string | null; obs: string | null; erro: string | null; tarefa_id: number | null; pessoa_id: number | null; origem: string; modelo: string | null; agente_id: string | null; criado_por_nome: string | null; criado_em: string };
 type Pessoa = { id: number; nome: string; cargo: string | null; foto_path: string | null; voz_path: string | null; voz_status: string; consentimento: any };
@@ -79,10 +80,10 @@ export default function Galeria() {
     const [a, p] = await Promise.all([sb.from("orq_arquivos").select("*").order("id", { ascending: false }).limit(300), sb.from("orq_pessoas").select("*").order("nome")]);
     if (a.error) toast(a.error.message); setArqs((a.data || []) as any); setPessoas((p.data || []) as any);
   }
-  useEffect(() => { carregar(); fetch("/api/midia?acao=status").then(r => r.json()).then(j => setRunway(!!j.runway)).catch(() => setRunway(null)); }, []);
-  // enquanto houver geração em andamento: confere no Runway a cada 15 s
+  useEffect(() => { carregar(); fetch("/api/midia?acao=status").then(r => r.json()).then(j => setRunway(!!j.runway)).catch(() => setRunway(false)); }, []);
+  // enquanto houver criação em andamento: atualiza a cada 10 s (o Renderizador transforma as artes em imagem)
   const gerando = arqs.some(a => a.status === "gerando");
-  useEffect(() => { if (!gerando) return; const iv = setInterval(async () => { try { await midia({ acao: "verificar" }); } catch { /* */ } carregar(); }, 15000); return () => clearInterval(iv); }, [gerando]);
+  useEffect(() => { if (!gerando) return; const iv = setInterval(async () => { if (runway) { try { await midia({ acao: "verificar" }); } catch { /* */ } } carregar(); }, 10000); return () => clearInterval(iv); }, [gerando, runway]);
   const lista = arqs.filter(a => a.pasta === aba);
   const urls = useUrls([...lista.map(a => a.path), ...pessoas.map(p => p.voz_path), ...pessoas.map(p => p.foto_path)]);
 
@@ -101,15 +102,15 @@ export default function Galeria() {
 
   const n = (p: string) => arqs.filter(a => a.pasta === p).length;
   return <div className="gl">
-    {runway === false && <div className="oq-obs">A chave do Runway ainda não está ativa no servidor: geração de imagem, vídeo e voz fica indisponível. Uploads funcionam.</div>}
+    <Renderizador aoTerminar={carregar} />
     <div className="gl-top">
       <div className="an-per">{([["gerados", "✨ Gerados"], ["arquivos", "📁 Arquivos"], ["logos", "🏷️ Logos"], ["pessoas", "🎙️ Pessoas e vozes"]] as const).map(([k, l]) => <button key={k} className={"chip" + (aba === k ? " on" : "")} onClick={() => setAba(k)}>{l} {k !== "pessoas" ? <small>({n(k)})</small> : <small>({pessoas.length})</small>}</button>)}</div>
       {aba !== "pessoas" && <div className="oq-botoes">
         <button className="btn" disabled={subindo} onClick={() => inp.current?.click()}>{subindo ? "Enviando…" : "⬆ Enviar arquivos"}</button>
         <input ref={inp} type="file" multiple hidden accept={aba === "logos" ? "image/*" : "image/*,video/*,audio/*,application/pdf"} onChange={e => { subir(e.target.files); e.target.value = ""; }} />
-        <button className="btn primary" disabled={!runway} onClick={() => setGerar("imagem")}>✨ Gerar imagem</button>
-        <button className="btn" disabled={!runway} onClick={() => setGerar("video")}>🎬 Gerar vídeo</button>
-        <button className="btn" disabled={!runway} onClick={() => setGerar("narracao")}>🎙️ Gerar narração</button>
+        <button className="btn primary" onClick={() => setGerar("imagem")}>✨ Criar arte (Claude)</button>
+        {runway && <button className="btn" onClick={() => setGerar("video")}>🎬 Gerar vídeo</button>}
+        {runway && <button className="btn" onClick={() => setGerar("narracao")}>🎙️ Gerar narração</button>}
       </div>}
     </div>
     {aba === "logos" && <p className="gl-dica">Suba o logo da Aliança (PNG com fundo transparente, de preferência). O Designer usa o logo mais recente como referência quando a peça pede marca.</p>}
@@ -123,6 +124,20 @@ export default function Galeria() {
 
 function Gerar({ tipo, arqs, pessoas, urls, fechar, aoFim }: { tipo: "imagem" | "video" | "narracao"; arqs: Arq[]; pessoas: Pessoa[]; urls: Record<string, string>; fechar: () => void; aoFim: () => void }) {
   const { toast } = useApp() as any;
+  const [anexos, setAnexos] = useState<{ id: number; url: string }[]>([]); const [anexando, setAnexando] = useState(false);
+  async function anexar(files: FileList | null) {
+    if (!files) return; setAnexando(true);
+    for (const f of Array.from(files).slice(0, 4)) {
+      if (!f.type.startsWith("image/")) { toast(f.name + ": envie imagem (JPG/PNG)"); continue; }
+      const path = `arquivos/${new Date().toISOString().slice(0, 7)}/${Date.now()}-${limpa(f.name)}`;
+      const up = await sb.storage.from("anuncios").upload(path, f, { contentType: f.type });
+      if (up.error) { toast(up.error.message); continue; }
+      const { data: id, error } = await sb.rpc("orq_arquivo_salvar", { p_seg: null, p: { pasta: "arquivos", nome: f.name, tipo: "imagem", path, mime: f.type, tamanho: f.size, origem: "upload", status: "aprovado" } });
+      if (error) { toast(error.message); continue; }
+      setAnexos(v => [...v, { id: Number(id), url: URL.createObjectURL(f) }]); setRefs(v => [...v, Number(id)].slice(-4));
+    }
+    setAnexando(false);
+  }
   const [prompt, setPrompt] = useState(""); const [formato, setFormato] = useState(tipo === "video" ? "stories" : "feed");
   const [logo, setLogo] = useState(true); const [refs, setRefs] = useState<number[]>([]); const [img, setImg] = useState<number | null>(null);
   const [dur, setDur] = useState(5); const [pessoa, setPessoa] = useState<number | "">(""); const [env, setEnv] = useState(false);
@@ -134,25 +149,28 @@ function Gerar({ tipo, arqs, pessoas, urls, fechar, aoFim }: { tipo: "imagem" | 
       const r = tipo === "imagem" ? await midia({ acao: "gerar_imagem", prompt, formato, usar_logo: logo, referencias: refs })
         : tipo === "video" ? await midia({ acao: "gerar_video", imagem_id: img, prompt, formato, duracao: dur })
         : await midia({ acao: "gerar_narracao", texto: prompt, pessoa_id: pessoa || null });
-      toast(`Enviado para o Runway${r.creditos != null ? ` (até ${r.creditos} créditos)` : ""}. Fica pronto em alguns minutos.`); aoFim();
+      toast(tipo === "imagem" ? "Arte criada pelo Claude: vira imagem em instantes na aba Gerados." : `Enviado${r.creditos != null ? ` (até ${r.creditos} créditos)` : ""}. Fica pronto em alguns minutos.`); aoFim();
     } catch (e: any) { toast(e.message); }
     setEnv(false);
   }
   return <div className="oq-modal" onClick={e => { if (e.target === e.currentTarget && !env) fechar(); }}><div className="oq-mc">
-    <div className="oq-mh"><b>{tipo === "imagem" ? "✨ Gerar imagem" : tipo === "video" ? "🎬 Gerar vídeo a partir de uma imagem" : "🎙️ Gerar narração"}</b><button onClick={fechar}>✕</button></div>
+    <div className="oq-mh"><b>{tipo === "imagem" ? "✨ Criar arte com o Claude" : tipo === "video" ? "🎬 Gerar vídeo a partir de uma imagem" : "🎙️ Gerar narração"}</b><button onClick={fechar}>✕</button></div>
     {tipo === "video" && <><small>Escolha a imagem que vai ganhar movimento:</small>
       <div className="gl-esc">{imagens.slice(0, 30).map(a => <button key={a.id} className={"gl-mini" + (img === a.id ? " on" : "")} onClick={() => setImg(a.id)}>{a.path && urls[a.path] ? <img src={urls[a.path]} alt="" /> : "#" + a.id}</button>)}</div></>}
-    <label>{tipo === "narracao" ? "Texto da narração (em português)" : "Descreva " + (tipo === "imagem" ? "a imagem (em inglês fica melhor; cite @logo e @ref1 para usar as referências)" : "o movimento da câmera/cena")}
-      <textarea rows={4} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder={tipo === "imagem" ? "Ex.: Modern planned kitchen in light oak, warm natural light, photorealistic, product from @ref1, small @logo in the bottom right corner" : tipo === "video" ? "Ex.: slow dolly-in, soft morning light moving across the kitchen" : "Ex.: Cozinha planejada sob medida com o preço que cabe no seu bolso. Chama a gente no WhatsApp!"} /></label>
+    {tipo === "imagem" && <p className="oq-mnota">O Claude monta a arte com a foto real do produto, o título, a chamada e o logo — como um designer faria no Canva. Ele não inventa foto: anexe ou escolha a foto do produto.</p>}
+    <label>{tipo === "narracao" ? "Texto da narração (em português)" : tipo === "imagem" ? "O que a peça deve dizer e como deve ser" : "Descreva o movimento da câmera/cena"}
+      <textarea rows={4} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder={tipo === "imagem" ? "Ex.: Cozinha planejada para stories. Título: Sua cozinha sob medida. Apoio: Projeto 3D grátis. Selo: Condição de Natal. Botão: Chame no WhatsApp. Fundo escuro elegante, destaque para a foto." : tipo === "video" ? "Ex.: slow dolly-in, soft morning light moving across the kitchen" : "Ex.: Cozinha planejada sob medida com o preço que cabe no seu bolso. Chama a gente no WhatsApp!"} /></label>
     {tipo !== "narracao" && <label>Formato<select value={formato} onChange={e => setFormato(e.target.value)}><option value="feed">Feed 4:5</option><option value="stories">Stories/Reels 9:16</option><option value="quadrado">Quadrado 1:1</option><option value="paisagem">Paisagem 16:9</option></select></label>}
     {tipo === "video" && <label>Duração (s)<input type="number" min={2} max={10} value={dur} onChange={e => setDur(+e.target.value)} /></label>}
     {tipo === "imagem" && <>
-      <label className="gl-chk"><input type="checkbox" checked={logo} onChange={e => setLogo(e.target.checked)} /> Usar o logo da Aliança como referência (@logo)</label>
-      <small>Fotos de referência (até 2) — produto real (@ref1, @ref2):</small>
-      <div className="gl-esc">{imagens.filter(a => a.pasta === "arquivos").slice(0, 30).map(a => <button key={a.id} className={"gl-mini" + (refs.includes(a.id) ? " on" : "")} onClick={() => setRefs(refs.includes(a.id) ? refs.filter(x => x !== a.id) : [...refs, a.id].slice(-2))}>{a.path && urls[a.path] ? <img src={urls[a.path]} alt="" /> : "#" + a.id}</button>)}
-        {!imagens.some(a => a.pasta === "arquivos") && <small className="gl-dica">Suba fotos reais em "Arquivos" para usar aqui.</small>}</div></>}
+      <label className="gl-chk"><input type="checkbox" checked={logo} onChange={e => setLogo(e.target.checked)} /> Colocar o logo da Aliança (o mais recente da pasta Logos)</label>
+      <div className="gl-anexo"><label className="btn">{anexando ? "Enviando…" : "📎 Anexar foto"}<input type="file" accept="image/*" multiple hidden onChange={e => { anexar(e.target.files); e.target.value = ""; }} /></label><small>A foto anexada vai para a pasta Arquivos e já entra nesta arte.</small></div>
+      <small>Fotos para usar na arte (até 4):</small>
+      <div className="gl-esc">{anexos.map(a => <button key={"n" + a.id} className={"gl-mini" + (refs.includes(a.id) ? " on" : "")} onClick={() => setRefs(refs.includes(a.id) ? refs.filter(x => x !== a.id) : [...refs, a.id].slice(-4))}><img src={a.url} alt="" /></button>)}
+        {imagens.filter(a => a.pasta === "arquivos" && !anexos.some(n => n.id === a.id)).slice(0, 30).map(a => <button key={a.id} className={"gl-mini" + (refs.includes(a.id) ? " on" : "")} onClick={() => setRefs(refs.includes(a.id) ? refs.filter(x => x !== a.id) : [...refs, a.id].slice(-4))}>{a.path && urls[a.path] ? <img src={urls[a.path]} alt="" /> : "#" + a.id}</button>)}
+        {!imagens.some(a => a.pasta === "arquivos") && !anexos.length && <small className="gl-dica">Anexe a foto do produto acima ou suba em "Arquivos".</small>}</div></>}
     {tipo === "narracao" && <label>Voz<select value={pessoa} onChange={e => setPessoa(e.target.value ? +e.target.value : "")}><option value="">Voz padrão</option>{comVoz.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></label>}
-    <div className="oq-acoes"><button className="btn primary" disabled={env || !prompt.trim() && tipo !== "video" || (tipo === "video" && !img)} onClick={ir}>{env ? "Enviando…" : "Gerar"}</button><span className="oq-mnota">Gasta créditos do Runway.</span></div>
+    <div className="oq-acoes"><button className="btn primary" disabled={env || !prompt.trim() && tipo !== "video" || (tipo === "video" && !img)} onClick={ir}>{env ? "Enviando…" : "Gerar"}</button><span className="oq-mnota">{tipo === "imagem" ? "Usa a API do Claude (a mesma dos agentes)." : "Gasta créditos do Runway."}</span></div>
   </div></div>;
 }
 
@@ -168,11 +186,11 @@ function Pessoas({ pessoas, urls, aoMudar, runway }: { pessoas: Pessoa[]; urls: 
       <span className={"gl-st " + (p.voz_status === "pronta" ? "aprovado" : p.voz_status === "revogada" ? "reprovado" : "")}>{p.voz_status === "pronta" ? "✔ voz autorizada" : p.voz_status === "revogada" ? "voz revogada" : "sem voz"}</span>
       {p.voz_path && p.voz_status === "pronta" && urls[p.voz_path] && <audio src={urls[p.voz_path]} controls />}
       {p.consentimento?.nome && p.voz_status === "pronta" && <small className="gl-dica">Autorizado por {p.consentimento.nome} em {new Date(p.consentimento.em).toLocaleDateString("pt-BR")}</small>}
-      <button className="btn ghost" onClick={() => setSel(sel === p.id ? null : p.id)}>{p.voz_status === "pronta" ? "Regravar voz" : "Gravar voz"}</button>
+      <button className="btn" onClick={() => setSel(sel === p.id ? null : p.id)}>{p.voz_status === "pronta" ? "🎙️ Trocar a voz" : "🎙️ Adicionar voz (gravar ou enviar arquivo)"}</button>
       {p.voz_status === "pronta" && <button className="btn danger" onClick={async () => { if (!confirm(`Revogar a voz de ${p.nome}? O áudio é apagado e a voz deixa de ser usada.`)) return; if (p.voz_path) await sb.storage.from("anuncios").remove([p.voz_path]); const { error } = await sb.rpc("orq_pessoa_salvar", { p: { id: p.id, voz_path: null, voz_status: "revogada" } }); if (error) toast(error.message); aoMudar(); }}>Revogar voz</button>}
       {sel === p.id && <GravarVoz p={p} fim={() => { setSel(null); aoMudar(); }} />}
     </div>)}</div>
-    {!runway && <p className="gl-dica">A narração com a voz da pessoa funciona quando a chave do Runway estiver ativa.</p>}
+    {!runway && <p className="gl-dica">As vozes ficam guardadas e autorizadas aqui. A narração com a voz da pessoa precisa de um serviço de voz (o Claude não gera áudio) — fica pronta para quando ligarem um.</p>}
   </div>;
 }
 
@@ -201,8 +219,9 @@ function GravarVoz({ p, fim }: { p: Pessoa; fim: () => void }) {
   return <div className="gl-grav">
     <p><b>{p.nome}</b>, leia em voz alta, com calma (até 30 s):</p>
     <blockquote>{TEXTO_LEITURA}</blockquote>
-    <div className="oq-acoes">{!gravando ? <button className="btn primary" onClick={comecar}>● Gravar</button> : <button className="btn" onClick={parar}>■ Parar ({seg}s)</button>}
-      <label className="btn ghost">ou enviar áudio<input type="file" accept="audio/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) setBlob(f); }} /></label></div>
+    <div className="oq-acoes">{!gravando ? <button className="btn primary" onClick={comecar}>🎤 Gravar agora</button> : <button className="btn" onClick={parar}>■ Parar ({seg}s)</button>}
+      <label className="btn">⬆ Enviar arquivo de áudio (MP3, WAV, M4A, OGG — até 30 s)<input type="file" accept="audio/*,.m4a,.ogg,.opus,.wav,.mp3" hidden onChange={e => { const f = e.target.files?.[0]; if (f) { if (f.size > 20 * 1024 * 1024) { toast("Arquivo grande demais (máx. 20 MB)."); return; } setBlob(f); } }} /></label></div>
+    <small className="gl-dica">Pode ser um áudio de WhatsApp da própria pessoa, com a voz limpa, sem música nem barulho.</small>
     {blob && <audio src={URL.createObjectURL(blob)} controls />}
     <label>Nome de quem autoriza (a própria pessoa)<input value={nome} onChange={e => setNome(e.target.value)} placeholder={p.nome} /></label>
     <label className="gl-chk"><input type="checkbox" checked={aceite} onChange={e => setAceite(e.target.checked)} /> Eu, dono desta voz, autorizo o uso dela nas narrações dos anúncios da Aliança Móveis e sei que posso revogar a qualquer momento.</label>

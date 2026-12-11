@@ -7,6 +7,8 @@ import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
 import { ConexoesPlataformas, PublicarMeta } from "../comp/PublicarMeta";
 import Campanhas from "../comp/Campanhas";
+import Orientacoes from "../comp/Orientacoes";
+import Renderizador from "../comp/Renderizador";
 import { CartaoArquivo, useUrls, type Arq } from "./Galeria";
 
 export type Agente = { id: string; nome: string; emoji: string; papel: string; missao: string; status: string; ultima_acao: string | null; ultima_em: string | null };
@@ -86,6 +88,7 @@ export default function Orquestrador() {
   const ag = agentes.find(a => a.id === sel) || agentes[0];
 
   return <div className="oq">
+    <Renderizador aoTerminar={carregar} />
     <ConexoesPlataformas />
     <div className="oq-topo">
       <div className="oq-estado">
@@ -107,6 +110,7 @@ export default function Orquestrador() {
       <div><b>{tarefas.filter(t => t.status === "concluida" && new Date(t.atualizado_em) > new Date(Date.now() - 7 * 864e5)).length}</b><span>entregas em 7 dias</span></div>
     </div>
 
+    <Orientacoes />
     <details className="oq-camp" open><summary>💰 Campanhas e verbas</summary><Campanhas /></details>
 
     <div className="oq-cols">
