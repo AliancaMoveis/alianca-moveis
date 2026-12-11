@@ -30,7 +30,7 @@ export function ConexoesPlataformas() {
   const m = st.meta || {}, g = st.google || {};
   const dias = m.token?.expira ? Math.round((+new Date(m.token.expira) - Date.now()) / 864e5) : null;
   return <div className="oq-con">
-    <span className={m.ok ? "bom" : "ruim"}>Ⓜ Meta: {m.ok ? `${m.conta?.nome || "conta"}${m.conta?.ativa ? "" : " (conta inativa)"} · ${(m.paginas || []).filter((p: any) => p.whatsapp).length} página(s) com WhatsApp${dias != null ? ` · token vence em ${dias} dia(s)` : m.token ? " · token sem vencimento" : ""}${m.token && !m.token.permissoes?.includes("ads_management") ? " · ⚠ sem permissão ads_management" : ""}` : m.configurado ? "erro — " + m.erro : "não configurado"}</span>
+    <span className={m.ok ? "bom" : "ruim"}>Ⓜ Meta: {m.ok ? `${m.conta?.nome || "conta"}${m.conta?.ativa ? "" : " (conta inativa)"} · ${(m.paginas || []).map((p: any) => p.nome).join(", ") || "sem página"}${dias != null ? ` · token vence em ${dias} dia(s)` : m.token ? " · token sem vencimento" : ""}${m.token && !m.token.permissoes?.includes("ads_management") ? " · ⚠ sem permissão ads_management" : ""}` : m.configurado ? "erro — " + m.erro : "não configurado"}</span>
     <span className={g.ok ? "bom" : "ruim"}>Ⓖ Google: {g.ok ? `${g.conta?.nome || g.conta?.id}${g.conta?.gerente ? " (é conta gerente: use o ID da conta de anúncios)" : ""}` : g.configurado ? "erro — " + g.erro : "não configurado"}</span>
   </div>;
 }
@@ -40,17 +40,18 @@ export function PublicarMeta({ tarefa, fechar, aoFim }: { tarefa: { id: number; 
   const [nome, setNome] = useState(tarefa.titulo.slice(0, 80));
   const [pagina, setPagina] = useState("");
   const [orc, setOrc] = useState("50");
+  const [zap, setZap] = useState(() => { try { return localStorage.getItem("a360-zap-anuncios") || ""; } catch { return ""; } });
   const [idade, setIdade] = useState<[number, number]>([22, 60]);
   const [raio, setRaio] = useState(17);
   const [busca, setBusca] = useState(""); const [achadas, setAchadas] = useState<any[]>([]); const [cidades, setCidades] = useState<any[]>([]);
   const [ads, setAds] = useState([{ texto: "", titulo: "", descricao: "" }]);
   const [img, setImg] = useState("");
   const [env, setEnv] = useState(false); const [res, setRes] = useState<any>(null); const [erro, setErro] = useState("");
-  useEffect(() => { statusPlataformas().then(s => { setSt(s); const p = (s.meta?.paginas || []).find((x: any) => x.whatsapp); if (p) setPagina(p.id); }).catch(e => setErro(e.message)); }, []);
+  useEffect(() => { statusPlataformas().then(s => { setSt(s); const ps = s.meta?.paginas || []; const p = ps.find((x: any) => x.whatsapp) || ps[0]; if (p) setPagina(p.id); }).catch(e => setErro(e.message)); }, []);
   useEffect(() => { if (busca.trim().length < 3) { setAchadas([]); return; } const t = setTimeout(() => chamar(null, "GET", "?acao=cidades&q=" + encodeURIComponent(busca.trim())).then(setAchadas).catch(() => setAchadas([])), 400); return () => clearTimeout(t); }, [busca]);
   async function publicar() {
     setErro(""); setEnv(true);
-    try { const r = await chamar({ acao: "meta_publicar", tarefa_id: tarefa.id, nome, page_id: pagina, orcamento_dia: Number(orc.replace(",", ".")), idade_min: idade[0], idade_max: idade[1], raio_km: raio, cidades, anuncios: ads, imagem_base64: img }); setRes(r); aoFim(); }
+    try { const r = await chamar({ acao: "meta_publicar", tarefa_id: tarefa.id, nome, page_id: pagina, orcamento_dia: Number(orc.replace(",", ".")), idade_min: idade[0], idade_max: idade[1], raio_km: raio, cidades, anuncios: ads, imagem_base64: img, whatsapp: zap }); setRes(r); aoFim(); }
     catch (e: any) { setErro(e.message); }
     setEnv(false);
   }
@@ -68,9 +69,10 @@ export function PublicarMeta({ tarefa, fechar, aoFim }: { tarefa: { id: number; 
         {st && !st.meta?.ok && <div className="oq-obs">O Meta não está conectado: {st.meta?.erro || "configure as chaves no Vercel."}</div>}
         <label>Nome da campanha<input value={nome} onChange={e => setNome(e.target.value)} /></label>
         <div className="oq-m2">
-          <label>Página (WhatsApp)<select value={pagina} onChange={e => setPagina(e.target.value)}><option value="">—</option>{paginas.map((p: any) => <option key={p.id} value={p.id} disabled={!p.whatsapp}>{p.nome}{p.whatsapp ? ` · ${p.whatsapp}` : " · sem WhatsApp"}</option>)}</select></label>
+          <label>Página (WhatsApp)<select value={pagina} onChange={e => setPagina(e.target.value)}><option value="">—</option>{paginas.map((p: any) => <option key={p.id} value={p.id}>{p.nome}{p.whatsapp ? ` · ${p.whatsapp}` : ""}</option>)}</select></label>
           <label>Orçamento por dia (R$)<input inputMode="decimal" value={orc} onChange={e => setOrc(e.target.value)} /></label>
         </div>
+        {!paginas.find((p: any) => p.id === pagina)?.whatsapp && <label>WhatsApp dos anúncios (com 55 e DDD — o número da Kommo de anúncios)<input inputMode="tel" placeholder="5541999999999" value={zap} onChange={e => { setZap(e.target.value); try { localStorage.setItem("a360-zap-anuncios", e.target.value); } catch { /* */ } }} /></label>}
         <div className="oq-m2">
           <label>Idade<span className="oq-idade"><input type="number" min={18} max={65} value={idade[0]} onChange={e => setIdade([+e.target.value, idade[1]])} /> a <input type="number" min={18} max={65} value={idade[1]} onChange={e => setIdade([idade[0], +e.target.value])} /></span></label>
           <label>Raio em volta de cada cidade (km)<input type="number" min={10} max={80} value={raio} onChange={e => setRaio(+e.target.value)} /></label>

@@ -110,8 +110,9 @@ async function publicarMeta(b: any) {
   if (img.length > 6_000_000) throw new Error("Imagem grande demais (máx. ~4 MB).");
 
   const page = await meta(pageId, { fields: "id,name,whatsapp_number" });
-  const zap = String(page.whatsapp_number || "").replace(/\D/g, "");
-  if (!zap) throw new Error(`A página ${page.name} não tem WhatsApp conectado no Meta.`);
+  // o número pode não vir pela página (WhatsApp ligado pela conta do WhatsApp Business): aceita o número informado na tela
+  const zap = String(page.whatsapp_number || b.whatsapp || "").replace(/\D/g, "");
+  if (zap.length < 12) throw new Error(`Informe o número do WhatsApp dos anúncios (com 55 e DDD) — a página ${page.name} não devolveu o número.`);
 
   const recibos: any[] = [];
   try {
