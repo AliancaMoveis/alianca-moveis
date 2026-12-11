@@ -69,7 +69,30 @@ export function Conversa({ c, onFechar, onModelo, onJanela, ler, mandar, rodapeF
     } catch (e: any) { setErro(e.message || "Não consegui carregar a conversa"); }
   };
   useEffect(() => { carregar(); /* eslint-disable-next-line */ }, [c.id]);
-  useEffect(() => { fim.current?.scrollIntoView({ block: "end" }); }, [v]);
+  // Tempo real (11/12/2026): com o painel aberto, a conversa se atualiza sozinha a cada 4 s — a resposta, a foto
+  // ou o áudio do cliente aparecem sem fechar e abrir. Vale para todas as conversas de WhatsApp do 360
+  // (checklist, montagem e Conversa 360), que usam este mesmo painel. Com a aba do navegador escondida, não consulta.
+  const ultimo = useRef("");
+  useEffect(() => {
+    let vivo = true;
+    const t = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const d = await (ler ? ler() : A.ckConversa(c.id));
+        if (!vivo) return;
+        const chave = JSON.stringify([d?.mensagens?.length, d?.mensagens?.[d.mensagens.length - 1], d?.janela]);
+        if (chave === ultimo.current) return;
+        ultimo.current = chave;
+        setV(d);
+        if (d?.janela) onJanela?.({ aberta: !!d.janela.aberta, fechaEm: d.janela.fechaEm || null });
+      } catch { /* a próxima volta tenta de novo */ }
+    }, 4000);
+    return () => { vivo = false; clearInterval(t); };
+    /* eslint-disable-next-line */
+  }, [c.id]);
+  // desce para o fim só quando chega mensagem nova (não a cada atualização)
+  const qtd = v?.mensagens?.length || 0;
+  useEffect(() => { fim.current?.scrollIntoView({ block: "end" }); }, [qtd]);
   // Instalado como app no iPhone não existe botão "voltar" do navegador: sem isto, quem abre a
   // conversa fica preso nela. Esc fecha no computador; tocar fora fecha no celular.
   useEffect(() => {
