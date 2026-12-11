@@ -245,13 +245,13 @@ export default function OrquestradorVisual() {
       {selAg ? <>
         <div className="sl-gh"><span className="sl-tav g">{selAg.emoji}</span><div><b>{selAg.nome}</b><small>{selAg.missao}</small></div></div>
         <div className="sl-gt">
-          {tarefas.filter(t => t.agente_id === selAg.id).slice(0, 8).map(t => <CartaoTarefa key={t.id} t={t} ag={selAg} aberta={aberta === t.id} abrir={() => setAberta(aberta === t.id ? null : t.id)} decidir={decidir} />)}
+          {tarefas.filter(t => t.agente_id === selAg.id).slice(0, 8).map(t => <CartaoTarefa key={t.id} t={t} ag={selAg} aberta={aberta === t.id} abrir={() => setAberta(aberta === t.id ? null : t.id)} decidir={decidir} aoFim={carregar} />)}
         </div>
         <Conversa agente={selAg} aoFim={carregar} />
       </> : sel === "aprovacao" || sel === "lucas" ? <>
         <div className="sl-gh"><span className="sl-tav g">🛂</span><div><b>Suas decisões</b><small>Peças revisadas e programações esperando o seu OK. Nada vai para o Meta/Google sem você.</small></div></div>
         <div className="sl-gt">
-          {[...aguardando, ...aprovadasMidia].map(t => <CartaoTarefa key={t.id} t={t} ag={ag(t.agente_id)} aberta={aberta === t.id} abrir={() => setAberta(aberta === t.id ? null : t.id)} decidir={decidir} />)}
+          {[...aguardando, ...aprovadasMidia].map(t => <CartaoTarefa key={t.id} t={t} ag={ag(t.agente_id)} aberta={aberta === t.id} abrir={() => setAberta(aberta === t.id ? null : t.id)} decidir={decidir} aoFim={carregar} />)}
           {!aguardando.length && !aprovadasMidia.length && <div className="sl-vz">Nada esperando você agora.</div>}
         </div>
         {ag("diretor") && <Conversa agente={ag("diretor")!} aoFim={carregar} />}

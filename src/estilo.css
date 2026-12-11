@@ -2406,3 +2406,15 @@ html.compacto .list{gap:4px!important}
 .sala-gaveta textarea,.sala-gaveta input{background:#0c1527!important;color:#e8f1ff!important;border-color:#1e2b45!important}.sala-gaveta .oq-vazio{color:#7f93b8}
 @media (max-width:1100px){.sala-baixo{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.sala *{animation:none!important}}
+.oq-con{display:flex;flex-wrap:wrap;gap:8px}.oq-con span{font-size:12.5px;border:1px solid var(--line);border-radius:20px;padding:4px 10px;background:var(--surface)}
+.oq-con .bom{border-color:#1f9d6b;color:#1f9d6b}.oq-con .ruim{border-color:#c0392b;color:#c0392b}
+.oq-pub{font-size:12.5px}.oq-pub.bom{color:#1f9d6b}.oq-pub.ruim{color:#c0392b}
+.oq-modal{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.5);display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow-y:auto}
+.oq-mc{background:var(--surface);color:var(--ink);border-radius:14px;width:min(640px,100%);padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.oq-mh{display:flex;justify-content:space-between;align-items:center}.oq-mh button{border:0;background:transparent;font-size:18px;cursor:pointer;color:var(--ink-soft)}
+.oq-mc label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ink-soft)}
+.oq-mc input,.oq-mc select,.oq-mc textarea{border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;width:100%;box-sizing:border-box}
+.oq-m2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.oq-idade{display:flex;gap:6px;align-items:center}
+.oq-chips{display:flex;flex-wrap:wrap;gap:6px}.oq-mad{border:1px solid var(--line-soft);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.oq-mimg{max-width:220px;border-radius:8px;border:1px solid var(--line)}.oq-mnota{font-size:12px;color:var(--ink-faint)}
+.oq-mres .bom{color:#1f9d6b;font-weight:600}.oq-mres .ruim{color:#c0392b;font-weight:600}.oq-mres ul{font-size:12.5px;color:var(--ink-soft)}
