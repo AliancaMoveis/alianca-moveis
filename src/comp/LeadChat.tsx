@@ -31,9 +31,9 @@ const espera = (iso: string) => { const m = Math.max(0, Math.round((Date.now() -
 let bip: AudioContext | null = null;
 function tocar() { try { if (!somLigado()) return; bip = bip || new (window as any).AudioContext(); const o = bip!.createOscillator(), g = bip!.createGain(); o.frequency.value = 740; g.gain.value = 0.05; o.connect(g); g.connect(bip!.destination); o.start(); o.stop(bip!.currentTime + 0.15); } catch { /* sem som */ } }
 
-async function enviarPeloChat(corpo: any) {
+async function enviarPeloChat(corpo: any, funcao = "chat-leads-enviar") {
   const { data } = await sb.auth.getSession();
-  const r = await fetch(`${SUPA}/functions/v1/chat-leads-enviar`, {
+  const r = await fetch(`${SUPA}/functions/v1/${funcao}`, {
     method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session?.access_token || ""), apikey: (sb as any).supabaseKey || "" },
     body: JSON.stringify(corpo),
   });
@@ -298,6 +298,13 @@ export function LeadChat() {
     catch (e: any) { toast(e?.message || "Falha ao enviar"); }
     finally { setEnviando(false); await carregarMsgs(sel); carregarLista(); }
   }
+  async function abrirJanela() {
+    if (!conv || enviando) return;
+    setEnviando(true);
+    try { await enviarPeloChat({ conversa_id: conv.id }, "chat-leads-janela"); toast("Convite enviado. Quando o cliente responder, a janela abre."); }
+    catch (e: any) { toast(e?.message || "Não foi possível enviar o convite"); }
+    finally { setEnviando(false); await carregarMsgs(conv.id); carregarLista(); }
+  }
   async function enviarTexto() {
     const t = texto.trim(); if (!t || enviando || !conv) return;
     setTexto(""); await mandar({ tipo: "text", texto: t });
@@ -395,7 +402,7 @@ export function LeadChat() {
           </div>
           {apenasVer ? <div className="lc-aviso ver">👁 Conversa com {nomeEq(conv.atendente_id)} — você só acompanha.</div>
             : conv.canal !== "waba" ? <div className="lc-aviso">Este canal ({conv.canal || "?"}) ainda não responde pelo 360 — responda pela Kommo. <a href={KOMMO_LEAD(conv.lead_id)} target="_blank" rel="noreferrer">Abrir na Kommo</a></div>
-            : !janelaOk ? <div className="lc-aviso">⏰ A janela de 24 h fechou (o cliente não escreve desde {conv.ultima_entrada_em ? new Date(conv.ultima_entrada_em).toLocaleString("pt-BR") : "—"}). Só dá para mandar um modelo aprovado, pela Kommo. <a href={KOMMO_LEAD(conv.lead_id)} target="_blank" rel="noreferrer">Abrir na Kommo</a></div>
+            : !janelaOk ? <div className="lc-aviso">⏰ A janela de 24 h fechou (o cliente não escreve desde {conv.ultima_entrada_em ? new Date(conv.ultima_entrada_em).toLocaleString("pt-BR") : "—"}). <button className="lc-b pri" style={{ marginLeft: 8 }} disabled={enviando} onClick={abrirJanela}>📨 Abrir janela de conversa</button></div>
             : gravando >= 0 ? <div className="lc-comp"><button className="lc-ic" onClick={cancelarGravacao} title="Cancelar">🗑</button><div style={{ flex: 1, color: "#d6342c", fontWeight: 600, padding: "10px 4px" }}>● Gravando… {Math.floor(gravando / 60)}:{String(gravando % 60).padStart(2, "0")}</div><button className="lc-ic env" onClick={gravar} title="Parar e enviar">➤</button></div>
             : <div className="lc-comp">
               <input ref={arqRef} type="file" multiple hidden accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip" onChange={escolheu} />
@@ -418,6 +425,9 @@ export function LeadChat() {
         <div>{conv.atendente_id ? "Com " + (conv.atendente_id === eu ? "você" : nomeEq(conv.atendente_id)) : "Na fila"}</div>
         <div><small>Cliente chegou {new Date(conv.criada_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small></div>
         {conv.ultima_entrada_em && <div><small>Última mensagem dele há {espera(conv.ultima_entrada_em)}{horasDesde(conv.ultima_entrada_em) < 24 ? " · janela aberta" : " · janela fechada"}</small></div>}
+        {conv.canal === "waba" && !janelaOk && <><h4>Janela de conversa</h4>
+          <button className="lc-b pri" style={{ width: "100%" }} disabled={enviando} onClick={abrirJanela}>📨 Abrir janela de conversa</button>
+          <small style={{ display: "block", marginTop: 5, color: "var(--ink-faint)" }}>Manda o modelo aprovado “Olá! Aqui é da Aliança Móveis. Podemos dar continuidade na conversa?”. Quando o cliente responde, dá para escrever de novo.</small></>}
         <h4>Atalhos</h4>
         {conv.lead_id && <a className="lc-b" href={KOMMO_LEAD(conv.lead_id)} target="_blank" rel="noreferrer">Abrir o lead na Kommo</a>}
       </div>}
