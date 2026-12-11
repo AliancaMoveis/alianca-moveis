@@ -1,6 +1,6 @@
 // ALIANÇA 360 — mídia do Orquestrador: gerar imagem, vídeo e narração (Runway) e conferir o que está gerando.
 // Quem chama: o app com o login (Lucas, Gestão, proprietário — conferido no banco) ou a rotina (x-orq-segredo).
-import { gerarImagem, gerarNarracao, gerarVideo, runwayOk, verificar, type CtxM } from "./_midia";
+import { gerarImagem, gerarNarracao, gerarVideo, runwayOk, verificar, type CtxM } from "./_midia.js";
 
 export const config = { maxDuration: 120 };
 
