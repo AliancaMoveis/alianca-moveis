@@ -2326,3 +2326,83 @@ html.compacto .list{gap:4px!important}
 .oq-obs{font-size:12.5px;color:#c0392b}
 .oq-acoes{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.oq-acoes input{flex:1;min-width:180px;width:auto}
 @media (max-width:900px){.oq-cols{grid-template-columns:1fr}.oq-resumo{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 🛰️ Sala de operação (Orquestrador visual) — tema escuro próprio, igual no claro e no escuro */
+.sala{position:relative;overflow:hidden;border-radius:16px;background:radial-gradient(ellipse at 20% 0%,#10213a 0%,#070b14 55%,#05070d 100%);color:#d8e6ff;padding:16px;min-height:80vh;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:14px;isolation:isolate}
+.sala-carr{display:grid;place-items:center;font:600 14px ui-monospace,Menlo,monospace;letter-spacing:.2em;color:#22d3ee}
+.sala-grid{position:absolute;inset:0;z-index:-1;background-image:linear-gradient(rgba(34,211,238,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(34,211,238,.06) 1px,transparent 1px);background-size:36px 36px;mask-image:radial-gradient(ellipse at center,#000 40%,transparent 85%)}
+.sala-scan{position:absolute;inset:0;background:linear-gradient(transparent 0,rgba(34,211,238,.08) 50%,transparent 100%);animation:slscan 2.5s linear infinite}
+@keyframes slscan{from{transform:translateY(-100%)}to{transform:translateY(100%)}}
+.sala-hud{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border:1px solid rgba(34,211,238,.25);background:rgba(8,16,30,.7);backdrop-filter:blur(6px);border-radius:14px;padding:10px 14px}
+.sala-tit{display:flex;flex-direction:column}.sala-tit b{font:700 18px ui-monospace,Menlo,monospace;letter-spacing:.18em;color:#fff}.sala-tit small{color:#7f93b8;font-size:12px}
+.sala-live{font:700 11px ui-monospace,monospace;letter-spacing:.15em;color:#7f93b8}.sala-live.on{color:#34d399;animation:slpisca 1.6s ease-in-out infinite}
+@keyframes slpisca{50%{opacity:.35}}
+.sala-kpis{display:flex;gap:8px;flex-wrap:wrap}
+.sala-kpis div{min-width:92px;border:1px solid rgba(167,139,250,.25);border-radius:10px;padding:6px 10px;background:rgba(15,23,42,.6)}
+.sala-kpis small{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#7f93b8}.sala-kpis b{font:700 20px ui-monospace,Menlo,monospace;color:#e8f1ff}
+.sala-kpis .c1{color:#22d3ee}.sala-kpis .c2{color:#a78bfa}.sala-kpis .c3{color:#f59e0b}.sala-kpis .c4{color:#f472b6}.sala-kpis .mono{font-size:17px}
+.sala-kpis .pisca{border-color:#f472b6;animation:slpisca 1.2s ease-in-out infinite}
+.sala-btn{border:1px solid #22d3ee;background:linear-gradient(90deg,rgba(34,211,238,.18),rgba(167,139,250,.18));color:#e8fdff;font:700 12px ui-monospace,monospace;letter-spacing:.15em;padding:11px 16px;border-radius:10px;cursor:pointer;box-shadow:0 0 18px rgba(34,211,238,.25)}
+.sala-btn:hover{box-shadow:0 0 28px rgba(34,211,238,.5)}.sala-btn:disabled{opacity:.6}
+.sala-mapa{position:relative;border:1px solid rgba(34,211,238,.18);border-radius:14px;background:rgba(5,10,20,.55);padding:6px}
+.sala-mapa svg{width:100%;height:auto;display:block}
+.sl-col{fill:#4b5f84;font:700 10.5px ui-monospace,monospace;letter-spacing:.18em;text-anchor:middle}
+.sl-ar{fill:none;stroke:#1e2b45;stroke-width:1.6}.sl-ar.dep{stroke-dasharray:5 6}
+.sl-ar.on{stroke:url(#slg);stroke-width:2.4;stroke-dasharray:7 7;animation:slflui 1.2s linear infinite}
+@keyframes slflui{to{stroke-dashoffset:-28}}
+.sl-part{fill:#67e8f9}.sl-part.b{fill:#c4b5fd}
+.sl-no{cursor:pointer}.sl-no text{text-anchor:middle}
+.sl-anel{fill:#0b1424;stroke:#2a3a5c;stroke-width:2}.sl-nucleo{fill:#0f1c33}
+.sl-em{font-size:24px}
+.sl-nm{fill:#e8f1ff;font:600 13px Inter,system-ui,sans-serif}.sl-sub{fill:#7f93b8;font:500 10.5px ui-monospace,monospace}
+.sl-no.trabalhando .sl-anel{stroke:#22d3ee;stroke-width:3;filter:drop-shadow(0 0 8px #22d3ee)}.sl-no.trabalhando .sl-sub{fill:#67e8f9}
+.sl-no.fila .sl-anel{stroke:#a78bfa;stroke-width:2.5}.sl-no.bloqueado .sl-anel{stroke:#f59e0b;stroke-dasharray:4 4}.sl-no.bloqueado .sl-sub{fill:#fbbf24}
+.sl-no.sel .sl-anel{stroke:#fff}
+.sl-no.lucas .sl-anel{stroke:#f472b6;stroke-width:2.5}.sl-no.lucas.alerta .sl-anel{animation:slpulsa 1.3s ease-in-out infinite}
+@keyframes slpulsa{50%{stroke-width:6;filter:drop-shadow(0 0 12px #f472b6)}}
+.sl-onda{fill:none;stroke:#22d3ee;stroke-width:1.5;opacity:0;animation:slonda 2s ease-out infinite;transform-origin:center;transform-box:fill-box}.sl-onda.d2{animation-delay:1s}
+@keyframes slonda{0%{opacity:.7;transform:scale(.75)}100%{opacity:0;transform:scale(1.35)}}
+.sl-bdg{fill:#a78bfa;stroke:#070b14;stroke-width:2}.sl-bdg.al{fill:#f472b6}.sl-bdgt{fill:#fff;font:700 11px ui-monospace,monospace}
+.sl-plat{fill:#0b1424;stroke:#334566}.sl-pt{fill:#cbd8f0;font:700 12px ui-monospace,monospace}
+.sala-leg{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:#7f93b8;padding:2px 10px 6px}.sala-leg i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
+.lg-on{background:linear-gradient(90deg,#22d3ee,#a78bfa)}.lg-dep{border-top:2px dashed #3b4d70;height:0!important}.lg-tr{background:#22d3ee;height:10px!important;width:10px!important;border-radius:50%!important}.lg-bl{border:2px dashed #f59e0b;height:8px!important;width:8px!important;border-radius:50%!important}
+.sala-sec{font:700 11px ui-monospace,monospace;letter-spacing:.2em;color:#22d3ee;margin-bottom:8px}
+.sala-daily{border:1px solid rgba(167,139,250,.2);border-radius:14px;background:rgba(8,14,28,.6);padding:12px}
+.sala-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.sl-tile{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 8px 10px;border-radius:12px;border:1px solid #1e2b45;background:#0c1527;color:#e8f1ff;cursor:pointer;text-align:center;min-height:132px}
+.sl-tile b{font-size:13px}.sl-tile small{font-size:11px;color:#7f93b8;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sl-tile.trabalhando{border-color:#22d3ee;box-shadow:0 0 0 1px rgba(34,211,238,.4),0 0 22px rgba(34,211,238,.2)}.sl-tile.trabalhando small{color:#a5f3fc}
+.sl-tile.bloqueado{border-color:rgba(245,158,11,.5)}.sl-tile.sel{outline:2px solid #fff}
+.sl-tav{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:26px;background:radial-gradient(circle,#1b2d4f,#0b1424);border:2px solid #f97316}
+.sl-tile.trabalhando .sl-tav{border-color:#22d3ee;animation:slfala 1s ease-in-out infinite}
+@keyframes slfala{50%{box-shadow:0 0 0 6px rgba(34,211,238,.18)}}
+.sl-eq{position:absolute;top:8px;right:8px;display:flex;gap:2px;align-items:flex-end;height:14px}.sl-eq i{width:3px;background:#22d3ee;border-radius:2px;animation:sleq .9s ease-in-out infinite}
+.sl-eq i:nth-child(2){animation-delay:.15s}.sl-eq i:nth-child(3){animation-delay:.3s}.sl-eq i:nth-child(4){animation-delay:.45s}
+@keyframes sleq{0%,100%{height:3px}50%{height:14px}}
+.sala-cap{margin-top:10px;background:#000;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;border:1px solid #111a2b}
+.sl-capq{font-size:12px;color:#93c5fd}.sl-capt{font-size:17px;color:#fff;animation:sldigita .8s steps(30,end)}
+@keyframes sldigita{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.sala-baixo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.sala-box{border:1px solid rgba(34,211,238,.18);border-radius:14px;background:rgba(8,14,28,.6);padding:12px;max-height:380px;overflow:auto}
+.sl-passo{display:flex;gap:10px;align-items:flex-start;padding:7px 8px;border-left:2px solid #a78bfa;margin-bottom:6px;background:rgba(15,23,42,.6);border-radius:0 8px 8px 0;font-size:12.5px;cursor:pointer}
+.sl-passo .sl-pt{flex:none;min-width:66px;font:700 10.5px ui-monospace,monospace;color:#a78bfa;padding-top:2px}
+.sl-passo.exec{border-color:#22d3ee}.sl-passo.exec .sl-pt{color:#22d3ee}.sl-passo.bloq{border-color:#f59e0b}.sl-passo.bloq .sl-pt{color:#f59e0b}.sl-passo.voce{border-color:#f472b6}.sl-passo.voce .sl-pt{color:#f472b6}
+.sl-passo em{color:#fbbf24;font-style:normal}
+.sl-cad{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:8px 0;border-bottom:1px dashed #1e2b45}
+.sl-elo-w{display:inline-flex;align-items:center;gap:2px}.sl-seta{color:#3b4d70;padding:0 3px}
+.sl-elo{display:inline-flex;flex-direction:column;align-items:center;padding:4px 8px;border-radius:8px;border:1px solid #2a3a5c;background:#0c1527;font:600 12px ui-monospace,monospace;cursor:pointer}
+.sl-elo small{font:500 9.5px ui-monospace,monospace;color:#7f93b8;text-transform:uppercase}
+.sl-elo.ok{border-color:#34d399}.sl-elo.ok small{color:#34d399}.sl-elo.run{border-color:#22d3ee;box-shadow:0 0 10px rgba(34,211,238,.35)}.sl-elo.run small{color:#22d3ee}
+.sl-elo.bloq{border-color:#f59e0b;border-style:dashed}.sl-elo.bloq small{color:#f59e0b}.sl-elo.voce{border-color:#f472b6}.sl-elo.voce small{color:#f472b6}.sl-elo.err{border-color:#ef4444}
+.sl-feed{display:flex;flex-direction:column;padding:6px 0;border-bottom:1px solid #111a2b;font-size:12.5px}.sl-feed small{color:#4b5f84;font:500 10.5px ui-monospace,monospace}.sl-feed b{color:#93c5fd}
+.sl-feed.sis span{color:#a78bfa}.sl-feed.err span{color:#f87171}
+.sl-vz{color:#7f93b8;font-size:12.5px}
+.sala-gaveta{position:absolute;top:0;right:0;bottom:0;width:min(520px,100%);background:rgba(6,11,22,.97);border-left:1px solid rgba(34,211,238,.35);box-shadow:-20px 0 50px rgba(0,0,0,.5);padding:16px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;z-index:5;animation:slentra .25s ease-out}
+@keyframes slentra{from{transform:translateX(30px);opacity:0}}
+.sala-x{position:absolute;top:10px;right:12px;border:0;background:transparent;color:#7f93b8;font-size:18px;cursor:pointer}
+.sl-gh{display:flex;gap:12px;align-items:flex-start;padding-right:28px}.sl-gh b{display:block;color:#fff;font-size:16px}.sl-gh small{color:#7f93b8;font-size:12.5px}.sl-tav.g{flex:none}
+.sala-gaveta .oq-t{background:#0c1527;border-color:#1e2b45;color:#d8e6ff}.sala-gaveta .oq-th{color:#d8e6ff}.sala-gaveta .oq-res{background:#08101f;color:#d8e6ff}
+.sala-gaveta .oq-chat{background:#08101f;border-color:#1e2b45}.sala-gaveta .oq-ia div{background:#0c1527;border-color:#1e2b45;color:#d8e6ff}.sala-gaveta .oq-env{border-color:#1e2b45}
+.sala-gaveta textarea,.sala-gaveta input{background:#0c1527!important;color:#e8f1ff!important;border-color:#1e2b45!important}.sala-gaveta .oq-vazio{color:#7f93b8}
+@media (max-width:1100px){.sala-baixo{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){.sala *{animation:none!important}}

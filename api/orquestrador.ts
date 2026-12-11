@@ -92,7 +92,7 @@ const T_NUMEROS = { name: "ver_numeros", description: "Números dos anúncios Me
   input_schema: { type: "object", properties: { de: { type: "string", description: "YYYY-MM-DD" }, ate: { type: "string", description: "YYYY-MM-DD" } }, required: [] } };
 const T_TAREFAS = { name: "ver_tarefas", description: "Situação da equipe: diretrizes ativas do Lucas, agentes e as últimas tarefas (status e resumo do resultado).", input_schema: { type: "object", properties: {}, required: [] } };
 const T_CRIAR = { name: "criar_tarefa", description: "Passa uma tarefa para um agente da equipe. Seja específico no pedido: objetivo, produto/linha, plataforma, público/região, formato, quantidade de variações e o dado que motivou. Agentes: analista, estrategista, copy, imagem, video, revisor, midia (mídia sempre passa pela aprovação do Lucas).",
-  input_schema: { type: "object", properties: { agente: { type: "string", enum: AGENTES_IDS }, titulo: { type: "string", description: "Curto, até 80 caracteres" }, pedido: { type: "string" }, plataforma: { type: "string", enum: ["meta", "google", "ambas"] }, precisa_aprovacao: { type: "boolean", description: "true quando o resultado precisa do OK do Lucas antes de ser usado" } }, required: ["agente", "titulo", "pedido"] } };
+  input_schema: { type: "object", properties: { agente: { type: "string", enum: AGENTES_IDS }, titulo: { type: "string", description: "Curto, até 80 caracteres" }, pedido: { type: "string" }, plataforma: { type: "string", enum: ["meta", "google", "ambas"] }, precisa_aprovacao: { type: "boolean", description: "true quando o resultado precisa do OK do Lucas antes de ser usado" }, depende_de: { type: "array", items: { type: "number" }, description: "Números (#) das tarefas que precisam terminar antes desta começar. Ex.: o plano do Estrategista depende do diagnóstico do Analista; a programação do Gestor de mídia depende do plano e das peças aprovadas. Quem recebe lê o resultado dessas tarefas." } }, required: ["agente", "titulo", "pedido"] } };
 const T_DIRETRIZ = { name: "salvar_diretriz", description: "Grava uma diretriz PERMANENTE que o Lucas acabou de dar (meta, foco de produto, verba, limite, campanha com data). Use só quando ele der uma orientação que deve valer para os próximos dias; para pedido pontual, crie tarefa.",
   input_schema: { type: "object", properties: { texto: { type: "string" } }, required: ["texto"] } };
 
@@ -107,7 +107,8 @@ async function executar(c: Ctx, agente: string, nome: string, a: any, criadas: n
     if (criadas.length >= 8) return { erro: "Limite de 8 tarefas por vez. Priorize." };
     if (!AGENTES_IDS.includes(a.agente)) return { erro: "Agente inválido" };
     const id = await rpc(c, "orq_tarefa_nova", { p_agente: a.agente, p_titulo: a.titulo, p_pedido: a.pedido, p_aprovacao: !!a.precisa_aprovacao,
-      p_origem: agente === "diretor" ? "diretor" : c.seg ? "agente" : "lucas", p_pai: null, p_plataforma: a.plataforma || null });
+      p_origem: agente === "diretor" ? "diretor" : c.seg ? "agente" : "lucas", p_pai: null, p_plataforma: a.plataforma || null,
+      p_depende: Array.isArray(a.depende_de) ? a.depende_de.map(Number).filter((n: number) => Number.isFinite(n) && n > 0).slice(0, 6) : [] });
     criadas.push(id); return { ok: true, tarefa: id };
   }
   if (nome === "salvar_diretriz") { const id = await rpc(c, "orq_diretriz", { p_texto: a.texto }); return { ok: true, diretriz: id }; }
@@ -155,6 +156,7 @@ SUA MISSÃO AGORA (planejamento do dia)
 1. Use ver_tarefas e ver_numeros (últimos 7 dias; se precisar, também 30 dias).
 2. Decida o que a equipe precisa fazer hoje para cumprir as diretrizes: no máximo 6 tarefas novas, sem repetir trabalho que já está na fila ou foi feito nos últimos dias.
 3. Crie as tarefas com criar_tarefa (pedido completo e específico; quem recebe não vê os números, então coloque os dados que motivaram).
+   Crie na ordem do trabalho e ligue as dependências com depende_de (use o número que criar_tarefa devolve): o que depende de análise ou plano só começa quando ele terminar. O que é independente fica sem dependência e roda em paralelo.
    Peça de anúncio: copy para texto, imagem para arte, video para roteiro. Ajuste de campanha: estrategista decide e midia prepara a programação (aprovação do Lucas).
 4. Termine com um resumo de 3 a 6 linhas para o Lucas: o que viu nos números e o que mandou fazer.`;
   if (modo === "conversa") return base + `
@@ -193,12 +195,13 @@ async function passo(c: Ctx) {
     n++;
     try {
       let pedido = `TAREFA #${t.id}: ${t.titulo}\n\n${t.pedido}`;
+      (t.dependencias || []).forEach((d: any) => { pedido += `\n\n--- RESULTADO DA TAREFA #${d.id} (${d.agente}: ${d.titulo}), da qual esta depende ---\n${d.resultado}`; });
       if (t.pai) pedido += `\n\n--- TRABALHO A REVISAR/CONTINUAR (tarefa #${t.pai.id}, ${t.pai.agente}: ${t.pai.titulo}) ---\n${t.pai.resultado || t.pai.pedido}`;
       const r = await rodarAgente(c, t.agente_id, sistemaAgente(est, t.agente_id, "tarefa"), [{ role: "user", content: pedido }], ferramentasDe(t.agente_id, false));
       if (CRIATIVOS.includes(t.agente_id)) {
         // peça criada → vai para o Revisor antes do Lucas
         await rpc(c, "orq_tarefa_fim", { p_id: t.id, p_status: "revisao", p_resultado: r.texto });
-        await rpc(c, "orq_tarefa_nova", { p_agente: "revisor", p_titulo: "Revisar: " + t.titulo, p_pedido: "Revise a peça abaixo antes de ela ir para a aprovação do Lucas.", p_aprovacao: false, p_origem: "agente", p_pai: t.id, p_plataforma: t.plataforma });
+        await rpc(c, "orq_tarefa_nova", { p_agente: "revisor", p_titulo: "Revisar: " + t.titulo, p_pedido: "Revise a peça abaixo antes de ela ir para a aprovação do Lucas.", p_aprovacao: false, p_origem: "agente", p_pai: t.id, p_plataforma: t.plataforma, p_depende: [] });
       } else if (t.agente_id === "revisor" && t.pai) {
         await rpc(c, "orq_tarefa_fim", { p_id: t.id, p_status: "concluida", p_resultado: r.texto });
         await rpc(c, "orq_tarefa_fim", { p_id: t.pai.id, p_status: "aguardando_aprovacao", p_resultado: (t.pai.resultado || "") + "\n\n— REVISÃO —\n" + r.texto });
