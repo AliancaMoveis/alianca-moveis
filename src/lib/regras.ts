@@ -1098,6 +1098,11 @@ export function criarRegras(state: Estado, currentUserId: string) {
       if (!soMeusClientes) mk.push(["clientes", "Clientes"]);
       if (mySetores().includes("marketing_operadora")) mk.push(["produtividade", "Minha produtividade"]);
     }
+    // 💬 Chat dos leads: as meninas do marketing respondem os clientes do WhatsApp do marketing por aqui; a supervisão controla a distribuição
+    if (ehGestao() || mySetores().some((x: string) => ["marketing_operadora", "marketing_supervisao"].includes(x))) {
+      mk.unshift(["lead_chat", "💬 Chat dos leads"], ["lead_painel", "📊 Painel do chat"]);
+      if (ehGestao() || mySetores().includes("marketing_supervisao")) mk.splice(2, 0, ["lead_controle", "⚙ Controle do chat"]);
+    }
     if (mk.length) { if (!cc.length && !soMeusClientes && !soSuporte) mk.push(["consulta", "Consulta"]); G.push({ g: temMkt && !temMarketing() && !ehGestao() ? "Minha operação" : "Marketing", ic: "◎", itens: mk }); }
     // Confirmação de presença: quem vem à loja (marketing, externo) e o cliente porta (entrou direto) — Camila e Gestão
     // 👔 Vendedores: gerentes (e Gestão) veem os atendimentos de cada vendedor hoje e nos próximos dias
