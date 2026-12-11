@@ -4,6 +4,25 @@
 import PainelGeral from "../telas/PainelGeral";
 import { FotoAnexo } from "../comp/FotoAnexo";
 import Anuncios from "../telas/Anuncios";
+import Orquestrador from "../telas/Orquestrador";
+import OrquestradorVisual from "../telas/OrquestradorVisual";
+import Galeria from "../telas/Galeria";
+import TreinamentoAnuncios from "../telas/TreinamentoAnuncios";
+
+// 📣 Anúncios no app: as mesmas telas da versão completa, escolhidas por abas no topo
+const SUB_ANUN: [string, string][] = [["numeros", "📊 Números"], ["orq", "🧭 Orquestrador"], ["sala", "🛰️ Sala"], ["galeria", "🗂️ Galeria"], ["treino", "🎓 Treinamento"]];
+function AnunciosMovel() {
+  const [sub, setSub] = useState<string>(() => { try { return localStorage.getItem("a360-mv-anun") || "numeros"; } catch { return "numeros"; } });
+  const ir = (k: string) => { setSub(k); try { localStorage.setItem("a360-mv-anun", k); } catch { /* */ } window.scrollTo(0, 0); };
+  return <div className="mv-anun">
+    <div className="mv-anun-sub">{SUB_ANUN.map(([k, l]) => <button key={k} className={"chip" + (sub === k ? " on" : "")} onClick={() => ir(k)}>{l}</button>)}</div>
+    {sub === "numeros" && <><div className="mv-sec">📣 Anúncios</div><Anuncios movel /></>}
+    {sub === "orq" && <Orquestrador />}
+    {sub === "sala" && <OrquestradorVisual />}
+    {sub === "galeria" && <Galeria />}
+    {sub === "treino" && <TreinamentoAnuncios />}
+  </div>;
+}
 import Presenca from "../telas/Presenca";
 import { VendUrgentes, pendUrgentes } from "./Urgentes";
 import { DataCalendario } from "../comp/DataCalendario";
@@ -172,7 +191,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
         {aba === "geral" && <div className="mv-anun pg-movel"><PainelGeral movel /></div>}
         {aba === "presenca" && <div className="mv-anun"><div className="mv-sec">✅ Confirmação de presença</div><Presenca movel /></div>}
         {aba === "porta" && <div className="mv-anun"><div className="mv-sec">🚪 Novo cliente porta</div><Presenca movel novoPorta key={"porta" + nPorta} /></div>}
-        {aba === "anuncios" && <div className="mv-anun"><div className="mv-sec">📣 Anúncios</div><Anuncios movel /></div>}
+        {aba === "anuncios" && <AnunciosMovel />}
         {aba === abas[0][0] && perfil !== "produtos" && R.podeConsultaProduto() && <button type="button" className="mv-btn-produto" onClick={() => setAba("produto")}><span>🏷</span><b>Consultar produto</b><small>ler o código de barras da etiqueta · estoque e preço</small></button>}
         {perfil === "dono" && aba === "resumo" && <GestResumo ir={k => abas.some(x => x[0] === k) && setAba(k)} />}
         {perfil === "gerente" && aba === "hoje" && <GerHoje ir={setAba} />}
