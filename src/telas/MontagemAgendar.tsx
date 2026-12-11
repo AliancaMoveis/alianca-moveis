@@ -1586,7 +1586,8 @@ export function MtAnalise() {
   const [sel, setSel] = useState<number[]>([]);
   const [aberta, setAberta] = useState<number | null>(null);
   const [ficha, setFicha] = useState<number | null>(null);
-  const [pode, setPode] = useState(false);
+  const [pode, setPode] = useState(false);          // gestor: vê valores
+  const [podeAprovar, setPodeAprovar] = useState(false); // equipe da montagem: aprova e rejeita
   const [rejeitando, setRejeitando] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [indo, setIndo] = useState(false);
@@ -1599,7 +1600,7 @@ export function MtAnalise() {
     try { const l = await A.mtAnaliseFila("", q, 3000); setTodas(l || []); }
     catch (e: any) { toast(e.message); setTodas([]); }
   };
-  useEffect(() => { sb.rpc("_mt_pode_valor").then(({ data }) => setPode(!!data)); }, []);
+  useEffect(() => { sb.rpc("_mt_pode_valor").then(({ data }) => setPode(!!data)); sb.rpc("pode_mt_agendar").then(({ data }) => setPodeAprovar(!!data)); }, []);
   useEffect(() => { setTodas(null); const t = setTimeout(carregar, q ? 400 : 0); return () => clearTimeout(t); }, [q]);
   const diaFin = (x: any) => x.finalizada ? new Date(new Date(x.finalizada).getTime() - 3 * 3600e3).toISOString().slice(0, 10) : "";
   const noPeriodo = (x: any) => (!de && !ate) || (!!diaFin(x) && (!de || diaFin(x) >= de) && (!ate || diaFin(x) <= ate));
@@ -1634,7 +1635,7 @@ export function MtAnalise() {
   return <section className="view active" id="view-mt-analise">
     <div className="view-head"><div><h2>🔍 Análise de montagens <span className="pill">{total} aguardando</span></h2>
       <p>A coluna <b>Aguardando análise</b> do Exact (atualiza a cada 30 min). Escolha o montador, abra as fotos e aprove ou rejeite — uma ou várias de uma vez.
-        Aprovar → <b>Aguardando aprovação de pagamento</b> no Exact; rejeitar → <b>Rejeitados</b>, com o motivo no comentário da O.S.{!pode && " Só o gestor aprova e rejeita."}</p></div></div>
+        Aprovar → <b>Aguardando aprovação de pagamento</b> no Exact; rejeitar → <b>Rejeitados</b>, com o motivo no comentário da O.S.{!podeAprovar && " Só a equipe da montagem aprova e rejeita."}</p></div></div>
     <div className="subnav" style={{ marginBottom: 10 }}>
       <button className={aba === "fila" ? "on" : ""} onClick={() => setAba("fila")}>Aguardando análise</button>
       <button className={aba === "decididas" ? "on" : ""} onClick={() => setAba("decididas")}>Decididas pelo 360</button>
@@ -1665,9 +1666,9 @@ export function MtAnalise() {
       <div>
         <div className="toolbar" style={{ flexWrap: "wrap" }}>
           <div className="search"><input placeholder="cliente, O.S. ou venda" value={q} onChange={e => setQ(e.target.value)} /></div>
-          {pode && <>
+          {podeAprovar && <>
             <button className="btn sm ghost" disabled={!lista?.length} onClick={() => setSel(sel.length === (lista || []).length ? [] : (lista || []).map(x => x.os))}>{sel.length && sel.length === (lista || []).length ? "Desmarcar todas" : "Marcar todas" + (mont ? " de " + mont.split(" ")[0] : "")}</button>
-            <button className="btn sm" disabled={!sel.length || indo} style={{ background: "var(--st-concluida)", borderColor: "var(--st-concluida)", color: "#fff" }} onClick={() => decidir("aprovar")}>✅ Aprovar {sel.length || ""}{sel.length ? " · " + fmtMoeda(selV) : ""}</button>
+            <button className="btn sm" disabled={!sel.length || indo} style={{ background: "var(--st-concluida)", borderColor: "var(--st-concluida)", color: "#fff" }} onClick={() => decidir("aprovar")}>✅ Aprovar {sel.length || ""}{sel.length && pode ? " · " + fmtMoeda(selV) : ""}</button>
             <button className="btn sm ghost" disabled={!sel.length || indo} style={{ color: "#c0392b", borderColor: "#c0392b" }} onClick={() => setRejeitando(true)}>↩️ Rejeitar {sel.length || ""}</button>
           </>}
           <button className="btn sm ghost" onClick={carregar}>↻</button>
@@ -1683,7 +1684,7 @@ export function MtAnalise() {
         {lista === null ? <div className="empty">Carregando…</div> : !lista.length ? <div className="empty"><div className="big">Nada aguardando análise{mont ? " de " + mont : ""}</div></div>
           : <div className="list">{lista.map((x: any) => <div key={x.os} style={{ borderBottom: "1px solid var(--line-soft)" }}>
             <div className="cli-row" style={{ borderLeft: "4px solid " + (COR[x.classe] || "transparent") }} onClick={() => setAberta(aberta === x.os ? null : x.os)}>
-              {pode && <input type="checkbox" checked={sel.includes(x.os)} onClick={e => e.stopPropagation()} onChange={e => setSel(s => e.target.checked ? [...s, x.os] : s.filter(i => i !== x.os))} style={{ width: 20, height: 20, marginRight: 10 }} />}
+              {podeAprovar && <input type="checkbox" checked={sel.includes(x.os)} onClick={e => e.stopPropagation()} onChange={e => setSel(s => e.target.checked ? [...s, x.os] : s.filter(i => i !== x.os))} style={{ width: 20, height: 20, marginRight: 10 }} />}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="nome">{x.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {x.numero}{x.venda ? " · venda " + x.venda : ""}</small></div>
                 <div className="meta">🧰 {x.montador} · {TIPO[x.tipo] || x.tipo} · {x.cidade || "—"}{x.finalizada ? " · finalizada " + fmtDateTime(x.finalizada) : ""}
@@ -1694,7 +1695,7 @@ export function MtAnalise() {
             {aberta === x.os && <div style={{ padding: "0 10px 10px 34px" }}>
               <FotosAnaliseOS os={x.os} exec={x.app?.exec} />
               <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-                {pode && <><button className="btn sm" style={{ background: "var(--st-concluida)", borderColor: "var(--st-concluida)", color: "#fff" }} onClick={async () => { setSel([x.os]); if (!confirm("Aprovar esta O.S.?")) return; setIndo(true); try { await A.mtAnaliseDecidir([x.os], "aprovar"); toast("✅ Aprovada"); setSel([]); carregar(); } catch (e: any) { toast(e.message); } finally { setIndo(false); } }}>✅ Aprovar esta</button>
+                {podeAprovar && <><button className="btn sm" style={{ background: "var(--st-concluida)", borderColor: "var(--st-concluida)", color: "#fff" }} onClick={async () => { setSel([x.os]); if (!confirm("Aprovar esta O.S.?")) return; setIndo(true); try { await A.mtAnaliseDecidir([x.os], "aprovar"); toast("✅ Aprovada"); setSel([]); carregar(); } catch (e: any) { toast(e.message); } finally { setIndo(false); } }}>✅ Aprovar esta</button>
                   <button className="btn sm ghost" style={{ color: "#c0392b", borderColor: "#c0392b" }} onClick={() => { setSel([x.os]); setRejeitando(true); window.scrollTo({ top: 0, behavior: "smooth" }); }}>↩️ Rejeitar esta</button></>}
                 <button className="btn sm ghost" onClick={() => setFicha(x.os)}>Abrir a ficha</button>
               </div>
