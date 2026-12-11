@@ -44,12 +44,12 @@ function hojeSP() { return new Date(Date.now() - 3 * 3600_000).toISOString().sli
 function menosDias(iso: string, n: number) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); }
 
 // ---------- Claude ----------
-async function claude(system: string, messages: any[], tools: any[], maxTokens = 1800) {
+async function claude(system: string, messages: any[], tools: any[], maxTokens = 4000, semFerramenta = false) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": String(process.env.ANTHROPIC_API_KEY), "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model: MODELO, max_tokens: maxTokens, system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-      tools: tools.map((t, i) => (i === tools.length - 1 ? { ...t, cache_control: { type: "ephemeral" } } : t)), messages }),
+      ...(tools.length ? { tools: tools.map((t, i) => (i === tools.length - 1 ? { ...t, cache_control: { type: "ephemeral" } } : t)), ...(semFerramenta ? { tool_choice: { type: "none" } } : {}) } : {}), messages }),
   });
   const j: any = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((j && j.error && j.error.message) || "Erro ao falar com o Claude");
@@ -59,21 +59,28 @@ async function claude(system: string, messages: any[], tools: any[], maxTokens =
 // laço de ferramentas: o agente pode consultar números e criar tarefas até terminar (ou o tempo acabar)
 async function rodarAgente(c: Ctx, agente: string, system: string, messages: any[], tools: any[]): Promise<{ texto: string; criadas: number[] }> {
   const criadas: number[] = [];
-  for (let volta = 0; volta < 7; volta++) {
-    if (Date.now() - c.ini > LIMITE_MS - 12_000) { messages.push({ role: "user", content: "O tempo acabou: entregue agora o que já tem, em texto." }); }
-    const j = await claude(system, messages, tools);
-    const content = (j.content || []).filter((b: any) => b.type === "text" || b.type === "tool_use");
-    messages.push({ role: "assistant", content });
-    const usos = content.filter((b: any) => b.type === "tool_use");
-    if (j.stop_reason !== "tool_use" || !usos.length) {
-      return { texto: content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n").trim(), criadas };
+  for (let volta = 0; volta < 8; volta++) {
+    const semTempo = Date.now() - c.ini > LIMITE_MS - 15_000;
+    // sem tempo: chama sem ferramentas para ele fechar em texto
+    const j = await claude(system, messages, tools, 6000, semTempo);
+    const content = (j.content || []).filter((b: any) => b.type === "text" || (b.type === "tool_use" && !semTempo));
+    const texto = content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n").trim();
+    const usos = j.stop_reason === "tool_use" ? content.filter((b: any) => b.type === "tool_use") : [];
+    if (!usos.length) {
+      if (texto || volta > 0 && semTempo) return { texto: texto || "Terminei sem resumo.", criadas };
+      // veio vazio (ex.: cortou no limite): pede o resumo em texto
+      messages.push({ role: "assistant", content: content.filter((b: any) => b.type === "text").length ? content.filter((b: any) => b.type === "text") : [{ type: "text", text: "(continuo)" }] });
+      messages.push({ role: "user", content: "Escreva agora, em texto, o resumo do que você fez." });
+      continue;
     }
+    messages.push({ role: "assistant", content });
     const resultados: any[] = [];
     for (const u of usos) {
       let out: any;
       try { out = await executar(c, agente, u.name, u.input || {}, criadas); } catch (e: any) { out = { erro: e.message }; }
       resultados.push({ type: "tool_result", tool_use_id: u.id, content: JSON.stringify(out).slice(0, 30000) });
     }
+    if (Date.now() - c.ini > LIMITE_MS - 15_000) resultados.push({ type: "text", text: "O tempo está acabando: termine agora com o resumo em texto." });
     messages.push({ role: "user", content: resultados });
   }
   return { texto: "Parei aqui para não passar do limite. Peça para eu continuar.", criadas };
