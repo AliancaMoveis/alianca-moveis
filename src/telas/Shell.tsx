@@ -218,7 +218,7 @@ export default function Shell() {
             {atual === "carteira" && <Carteira />}
             {atual === "clientes" && <Clientes />}
             {atual === "operadoras" && <Operadoras />}
-            {atual === "lead_chat" && <section className="view active"><div className="view-head"><div><h2>💬 Chat dos leads</h2><p>Todos os clientes que chamam o WhatsApp do marketing, em tempo real. Responda por aqui — texto, foto, áudio e arquivo.</p></div></div><LeadChat /></section>}
+            {atual === "lead_chat" && <section className="view active"><LeadChat /></section>}
             {atual === "lead_painel" && <section className="view active"><div className="view-head"><div><h2>📊 Painel do chat</h2><p>Mensagens, tempo de resposta e conversas sem resposta.</p></div></div><PainelChat /></section>}
             {atual === "lead_controle" && <section className="view active"><div className="view-head"><div><h2>⚙ Controle do chat</h2><p>Como cada campanha distribui as conversas, quem atende e o que fazer com conversa parada.</p></div></div><ControleChat /></section>}
             {atual === "produtividade" && <Produtividade />}

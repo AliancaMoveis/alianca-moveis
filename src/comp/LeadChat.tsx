@@ -42,8 +42,24 @@ async function enviarPeloChat(corpo: any) {
   return d;
 }
 
+// WhatsApp não aceita webm: converte a gravação do navegador para MP3 antes de mandar
+async function paraMp3(b: Blob): Promise<Blob> {
+  const lame: any = await import("lamejs");
+  const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+  const ctx = new Ctx();
+  const ab = await ctx.decodeAudioData(await b.arrayBuffer());
+  const f = ab.getChannelData(0), pcm = new Int16Array(f.length);
+  for (let i = 0; i < f.length; i++) { const v = Math.max(-1, Math.min(1, f[i])); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+  const enc = new (lame.Mp3Encoder || lame.default.Mp3Encoder)(1, ab.sampleRate, 96);
+  const partes: Uint8Array[] = [];
+  for (let i = 0; i < pcm.length; i += 1152) { const x = enc.encodeBuffer(pcm.subarray(i, i + 1152)); if (x.length) partes.push(new Uint8Array(x)); }
+  const fim = enc.flush(); if (fim.length) partes.push(new Uint8Array(fim));
+  ctx.close?.();
+  return new Blob(partes as BlobPart[], { type: "audio/mpeg" });
+}
+
 const CSS = `
-.lc{display:grid;grid-template-columns:340px minmax(0,1fr) 270px;height:calc(100vh - 150px);min-height:480px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.lc{display:grid;grid-template-columns:340px minmax(0,1fr) 270px;height:calc(100dvh - 32px);min-height:480px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .lc.sem-ficha{grid-template-columns:340px minmax(0,1fr)}
 .lc-lista{border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0;background:var(--surface)}
 .lc-top{padding:10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:7px}
@@ -73,7 +89,7 @@ const CSS = `
 .lc-msgs{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:3px}
 .lc-dia{align-self:center;background:var(--surface);color:var(--ink-soft);font-size:11.5px;padding:3px 10px;border-radius:8px;margin:8px 0;box-shadow:0 1px 1px #0002}
 .lc-sys{align-self:center;background:#fff7d6;color:#6b5a00;font-size:12px;padding:3px 10px;border-radius:8px;margin:4px 0;text-align:center;max-width:80%}
-.lc-m{max-width:min(78%,520px);padding:6px 9px 4px;border-radius:9px;font-size:14.5px;line-height:1.35;box-shadow:0 1px 1px #0002;word-break:break-word;white-space:pre-wrap;position:relative}
+.lc-m{max-width:min(78%,560px);padding:8px 11px 5px;border-radius:10px;font-size:15.5px;line-height:1.35;box-shadow:0 1px 1px #0002;word-break:break-word;white-space:pre-wrap;position:relative}
 .lc-m.in{align-self:flex-start;background:#fff;color:#111;border-top-left-radius:2px}
 .lc-m.out{align-self:flex-end;background:#d9fdd3;color:#111;border-top-right-radius:2px}
 .lc-m.kommo{background:#eef0f2;font-size:12.5px;color:#555}
@@ -84,9 +100,9 @@ const CSS = `
 .lc-m img.fig{max-height:140px;cursor:default}
 .lc-m audio{width:240px;max-width:100%;height:38px;display:block}
 .lc-arq{display:flex;gap:8px;align-items:center;background:#0001;border-radius:7px;padding:8px 10px;color:inherit;text-decoration:none;font-size:13.5px}
-.lc-comp{background:var(--surface);border-top:1px solid var(--line);padding:8px 10px;display:flex;gap:8px;align-items:flex-end}
-.lc-comp textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:20px;padding:9px 14px;font:inherit;font-size:14.5px;background:var(--surface-2);color:var(--ink);max-height:130px;min-height:40px}
-.lc-ic{width:40px;height:40px;border-radius:50%;border:0;background:transparent;color:var(--ink-soft);font-size:19px;flex:none;cursor:pointer}
+.lc-comp{background:var(--surface);border-top:1px solid var(--line);padding:12px 14px;display:flex;gap:8px;align-items:flex-end}
+.lc-comp textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:20px;padding:14px 18px;font:inherit;font-size:16px;line-height:1.35;background:var(--surface-2);color:var(--ink);max-height:220px;min-height:84px}
+.lc-ic{width:48px;height:48px;border-radius:50%;border:0;background:transparent;color:var(--ink-soft);font-size:19px;flex:none;cursor:pointer}
 .lc-ic:hover{background:var(--surface-2)} .lc-ic.env{background:#1f9c7a;color:#fff} .lc-ic.rec{background:#d6342c;color:#fff}
 .lc-aviso{background:#fff3cd;color:#7a5b00;padding:9px 14px;font-size:13px;text-align:center;border-top:1px solid #ecd98a}
 .lc-aviso.ver{background:#e8f0fe;color:#1a3a7a;border-color:#c7d7f5}
@@ -99,7 +115,7 @@ const CSS = `
 .lc-vazio-conv{margin:auto;color:var(--ink-faint);text-align:center;padding:30px}
 @media (max-width:1100px){.lc{grid-template-columns:320px minmax(0,1fr)} .lc-ficha{display:none}}
 @media (max-width:760px){
-  .lc,.lc.sem-ficha{grid-template-columns:1fr;height:calc(100vh - 175px);border-radius:0;border-left:0;border-right:0}
+  .lc,.lc.sem-ficha{grid-template-columns:1fr;height:calc(100dvh - 175px);border-radius:0;border-left:0;border-right:0}
   .lc.mostra-conv .lc-lista{display:none} .lc:not(.mostra-conv) .lc-conv{display:none}
   .lc-voltar{display:inline-block}
 }
@@ -172,7 +188,8 @@ export function LeadChat() {
   const [carregado, setCarregado] = useState(false);
   const [equipe, setEquipe] = useState<any[]>([]);
   const [regras, setRegras] = useState<Record<string, string>>({});
-  const [aba, setAba] = useState<"minhas" | "fila" | "todas" | "fim">("minhas");
+  const [aba, setAba] = useState<"minhas" | "fila" | "todas" | "fim">("todas");
+  const [aberto, setAberto] = useState(true);
   const [camp, setCamp] = useState("");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string>("");
@@ -187,6 +204,8 @@ export function LeadChat() {
   const rec = useRef<{ mr: MediaRecorder; partes: Blob[]; t: any; cancelado?: boolean } | null>(null);
   const arqRef = useRef<HTMLInputElement>(null);
   const gerencia = R.ehGestao() || R.mySetores().includes("marketing_supervisao");
+  useEffect(() => { sb.rpc("lc_modo_aberto").then(({ data }: any) => { if (typeof data === "boolean") setAberto(data); }); }, []);
+  useEffect(() => { const h = document.documentElement; const o = h.style.overflow; h.style.overflow = "hidden"; window.scrollTo(0, 0); return () => { h.style.overflow = o; }; }, []);
 
   const carregarLista = useCallback(async () => {
     const { data } = await sb.from("lc_conversa").select("*").eq("numero", "marketing").order("ultima_em", { ascending: false, nullsFirst: false }).limit(400);
@@ -266,8 +285,8 @@ export function LeadChat() {
   const livre = conv && !conv.atendente_id;
   const deOutro = conv && conv.atendente_id && conv.atendente_id !== eu;
   const janelaOk = conv?.ultima_entrada_em && horasDesde(conv.ultima_entrada_em) < 24;
-  const podeResponder = conv && (meu || livre || gerencia) && conv.canal === "waba" ? true : false;
-  const apenasVer = conv && deOutro && !gerencia;
+  const podeResponder = conv && (aberto || meu || livre || gerencia) && conv.canal === "waba" ? true : false;
+  const apenasVer = conv && deOutro && !gerencia && !aberto;
 
   async function agir(fn: () => any, ok?: string) { try { const r = await fn(); if (r?.error) throw new Error(r.error.message); if (ok) toast(ok); carregarLista(); if (sel) carregarMsgs(sel); } catch (e: any) { toast(e?.message || "Não foi possível"); } }
 
@@ -303,15 +322,17 @@ export function LeadChat() {
     if (gravando >= 0) { rec.current?.mr.stop(); return; }
     try {
       const st = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "";
+      const mime = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
       const mr = new MediaRecorder(st, mime ? { mimeType: mime } : undefined); const partes: Blob[] = [];
       mr.ondataavailable = ev => ev.data.size && partes.push(ev.data);
       mr.onstop = async () => {
         clearInterval(rec.current?.t); st.getTracks().forEach(t => t.stop()); const canc = rec.current?.cancelado; setGravando(-1);
         if (canc || !partes.length) return;
         const tipoMime = (mr.mimeType || "audio/webm").split(";")[0], ext = tipoMime.includes("mp4") ? ".m4a" : ".webm";
-        const blob = new Blob(partes, { type: tipoMime });
-        try { await subir(new File([blob], "audio" + ext, { type: tipoMime }), "audio" + ext, "voice"); } catch (er: any) { toast(er.message); }
+        let blob = new Blob(partes, { type: tipoMime }), extF = ext, mimeF = tipoMime;
+        try {
+          if (!tipoMime.includes("mp4")) { blob = await paraMp3(blob); extF = ".mp3"; mimeF = "audio/mpeg"; } // o WhatsApp não toca webm
+          await subir(new File([blob], "audio" + extF, { type: mimeF }), "audio" + extF, "voice"); } catch (er: any) { toast(er.message); }
       };
       let seg = 0; setGravando(0); const t = setInterval(() => { seg++; setGravando(seg); if (seg >= 180) mr.stop(); }, 1000);
       rec.current = { mr, partes, t }; mr.start();
@@ -334,7 +355,7 @@ export function LeadChat() {
           <div className="lc-abas">
             <button className={aba === "minhas" ? "on" : ""} onClick={() => setAba("minhas")}>Minhas{cont.minhas ? <i>{cont.minhas}</i> : null}</button>
             <button className={aba === "fila" ? "on" : ""} onClick={() => setAba("fila")}>Fila<i>{cont.fila}</i></button>
-            {verTudo && <button className={aba === "todas" ? "on" : ""} onClick={() => setAba("todas")}>Todas</button>}
+            {(verTudo || aberto) && <button className={aba === "todas" ? "on" : ""} onClick={() => setAba("todas")}>Todas</button>}
             <button className={aba === "fim" ? "on" : ""} onClick={() => setAba("fim")}>Encerradas</button>
           </div>
         </div>
@@ -379,7 +400,7 @@ export function LeadChat() {
             : <div className="lc-comp">
               <input ref={arqRef} type="file" multiple hidden accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip" onChange={escolheu} />
               <button className="lc-ic" onClick={() => arqRef.current?.click()} title="Anexar foto, vídeo, áudio ou arquivo" disabled={enviando}>📎</button>
-              <textarea rows={1} value={texto} placeholder={livre ? "Escreva para assumir e responder…" : "Digite uma mensagem"} onChange={e => { setTexto(e.target.value); e.target.style.height = "40px"; e.target.style.height = Math.min(130, e.target.scrollHeight) + "px"; }}
+              <textarea rows={3} value={texto} placeholder="Digite uma mensagem" onChange={e => { setTexto(e.target.value); e.target.style.height = "84px"; e.target.style.height = Math.min(220, e.target.scrollHeight) + "px"; }}
                 onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarTexto(); } }} />
               {texto.trim() ? <button className="lc-ic env" onClick={enviarTexto} disabled={enviando || !podeResponder} title="Enviar">➤</button> : <button className="lc-ic" onClick={gravar} title="Gravar áudio" disabled={enviando}>🎤</button>}
             </div>}
@@ -498,8 +519,9 @@ export function ControleChat() {
     {cfg && <div className="lcc-card"><h3>Conversa parada</h3>
       <p>Na campanha em <b>roleta</b>, se o cliente escreveu e ninguém respondeu dentro do tempo abaixo, a conversa passa para a próxima pessoa (até 3 vezes, das 7h às 20h).</p>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <label><input type="checkbox" checked={!!cfg.redistribui} onChange={async e => { const { error } = await sb.rpc("lc_config_set", { p_sla: cfg.sla_min, p_redistribui: e.target.checked }); if (error) toast(error.message); else carregar(); }} /> Redistribuir sem resposta</label>
-        <label>após <input type="number" min={1} max={240} style={{ width: 70 }} defaultValue={cfg.sla_min} onBlur={async e => { const { error } = await sb.rpc("lc_config_set", { p_sla: Number(e.target.value), p_redistribui: cfg.redistribui }); if (error) toast(error.message); else { toast("Salvo"); carregar(); } }} /> minutos</label>
+        <label><input type="checkbox" checked={cfg.aberto !== false} onChange={async e => { const { error } = await sb.rpc("lc_config_set", { p_sla: cfg.sla_min, p_redistribui: cfg.redistribui, p_aberto: e.target.checked }); if (error) toast(error.message); else { toast(e.target.checked ? "Qualquer atendente responde qualquer conversa" : "Só o dono da conversa responde"); carregar(); } }} /> Modo aberto: qualquer atendente responde qualquer conversa, sem assumir</label>
+        <label><input type="checkbox" checked={!!cfg.redistribui} onChange={async e => { const { error } = await sb.rpc("lc_config_set", { p_sla: cfg.sla_min, p_redistribui: e.target.checked, p_aberto: null }); if (error) toast(error.message); else carregar(); }} /> Redistribuir sem resposta</label>
+        <label>após <input type="number" min={1} max={240} style={{ width: 70 }} defaultValue={cfg.sla_min} onBlur={async e => { const { error } = await sb.rpc("lc_config_set", { p_sla: Number(e.target.value), p_redistribui: cfg.redistribui, p_aberto: null }); if (error) toast(error.message); else { toast("Salvo"); carregar(); } }} /> minutos</label>
       </div>
     </div>}
   </div>;
