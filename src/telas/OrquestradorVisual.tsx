@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
 import { api, quando, Conversa, CartaoTarefa, type Agente, type Tarefa } from "./Orquestrador";
+import Campanhas, { useTestes } from "../comp/Campanhas";
 
 // posições no mapa (viewBox 1100 x 440)
 const POS: Record<string, [number, number]> = {
@@ -44,6 +45,9 @@ export default function OrquestradorVisual() {
   const [aberta, setAberta] = useState<number | null>(null);
   const [agora, setAgora] = useState(new Date());
   const [rodando, setRodando] = useState(false);
+  const { testes } = useTestes();
+  const [gerados, setGerados] = useState<any[]>([]);
+  useEffect(() => { const ler = () => sb.from("orq_arquivos").select("id,tipo,status,agente_id,tarefa_id,nome").eq("origem", "ia").order("id", { ascending: false }).limit(30).then(({ data }) => setGerados(data || [])); ler(); const iv = setInterval(ler, 15000); return () => clearInterval(iv); }, []);
 
   async function carregar() {
     const [a, t, c, cy] = await Promise.all([
@@ -171,6 +175,8 @@ export default function OrquestradorVisual() {
         <div><small>prontas</small><b className="c2">{passos.prontas.length}</b></div>
         <div><small>bloqueadas</small><b className="c3">{passos.bloq.length}</b></div>
         <div className={aguardando.length ? "pisca" : ""}><small>esperando você</small><b className="c4">{aguardando.length}</b></div>
+        <div><small>verba de teste</small><b className="c2">{testes.filter(t => t.status === "rodando").length ? Math.round(testes.filter(t => t.status === "rodando").reduce((s, t) => s + Number(t.gasto), 0)) + "/" + Math.round(testes.filter(t => t.status === "rodando").reduce((s, t) => s + Number(t.verba_total), 0)) : "—"}</b></div>
+        <div><small>gerando mídia</small><b className="c1">{gerados.filter(g => g.status === "gerando").length}</b></div>
         <div><small>próximo ciclo</small><b className="mono">{cfg.ativo ? mm : "—"}</b></div>
         <div><small>agora</small><b className="mono">{agora.toLocaleTimeString("pt-BR")}</b></div>
       </div>
@@ -210,6 +216,17 @@ export default function OrquestradorVisual() {
       <div className="sala-cap">
         {feed[0] ? <><span className="sl-capq">{feed[0].emoji} {feed[0].quem}</span><span className="sl-capt" key={feed[0].txt}>{feed[0].txt}</span></> : <span className="sl-capt">A equipe ainda não começou. Clique em RODAR AGORA.</span>}
       </div>
+    </div>
+
+    <div className="sala-verba">
+      <div className="sala-sec">VERBA · CAMPANHAS · TESTES</div>
+      {testes.filter(t => t.status === "rodando").map(t => { const pct = Math.min(100, Number(t.gasto) / Number(t.verba_total) * 100); const ads: any[] = t.anuncios || [];
+        return <div key={t.id} className="sl-teste"><div className="sl-tt"><b>🧪 {t.nome}</b><span className="mono">R$ {Math.round(Number(t.gasto))} / {Math.round(Number(t.verba_total))} · {Math.round(Number(t.conversas))} conversas</span></div>
+          <div className="sl-tb"><i style={{ width: pct + "%" }} /></div>
+          <div className="sl-tads">{ads.map((a: any) => <span key={a.id} className={"sl-tad " + (a.status === "ACTIVE" ? "on" : "off")} style={{ flex: Math.max(1, a.gasto) }} title={`${a.nome}: R$ ${a.gasto?.toFixed?.(2)} · ${a.conversas} conv.`}>{a.status === "ACTIVE" ? "▶" : "⏸"} {String(a.nome).slice(0, 18)}</span>)}</div>
+          {(t.log || []).slice(-1).map((l: any, i: number) => <small key={i} className="sl-tlog">🤖 {l.txt}</small>)}</div>; })}
+      {gerados.some(g => g.status === "gerando") && <div className="sl-gerando">{gerados.filter(g => g.status === "gerando").map(g => <span key={g.id}>◌ {g.tipo === "video" ? "🎬" : g.tipo === "audio" ? "🎙️" : "🖼️"} {g.agente_id || "manual"} gerando #{g.id}</span>)}</div>}
+      <details className="sl-camp"><summary>Ver todas as campanhas e iniciar testes</summary><Campanhas escuro /></details>
     </div>
 
     <div className="sala-baixo">
