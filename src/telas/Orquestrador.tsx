@@ -5,9 +5,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
+import { ConexoesPlataformas, PublicarMeta } from "../comp/PublicarMeta";
 
 export type Agente = { id: string; nome: string; emoji: string; papel: string; missao: string; status: string; ultima_acao: string | null; ultima_em: string | null };
-export type Tarefa = { id: number; agente_id: string; titulo: string; pedido: string; resultado: string | null; status: string; precisa_aprovacao: boolean; origem: string; pai_id: number | null; plataforma: string | null; obs_decisao: string | null; decidido_por_nome: string | null; criado_em: string; atualizado_em: string; depende_de?: number[] };
+export type Tarefa = { id: number; agente_id: string; titulo: string; pedido: string; resultado: string | null; status: string; precisa_aprovacao: boolean; origem: string; pai_id: number | null; plataforma: string | null; obs_decisao: string | null; decidido_por_nome: string | null; criado_em: string; atualizado_em: string; depende_de?: number[]; publicacao?: any };
 type Msg = { id: number; agente_id: string; papel: "user" | "assistant"; texto: string; usuario_nome: string | null; criado_em: string };
 
 const STATUS: Record<string, [string, string]> = {
@@ -83,6 +84,7 @@ export default function Orquestrador() {
   const ag = agentes.find(a => a.id === sel) || agentes[0];
 
   return <div className="oq">
+    <ConexoesPlataformas />
     <div className="oq-topo">
       <div className="oq-estado">
         <span className={"oq-luz" + (cfg.ativo ? " on" : "")} />
@@ -132,11 +134,11 @@ export default function Orquestrador() {
       <div className="oq-dir-col">
         {aprovar.length > 0 && <>
           <h3>Aguardando sua aprovação</h3>
-          {aprovar.map(t => <CartaoTarefa key={t.id} t={t} ag={agentes.find(a => a.id === t.agente_id)} aberta={aberta === t.id} abrir={() => setAberta(aberta === t.id ? null : t.id)} decidir={decidir} />)}
+          {aprovar.map(t => <CartaoTarefa key={t.id} t={t} ag={agentes.find(a => a.id === t.agente_id)} aberta={aberta === t.id} abrir={() => setAberta(aberta === t.id ? null : t.id)} decidir={decidir} aoFim={carregar} />)}
         </>}
         {aprovadasMidia.length > 0 && <>
           <h3>Aprovadas — subir no Meta/Google</h3>
-          {aprovadasMidia.map(t => <CartaoTarefa key={t.id} t={t} ag={agentes.find(a => a.id === t.agente_id)} aberta={aberta === t.id} abrir={() => setAberta(aberta === t.id ? null : t.id)} decidir={decidir} />)}
+          {aprovadasMidia.map(t => <CartaoTarefa key={t.id} t={t} ag={agentes.find(a => a.id === t.agente_id)} aberta={aberta === t.id} abrir={() => setAberta(aberta === t.id ? null : t.id)} decidir={decidir} aoFim={carregar} />)}
         </>}
 
         {ag && <div className="oq-painel">
@@ -146,7 +148,7 @@ export default function Orquestrador() {
             <div className="oq-trabs-h"><b>Trabalhos de {ag.nome.split(" (")[0]}</b>
               <span>{(["ativas", "todas"] as const).map(f => <button key={f} className={"chip" + (filtro === f ? " on" : "")} onClick={() => setFiltro(f)}>{f === "ativas" ? "Em andamento" : "Todos"}</button>)}</span></div>
             {(porAgente[ag.id] || []).filter(t => filtro === "todas" || !["concluida", "rejeitada"].includes(t.status)).slice(0, 30).map(t =>
-              <CartaoTarefa key={t.id} t={t} ag={ag} aberta={aberta === t.id} abrir={() => setAberta(aberta === t.id ? null : t.id)} decidir={decidir} />)}
+              <CartaoTarefa key={t.id} t={t} ag={ag} aberta={aberta === t.id} abrir={() => setAberta(aberta === t.id ? null : t.id)} decidir={decidir} aoFim={carregar} />)}
             {!(porAgente[ag.id] || []).length && <div className="dn-vazio">Sem trabalhos ainda.</div>}
           </div>
         </div>}
@@ -155,8 +157,9 @@ export default function Orquestrador() {
   </div>;
 }
 
-export function CartaoTarefa({ t, ag, aberta, abrir, decidir }: { t: Tarefa; ag?: Agente; aberta: boolean; abrir: () => void; decidir: (id: number, d: string, obs?: string) => void }) {
+export function CartaoTarefa({ t, ag, aberta, abrir, decidir, aoFim }: { t: Tarefa; ag?: Agente; aberta: boolean; abrir: () => void; decidir: (id: number, d: string, obs?: string) => void; aoFim?: () => void }) {
   const [obs, setObs] = useState("");
+  const [pub, setPub] = useState(false);
   const copiar = () => { try { navigator.clipboard.writeText(t.resultado || ""); } catch { /* */ } };
   return <div className={"oq-t" + (aberta ? " ab" : "")}>
     <button className="oq-th" onClick={abrir}>
@@ -166,6 +169,8 @@ export function CartaoTarefa({ t, ag, aberta, abrir, decidir }: { t: Tarefa; ag?
     {aberta && <div className="oq-tb">
       <details><summary>Pedido ({t.origem === "lucas" ? "do Lucas" : t.origem === "diretor" ? "do Diretor" : "de outro agente"})</summary><pre>{t.pedido}</pre></details>
       {t.resultado ? <pre className="oq-res">{t.resultado}</pre> : <div className="dn-vazio">Ainda sem entrega.</div>}
+      {t.publicacao && <div className={"oq-pub " + (t.publicacao.ok ? "bom" : "ruim")}>{t.publicacao.ok ? "📤 Criada pausada no Meta" : "⚠ Publicação " + t.publicacao.status + ": " + (t.publicacao.erro || "")} · {t.publicacao.por}{t.publicacao.gerenciador && <> · <a href={t.publicacao.gerenciador} target="_blank" rel="noreferrer">abrir no Gerenciador</a></>}</div>}
+      {pub && <PublicarMeta tarefa={t} fechar={() => setPub(false)} aoFim={() => aoFim?.()} />}
       {t.obs_decisao && <div className="oq-obs">Obs. de {t.decidido_por_nome}: {t.obs_decisao}</div>}
       <div className="oq-acoes">
         {t.resultado && <button className="btn ghost" onClick={copiar}>Copiar</button>}
@@ -174,7 +179,8 @@ export function CartaoTarefa({ t, ag, aberta, abrir, decidir }: { t: Tarefa; ag?
           <input placeholder="O que mudar? (volta para o agente refazer)" value={obs} onChange={e => setObs(e.target.value)} />
           <button className="btn ghost" onClick={() => decidir(t.id, "rejeitada", obs)}>✕ Rejeitar</button>
         </>}
-        {t.status === "aprovada" && <button className="btn primary" onClick={() => decidir(t.id, "concluida")}>✔ Já subi / feito</button>}
+        {t.status === "aprovada" && <button className="btn primary" onClick={() => setPub(true)}>📤 Publicar no Meta (pausada)</button>}
+        {t.status === "aprovada" && <button className="btn ghost" onClick={() => decidir(t.id, "concluida")}>✔ Já subi / feito</button>}
         {t.status === "erro" && <button className="btn ghost" onClick={() => decidir(t.id, "pendente")}>↻ Tentar de novo</button>}
       </div>
     </div>}
