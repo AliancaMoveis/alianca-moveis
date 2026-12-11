@@ -9,6 +9,7 @@
 // não escreve, não clica, não fica achando que o sistema engoliu a mensagem.
 import { useEffect, useRef, useState } from "react";
 import { A } from "../lib/acoes";
+import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
 
 const ENTER_CHAVE = "ck.conversa.enterEnvia";
@@ -141,6 +142,7 @@ export function Conversa({ c, onFechar, onModelo, onJanela, ler, mandar, rodapeF
         {v && !v.mensagens.length && <div className="as-txt">Nenhuma mensagem registrada com este cliente ainda.</div>}
         {v?.mensagens?.map((m: any, i: number) => (
           <div key={i} className={m.de === "cliente" ? "as-txt" : "as-u"}>
+            {m.anexo && <AnexoMsg a={m.anexo} />}
             {m.texto}
             <div style={{ fontSize: 10.5, opacity: .65, marginTop: 4 }}>
               {hhmm(m.em)}{m.de === "loja" && m.por ? " · " + m.por : ""}
@@ -276,4 +278,26 @@ export function BotaoConversa360({ c, rotulo = "💬 Conversa 360" }: { c: any; 
       mandar={async (t) => { await A.conversaMtTexto(c.id, t); }}
       iniciar={async () => { await A.conversaMtAbrir(c.id); }} />}
   </>;
+}
+
+/** 📎 foto, vídeo, áudio ou arquivo que o cliente mandou (Conversa 360). O arquivo fica no 360 (balde "anexos");
+ *  mensagens antigas, de antes de o 360 guardar, abrem pelo link da Kommo. */
+function AnexoMsg({ a }: { a: any }) {
+  const [url, setUrl] = useState<string | null>(a?.path ? null : a?.link || null);
+  useEffect(() => {
+    let vivo = true;
+    if (a?.path) sb.storage.from("anexos").createSignedUrl(a.path, 3600).then(({ data }) => { if (vivo) setUrl(data?.signedUrl || a.link || null); });
+    return () => { vivo = false; };
+  }, [a?.path]);
+  const t = String(a?.tipo || ""), mime = String(a?.mime || "");
+  const img = t === "picture" || mime.startsWith("image/"), vid = t === "video" || mime.startsWith("video/");
+  const aud = t === "voice" || t === "audio" || mime.startsWith("audio/");
+  if (a?.erro && !url) return <div style={{ fontSize: 12, color: "#8A2E13", marginBottom: 4 }}>📎 O cliente mandou um arquivo, mas não consegui trazer: {a.erro}</div>;
+  if (!url) return <div style={{ fontSize: 12, opacity: .7, marginBottom: 4 }}>📎 carregando arquivo…</div>;
+  return <div style={{ marginBottom: 4 }}>
+    {img ? <a href={url} target="_blank" rel="noreferrer" title="Abrir em tamanho grande"><img src={url} alt={a?.nome || "foto"} style={{ maxWidth: "100%", maxHeight: 260, borderRadius: 8, display: "block" }} /></a>
+      : vid ? <video src={url} controls style={{ maxWidth: "100%", maxHeight: 260, borderRadius: 8 }} />
+      : aud ? <audio src={url} controls style={{ width: "100%" }} />
+      : <a href={url} target="_blank" rel="noreferrer">📎 {a?.nome || "arquivo"}</a>}
+  </div>;
 }

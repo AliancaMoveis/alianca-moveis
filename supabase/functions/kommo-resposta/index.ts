@@ -12,6 +12,7 @@
 // 03/12/2026 — MONTAGEM: resposta numa conversa do funil MONTAGEM (número 3316-9063) não é
 // do checklist: vai inteira para a função kommo-montagem e sai daqui.
 // 09/12/2026 — CONVERSA 360: resposta no lead "Conversa 360 · …" (número da montagem) só abre a janela.
+// 11/12/2026 — anexo do cliente (foto, vídeo, áudio, arquivo) é copiado para o 360 e aparece na conversa.
 //
 // Regra: só mexe em cliente que ESTE sistema colocou em "aguardando resposta".
 // Mensagem de qualquer outra conversa da equipe é ignorada sem ruído.
@@ -246,6 +247,37 @@ async function avisarNovaData(lead_id: number): Promise<string> {
   }
 }
 
+
+/**
+ * Conversa 360: o cliente mandou foto/vídeo/áudio/arquivo. A Kommo manda só o link (amojo), que expira;
+ * copiamos o arquivo para o balde "anexos", na pasta do chamado (quem vê o chamado vê o arquivo).
+ * Foto, vídeo e PDF entram também nos Anexos da ficha.
+ */
+async function guardarAnexo(chamado: string, msg_id: string, m: Record<string, string>): Promise<any | null> {
+  const link = campo(m, "link");
+  if (!link) return null;
+  const tipoMsg = campo(m, "message_type") || campo(m, "type") || "file";
+  const nomeOrig = campo(m, "file_name") || "arquivo";
+  try {
+    const r = await fetch(link);
+    if (!r.ok) return { erro: `a Kommo não entregou o arquivo (${r.status})`, link, tipo: tipoMsg, nome: nomeOrig };
+    const mime = (r.headers.get("content-type") || "application/octet-stream").split(";")[0];
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    const limpoNome = nomeOrig.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.\-]+/g, "_").slice(-80);
+    const path = `${chamado}/whatsapp-${String(msg_id).replace(/[^\w\-]/g, "").slice(0, 36)}-${limpoNome}`;
+    const up = await fetch(`${SB()}/storage/v1/object/anexos/${path.split("/").map(encodeURIComponent).join("/")}`, {
+      method: "POST", headers: { apikey: SR(), Authorization: `Bearer ${SR()}`, "Content-Type": mime, "x-upsert": "true" }, body: bytes,
+    });
+    if (!up.ok) return { erro: `não consegui guardar o arquivo (${up.status})`, link, tipo: tipoMsg, nome: nomeOrig };
+    const tipoFicha = tipoMsg === "picture" || mime.startsWith("image/") ? "img" : tipoMsg === "video" || mime.startsWith("video/") ? "video" : mime === "application/pdf" ? "pdf" : null;
+    if (tipoFicha) {
+      await fetch(`${SB()}/rest/v1/anexos`, { method: "POST", headers: cab(),
+        body: JSON.stringify([{ chamado_id: chamado, tipo: tipoFicha, nome: "WhatsApp do cliente · " + nomeOrig, storage_path: path }]) }).catch(() => null);
+    }
+    return { path, nome: nomeOrig, tipo: tipoMsg, mime, tamanho: bytes.length };
+  } catch (e) { return { erro: String((e as Error).message || e).slice(0, 160), link, tipo: tipoMsg, nome: nomeOrig }; }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -298,9 +330,11 @@ Deno.serve(async (req) => {
             decisaoCc += " · documentos: " + (await x.text()).slice(0, 200);
           } catch (e) { decisaoCc += " · documentos falharam: " + String((e as Error).message || e).slice(0, 120); }
         }
+        const anexo = await guardarAnexo(cc, msg_id, m);
+        if (anexo) decisaoCc += anexo.erro ? " · anexo: " + anexo.erro : " · anexo guardado";
         await fetch(`${SB()}/rest/v1/kommo_resposta`, {
           method: "POST", headers: { ...cab(), Prefer: "resolution=ignore-duplicates" },
-          body: JSON.stringify([{ mensagem_id: msg_id, lead_id, contato_id, chamado_id: cc, texto, decisao: decisaoCc, erro: null, bruto: m }]),
+          body: JSON.stringify([{ mensagem_id: msg_id, lead_id, contato_id, chamado_id: cc, texto, decisao: decisaoCc, erro: null, bruto: m, anexo }]),
         }).catch(() => null);
         return ok({ ok: true, conversa360: cc, decisao: decisaoCc });
       }
