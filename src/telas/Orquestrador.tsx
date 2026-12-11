@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
 import { ConexoesPlataformas, PublicarMeta } from "../comp/PublicarMeta";
+import Campanhas from "../comp/Campanhas";
+import { CartaoArquivo, useUrls, type Arq } from "./Galeria";
 
 export type Agente = { id: string; nome: string; emoji: string; papel: string; missao: string; status: string; ultima_acao: string | null; ultima_em: string | null };
 export type Tarefa = { id: number; agente_id: string; titulo: string; pedido: string; resultado: string | null; status: string; precisa_aprovacao: boolean; origem: string; pai_id: number | null; plataforma: string | null; obs_decisao: string | null; decidido_por_nome: string | null; criado_em: string; atualizado_em: string; depende_de?: number[]; publicacao?: any };
@@ -105,6 +107,8 @@ export default function Orquestrador() {
       <div><b>{tarefas.filter(t => t.status === "concluida" && new Date(t.atualizado_em) > new Date(Date.now() - 7 * 864e5)).length}</b><span>entregas em 7 dias</span></div>
     </div>
 
+    <details className="oq-camp" open><summary>💰 Campanhas e verbas</summary><Campanhas /></details>
+
     <div className="oq-cols">
       <div className="oq-esq">
         <h3>Equipe</h3>
@@ -160,6 +164,11 @@ export default function Orquestrador() {
 export function CartaoTarefa({ t, ag, aberta, abrir, decidir, aoFim }: { t: Tarefa; ag?: Agente; aberta: boolean; abrir: () => void; decidir: (id: number, d: string, obs?: string) => void; aoFim?: () => void }) {
   const [obs, setObs] = useState("");
   const [pub, setPub] = useState(false);
+  const [arqs, setArqs] = useState<Arq[]>([]);
+  const lerArqs = () => sb.from("orq_arquivos").select("*").or(`tarefa_id.eq.${t.id}${t.pai_id ? `,tarefa_id.eq.${t.pai_id}` : ""}`).order("id").then(({ data }) => setArqs((data || []) as any));
+  useEffect(() => { if (aberta) lerArqs(); }, [aberta, t.status]);
+  useEffect(() => { if (!aberta || !arqs.some(a => a.status === "gerando")) return; const iv = setInterval(lerArqs, 15000); return () => clearInterval(iv); }, [aberta, arqs]);
+  const urlsA = useUrls(arqs.map(a => a.path));
   const copiar = () => { try { navigator.clipboard.writeText(t.resultado || ""); } catch { /* */ } };
   return <div className={"oq-t" + (aberta ? " ab" : "")}>
     <button className="oq-th" onClick={abrir}>
@@ -168,9 +177,10 @@ export function CartaoTarefa({ t, ag, aberta, abrir, decidir, aoFim }: { t: Tare
     </button>
     {aberta && <div className="oq-tb">
       <details><summary>Pedido ({t.origem === "lucas" ? "do Lucas" : t.origem === "diretor" ? "do Diretor" : "de outro agente"})</summary><pre>{t.pedido}</pre></details>
+      {arqs.length > 0 && <div className="oq-arqs">{arqs.map(a => <CartaoArquivo key={a.id} a={a} url={a.path ? urlsA[a.path] : undefined} aoMudar={lerArqs} compacto />)}</div>}
       {t.resultado ? <pre className="oq-res">{t.resultado}</pre> : <div className="dn-vazio">Ainda sem entrega.</div>}
       {t.publicacao && <div className={"oq-pub " + (t.publicacao.ok ? "bom" : "ruim")}>{t.publicacao.ok ? "📤 Criada pausada no Meta" : "⚠ Publicação " + t.publicacao.status + ": " + (t.publicacao.erro || "")} · {t.publicacao.por}{t.publicacao.gerenciador && <> · <a href={t.publicacao.gerenciador} target="_blank" rel="noreferrer">abrir no Gerenciador</a></>}</div>}
-      {pub && <PublicarMeta tarefa={t} fechar={() => setPub(false)} aoFim={() => aoFim?.()} />}
+      {pub && <PublicarMeta tarefa={t} pecas={arqs.filter(a => a.tipo === "imagem" && a.path && a.status !== "reprovado" && a.status !== "gerando")} urls={urlsA} fechar={() => setPub(false)} aoFim={() => aoFim?.()} />}
       {t.obs_decisao && <div className="oq-obs">Obs. de {t.decidido_por_nome}: {t.obs_decisao}</div>}
       <div className="oq-acoes">
         {t.resultado && <button className="btn ghost" onClick={copiar}>Copiar</button>}

@@ -1104,7 +1104,7 @@ export function criarRegras(state: Estado, currentUserId: string) {
     if ((mySetores().includes("gerente_loja") || ehGestao()) && !oculto("vendedores")) G.push({ g: "Vendedores", ic: "👔", itens: [["agenda_vendedores", "Atendimentos dos vendedores"], ...(ehGestao() ? [["vend_exact", "🔗 Vendedores do Exact sem usuário"]] as [string, string][] : [["ctl_vendedores", "Controle dos vendedores (horários, almoço, férias)"]] as [string, string][])] });
     // Presença na loja fica dentro do menu "Loja" (para todos)
     if (veQualidade()) G.push({ g: "Qualidade", ic: "⭐", itens: [["qualidade", "Pesquisa de satisfação"]] });
-    if (veAnuncios()) G.push({ g: "Anúncios", ic: "📣", itens: [["anuncios", "Meta e Google (Reportei)"], ["orquestrador", "🧭 Orquestrador"], ["orquestrador_visual", "🛰️ Sala de operação (teste)"]] });
+    if (veAnuncios()) G.push({ g: "Anúncios", ic: "📣", itens: [["anuncios", "Meta e Google (Reportei)"], ["orquestrador", "🧭 Orquestrador"], ["orquestrador_visual", "🛰️ Sala de operação (teste)"], ["galeria_anuncios", "🗂️ Galeria"], ["treino_anuncios", "🎓 Treinamento"]] });
     // Consultores externos: setor próprio (o marketing gera a demanda, o consultor atende). Fica logo abaixo do Marketing.
     const coordCE = ehGestao() || mySetores().includes("marketing_supervisao") || mySetores().includes("suporte_consultores");
     if (coordCE && !oculto("consultores") && soSuporte) G.push({ g: "Consultores externos", ic: "🧭", itens: [["ce_painel", "Painel dos consultores"], ["direcionamento", "Direcionar consultor"], ["ce_agenda", "📅 Agenda dos consultores"], ["ce_realizadas", "✅ Visitas realizadas"], ["ce_loja", "Agendados na loja"]] });

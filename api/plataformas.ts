@@ -5,6 +5,9 @@
 //   no mesmo padrão do Elyon. O Lucas confere no Gerenciador e liga. Nada é ativado aqui.
 // Só quem vê anúncios (Lucas, Gestão, proprietário) — conferido no banco (orq_estado / _ve_anuncios).
 
+import { baixarBase64 } from "./_midia";
+import { iniciarTeste, pararTeste } from "./_testes";
+
 export const config = { maxDuration: 120 };
 
 const SUPA_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://byunwadtkvgwqnlxhpcn.supabase.co";
@@ -89,6 +92,28 @@ async function status() {
   return out;
 }
 
+// campanhas do Meta com orçamento e resultado (7 dias e mês) — para o painel de verbas
+const CONV = ["onsite_conversion.messaging_conversation_started_7d", "messaging_conversation_started_7d"];
+async function campanhas() {
+  const act = conta(); if (!/^\d+$/.test(act)) throw new Error("META_AD_ACCOUNT_ID não configurado.");
+  const [cs, s7, sm] = await Promise.all([
+    meta(`act_${act}/campaigns`, { fields: "id,name,status,effective_status,objective,daily_budget,lifetime_budget,spend_cap,created_time,adsets.limit(50){daily_budget,lifetime_budget,effective_status}", limit: "100", filtering: JSON.stringify([{ field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "IN_PROCESS", "WITH_ISSUES"] }]) }),
+    meta(`act_${act}/insights`, { level: "campaign", fields: "campaign_id,spend,actions,clicks,impressions", date_preset: "last_7d", limit: "200" }),
+    meta(`act_${act}/insights`, { level: "campaign", fields: "campaign_id,spend,actions", date_preset: "this_month", limit: "200" }),
+  ]);
+  const conv = (a: any[]) => (a || []).filter((x: any) => CONV.includes(x.action_type)).reduce((t: number, x: any) => t + Number(x.value || 0), 0);
+  const ix = (arr: any[]) => { const m: Record<string, any> = {}; (arr || []).forEach((x: any) => { m[x.campaign_id] = x; }); return m; };
+  const i7 = ix(s7.data), im = ix(sm.data);
+  return (cs.data || []).map((c: any) => {
+    const ads = c.adsets?.data || [];
+    const orcDia = c.daily_budget ? Number(c.daily_budget) / 100 : ads.filter((a: any) => a.effective_status === "ACTIVE").reduce((t: number, a: any) => t + (Number(a.daily_budget) || 0) / 100, 0);
+    const g7 = Number(i7[c.id]?.spend || 0), c7 = conv(i7[c.id]?.actions), gm = Number(im[c.id]?.spend || 0), cm = conv(im[c.id]?.actions);
+    return { id: c.id, nome: c.name, status: c.effective_status, objetivo: c.objective, orcamento_dia: Math.round(orcDia * 100) / 100, cbo: !!c.daily_budget,
+      limite_gasto: c.spend_cap ? Number(c.spend_cap) / 100 : null, gasto_7d: g7, conversas_7d: c7, custo_conversa_7d: c7 ? Math.round((g7 / c7) * 100) / 100 : null,
+      gasto_mes: gm, conversas_mes: cm, cliques_7d: Number(i7[c.id]?.clicks || 0), impressoes_7d: Number(i7[c.id]?.impressions || 0), criada: c.created_time };
+  }).sort((a: any, b: any) => (b.status === "ACTIVE" ? 1 : 0) - (a.status === "ACTIVE" ? 1 : 0) || b.gasto_7d - a.gasto_7d);
+}
+
 async function cidades(q: string) {
   const j = await meta("search", { type: "adgeolocation", location_types: '["city"]', q, limit: "15", locale: "pt_BR" });
   return (j.data || []).filter((c: any) => c.country_code === "BR").map((c: any) => ({ key: String(c.key), nome: `${c.name} - ${c.region}` }));
@@ -105,7 +130,8 @@ async function publicarMeta(b: any) {
   const idMin = Math.min(65, Math.max(18, Number(b.idade_min) || 22)), idMax = Math.min(65, Math.max(idMin, Number(b.idade_max) || 60));
   const anuncios: any[] = (Array.isArray(b.anuncios) ? b.anuncios : []).filter((a: any) => String(a.texto || "").trim()).slice(0, 5);
   if (!anuncios.length) throw new Error("Coloque ao menos um texto de anúncio.");
-  const img = String(b.imagem_base64 || "").replace(/^data:image\/\w+;base64,/, "");
+  let img = String(b.imagem_base64 || "").replace(/^data:image\/\w+;base64,/, "");
+  if (!img && b.imagem_path) img = (await baixarBase64(String(b.imagem_path))).base64; // peça da galeria
   if (img.length < 1000) throw new Error("Envie a imagem do anúncio.");
   if (img.length > 6_000_000) throw new Error("Imagem grande demais (máx. ~4 MB).");
 
@@ -140,7 +166,7 @@ async function publicarMeta(b: any) {
       const ad = await meta(`act_${act}/ads`, { name: `${nome} · ${i + 1}`, adset_id: conj.id, creative: JSON.stringify({ creative_id: cr.id }), status: "PAUSED" }, true);
       recibos.push({ tipo: "anuncio", id: ad.id });
     }
-    return { ok: true, status: "pausada", recibos, gerenciador: `https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${act}&selected_campaign_ids=${camp.id}` };
+    return { ok: true, status: "pausada", campanha_id: camp.id, recibos, gerenciador: `https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${act}&selected_campaign_ids=${camp.id}` };
   } catch (e: any) {
     // parcial: o que já foi criado fica pausado e listado, para conferir no gerenciador antes de repetir
     return { ok: false, status: recibos.length ? "parcial" : "falhou", erro: e.message, detalhe: e.detalhe, recibos, gerenciador: `https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${act}` };
@@ -160,12 +186,19 @@ export default async function handler(req: any, res: any) {
   const acao = String((req.query && req.query.acao) || b.acao || "status");
   try {
     if (acao === "status") return res.status(200).json(await status());
+    if (acao === "campanhas") return res.status(200).json(await campanhas());
     if (acao === "cidades") return res.status(200).json(await cidades(String((req.query && req.query.q) || b.q || "").slice(0, 60)));
     if (acao === "meta_publicar") {
       if (rotina) return res.status(403).json({ erro: "Publicar só com o login do Lucas." });
       const r = await publicarMeta(b);
       if (b.tarefa_id) await rpcUser(token, "orq_tarefa_publicacao", { p_id: Number(b.tarefa_id), p_pub: { plataforma: "meta", ...r } }).catch(() => {});
       return res.status(r.ok ? 200 : 502).json(r);
+    }
+    if (acao === "teste_iniciar" || acao === "teste_pausar") {
+      if (rotina) return res.status(403).json({ erro: "Só com o login do Lucas." });
+      const c = { token, seg: null };
+      if (acao === "teste_iniciar") return res.status(200).json(await iniciarTeste(c, { campanha_id: String(b.campanha_id), verba: Number(b.verba), teto: b.teto ? Number(b.teto) : undefined, nome: b.nome, tarefa_id: b.tarefa_id ? Number(b.tarefa_id) : undefined, gasto_min: b.gasto_min ? Number(b.gasto_min) : undefined }));
+      return res.status(200).json(await pararTeste(c, { id: Number(b.id), campanha_id: String(b.campanha_id), motivo: b.motivo }));
     }
     return res.status(400).json({ erro: "Ação inválida" });
   } catch (e: any) {

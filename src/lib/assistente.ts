@@ -8,6 +8,7 @@ import { hojeISO } from "./regras";
 import { fmtTel } from "./baseClientes";
 import { sugestaoVendedor } from "../comp/SelVendedor";
 import { DIRETRIZES } from "./diretrizes";
+import { TREINAMENTO, TREINAMENTO_TEXTO } from "./treinamentoAnuncios";
 import { FERRAMENTAS_GESTAO, NOMES_GESTAO, executarGestao, podeVerMontagem, podeVerFretes, podeVerAnuncios, FERRAMENTA_ANUNCIOS, FERRAMENTA_PRODUCAO, FERRAMENTA_AREAS, FERRAMENTA_VENDEDORES } from "./assistenteGestao";
 
 type Ctx = { R: any; st: any; uid: string; recarregar: () => Promise<void> };
@@ -62,7 +63,7 @@ export function sistema({ R, st, uid }: Ctx) {
   const setores = R.mySetores().map((id: string) => (st.setores.find((s: any) => s.id === id) || {}).nome || id).join(", ");
   const hoje = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
   return `Você é o Assistente 360, do sistema ALIANÇA 360 da Aliança Móveis (loja de móveis). Responda sempre em português do Brasil, curto e direto: a pessoa costuma estar no celular.
-Usuário: ${eu.nome || "—"}.${R.oculto?.("so_anuncios") ? " PERFIL SÓ ANÚNCIOS: responda apenas sobre anúncios (Meta/Google), campanhas e o funil de clientes do marketing; para qualquer outro assunto diga que o seu acesso é só de anúncios." : ""} Setores: ${setores || "—"}. Hoje é ${hoje} (${hojeISO()}).
+Usuário: ${eu.nome || "—"}.${R.oculto?.("so_anuncios") ? " PERFIL SÓ ANÚNCIOS: responda apenas sobre anúncios (Meta/Google), campanhas, o Orquestrador e sua equipe de agentes, e o funil de clientes do marketing; para qualquer outro assunto diga que o seu acesso é só de anúncios." : ""} Setores: ${setores || "—"}. Hoje é ${hoje} (${hojeISO()}).
 Regras:
 - Dados só pelas ferramentas. Nunca invente clientes, horários, valores ou anexos; se a ferramenta não trouxer, diga que não encontrou.
 - Não mostre o ID interno do cliente; chame pelo nome.
@@ -114,12 +115,22 @@ export const FERRAMENTAS: any[] = [
     input_schema: obj({ id: S("ID do cliente"), texto: S("Texto da observação") }, ["id", "texto"]) },
 ];
 // ferramentas liberadas para esta pessoa (as de montagem/pagamento/fretes só aparecem para quem tem acesso)
+// 🧭 Orquestrador de anúncios: ajuda operacional (manual + situação da equipe) e ajustes nos agentes / diretrizes
+const AG_IDS = ["diretor", "analista", "estrategista", "copy", "imagem", "video", "revisor", "midia"];
+const FERRAMENTA_ORQ = { name: "orquestrador_ajuda", description: "Use para QUALQUER pergunta sobre o Orquestrador de anúncios, a Sala de operação, os agentes de IA (Diretor, Analista, Estrategista, Copywriter, Designer, Vídeo, Revisor, Gestor de mídia), galeria, vozes, verba de teste, publicação no Meta, e para dicas de como um agente pode melhorar. Traz o manual de treinamento (ou só um tópico) e a situação atual: agentes com seus ajustes, diretrizes ativas, tarefas recentes, testes com verba.",
+  input_schema: { type: "object", properties: { topico: { type: "string", enum: TREINAMENTO.map(t => t.id), description: "Tópico do manual (opcional; sem tópico traz o manual inteiro)" } }, required: [] } };
+const ESCRITA_AJUSTE = { name: "ajustar_agente", description: "Propõe gravar um ajuste PERMANENTE no jeito de trabalhar de um agente do Orquestrador (ex.: Designer: sempre logo no canto inferior direito). O app mostra um cartão de confirmação.",
+  input_schema: { type: "object", properties: { agente: { type: "string", enum: AG_IDS }, instrucao: { type: "string" } }, required: ["agente", "instrucao"] } };
+const ESCRITA_DIRETRIZ = { name: "dar_diretriz_anuncios", description: "Propõe gravar uma diretriz para a equipe de anúncios (foco, verba, metas, datas) — o Diretor usa no planejamento. O app mostra um cartão de confirmação.",
+  input_schema: { type: "object", properties: { texto: { type: "string" } }, required: ["texto"] } };
+const ORQ_FERR = [FERRAMENTA_ORQ, ESCRITA_AJUSTE, ESCRITA_DIRETRIZ];
+
 export function ferramentasPara(R: any): any[] {
-  if (R.oculto?.("so_anuncios")) return podeVerAnuncios(R) ? [FERRAMENTA_ANUNCIOS] : []; // perfil só-anúncios: o assistente responde apenas sobre anúncios e o funil deles
+  if (R.oculto?.("so_anuncios")) return podeVerAnuncios(R) ? [FERRAMENTA_ANUNCIOS, ...ORQ_FERR] : []; // perfil só-anúncios: o assistente responde apenas sobre anúncios e o funil deles
   const ok = (n: string) => n === "montagem_pagamento" || n === "montagem_fechamentos" ? podeVerMontagem(R) : n === "fretes_pagamentos" ? podeVerFretes(R) : true;
-  return [...FERRAMENTAS, ...FERRAMENTAS_GESTAO.filter(f => ok(f.name)), FERRAMENTA_PRODUCAO, FERRAMENTA_AREAS, FERRAMENTA_VENDEDORES, ...(podeVerAnuncios(R) ? [FERRAMENTA_ANUNCIOS] : [])];
+  return [...FERRAMENTAS, ...FERRAMENTAS_GESTAO.filter(f => ok(f.name)), FERRAMENTA_PRODUCAO, FERRAMENTA_AREAS, FERRAMENTA_VENDEDORES, ...(podeVerAnuncios(R) ? [FERRAMENTA_ANUNCIOS, ...ORQ_FERR] : [])];
 }
-export const ESCRITAS = ["remarcar_visita", "remarcar_loja", "definir_vendedor", "distribuir_vendedores", "adicionar_nota", "abrir_chamado", "chamar_vendedor", "chamar_vendedores_fila"];
+export const ESCRITAS = ["ajustar_agente", "dar_diretriz_anuncios", "remarcar_visita", "remarcar_loja", "definir_vendedor", "distribuir_vendedores", "adicionar_nota", "abrir_chamado", "chamar_vendedor", "chamar_vendedores_fila"];
 
 // ---------- leitura ----------
 const achar = (c: Ctx, id: any) => { const x = c.st.chamados.find((k: any) => k.id === String(id)); return x && c.R.podeVer(x) ? x : null; };
@@ -144,6 +155,18 @@ const podeDistribuirAqui = (R: any) => R.ehGestao() || R.mySetores().some((x: st
 
 export async function executarLeitura(nome: string, a: any, c: Ctx): Promise<{ dados: any; cartoes: Cartao[] }> {
   const { R, st, uid } = c; a = a || {};
+  if (nome === "orquestrador_ajuda") {
+    if (!podeVerAnuncios(R)) return { dados: { erro: "Seu acesso não inclui anúncios." }, cartoes: [] };
+    const sec = TREINAMENTO.find(t => t.id === a.topico);
+    const [ag, dir, tf, ts] = await Promise.all([
+      sb.from("orq_agentes").select("id,nome,instrucoes,status,ultima_acao").eq("ativo", true).order("ordem"),
+      sb.from("orq_diretrizes").select("texto,criado_por_nome,criado_em").eq("ativa", true),
+      sb.from("orq_tarefas").select("id,agente_id,titulo,status,obs_decisao,atualizado_em").order("id", { ascending: false }).limit(25),
+      sb.from("orq_testes").select("nome,status,verba_total,gasto,conversas,teto_custo_conversa").order("id", { ascending: false }).limit(10),
+    ]);
+    return { dados: { manual: sec ? `## ${sec.titulo}\n${sec.texto}` : TREINAMENTO_TEXTO, agentes: ag.data, diretrizes: dir.data, tarefas_recentes: tf.data, testes_verba: ts.data,
+      dica: "Para melhorar um agente: rejeitar a peça com comentário, conversar com ele, ou gravar ajuste permanente (ajustar_agente). Sugira ajustes concretos e verificáveis." }, cartoes: [] };
+  }
   if (NOMES_GESTAO.includes(nome)) { try { return { dados: await executarGestao(nome, a, c), cartoes: [] }; } catch (e: any) { return { dados: { erro: e?.message || "Falha na consulta" }, cartoes: [] }; } }
   const cham: any[] = st.chamados.filter((x: any) => R.podeVer(x));
   if (nome === "listar_clientes") {
@@ -204,6 +227,16 @@ export type Proposta = { titulo: string; linhas: string[]; avisos: string[] };
 
 function validarEscrita(nome: string, a: any, c: Ctx): { ok: boolean; p?: Proposta; erro?: string } {
   const { R } = c; a = a || {};
+  if (nome === "ajustar_agente") {
+    if (!podeVerAnuncios(R)) return { ok: false, erro: "Seu acesso não inclui anúncios." };
+    if (!AG_IDS.includes(a.agente) || !String(a.instrucao || "").trim()) return { ok: false, erro: "Diga o agente e o ajuste." };
+    return { ok: true, p: { titulo: "Ajuste permanente no agente", linhas: [`Agente: ${a.agente}`, String(a.instrucao).trim().slice(0, 400)], avisos: ["Vale para todas as próximas tarefas e aparece no Treinamento."] } };
+  }
+  if (nome === "dar_diretriz_anuncios") {
+    if (!podeVerAnuncios(R)) return { ok: false, erro: "Seu acesso não inclui anúncios." };
+    if (!String(a.texto || "").trim()) return { ok: false, erro: "Escreva a diretriz." };
+    return { ok: true, p: { titulo: "Nova diretriz para a equipe de anúncios", linhas: [String(a.texto).trim().slice(0, 500)], avisos: [] } };
+  }
   const cli = (id: any) => achar(c, id);
   const vend = (id: any) => R.vendAgenda().find((v: any) => v.id === String(id));
   if (nome === "remarcar_visita" || nome === "remarcar_loja") {
@@ -263,6 +296,8 @@ export async function executarEscrita(nome: string, a: any, c: Ctx): Promise<{ o
   const eu = c.R.nomeUser(c.uid);
   const marcar = async (id: string, resumoTxt: string) => { try { await A.adicionarNota(id, NOTA + eu + ": " + resumoTxt); } catch { /* o histórico da própria ação já registra */ } };
   try {
+    if (nome === "ajustar_agente") { const { error } = await sb.rpc("orq_agente_instrucao", { p_seg: null, p_agente: a.agente, p_texto: String(a.instrucao).trim(), p_modo: "acrescentar" }); if (error) throw error; return { ok: true, texto: "Ajuste gravado no agente. Vale a partir da próxima tarefa." }; }
+    if (nome === "dar_diretriz_anuncios") { const { error } = await sb.rpc("orq_diretriz", { p_seg: null, p_texto: String(a.texto).trim() }); if (error) throw error; return { ok: true, texto: "Diretriz gravada. O Diretor usa no próximo planejamento." }; }
     if (nome === "remarcar_visita") { await A.reagendarVisita(a.id, a.nova, String(a.motivo || "Remarcado pelo assistente")); await marcar(a.id, "visita remarcada para " + fmtQuando(a.nova)); }
     else if (nome === "remarcar_loja") { await A.reagendarLoja(a.id, a.nova, String(a.motivo || "Remarcado pelo assistente")); await marcar(a.id, "vinda à loja remarcada para " + fmtQuando(a.nova)); }
     else if (nome === "definir_vendedor") { await A.designarProjetista(a.id, a.vendedor_id); await marcar(a.id, "vendedor definido: " + c.R.nomeUser(a.vendedor_id)); }

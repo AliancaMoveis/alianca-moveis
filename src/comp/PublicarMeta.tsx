@@ -35,7 +35,7 @@ export function ConexoesPlataformas() {
   </div>;
 }
 
-export function PublicarMeta({ tarefa, fechar, aoFim }: { tarefa: { id: number; titulo: string }; fechar: () => void; aoFim: () => void }) {
+export function PublicarMeta({ tarefa, fechar, aoFim, pecas = [], urls = {} }: { tarefa: { id: number; titulo: string }; fechar: () => void; aoFim: () => void; pecas?: any[]; urls?: Record<string, string> }) {
   const [st, setSt] = useState<any>(null);
   const [nome, setNome] = useState(tarefa.titulo.slice(0, 80));
   const [pagina, setPagina] = useState("");
@@ -46,12 +46,13 @@ export function PublicarMeta({ tarefa, fechar, aoFim }: { tarefa: { id: number; 
   const [busca, setBusca] = useState(""); const [achadas, setAchadas] = useState<any[]>([]); const [cidades, setCidades] = useState<any[]>([]);
   const [ads, setAds] = useState([{ texto: "", titulo: "", descricao: "" }]);
   const [img, setImg] = useState("");
+  const [peca, setPeca] = useState<string>(() => (pecas.find((p: any) => p.status === "aprovado") || pecas[0])?.path || "");
   const [env, setEnv] = useState(false); const [res, setRes] = useState<any>(null); const [erro, setErro] = useState("");
   useEffect(() => { statusPlataformas().then(s => { setSt(s); const ps = s.meta?.paginas || []; const p = ps.find((x: any) => x.whatsapp) || ps[0]; if (p) setPagina(p.id); }).catch(e => setErro(e.message)); }, []);
   useEffect(() => { if (busca.trim().length < 3) { setAchadas([]); return; } const t = setTimeout(() => chamar(null, "GET", "?acao=cidades&q=" + encodeURIComponent(busca.trim())).then(setAchadas).catch(() => setAchadas([])), 400); return () => clearTimeout(t); }, [busca]);
   async function publicar() {
     setErro(""); setEnv(true);
-    try { const r = await chamar({ acao: "meta_publicar", tarefa_id: tarefa.id, nome, page_id: pagina, orcamento_dia: Number(orc.replace(",", ".")), idade_min: idade[0], idade_max: idade[1], raio_km: raio, cidades, anuncios: ads, imagem_base64: img, whatsapp: zap }); setRes(r); aoFim(); }
+    try { const r = await chamar({ acao: "meta_publicar", tarefa_id: tarefa.id, nome, page_id: pagina, orcamento_dia: Number(orc.replace(",", ".")), idade_min: idade[0], idade_max: idade[1], raio_km: raio, cidades, anuncios: ads, imagem_base64: img, imagem_path: img ? "" : peca, whatsapp: zap }); setRes(r); aoFim(); }
     catch (e: any) { setErro(e.message); }
     setEnv(false);
   }
@@ -86,10 +87,11 @@ export function PublicarMeta({ tarefa, fechar, aoFim }: { tarefa: { id: number; 
           {ads.length > 1 && <button className="btn ghost" onClick={() => setAds(ads.filter((_, k) => k !== i))}>Remover variação</button>}
         </div>)}
         {ads.length < 5 && <button className="btn ghost" onClick={() => setAds([...ads, { texto: "", titulo: "", descricao: "" }])}>+ Variação</button>}
-        <label>Imagem (foto real do produto/arte final)<input type="file" accept="image/*" onChange={async e => { const f = e.target.files?.[0]; if (f) try { setImg(await lerImagem(f)); } catch (x: any) { setErro(x.message); } }} /></label>
+        {pecas.length > 0 && <><small>Peça da galeria (desta tarefa):</small><div className="gl-esc">{pecas.map((p: any) => <button key={p.id} className={"gl-mini" + (!img && peca === p.path ? " on" : "")} onClick={() => { setImg(""); setPeca(p.path); }}>{urls[p.path] ? <img src={urls[p.path]} alt="" /> : "#" + p.id}{p.status === "aprovado" && <i>✔</i>}</button>)}</div></>}
+        <label>{pecas.length ? "Ou envie outra imagem" : "Imagem (foto real do produto/arte final)"}<input type="file" accept="image/*" onChange={async e => { const f = e.target.files?.[0]; if (f) try { setImg(await lerImagem(f)); } catch (x: any) { setErro(x.message); } }} /></label>
         {img && <img src={img} alt="" className="oq-mimg" />}
         {erro && <div className="oq-obs">{erro}</div>}
-        <div className="oq-acoes"><button className="btn primary" disabled={env || !st?.meta?.ok} onClick={publicar}>{env ? "Criando no Meta…" : "Criar campanha PAUSADA"}</button><span className="oq-mnota">Nada vai ao ar: tudo é criado pausado.</span></div>
+        <div className="oq-acoes"><button className="btn primary" disabled={env || !st?.meta?.ok || (!img && !peca)} onClick={publicar}>{env ? "Criando no Meta…" : "Criar campanha PAUSADA"}</button><span className="oq-mnota">Nada vai ao ar: tudo é criado pausado.</span></div>
       </>}
     </div>
   </div>;
