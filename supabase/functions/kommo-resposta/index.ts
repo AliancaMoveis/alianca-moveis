@@ -276,7 +276,9 @@ Deno.serve(async (req) => {
     // (e, se havia contrato pedido, manda os documentos). NUNCA conta como resposta de agendamento.
     {
       let cc = lead_id ? await rpc("_conversa_mt_por_lead", { p_lead: lead_id, p_contato: null }) : null;
-      if (!cc && contato_id && lead_id && !(await rpc("_mt_os_por_lead", { p_lead: lead_id, p_contato: null }))) {
+      // A Kommo entrega a resposta no chat que o contato já tinha (muitas vezes o lead de uma O.S. de montagem),
+      // e não no lead "Conversa 360". Por isso vale o contato: Conversa 360 aberta depois da última oferta de data.
+      if (!cc && contato_id && lead_id) {
         const cand = await rpc("_conversa_mt_por_lead", { p_lead: null, p_contato: contato_id });
         if (cand) {
           const { st, d } = await kommo(`/api/v4/leads/${lead_id}`);
