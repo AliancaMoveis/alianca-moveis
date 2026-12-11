@@ -67,10 +67,11 @@ async function rodarAgente(c: Ctx, agente: string, system: string, messages: any
     const texto = content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n").trim();
     const usos = j.stop_reason === "tool_use" ? content.filter((b: any) => b.type === "tool_use") : [];
     if (!usos.length) {
-      if (texto || volta > 0 && semTempo) return { texto: texto || "Terminei sem resumo.", criadas };
+      if (texto) return { texto, criadas };
+      if (volta >= 6) return { texto: "Não consegui escrever a entrega desta vez. A tarefa pode ser refeita.", criadas };
       // veio vazio (ex.: cortou no limite): pede o resumo em texto
       messages.push({ role: "assistant", content: content.filter((b: any) => b.type === "text").length ? content.filter((b: any) => b.type === "text") : [{ type: "text", text: "(continuo)" }] });
-      messages.push({ role: "user", content: "Escreva agora, em texto, o resumo do que você fez." });
+      messages.push({ role: "user", content: "Escreva agora, em texto, a entrega completa da tarefa (não chame mais ferramentas)." });
       continue;
     }
     messages.push({ role: "assistant", content });
