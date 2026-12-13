@@ -3,6 +3,7 @@
 //                                        com o FINAL marcado (o mais recente das vendas do checklist; senão o mais recente da venda)
 //   { acao: "abrir", id | os, ref }   → cena 3D de um deles (ref vem da lista: "legacy:<id>" ou "ck:<caminho no bucket>")
 //   id = chamado do checklist (área do projetista)   os = O.S. de montagem (app do montador / setor de montagem)
+//   chamado = qualquer atendimento com número de venda (pós-venda, gerência, call center) — quem vê o atendimento vê o projeto
 //   Interno/testes: cabeçalho x-exact-segredo + { pedido } ou { anexo }.
 // A cena fica guardada em checklist/_promob/<ref>-v<versão>.json — a segunda abertura não vai ao Exact.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -102,6 +103,10 @@ Deno.serve(async (req) => {
       const usu = createClient(URL_, Deno.env.get("SUPABASE_ANON_KEY")!, { auth: { persistSession: false }, global: { headers: { Authorization: auth } } });
       if (b.os) {
         const { data, error } = await usu.rpc("promob_venda_da_os", { p_os: Number(b.os) });
+        if (error) return json({ erro: error.message }, 403);
+        pedido = String(data || "");
+      } else if (b.chamado) { // qualquer atendimento com venda (pós-venda, gerência, call center…)
+        const { data, error } = await usu.rpc("promob_venda_do_chamado", { p_id: String(b.chamado) });
         if (error) return json({ erro: error.message }, 403);
         pedido = String(data || "");
       } else {

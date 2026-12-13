@@ -38,3 +38,16 @@ begin
 end $$;
 revoke all on function public.promob_venda_da_os(bigint) from public, anon;
 grant execute on function public.promob_venda_da_os(bigint) to authenticated;
+
+-- qualquer atendimento com número de venda (pós-venda, gerência, call center…): quem vê o atendimento vê o projeto
+create or replace function public.promob_venda_do_chamado(p_id text)
+returns text language plpgsql stable security definer set search_path = '' as $$
+declare v text;
+begin
+  if not public.pode_ver_id(p_id) then raise exception 'Você não tem acesso a este atendimento'; end if;
+  select nullif(btrim(c.pedido), '') into v from public.chamados c where c.id = p_id;
+  if v is null then raise exception 'Este atendimento não tem número de venda'; end if;
+  return v;
+end $$;
+revoke all on function public.promob_venda_do_chamado(text) from public, anon;
+grant execute on function public.promob_venda_do_chamado(text) to authenticated;

@@ -1,5 +1,5 @@
 // Visualizador 3D do Promob — tela cheia, aberto pela área do projetista (id = chamado do checklist)
-// ou pelo app do montador (os = O.S.). Abre sozinho o .promob FINAL (o que o projetista subiu na venda
+// ou pelo app do montador (os = O.S.), ou por qualquer atendimento com venda (chamado = id do atendimento). Abre sozinho o .promob FINAL (o que o projetista subiu na venda
 // lançada pelo checklist); os outros .promob da venda ficam na lista para escolher.
 // Servidor: função promob-ler (acao "lista" e "abrir"). Núcleo 3D: src/lib/promob/visualizador.ts
 import { useEffect, useRef, useState } from "react";
@@ -30,7 +30,7 @@ async function chamar(body: any) {
   return data;
 }
 
-export default function VisualizadorPromob({ id, os, refInicial, onFechar }: { id?: string; os?: number; refInicial?: string; onFechar: () => void }) {
+export default function VisualizadorPromob({ id, os, chamado, refInicial, onFechar }: { id?: string; os?: number; chamado?: string; refInicial?: string; onFechar: () => void }) {
   const caixa = useRef<HTMLDivElement>(null);
   const viz = useRef<any>(null);
   const [arqs, setArqs] = useState<Arq[] | null>(null);
@@ -55,20 +55,20 @@ export default function VisualizadorPromob({ id, os, refInicial, onFechar }: { i
   // 1) quais .promob existem (venda + vendas do checklist do mesmo cliente) — o final já vem marcado
   useEffect(() => {
     let vivo = true;
-    chamar({ acao: "lista", id, os }).then(d => {
+    chamar({ acao: "lista", id, os, chamado }).then(d => {
       if (!vivo) return;
       const l: Arq[] = d.arquivos || [];
       setArqs(l);
       if (!refInicial) { const f = l.find(a => a.final) || l[0]; if (f) setRef(f.ref); }
     }).catch(e => vivo && setErro(e.message));
     return () => { vivo = false; };
-  }, [id, os]);
+  }, [id, os, chamado]);
 
   // 2) lê o arquivo escolhido
   useEffect(() => {
     if (!ref) return;
     let vivo = true; setAbrindo(true); setCena(null); setErro(""); setAmb(0);
-    chamar({ acao: "abrir", id, os, ref }).then(d => vivo && setCena(d)).catch(e => vivo && setErro(e.message)).finally(() => vivo && setAbrindo(false));
+    chamar({ acao: "abrir", id, os, chamado, ref }).then(d => vivo && setCena(d)).catch(e => vivo && setErro(e.message)).finally(() => vivo && setAbrindo(false));
     return () => { vivo = false; };
   }, [ref]);
 
