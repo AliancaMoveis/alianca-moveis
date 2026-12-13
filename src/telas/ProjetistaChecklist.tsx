@@ -17,6 +17,7 @@ import { BotaoConversa360 } from "../comp/Conversa";
 import { blobParaJpeg, pdfParaImagens, qrDataUrl } from "../lib/contratoUtil";
 import { contratoHtml, faltaNoTermo, termoVazio, type ContratoDados, type TermoAmb } from "../lib/contratoDoc";
 import TermoMaterial from "../comp/TermoMaterial";
+import VisualizadorPromob from "../comp/VerPromob3D";
 
 const DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 const NAO_INCLUSOS_PADRAO = ["Granito / pedra", "Eletrodomésticos", "Cuba", "Iluminação"];
@@ -801,7 +802,9 @@ function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: {
 
       {aba === "venda" && <div className="body">
         <div>
-          <div className="sec">Arquivos da venda <span className="src p-b">vindos do Exact</span></div>
+          <div className="sec">Arquivos da venda <span className="src p-b">vindos do Exact</span>
+            <button className="btn sm" style={{ marginLeft: "auto", textTransform: "none", letterSpacing: 0 }}
+              onClick={() => setModal(<VisualizadorPromob id={c.id} onFechar={() => setModal(null)} />)}>🧊 Ver projeto em 3D</button></div>
           {arqs === null ? <div className="empty">Buscando os arquivos no Exact…</div> : <>
             {arqs.venda.length ? <div className="files">{arqs.venda.map((a, i) => <Arquivo key={a.fonte + a.id + i} a={a} c={c} onVer={() => setVer(a, arqs.venda)} />)}</div>
               : <div className="note" style={{ marginBottom: 18 }}>Nenhum arquivo da venda no Exact{arqs.avisos.length ? "" : " ainda"}.</div>}
@@ -988,12 +991,17 @@ function Miniatura({ a, c, onClick, style }: { a: any; c: any; onClick?: () => v
     {tag && <span className="pjtag" style={a.tipo === "pdf" ? { background: "#c23b3b" } : a.tipo === "promob" ? { background: "#284b8f" } : undefined}>{tag}</span>}
   </div>;
 }
+/** referência do .promob para o visualizador 3D (função promob-ler) */
+export const refPromob = (a: any) => a?.fonte === "legacy" && a.id ? "legacy:" + a.id : a?.fonte === "checklist" && a.path ? "ck:" + a.path : "";
 export function Arquivo({ a, c, onVer }: { a: any; c: any; onVer: () => void }) {
-  const acao = a.tipo === "img" ? "ampliar" : a.tipo === "pdf" ? "abrir" : "⬇ baixar";
+  const { setModal } = useApp() as any;
+  const em3d = a.tipo === "promob" && !!c?.id && !!refPromob(a);
+  const acao = a.tipo === "img" ? "ampliar" : a.tipo === "pdf" ? "abrir" : em3d ? "🧊 ver em 3D" : "⬇ baixar";
   const baixar = async () => { try { const u = await urlDe(a, c); const l = document.createElement("a"); l.href = u; l.download = a.nome; l.target = "_blank"; l.click(); } catch (e: any) { alert(e.message); } };
-  return <div className="pjf" onClick={() => (a.tipo === "img" || a.tipo === "pdf" ? onVer() : baixar())} title={a.nome}>
+  const ver3d = () => setModal(<VisualizadorPromob id={c.id} refInicial={refPromob(a)} onFechar={() => setModal(null)} />);
+  return <div className="pjf" onClick={() => (a.tipo === "img" || a.tipo === "pdf" ? onVer() : em3d ? ver3d() : baixar())} title={a.nome}>
     <Miniatura a={a} c={c} />
-    <div className="pjfi"><span className="a">{acao}</span><b>{a.nome}</b><span>{[a.em ? ddmm(String(a.em)) : "", tam(a.tamanho), a.categoria && a.categoria !== "MEASURING" ? a.categoria.toLowerCase().replace("_", " ") : ""].filter(Boolean).join(" · ") || " "}</span></div>
+    <div className="pjfi"><span className="a">{acao}{em3d && <> · <span style={{ textDecoration: "underline" }} onClick={e => { e.stopPropagation(); baixar(); }}>baixar</span></>}</span><b>{a.nome}</b><span>{[a.em ? ddmm(String(a.em)) : "", tam(a.tamanho), a.categoria && a.categoria !== "MEASURING" ? a.categoria.toLowerCase().replace("_", " ") : ""].filter(Boolean).join(" · ") || " "}</span></div>
   </div>;
 }
 export function Visualizar({ a, c, lista, onFechar }: { a: any; c: any; lista?: any[]; onFechar: () => void }) {
