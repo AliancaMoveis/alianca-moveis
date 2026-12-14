@@ -24,12 +24,12 @@ returns jsonb language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.promob_vendas(text) from public, anon, authenticated;
 
--- app do montador: de qual venda é a O.S. (montador da O.S. ou setor de montagem/Gestão)
+-- app do montador: de qual venda é a O.S. (montador da O.S., quem agenda montagem ou Gestão)
 create or replace function public.promob_venda_da_os(p_os bigint)
 returns text language plpgsql stable security definer set search_path = '' as $$
 declare v text;
 begin
-  if not (public.pode_montagem() or public._mt_os_e_minha(p_os)) then
+  if not (public.pode_montagem() or public.pode_mt_agendar() or public._mt_os_e_minha(p_os)) then
     raise exception 'Esta O.S. não está na sua agenda';
   end if;
   select nullif(o.venda::text, '') into v from public.mt_os o where o.id = p_os;
