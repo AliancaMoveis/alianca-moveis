@@ -12,7 +12,7 @@ const diaH = (s: any) => s ? new Date(s).toLocaleString("pt-BR", { day: "2-digit
 const n = (v: any) => Number(v || 0);
 const arr = (v: any) => Array.isArray(v) ? v : [];
 
-type Et = { k: string; ico: string; nome: string; estado: "ok" | "andando" | "alerta" | "vazio"; quando?: any; linhas: [string, any][]; nota?: string };
+type Et = { k: string; ico: string; nome: string; estado: "ok" | "andando" | "alerta" | "vazio"; quando?: any; linhas: [string, any][]; nota?: string; ir?: any };
 
 function etapas(v: any): Et[] {
   const o = v.origem, ck = v.checklist, md = v.medida;
@@ -79,6 +79,7 @@ function etapas(v: any): Et[] {
 
   E.push(ass.length ? {
     k: "assist", ico: "🧩", nome: "Assistência", estado: "alerta", quando: ass[0]?.criado,
+    ir: ass[0]?.os,
     linhas: ass.flatMap((a: any) => ([
       [("O.S. " + a.os), (a.montador || "—") + " · " + dia(a.criado) + " · " + arr(a.itens).length + " item(ns)" + (a.fotos ? " · " + a.fotos + " fotos" : "")],
       ...(a.classe ? [["Responsabilidade", a.classe] as [string, any]] : [["Responsabilidade", "ainda não classificada"] as [string, any]]),
@@ -105,26 +106,43 @@ function etapas(v: any): Et[] {
 }
 
 function Dinheiro({ v }: { v: any }) {
-  const rec = v.checklist?.recuperacao;
-  const mont = arr(v.montagem).filter((x: any) => !x.pai);
-  const custoMont = mont.reduce((s: number, x: any) => s + n(x.valor) + n(x.adicionais), 0);
-  const custoAss = arr(v.montagem).filter((x: any) => x.pai).reduce((s: number, x: any) => s + n(x.valor), 0);
-  const pvCusto = arr(v.posvenda).reduce((s: number, p: any) => s + n(p.custo), 0);
-  const semCusto = arr(v.assistencia).length > 0 && !pvCusto;
-  return <div className="jr-din">
-    <div className="jr-din-l"><span>Valia</span><b>{fmtMoeda(n(v.valor_tabela))}</b></div>
-    <div className="jr-din-s">→</div>
-    <div className="jr-din-l"><span>Virou</span><b>{fmtMoeda(n(v.valor_recebido))}</b></div>
-    {rec && <><div className="jr-din-s">·</div>
-      <div className="jr-din-l"><span>Checklist mexeu</span><b className={n(rec.diferenca) < 0 ? "mal" : "bem"}>{(n(rec.diferenca) >= 0 ? "+" : "") + fmtMoeda(n(rec.diferenca))}</b></div></>}
-    <div className="jr-din-s">·</div>
-    <div className="jr-din-l"><span>Montagem custou</span><b>{custoMont ? fmtMoeda(custoMont) : "—"}</b></div>
-    <div className="jr-din-l"><span>Assistência custou</span><b className={custoAss || pvCusto ? "mal" : ""}>{custoAss || pvCusto ? fmtMoeda(custoAss + pvCusto) : semCusto ? "sem valor lançado" : "—"}</b></div>
+  const rec = v.checklist?.recuperacao, cu = v.custos || {};
+  const con = cu.consultor, ck = cu.checklist;
+  const custoMont = n(cu.montagem) + n(cu.adicionais);
+  const custoAss = n(cu.assistencia) + n(cu.posvenda);
+  const comissoes = n(con?.comissao) + n(con?.visita) + n(ck?.comissao);
+  const temAss = arr(v.assistencia).length > 0;
+  const linhas: [string, string, string][] = [
+    ["Montagem", cu.montagem ? fmtMoeda(n(cu.montagem)) : "—", ""],
+    ["Adicional de montagem", cu.adicionais ? fmtMoeda(n(cu.adicionais)) : "—", "aprovados"],
+    ["Assistência (montador)", cu.assistencia ? fmtMoeda(n(cu.assistencia)) : temAss ? "sem valor na O.S." : "—", ""],
+    ["Custo lançado no pós-venda", cu.posvenda ? fmtMoeda(n(cu.posvenda)) : temAss ? "não lançado" : "—", ""],
+    ...(con ? [["Comissão do consultor", fmtMoeda(n(con.comissao)), con.nome + " · " + Number(con.comissao_pct).toFixed(1) + "% do revertido"] as [string, string, string],
+               ["Visita do consultor", fmtMoeda(n(con.visita)), ""] as [string, string, string]] : []),
+    ...(ck ? [["Comissão do checklist", ck.comissao ? fmtMoeda(n(ck.comissao)) : "—",
+               (ck.projetista || "") + (ck.faixa != null ? " · faixa " + (Number(ck.faixa) * 100).toFixed(0) + "%" : "")] as [string, string, string]] : []),
+    ["Comissão do vendedor", "não existe em sistema", ""],
+    ["Custo de fábrica da mercadoria", "não existe em sistema", ""],
+  ];
+  return <div className="jr-money">
+    <div className="jr-din">
+      <div className="jr-din-l"><span>Valor bruto</span><b>{fmtMoeda(n(v.valor_tabela))}</b></div>
+      <div className="jr-din-s">→</div>
+      <div className="jr-din-l"><span>Valor revertido</span><b>{fmtMoeda(n(v.valor_recebido))}</b></div>
+      {rec && <><div className="jr-din-s">·</div>
+        <div className="jr-din-l"><span>Checklist mexeu</span><b className={n(rec.diferenca) < 0 ? "mal" : "bem"}>{(n(rec.diferenca) >= 0 ? "+" : "") + fmtMoeda(n(rec.diferenca))}</b></div></>}
+      <div className="jr-din-s">·</div>
+      <div className="jr-din-l"><span>Consumiu</span><b className={custoMont + custoAss + comissoes ? "mal" : ""}>{custoMont + custoAss + comissoes ? fmtMoeda(custoMont + custoAss + comissoes) : "—"}</b></div>
+    </div>
+    <table className="jr-tab"><tbody>
+      {linhas.map(([k, val, obs], i) => <tr key={i} className={val.startsWith("não") || val.startsWith("sem") ? "fraca" : ""}>
+        <td>{k}</td><td className="v">{val}</td><td className="o">{obs}</td></tr>)}
+    </tbody></table>
   </div>;
 }
 
 export function Jornada() {
-  const { toast } = useApp() as any;
+  const { toast, irPara } = useApp() as any;
   const [q, setQ] = useState("");
   const [d, setD] = useState<any>(null);
   const [indo, setIndo] = useState(false);
@@ -180,7 +198,8 @@ export function Jornada() {
               {E.map((e, i) => <div key={e.k} className={"jr-et " + e.estado}>
                 <div className="jr-mk"><span>{e.ico}</span>{i < E.length - 1 && <u />}</div>
                 <div className="jr-cd">
-                  <div className="jr-tt"><b>{e.nome}</b>{e.quando && <small>{dia(e.quando)}</small>}</div>
+                  <div className="jr-tt"><b>{e.nome}</b>{e.quando && <small>{dia(e.quando)}</small>}
+                    {e.ir && <button className="jr-link" onClick={() => irPara("mt_motivo", { os: e.ir })}>abrir na análise de assistências →</button>}</div>
                   {e.linhas.map(([k, val], j) => <div key={j} className="jr-ln"><span>{k}</span><em>{String(val)}</em></div>)}
                   {e.nota && <div className="jr-nota">{e.nota}</div>}
                 </div>
@@ -232,5 +251,12 @@ const CSS = `
 .jr-ln span{color:var(--ink-faint);min-width:128px;flex:none}
 .jr-ln em{font-style:normal;word-break:break-word}
 .jr-nota{font-size:12.5px;color:var(--ink-faint);background:var(--surface-2);border-radius:7px;padding:6px 10px;margin-top:3px}
+.jr-money{margin:14px 0 18px}
+.jr-tab{width:100%;border-collapse:collapse;font-size:13px;margin-top:9px}
+.jr-tab td{padding:4px 8px;border-bottom:1px solid var(--line-soft)}
+.jr-tab td.v{text-align:right;font-weight:600;white-space:nowrap}
+.jr-tab td.o{color:var(--ink-faint);font-size:12px}
+.jr-tab tr.fraca td{color:var(--ink-faint);font-weight:400}
+.jr-link{background:transparent;border:0;color:var(--primary);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;padding:0 0 0 6px}
 .jr-rodape{font-size:12px;color:var(--ink-faint);border-top:1px solid var(--line-soft);padding-top:10px;margin-top:4px}
 `;

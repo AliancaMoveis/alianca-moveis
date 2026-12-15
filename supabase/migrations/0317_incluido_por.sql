@@ -1,0 +1,5 @@
+-- "Incluído por" do Tático na base de vendas: é quem do checklist refez o pedido
+-- (os logins são Checklist.Angela, CHECKLIST.WAGNER, etc.). Fonte direta do projetista —
+-- a ficha do checklist no 360 fica no número ANTIGO da venda, então servia mal para isso.
+-- (aplicado no banco: coluna base_clientes_vendas.incluido_por, base_clientes_importar passou
+--  a gravá-la, backfill a partir de venda_confirmacao, e mt_assist_lista passou a usá-la)

@@ -40,7 +40,7 @@ function Foto({ path }: { path: string }) {
 }
 
 export function AssistMotivo() {
-  const { toast } = useApp() as any;
+  const { toast, preset } = useApp() as any;
   const [lista, setLista] = useState<any[] | null>(null);
   const [dias, setDias] = useState(90);
   const [filtro, setFiltro] = useState("");
@@ -55,6 +55,8 @@ export function AssistMotivo() {
     setLista(data || []);
   };
   useEffect(() => { setLista(null); carregar(); }, [dias]);
+  // veio da jornada do cliente clicando na assistência: já abre procurando aquela O.S.
+  useEffect(() => { if (preset?.os) { setQ(String(preset.os)); setFiltro(""); setDias(365); } }, [preset?.os]);
 
   async function classificar(os: number, classe: string) {
     setIndo(os);
@@ -73,7 +75,7 @@ export function AssistMotivo() {
       if (proj && (x.projetista || "—") !== proj) return false;
       if (vend && (x.vendedor || "—") !== vend) return false;
       if (linha && (x.linha || "") !== linha) return false;
-      if (t && !((x.cliente || "") + " " + (x.venda || "") + " " + (x.montador || "") + " " +
+      if (t && !((x.cliente || "") + " " + (x.venda || "") + " " + String(x.os) + " " + (x.montador || "") + " " +
                  (x.itens || []).map((i: any) => i.motivo + " " + i.peca).join(" ")).toLowerCase().includes(t)) return false;
       return true;
     });
@@ -132,7 +134,7 @@ export function AssistMotivo() {
               <small> · venda {x.venda} · O.S. {x.os} · montador {x.montador || "—"} · {new Date(x.criado).toLocaleDateString("pt-BR")}</small>
               <div className="am-ids">
                 <span>{x.linha === "sim" ? "🛋 Linha pronta" : x.linha === "nao" ? "📐 Planejado" : "— linha não informada"}</span>
-                <span>📐 Projetista: <b>{x.projetista || "—"}</b>{x.checklist_venda && x.checklist_venda !== x.venda ? " (checklist na venda " + x.checklist_venda + ")" : ""}</span>
+                <span title={x.projetista_fonte ? "fonte: " + x.projetista_fonte : ""}>📐 Checklist: <b>{x.projetista || "—"}</b>{x.incluido_por ? " · incluído por " + x.incluido_por : ""}</span>
                 <span>💼 Vendedor: <b>{x.vendedor || "—"}</b></span>
               </div>
             </div>
