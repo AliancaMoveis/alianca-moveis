@@ -803,8 +803,8 @@ function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: {
       {aba === "venda" && <div className="body">
         <div>
           <div className="sec">Arquivos da venda <span className="src p-b">vindos do Exact</span>
-            <button className="btn sm" style={{ marginLeft: "auto", textTransform: "none", letterSpacing: 0 }}
-              onClick={() => setModal(<VisualizadorPromob id={c.id} onFechar={() => setModal(null)} />)}>🧊 Ver projeto em 3D</button></div>
+            {R?.ehGestao?.() && <button className="btn sm" style={{ marginLeft: "auto", textTransform: "none", letterSpacing: 0 }}
+              onClick={() => setModal(<VisualizadorPromob id={c.id} onFechar={() => setModal(null)} />)}>🧊 Ver projeto em 3D</button>}</div>
           {arqs === null ? <div className="empty">Buscando os arquivos no Exact…</div> : <>
             {arqs.venda.length ? <div className="files">{arqs.venda.map((a, i) => <Arquivo key={a.fonte + a.id + i} a={a} c={c} onVer={() => setVer(a, arqs.venda)} />)}</div>
               : <div className="note" style={{ marginBottom: 18 }}>Nenhum arquivo da venda no Exact{arqs.avisos.length ? "" : " ainda"}.</div>}
@@ -994,8 +994,9 @@ function Miniatura({ a, c, onClick, style }: { a: any; c: any; onClick?: () => v
 /** referência do .promob para o visualizador 3D (função promob-ler) */
 export const refPromob = (a: any) => a?.fonte === "legacy" && a.id ? "legacy:" + a.id : a?.fonte === "checklist" && a.path ? "ck:" + a.path : "";
 export function Arquivo({ a, c, onVer }: { a: any; c: any; onVer: () => void }) {
-  const { setModal } = useApp() as any;
-  const em3d = a.tipo === "promob" && !!c?.id && !!refPromob(a);
+  const { setModal, R } = useApp() as any;
+  // 3D liberado por enquanto só para a Gestão (e no app do montador)
+  const em3d = !!R?.ehGestao?.() && a.tipo === "promob" && !!c?.id && !!refPromob(a);
   const acao = a.tipo === "img" ? "ampliar" : a.tipo === "pdf" ? "abrir" : em3d ? "🧊 ver em 3D" : "⬇ baixar";
   const baixar = async () => { try { const u = await urlDe(a, c); const l = document.createElement("a"); l.href = u; l.download = a.nome; l.target = "_blank"; l.click(); } catch (e: any) { alert(e.message); } };
   const ver3d = () => setModal(<VisualizadorPromob id={c.id} refInicial={refPromob(a)} onFechar={() => setModal(null)} />);

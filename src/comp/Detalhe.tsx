@@ -157,7 +157,7 @@ export default function Detalhe({ id }: { id: string }) {
               </span>; })()}</Row>}
             {c.endereco ? <Row k="Endereço">{c.endereco}</Row> : null}
             <Row k="Pedido venda">{c.pedido}{c.dataVenda ? " · " + fmtDate(c.dataVenda) : ""}
-              {c.pedido && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => (app as any).setModal(<VerPromob3D chamado={c.id} onFechar={() => (app as any).setModal(null)} />)}>🧊 Ver projeto em 3D</button>}</Row>
+              {c.pedido && (app as any).R?.ehGestao?.() && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => (app as any).setModal(<VerPromob3D chamado={c.id} onFechar={() => (app as any).setModal(null)} />)}>🧊 Ver projeto em 3D</button>}</Row>
             <PvrResumo pedido={c.pedido} doc={c.clienteDoc} />
             {(c.setorDestino === "montagem" || TIPOS_COM_MONTAGEM.includes(c.tipo)) && <SituacaoMontagemComFicha c={c} />}
             <Row k="Produto">{c.produto}</Row>
