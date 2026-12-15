@@ -99,7 +99,7 @@ async function listar(adm: any, token: string, pedido: string, comTitulos = fals
       const d = lista(await r.json().catch(() => []));
       for (const a of d) {
         const nome = String(a.originalFileName || a.fileName || a.name || "");
-        if (!/\.promob$/i.test(nome)) continue;
+        if (!/\.promob(snap|plus)?$/i.test(nome)) continue;
         arquivos.push({ ref: "legacy:" + a.id, nome, em: a.createdAt || "", venda: String(v.numero), origem: v.checklist ? "checklist" : "venda", quem: v.quem || "" });
       }
     } catch { /* venda sem resposta do Exact: segue com as outras */ }
@@ -108,7 +108,7 @@ async function listar(adm: any, token: string, pedido: string, comTitulos = fals
   const { data: chs } = await adm.from("chamados").select("id").eq("tipo", "checklist").in("pedido", vs.map(v => String(v.numero)));
   for (const c of chs || []) {
     const { data: ls } = await adm.storage.from("checklist").list(String(c.id), { limit: 200 });
-    for (const o of ls || []) if (/\.promob$/i.test(o.name || "")) {
+    for (const o of ls || []) if (/\.promob(snap|plus)?$/i.test(o.name || "")) {
       arquivos.push({ ref: "ck:" + c.id + "/" + o.name, nome: String(o.name).replace(/^[0-9a-f-]{36}-/, ""), em: o.created_at || "", venda: "", origem: "360", quem: "checklist (360)" });
     }
   }
