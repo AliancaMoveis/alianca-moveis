@@ -23,6 +23,7 @@ import { fmtDate, fmtDateTime, fmtMoeda } from "../lib/regras";
 import { fmtTel } from "../lib/baseClientes";
 import { FotoViewer } from "../comp/Fotos";
 import { sb } from "../lib/supabase";
+import VerPromob3D from "../comp/VerPromob3D";
 
 export const COR: Record<string, string> = { projetado: "#7a5bb5", pronta: "#1f9c7a", misto: "#b45309" };
 const CLASSE: Record<string, string> = { projetado: "Projetado", pronta: "Linha pronta", misto: "Projetado + linha pronta" };
@@ -430,7 +431,7 @@ export function CaixaAgenda({ g }: { g: any }) {
 }
 
 export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void; mudou?: () => void }) {
-  const { toast } = useApp() as any;
+  const { toast, R } = useApp() as any;
   const [f, setF] = useState<any>(null);
   const [erro, setErro] = useState("");
   const [arq, setArq] = useState<any>(null);
@@ -441,6 +442,7 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
   const [fin, setFin] = useState<any>(null);
   const [finalizando, setFinalizando] = useState(false);
   const [remarcando, setRemarcando] = useState(false);
+  const [ver3d, setVer3d] = useState(false);
 
   const carregar = async () => {
     try {
@@ -518,7 +520,8 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
     .sort((a: any, b: any) => (/imagem|imagens|projeto/i.test(b.nome) ? 1 : 0) - (/imagem|imagens|projeto/i.test(a.nome) ? 1 : 0));
   const bloqueados = (arq?.orcamento || []);
   const projeto = <div className="panel" style={{ marginTop: 12 }}>
-    <h3>🖼 O projeto {o?.venda ? <small style={{ fontWeight: 400, color: "var(--ink-faint)" }}>— anexos da venda {o.venda} no Exact</small> : null}</h3>
+    <h3 style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>🖼 O projeto {o?.venda ? <small style={{ fontWeight: 400, color: "var(--ink-faint)" }}>— anexos da venda {o.venda} no Exact</small> : null}
+      {o?.venda && R?.ehGestao?.() && <button className="btn sm pri" style={{ marginLeft: "auto" }} onClick={() => setVer3d(true)}>🧊 Ver projeto em 3D</button>}</h3>
 
     {imgs.length > 0 && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
       {imgs.map((im: any, i: number) => <button key={i} type="button" title={"ver " + (im.nome || "imagem") + " na tela"}
@@ -693,6 +696,7 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
         </>}
     </div>
     {foto && <FotoViewer fotos={foto.lista} inicio={foto.i} onFechar={() => setFoto(null)} />}
+    {ver3d && <VerPromob3D os={os} onFechar={() => setVer3d(false)} />}
   </div>, document.body);
 }
 

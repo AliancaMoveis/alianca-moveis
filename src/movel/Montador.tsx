@@ -14,6 +14,7 @@ import { sb } from "../lib/supabase";
 import { ChecklistConclusao } from "./ChecklistConclusao";
 import { FotoViewer } from "../comp/Fotos";
 import { useVoltar, TopoTela } from "./voltar";
+import VisualizadorPromob from "../comp/VerPromob3D";
 
 const COR: Record<string, string> = { projetado: "#7a5bb5", pronta: "#1f9c7a", misto: "#b45309" };
 const CLASSE: Record<string, string> = { projetado: "🪵 Projetado", pronta: "📦 Linha pronta", misto: "🧩 Projetado + linha pronta" };
@@ -296,6 +297,7 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
   const [arq, setArq] = useState<any>(null);
   const [buscando, setBuscando] = useState(false);
   const [vendo, setVendo] = useState<any>(null);
+  const [ver3d, setVer3d] = useState(false);
   const voltar = useVoltar(fechar);
   const [baixando, setBaixando] = useState(false);
   const [erroPdf, setErroPdf] = useState("");
@@ -365,6 +367,7 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
         </div>
         <div style={card}>
           <b>🖼 O projeto {d.venda ? <span style={{ ...suave, fontWeight: 400, fontSize: 12.5 }}>· venda {d.venda}</span> : null}</b>
+          {d.venda && <button onClick={() => setVer3d(true)} style={{ ...bt(AZ, true), width: "100%", marginTop: 8, fontWeight: 800 }}>🧊 Ver o projeto em 3D (com medidas)</button>}
           {fotos.length > 0 && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
             {fotos.map((f: any, i: number) => <img key={i} src={f.url} alt={f.nome} loading="lazy" onClick={() => setFoto(i)}
               style={{ width: 104, height: 104, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)", cursor: "zoom-in" }} />)}
@@ -392,6 +395,7 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
       <button onClick={voltar} style={{ ...bt("#15233f", true), width: "100%", marginTop: 8, marginBottom: "calc(16px + env(safe-area-inset-bottom, 0px))", fontWeight: 800 }}>‹ Voltar para a agenda</button>
     </div>
     {foto !== null && <FotoViewer fotos={fotos.map((f: any) => ({ url: f.url, nome: f.nome }))} inicio={foto} onFechar={() => setFoto(null)} />}
+    {ver3d && <VisualizadorPromob os={os} onFechar={() => setVer3d(false)} />}
   </div>;
 }
 

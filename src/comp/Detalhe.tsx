@@ -30,6 +30,7 @@ import { BotaoWhats, msgWhatsCliente, separarTelefones } from "./Whats";
 import { SelVendedor, confirmarDisp, registrarIndisp } from "./SelVendedor";
 import { TratJuridico } from "../telas/Setores";
 import { cfgAgenda, CONF_CK, ConfirmaExcluir, ETAPA_CK, EditorAgenda, ModalNaoPodeVir, ModalNotas, ModalFinalizarCk, ModalResultado, ModalWhats, NotasCk, ck, cidadeCk, etapaCk, motivoCk } from "../telas/Checklist";
+import VerPromob3D from "./VerPromob3D";
 
 const Row = ({ k, children, style }: any) => <div className="detail-row" style={style}><span className="k">{k}</span><span className="v">{children}</span></div>;
 const RowSb = ({ k, children, pb = "4px 0", bold }: any) => <div className="detail-row" style={{ border: 0, padding: pb }}><span className="k">{k}</span><span className="v" style={bold ? { fontWeight: 700 } : undefined}>{children}</span></div>;
@@ -155,7 +156,8 @@ export default function Detalhe({ id }: { id: string }) {
                 <AddTelefone c={c} />
               </span>; })()}</Row>}
             {c.endereco ? <Row k="Endereço">{c.endereco}</Row> : null}
-            <Row k="Pedido venda">{c.pedido}{c.dataVenda ? " · " + fmtDate(c.dataVenda) : ""}</Row>
+            <Row k="Pedido venda">{c.pedido}{c.dataVenda ? " · " + fmtDate(c.dataVenda) : ""}
+              {c.pedido && (app as any).R?.ehGestao?.() && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => (app as any).setModal(<VerPromob3D chamado={c.id} onFechar={() => (app as any).setModal(null)} />)}>🧊 Ver projeto em 3D</button>}</Row>
             <PvrResumo pedido={c.pedido} doc={c.clienteDoc} />
             {(c.setorDestino === "montagem" || TIPOS_COM_MONTAGEM.includes(c.tipo)) && <SituacaoMontagemComFicha c={c} />}
             <Row k="Produto">{c.produto}</Row>
