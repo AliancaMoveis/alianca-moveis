@@ -1,0 +1,3 @@
+-- Visualizador 3D: liga a venda do checklist à venda do vendedor também pelo cliente (nome/telefone) e pela data
+-- do checklist (até 90 dias), não só por IDPessoaCli + "Incluído por Checklist.x". Ex.: 1310073 (vendedor, checklist
+-- ALM-1105 do Giovanni) → 1312058 (lançada por VENDAS01 em 07/10). Aplicada no banco em 15/12/2026.
