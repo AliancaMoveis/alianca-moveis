@@ -13,7 +13,7 @@ import jpeg from "npm:jpeg-js@0.4.4";
 const API = "https://alianca-api.ddnsking.com/api";
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-exact-segredo", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
-const VERSAO = 3;
+const VERSAO = 4; // 4: peças com NORMAL (plano da parede / virada para baixo)
 declare const EdgeRuntime: any;
 const depois = (p: Promise<unknown>) => { try { EdgeRuntime.waitUntil(p.catch(() => {})); } catch { p.catch(() => {}); } };
 
