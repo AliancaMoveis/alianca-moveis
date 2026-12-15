@@ -18,7 +18,7 @@ declare const EdgeRuntime: any;
 const depois = (p: Promise<unknown>) => { try { EdgeRuntime.waitUntil(p.catch(() => {})); } catch { p.catch(() => {}); } };
 
 /** nome legível do ambiente pelos módulos que ele tem: "Cozinha + Dormitório", "Home Theater"… */
-const NAO_MOVEL = /^(default|geometria|prateleiras|acess[oó]rios|decore|pontos|portas de passagem|rodap|ilumina|teto|piso|parede)/i;
+const NAO_MOVEL = /^(default|geometria|prateleiras|acess[oó]rios|decore|pontos|portas de passagem|rodap|ilumina|luz|catalog|teto|piso|parede|janela|porta)/i;
 export function tituloAmbiente(a: any): string {
   const n = new Map<string, number>();
   for (const p of a?.pecas || []) {
@@ -34,7 +34,7 @@ const tituloCena = (c: any) => [...new Set((c?.ambientes || []).map(tituloAmbien
 const chave = (ref: string) => `_promob/${ref.replace(/[^\w\-]+/g, "_")}-v${VERSAO}`;
 async function guardarTitulo(adm: any, ref: string, cena: any) {
   const t = JSON.stringify({ titulo: tituloCena(cena), vazio: !!cena?.vazio });
-  await adm.storage.from("checklist").upload(chave(ref) + ".t.json", new Blob([t], { type: "application/json" }), { upsert: true, contentType: "application/json" });
+  await adm.storage.from("checklist").upload(chave(ref) + ".t2.json", new Blob([t], { type: "application/json" }), { upsert: true, contentType: "application/json" });
 }
 /** lê o .promob (Exact ou bucket), guarda a cena e o título, devolve o texto da cena */
 async function lerEGuardar(adm: any, token: string, ref: string): Promise<{ txt: string; cena: any }> {
@@ -92,14 +92,14 @@ type Arq = { ref: string; nome: string; em: string; venda: string; origem: "chec
 async function listar(adm: any, token: string, pedido: string, comTitulos = false): Promise<{ vendas: any[]; arquivos: Arq[] }> {
   const { data: vendas } = await adm.rpc("promob_vendas", { p_pedido: pedido });
   const vs: any[] = Array.isArray(vendas) && vendas.length ? vendas : [{ numero: pedido, checklist: false, quem: "" }];
-  const arquivos: Arq[] = [];
+  let arquivos: Arq[] = [];
   await Promise.all(vs.map(async (v: any) => {
     try {
       const r = await fetch(API + `/attachments-legacy/${v.numero}`, { headers: { Authorization: "Bearer " + token } });
       const d = lista(await r.json().catch(() => []));
       for (const a of d) {
         const nome = String(a.originalFileName || a.fileName || a.name || "");
-        if (!/\.promob(snap|plus)?$/i.test(nome)) continue;
+        if (!/\.promob$/i.test(nome)) continue;
         arquivos.push({ ref: "legacy:" + a.id, nome, em: a.createdAt || "", venda: String(v.numero), origem: v.checklist ? "checklist" : "venda", quem: v.quem || "" });
       }
     } catch { /* venda sem resposta do Exact: segue com as outras */ }
@@ -108,7 +108,7 @@ async function listar(adm: any, token: string, pedido: string, comTitulos = fals
   const { data: chs } = await adm.from("chamados").select("id").eq("tipo", "checklist").in("pedido", vs.map(v => String(v.numero)));
   for (const c of chs || []) {
     const { data: ls } = await adm.storage.from("checklist").list(String(c.id), { limit: 200 });
-    for (const o of ls || []) if (/\.promob(snap|plus)?$/i.test(o.name || "")) {
+    for (const o of ls || []) if (/\.promob$/i.test(o.name || "")) {
       arquivos.push({ ref: "ck:" + c.id + "/" + o.name, nome: String(o.name).replace(/^[0-9a-f-]{36}-/, ""), em: o.created_at || "", venda: "", origem: "360", quem: "checklist (360)" });
     }
   }
@@ -117,10 +117,12 @@ async function listar(adm: any, token: string, pedido: string, comTitulos = fals
   // o final é o último que o checklist subiu; vários ambientes subidos juntos (até 30 min) contam todos como finais
   const ultimo = fin[0]?.em ? new Date(fin[0].em).getTime() : 0;
   for (const a of fin) if (ultimo && ultimo - new Date(a.em).getTime() <= 30 * 60e3) a.final = true;
+  // com projeto final do checklist, o do vendedor não aparece (nem na lista, nem para abrir)
+  if (arquivos.some(a => a.final)) arquivos = arquivos.filter(a => a.origem !== "venda");
   if (comTitulos) { // o que tem em cada arquivo (quando já foi lido uma vez); os ainda não lidos são preparados por trás
     const faltam: string[] = [];
     await Promise.all(arquivos.map(async a => {
-      const { data: t } = await adm.storage.from("checklist").download(chave(a.ref) + ".t.json");
+      const { data: t } = await adm.storage.from("checklist").download(chave(a.ref) + ".t2.json");
       if (t) { try { const j = JSON.parse(await t.text()); a.titulo = j.titulo || ""; a.vazio = !!j.vazio; } catch { /* */ } }
       else faltam.push(a.ref);
     }));

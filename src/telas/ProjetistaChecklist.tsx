@@ -827,10 +827,10 @@ function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: {
           <div className="box"><h4>Ambiente pronto para montagem?</h4><div className="ck">
             {["Sem obra ou reforma em andamento", "Piso finalizado", "Pintura finalizada", "Gesso / elétrica finalizados"].map(x => <label key={x}><i className={c.ambiente === "pronto" ? "" : "no"}>{c.ambiente === "pronto" ? "✓" : ""}</i> {x}</label>)}</div>
             <div className="hint" style={{ marginTop: 4 }}>{c.ambiente === "pronto" ? "Confirmado pelo cliente no agendamento." : "Não confirmado no agendamento — pergunte ao cliente."}</div></div>
-          <div className="box"><h4>Anexar do checklist</h4><Soltar multiplo texto={<>⬆ Arraste fotos, PDF ou .promob (cópia do projeto)<br /><span style={{ fontWeight: 500, color: "var(--pj-s)" }}>fica no 360 e vai para o ticket no Exact</span></>}
+          <div className="box"><h4>Anexar do checklist</h4><Soltar multiplo texto={<>⬆ Arraste fotos, PDF ou .promob<br /><span style={{ fontWeight: 500, color: "var(--pj-s)" }}>fica no 360 e vai para o ticket no Exact</span></>}
             ocupado={ocupado === "subir"} onArquivos={async fs => { setOcupado("subir"); let ok = 0; for (const f of fs) { try {
               // .promob da Luciane (Promob Connect) exportado sem "Criar cópia do projeto" sai com ~1 KB: só a chave, sem o desenho
-              if (/\.promob/i.test(f.name) && f.size < 8 * 1024) { toast(f.name + ": este .promob está vazio (" + Math.max(1, Math.round(f.size / 1024)) + " KB, só a chave do Promob Connect). No Promob: Exportar projeto → marque \u201cCriar cópia do projeto\u201d → salve e anexe esse arquivo."); continue; }
+              if (/\.promob/i.test(f.name) && f.size < 8 * 1024) { toast(f.name + ": este .promob está vazio (" + Math.max(1, Math.round(f.size / 1024)) + " KB, só a chave do Promob Connect). Ele não abre no 3D nem serve para a montagem."); continue; }
               const r = await A.ckSubir(c.id, /\.promob/i.test(f.name) ? "promob" : "arquivo", f); ok++; if (!r.exact && r.exactErro && !/\.promob/i.test(f.name)) toast(f.name + ": guardado no 360, mas não foi para o Exact (" + r.exactErro.slice(0, 80) + ")"); } catch (e: any) { toast(e.message); } } setOcupado(""); if (ok) { toast(ok + " arquivo(s) anexado(s)"); carregarArqs(); } }} /></div>
           <CaixaHistorico c={c} n={4} />
         </div>
@@ -999,7 +999,7 @@ function Miniatura({ a, c, onClick, style }: { a: any; c: any; onClick?: () => v
   </div>;
 }
 /** .promob, .promobplus ou .promobsnap (cópia do projeto do Promob Connect) */
-export const ehPromob = (a: any) => a?.tipo === "promob" || /\.promob(snap|plus)?$/i.test(String(a?.nome || ""));
+export const ehPromob = (a: any) => a?.tipo === "promob" || /\.promob$/i.test(String(a?.nome || ""));
 /** referência do .promob para o visualizador 3D (função promob-ler) */
 export const refPromob = (a: any) => a?.fonte === "legacy" && a.id ? "legacy:" + a.id : a?.fonte === "checklist" && a.path ? "ck:" + a.path : "";
 export function Arquivo({ a, c, onVer }: { a: any; c: any; onVer: () => void }) {

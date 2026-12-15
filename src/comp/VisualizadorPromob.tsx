@@ -9,7 +9,7 @@ import { criarVisualizador } from "../lib/promob/visualizador";
 import { sb } from "../lib/supabase";
 
 // mesmo critério da função promob-ler: ambiente pelo tipo de módulo que ele tem
-const NAO_MOVEL = /^(default|geometria|prateleiras|acess[oó]rios|decore|pontos|portas de passagem|rodap|ilumina|teto|piso|parede)/i;
+const NAO_MOVEL = /^(default|geometria|prateleiras|acess[oó]rios|decore|pontos|portas de passagem|rodap|ilumina|luz|catalog|teto|piso|parede|janela|porta)/i;
 function tituloAmbiente(a: any): string {
   const n = new Map<string, number>();
   for (const p of a?.pecas || []) {
@@ -144,7 +144,7 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
     {erro && <p className="aviso">{erro}</p>}
     {!erro && arqs && !arqs.length && <p className="aviso neutro">Nenhum arquivo .promob anexado nesta venda nem na venda do checklist.</p>}
     {!erro && (!arqs || abrindo) && <p className="aviso neutro">{!arqs ? "Procurando os arquivos .promob da venda…" : "Abrindo o projeto em 3D… (arquivo grande demora uns segundos na primeira vez)"}</p>}
-    {cena?.vazio && <p className="aviso">Este .promob não traz o desenho: tem só o cabeçalho e uma chave{cena.info?.bibliotecaId ? ` (biblioteca ${cena.info.bibliotecaId})` : ""}. O projeto ficou só na nuvem do Promob Connect (acontece com a Luciane). Para abrir aqui: no Promob, tela inicial → aba Projetos → Exportar projeto → marque “Criar cópia do projeto” → salve e anexe esse arquivo na venda (ou no checklist).</p>}
+    {cena?.vazio && <p className="aviso">Este .promob não traz o desenho: tem só o cabeçalho e uma chave{cena.info?.bibliotecaId ? ` (biblioteca ${cena.info.bibliotecaId})` : ""}. O projeto ficou só na nuvem do Promob Connect (acontece com a Luciane) e o arquivo anexado é só a chave dele — por enquanto a Luciane não abre em 3D.</p>}
 
     {a && <>
       <div className="barra">
