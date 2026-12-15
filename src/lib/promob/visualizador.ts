@@ -43,6 +43,22 @@ const caixaMundo = (p) => {
 };
 const tam = (p) => [p.max[0] - p.min[0], p.max[1] - p.min[1], p.max[2] - p.min[2]];
 const vol = (p) => tam(p).reduce((a, b) => a * Math.max(b, 1), 1);
+// Cores dos acabamentos (medidas nas imagens que o próprio Promob gera). Vidro fica translúcido.
+const ACABAMENTOS = [
+  [/reflecta|bronze|fum[eê]/i, { cor: 0x8e8576, vidro: 0.5 }],
+  [/espelho/i, { cor: 0xc6ced2, vidro: 0.65 }],
+  [/incolor|vidro|cristal/i, { cor: 0xcfe3e8, vidro: 0.3 }],
+  [/gengibre/i, { cor: 0xbca68e }], [/tear/i, { cor: 0xd5cec4 }], [/palha/i, { cor: 0xbbb39c }],
+  [/champagne|anodizad/i, { cor: 0xcbb894 }], [/branco|white|neve|gelo/i, { cor: 0xf1efe9 }],
+  [/preto|black|ebano/i, { cor: 0x2f2f2f }], [/grafite|chumbo/i, { cor: 0x4b4b4d }], [/cinza|gris|concreto/i, { cor: 0x9a9a9a }],
+  [/carvalho|nogueira|freij|amendo|louro|cedro|castanho|tabaco/i, { cor: 0xa07a52 }], [/off.?white|areia|bege|linho|cru/i, { cor: 0xe3dccd }],
+];
+export function corAcabamento(nome) {
+  for (const [re, c] of ACABAMENTOS) if (re.test(nome)) return c;
+  let h = 0; for (const ch of nome) h = (h * 31 + ch.charCodeAt(0)) >>> 0; // acabamento sem cor cadastrada: tom estável pelo nome
+  const hue = h % 360, s = 0.28, l = 0.68, k = (n) => { const a = s * Math.min(l, 1 - l), x = (n + hue / 30) % 12; return l - a * Math.max(-1, Math.min(x - 3, 9 - x, 1)); };
+  return { cor: (Math.round(k(0) * 255) << 16) | (Math.round(k(8) * 255) << 8) | Math.round(k(4) * 255), semCadastro: true };
+}
 export const mm = (v) => Math.round(v).toLocaleString("pt-BR") + " mm";
 
 // leitura aproximada dos códigos do catálogo (ex.: dor_e15_alt_2416_pro_494_des_apo_bol_con_2pt)
@@ -99,6 +115,7 @@ export function prepararPecas(amb) {
     const ab = /abertura/i.test(porI.get(p.raiz)?.camada || "");
     p.rotulo = uuid ? (ab ? (p.caixa.mn[2] > 300 ? "Janela" : "Porta") : "Módulo") : p.nome;
     if (p.pai == null && !uuid && !ab) p.rotulo = descrever(p.nome) || p.nome;
+    if (p.desc) p.rotulo = p.desc.replace(/\s*\(D\.R\.[^)]*\)/i, "");
   }
   return { P, porI };
 }
@@ -184,10 +201,26 @@ export function criarVisualizador(el, amb, op) {
     }
     return [mats[k], mats[k + "a"]];
   };
+  const matsAcab = {};
+  const materialAcab = (nome, chapa) => {
+    const k = nome + (chapa ? "|c" : "|v");
+    if (!matsAcab[k]) {
+      const c = corAcabamento(nome);
+      matsAcab[k] = c.vidro ? new THREE.MeshPhongMaterial({ color: c.cor, transparent: true, opacity: c.vidro, depthWrite: false, shininess: 90, specular: 0x666666 })
+        : chapa ? new THREE.MeshLambertMaterial({ color: c.cor, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+        : new THREE.MeshLambertMaterial({ color: c.cor, transparent: true, opacity: 0.12, depthWrite: false });
+      const esc = new THREE.Color(c.cor).multiplyScalar(0.55);
+      matsAcab[k + "a"] = new THREE.LineBasicMaterial({ color: esc, transparent: !chapa, opacity: chapa ? 1 : 0.55 });
+    }
+    return [matsAcab[k], matsAcab[k + "a"]];
+  };
+  const porAcab = new Map();
   for (const p of P) {
     if (!p.desenhar) continue;
     const t = tam(p);
-    const [mat, matA] = material(p.grupo, p.chapa);
+    const usaAcab = p.acab && !["eletrica", "abertura", "teto", "ferragem"].includes(p.grupo);
+    if (usaAcab) porAcab.set(p.acab, (porAcab.get(p.acab) || 0) + 1);
+    const [mat, matA] = usaAcab ? materialAcab(p.acab, p.chapa || /vidro|espelho|reflecta/i.test(p.acab)) : material(p.grupo, p.chapa);
     const obj = new THREE.Group();
     const m = new THREE.Mesh(geoBox, mat);
     const a = new THREE.LineSegments(geoArestas, p.contorno ? matContorno : matA);
@@ -233,14 +266,16 @@ export function criarVisualizador(el, amb, op) {
       doChao: b.mn[2], topo: b.mx[2], abre: p.abre || "",
       modulo: raiz ? { i: raiz.i, nome: raiz.rotulo, codigo: raiz.codigo || raiz.nome } : null,
       caminho: caminho.map(c => ({ i: c.i, nome: c.rotulo })), temPai: p.pai != null, atributos: p.attrs || {},
+      acabamento: p.acab || "", descricao: p.desc || "",
     };
   };
   const fantasma = new THREE.MeshLambertMaterial({ color: 0xbdb8b0, transparent: true, opacity: 0.1, depthWrite: false });
   const fantasmaA = new THREE.LineBasicMaterial({ color: 0x9a948b, transparent: true, opacity: 0.25 });
+  let acabDestaque = "";
   function isolar() {
-    // com uma peça escolhida, o resto fica transparente para ela aparecer mesmo atrás das portas
+    // com uma peça escolhida (ou um acabamento da legenda), o resto fica transparente para ela aparecer mesmo atrás das portas
     for (const p of P) if (p.malha) {
-      const dela = !sel || p.i === sel.i || ehDescendente(p.i, sel.i);
+      const dela = (!sel || p.i === sel.i || ehDescendente(p.i, sel.i)) && (!acabDestaque || p.acab === acabDestaque);
       p.malha.material = dela ? p.malha.userData.mat : fantasma;
       p.arestas.material = dela ? p.arestas.userData.mat : fantasmaA;
     }
@@ -379,6 +414,8 @@ export function criarVisualizador(el, amb, op) {
 
   return {
     pecas: P, info: (i) => pecaInfo(porI.get(i)),
+    acabamentos: () => [...porAcab].sort((a, b) => b[1] - a[1]).map(([nome, n]) => { const c = corAcabamento(nome); return { nome, n, cor: "#" + c.cor.toString(16).padStart(6, "0"), vidro: !!c.vidro, semCadastro: !!c.semCadastro }; }),
+    destacarAcabamento(nome) { acabDestaque = nome || ""; isolar(); desenhar(); },
     modulos: () => {
       const vistos = new Map();
       for (const p of P) if (p.desenhar) { const r = porI.get(p.raiz); if (!vistos.has(r.i)) vistos.set(r.i, r); }
