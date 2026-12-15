@@ -45,6 +45,8 @@ export type Peca = {
   dim: [number, number, number];                         // largura × altura × profundidade (INSERTDIMENSION)
   folhas: number; oculta: boolean; abre?: string;
   n?: [number, number, number];                          // NORMAL do plano de inserção (Z local); sem = chão (+Z)
+  uid?: string;                                          // ASSOCIATIONREGISTRY UNIQUEID — liga a peça ao ITEM da listagem (.xml)
+  desc?: string; acab?: string;                          // vindos da listagem: descrição do item e acabamento (Tear, Gengibre, Vidro Reflecta…)
   attrs?: Record<string, string>;
 };
 export type Ambiente = {
@@ -124,7 +126,8 @@ export function lerAmbiente(xml: string): Ambiente {
       const nn = filho(pi, "NORMAL");
       const nor: [number, number, number] | undefined = nn ? [num(nn.a.A), num(nn.a.B), num(nn.a.C)] : undefined;
       const normal = nor && (nor[0] || nor[1] || nor[2]) && !(nor[2] > 0.999) ? nor.map(v => Math.round(v * 1e4) / 1e4) as [number, number, number] : undefined;
-      pecas.push({ i, pai, nivel, id: n.a.ID || "", nome, codigo, camada, tipo: tipoEnt, n: normal,
+      const uid = filho(n, "ASSOCIATIONREGISTRY")?.a.UNIQUEID || undefined;
+      pecas.push({ i, pai, nivel, id: n.a.ID || "", nome, codigo, camada, tipo: tipoEnt, n: normal, uid,
         pos: ponto(filho(pi, "PONTOBASE")), rot: r1(num(filho(pi, "ROTATION")?.x)),
         min: mn, max: mx, dim, folhas: 0, oculta, abre: os?.a.TYPE || undefined, attrs: Object.keys(attrs).length ? attrs : undefined });
       for (const c of filhos(filho(n, "INFORMACOESCOLECAO"), "INFORMACOES")) visitar(c, i, nivel + 1);
@@ -193,4 +196,58 @@ export async function lerPromob(bin: Uint8Array) {
     miniatura: img ? `data:image/${/png$/i.test(img.nome) ? "png" : "jpeg"};base64,${b64(img.dados)}` : null,
     arquivos: fs.map(f => ({ nome: f.nome, tamanho: f.dados.length })),
   };
+}
+
+// ---------------- listagem do Promob (.xml que o projetista sobe junto) ----------------
+// Cada ITEM tem UNIQUEID (e METADATA UniqueIdCollection quando o mesmo item se repete) igual ao
+// ASSOCIATIONREGISTRY UNIQUEID da peça no ambient3d; DESCRIPTION termina no acabamento ("… - Tear",
+// "Porta - Vale Gengibre (D.R.: …)") e REFERENCES/NOME_MODELO traz o nome do acabamento.
+export type ItemLista = { d: string; m: string };
+export function lerListagem(xml: string): Map<string, ItemLista> {
+  const out = new Map<string, ItemLista>();
+  const re = /<ITEM\s([^>]*)>/g; const ra = /([\w.\-:]+)\s*=\s*"([^"]*)"/g;
+  const ent = (v: string) => v.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(xml))) {
+    const a: Record<string, string> = {}; let k: RegExpExecArray | null; ra.lastIndex = 0;
+    while ((k = ra.exec(m[1]))) a[k[1]] = ent(k[2]);
+    const fim = xml.indexOf("<ITEM ", re.lastIndex); const corpo = xml.slice(re.lastIndex, fim < 0 ? undefined : fim);
+    const col = /UniqueIdCollection"\s+VALUE="([^"]*)"/.exec(corpo)?.[1] || "";
+    const mod = ent(/<NOME_MODELO\s+REFERENCE="([^"]*)"/.exec(corpo)?.[1] || "");
+    const it = { d: a.DESCRIPTION || "", m: mod };
+    for (const u of [a.UNIQUEID, ...col.split(";")]) if (u && !out.has(u.trim())) out.set(u.trim(), it);
+  }
+  return out;
+}
+/** acabamento legível a partir do item da listagem (ferragem e acessório ficam sem: são desenhados em cinza) */
+const FERRAGEM = /^(kit|ferragem|corredi|rolo|dobradi|puxador|suporte|trilho|sanefa|fechadura|tranqueta|roseta|gabarito|plaqueta|p[ée]\s|tampa|passa|canaleta|borracha|parafuso|sapata|ponteira)/i;
+const NAO_ACAB = /^(metros?|alvenaria|wall|lados?|fosco|crema|un|unid\w*|\d.*)$/i;
+export function acabamentoDe(it: ItemLista): string {
+  const d = it.d.replace(/\(D\.R\.[^)]*\)/gi, "").trim();
+  if (/reflecta/i.test(d)) return "Vidro Reflecta";
+  if (/espelho/i.test(d)) return "Espelho";
+  if (/vidro|cristal/i.test(d) && /incolor|temperado|cristal/i.test(d)) return "Vidro Incolor";
+  if (FERRAGEM.test(d)) return "";
+  if (/palha/i.test(d)) return "Palha Sintética";
+  // NOME_MODELO às vezes vem como "Face Externa Melamina Gengibre/Face Interna Melamina Gengibre"
+  const mod = (it.m.split("/")[0] || "").replace(/^face (externa|interna)\s+/i, "").replace(/^(mdp|mdf|melamina)\s+/i, "").trim();
+  const i = d.lastIndexOf(" - ");
+  const cauda = i < 0 ? "" : d.slice(i + 3).replace(/^(mdp|mdf|melamina|vale|colonial|linear|concept side)\s+/i, "").trim();
+  const ultima = cauda.split(/\s+/).slice(-1)[0] || "";
+  if (mod && mod.length <= 24 && (!cauda || new RegExp("\\b" + mod.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(cauda) || /^[A-ZÁ-Ú]/.test(mod))) return mod.split(/\s+/).slice(-1)[0];
+  return /^[A-ZÁ-Ú]/.test(ultima) && !NAO_ACAB.test(ultima) ? ultima : "";
+}
+/** pendura descrição e acabamento nas peças, usando a listagem que mais casa com o ambiente */
+export function aplicarListagens(cena: { ambientes: Ambiente[] }, listas: Map<string, ItemLista>[]) {
+  for (const amb of cena.ambientes) {
+    let melhor: Map<string, ItemLista> | null = null, n = 0;
+    for (const l of listas) { const c = amb.pecas.reduce((s, p) => s + (p.uid && l.has(p.uid) ? 1 : 0), 0); if (c > n) { n = c; melhor = l; } }
+    if (!melhor || n < 3) continue;
+    for (const p of amb.pecas) {
+      const it = p.uid ? melhor.get(p.uid) : undefined;
+      if (it) { p.desc = it.d; const a = acabamentoDe(it); if (a) p.acab = a; }
+    }
+    // peça sem item próprio herda o acabamento do conjunto (ex.: componentes internos do módulo)
+    for (const p of amb.pecas) if (!p.acab && p.pai != null) { const q = amb.pecas[p.pai]; if (q?.acab && !/vidro|espelho/i.test(q.acab)) p.acab = q.acab; }
+  }
 }
