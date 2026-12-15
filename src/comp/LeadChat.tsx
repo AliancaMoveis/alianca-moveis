@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
 import { somLigado } from "../lib/preferencias";
+import { A } from "../lib/acoes";
+import { SelRespMkt } from "./RespMkt";
 
 const SUPA = (import.meta as any).env?.VITE_SUPABASE_URL || "https://byunwadtkvgwqnlxhpcn.supabase.co";
 const KOMMO_LEAD = (id: any) => `https://aliancamoveis.kommo.com/leads/detail/${id}`;
@@ -71,7 +73,7 @@ async function paraMp3(b: Blob): Promise<Blob> {
 }
 
 const CSS = `
-.lc{display:grid;grid-template-columns:340px minmax(0,1fr) 270px;height:calc(100dvh - 32px);min-height:480px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.lc{display:grid;grid-template-columns:340px minmax(0,1fr) 270px;height:var(--lc-h,calc(100dvh - 32px));min-height:460px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .lc.sem-ficha{grid-template-columns:340px minmax(0,1fr)}
 .lc-lista{border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0;background:var(--surface)}
 .lc-top{padding:10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:7px}
@@ -112,7 +114,9 @@ const CSS = `
 .lc-m img.fig{max-height:140px;cursor:default}
 .lc-m audio{width:240px;max-width:100%;height:38px;display:block}
 .lc-arq{display:flex;gap:8px;align-items:center;background:#0001;border-radius:7px;padding:8px 10px;color:inherit;text-decoration:none;font-size:13.5px}
-.lc-comp{background:var(--surface);border-top:1px solid var(--line);padding:12px 14px;display:flex;gap:8px;align-items:flex-end}
+.lc-comp{background:var(--surface);border-top:2px solid var(--primary);padding:14px 16px 16px;display:flex;gap:10px;align-items:flex-end;box-shadow:0 -6px 18px #0000000f}
+.lc-nota{background:var(--surface-2);color:var(--ink-soft);font-size:12px;padding:5px 14px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+.lc-nota b{color:var(--ink)}
 .lc-comp textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:20px;padding:14px 18px;font:inherit;font-size:16px;line-height:1.35;background:var(--surface-2);color:var(--ink);max-height:220px;min-height:84px}
 .lc-ic{width:48px;height:48px;border-radius:50%;border:0;background:transparent;color:var(--ink-soft);font-size:19px;flex:none;cursor:pointer}
 .lc-ic:hover{background:var(--surface-2)} .lc-ic.env{background:#1f9c7a;color:#fff} .lc-ic.rec{background:#d6342c;color:#fff}
@@ -124,10 +128,20 @@ const CSS = `
 .lc-ficha code{font-size:11.5px;background:var(--surface-2);padding:1px 5px;border-radius:5px;word-break:break-all}
 .lc-ficha a.lc-b{display:block;text-align:center;text-decoration:none;margin-top:8px}
 .lc-voltar{display:none}
+.lc-mod{position:fixed;inset:0;background:#0007;display:grid;place-items:center;z-index:60;padding:16px}
+.lc-mod-cx{background:var(--surface);border:1px solid var(--line);border-radius:14px;width:min(520px,100%);max-height:90vh;display:flex;flex-direction:column;box-shadow:0 18px 50px #0004}
+.lc-mod-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line);font-size:16px}
+.lc-mod-corpo{padding:14px 16px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.lc-mod-corpo label{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-faint);margin-top:9px;font-weight:700}
+.lc-mod-corpo input,.lc-mod-corpo textarea,.lc-mod-corpo select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:15px}
+.lc-opc{display:flex;gap:7px;flex-wrap:wrap;margin-top:3px}
+.lc-opc button{flex:1;min-width:120px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);padding:10px;border-radius:9px;font-size:14px;font-weight:600;cursor:pointer}
+.lc-opc button.on{background:var(--primary);color:var(--primary-ink);border-color:var(--primary)}
+.lc-mod-pe{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line)}
 .lc-vazio-conv{margin:auto;color:var(--ink-faint);text-align:center;padding:30px}
 @media (max-width:1100px){.lc{grid-template-columns:320px minmax(0,1fr)} .lc-ficha{display:none}}
 @media (max-width:760px){
-  .lc,.lc.sem-ficha{grid-template-columns:1fr;height:calc(100dvh - 175px);border-radius:0;border-left:0;border-right:0}
+  .lc,.lc.sem-ficha{grid-template-columns:1fr;height:var(--lc-h,calc(100dvh - 175px));border-radius:0;border-left:0;border-right:0}
   .lc.mostra-conv .lc-lista{display:none} .lc:not(.mostra-conv) .lc-conv{display:none}
   .lc-voltar{display:inline-block}
 }
@@ -193,6 +207,80 @@ function Balao({ m, url }: { m: any; url: (p: string) => string }) {
 }
 
 // ================= CHAT =================
+
+/** Agendar o cliente sem sair da conversa: mesma sequência do "Novo cliente" do marketing,
+ *  já com o nome e o telefone do lead preenchidos. Ao terminar, deixa o aviso na conversa. */
+function AgendarAqui({ conv, fechar, feito }: { conv: any; fechar: () => void; feito: (id: string) => void }) {
+  const { R, toast, recarregar } = useApp() as any;
+  const tipos = Object.entries(R.TIPOS).filter(([k, t]: any) => t.presale && R.podeCriarTipo(k)) as [string, any][];
+  const tDireto = tipos.find(([, t]) => t.direto), tCons = tipos.find(([, t]) => !t.direto);
+  const [tipo, setTipo] = useState<string>(tDireto ? tDireto[0] : tCons ? tCons[0] : "");
+  const direto = !!(R.TIPOS[tipo] && R.TIPOS[tipo].direto);
+  const [f, setF] = useState<any>({ cliente: nomeDe(conv), telefone: conv.telefone || "", produto: "", motivo: "", email: "", dataVisita: "", endereco: "" });
+  const [linha, setLinha] = useState(""); const [querProj, setQuerProj] = useState(""); const [resp, setResp] = useState("");
+  const [env, setEnv] = useState(false);
+  const set = (k: string) => (e: any) => setF((x: any) => ({ ...x, [k]: e.target.value }));
+
+  async function salvar() {
+    if (!tipo) return toast("Escolha o tipo de agendamento");
+    if (!f.cliente.trim()) return toast("Informe o nome do cliente");
+    if (String(f.telefone).replace(/\D/g, "").length < 10) return toast("Informe o telefone com DDD");
+    if (!f.produto.trim()) return toast("Informe o ambiente de interesse");
+    if (direto && !f.dataVisita) return toast("Informe a data e o horário na loja");
+    if (direto && !linha) return toast("Informe se o cliente procura linha pronta ou planejado");
+    if (direto && !querProj) return toast("Informe se o cliente quer projeto pronto");
+    setEnv(true);
+    try {
+      const id = await A.criarChamado({ tipo, cliente: f.cliente.trim(), telefone: f.telefone, produto: f.produto.trim(),
+        motivo: f.motivo.trim(), email: f.email, dataVisita: f.dataVisita, endereco: direto ? "" : f.endereco,
+        consultorId: "", clienteDoc: "", pedido: "", dataVenda: "", pedidoFabrica: "", fabrica: "", prazoTatico: "", slaManual: "",
+        querProjeto: direto ? querProj : "", linhaPronta: direto ? linha : "", responsavelId: resp });
+      await sb.rpc("lc_nota", { p_id: conv.id, p_texto: "📅 Cliente agendado por " + (R.me()?.nome || "") + " · ficha " + id, p_chamado: id })
+        .then(() => null, () => null);   // o aviso é um extra: se falhar, o agendamento vale do mesmo jeito
+      toast("Cliente agendado ✓ " + id);
+      recarregar?.();
+      feito(id);
+    } catch (e: any) { toast(e?.message || "Não foi possível agendar"); }
+    finally { setEnv(false); }
+  }
+
+  return <div className="lc-mod" onClick={e => { if (e.target === e.currentTarget) fechar(); }}>
+    <div className="lc-mod-cx">
+      <div className="lc-mod-cab"><b>📅 Agendar {nomeDe(conv)}</b><button className="lc-b" onClick={fechar}>✕</button></div>
+      <div className="lc-mod-corpo">
+        <label>Tipo de agendamento</label>
+        <div className="lc-opc">
+          {tDireto && <button className={tipo === tDireto[0] ? "on" : ""} onClick={() => setTipo(tDireto[0])}>🏬 Direto na loja</button>}
+          {tCons && <button className={tipo === tCons[0] ? "on" : ""} onClick={() => setTipo(tCons[0])}>📍 Visita do consultor</button>}
+        </div>
+        <label>Nome do cliente *</label><input value={f.cliente} onChange={set("cliente")} />
+        <label>Telefone *</label><input value={f.telefone} onChange={set("telefone")} />
+        <label>Ambiente de interesse *</label><input value={f.produto} onChange={set("produto")} placeholder="Cozinha, quarto, sala…" />
+        {direto && <>
+          <label>Data e horário na loja *</label><input type="datetime-local" value={f.dataVisita} onChange={set("dataVisita")} />
+          <label>O cliente procura o quê? *</label>
+          <div className="lc-opc">
+            <button className={linha === "sim" ? "on" : ""} onClick={() => setLinha("sim")}>🛋 Linha pronta</button>
+            <button className={linha === "nao" ? "on" : ""} onClick={() => setLinha("nao")}>📐 Planejado</button>
+          </div>
+          <label>Cliente quer projeto pronto? *</label>
+          <div className="lc-opc">
+            <button className={querProj === "sim" ? "on" : ""} onClick={() => setQuerProj("sim")}>Sim</button>
+            <button className={querProj === "nao" ? "on" : ""} onClick={() => setQuerProj("nao")}>Não</button>
+          </div>
+        </>}
+        {!direto && <><label>Endereço da visita</label><input value={f.endereco} onChange={set("endereco")} /></>}
+        <label>Responsável do marketing</label><SelRespMkt valor={resp} mudar={setResp} />
+        <label>Observação</label><textarea rows={2} value={f.motivo} onChange={set("motivo")} placeholder="O que o cliente contou no WhatsApp" />
+      </div>
+      <div className="lc-mod-pe">
+        <button className="lc-b" onClick={fechar} disabled={env}>Cancelar</button>
+        <button className="lc-b pri" onClick={salvar} disabled={env}>{env ? "Agendando…" : "Agendar cliente"}</button>
+      </div>
+    </div>
+  </div>;
+}
+
 export function LeadChat() {
   const { R, toast } = useApp() as any;
   const eu: string = R.currentUserId;
@@ -209,6 +297,7 @@ export function LeadChat() {
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [gravando, setGravando] = useState<number>(-1);
+  const [agendando, setAgendando] = useState(false);
   const urls = useUrls();
   const fimRef = useRef<HTMLDivElement>(null);
   const convRef = useRef<any[]>([]); convRef.current = convs;
@@ -218,6 +307,20 @@ export function LeadChat() {
   const gerencia = R.ehGestao() || R.mySetores().includes("marketing_supervisao");
   useEffect(() => { sb.rpc("lc_modo_aberto").then(({ data }: any) => { if (typeof data === "boolean") setAberto(data); }); }, []);
   useEffect(() => { const h = document.documentElement; const o = h.style.overflow; h.style.overflow = "hidden"; window.scrollTo(0, 0); return () => { h.style.overflow = o; }; }, []);
+  // a altura fixa em 100dvh empurrava a caixa de digitação para fora da tela, porque o cabeçalho
+  // do sistema fica acima. Mede onde o bloco realmente começa e ocupa só o que sobra.
+  const caixaRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const medir = () => {
+      const el = caixaRef.current; if (!el) return;
+      const topo = el.getBoundingClientRect().top + window.scrollY;
+      el.style.setProperty("--lc-h", Math.max(460, window.innerHeight - topo - 10) + "px");
+    };
+    medir();
+    const t = setTimeout(medir, 120);            // depois que as fontes e o menu assentam
+    window.addEventListener("resize", medir);
+    return () => { clearTimeout(t); window.removeEventListener("resize", medir); };
+  }, []);
 
   const carregarLista = useCallback(async () => {
     const { data } = await sb.from("lc_conversa").select("*").eq("numero", "marketing").order("ultima_em", { ascending: false, nullsFirst: false }).limit(400);
@@ -297,8 +400,8 @@ export function LeadChat() {
   const livre = conv && !conv.atendente_id;
   const deOutro = conv && conv.atendente_id && conv.atendente_id !== eu;
   const janelaOk = conv?.ultima_entrada_em && horasDesde(conv.ultima_entrada_em) < 24;
-  const podeResponder = conv && (aberto || meu || livre || gerencia) && conv.canal === "waba" ? true : false;
-  const apenasVer = conv && deOutro && !gerencia && !aberto;
+  // quem decide de verdade se o envio passa é o servidor (lc_pode_enviar). Aqui a caixa fica
+  // sempre aberta — esconder a digitação só fazia a pessoa ter que clicar em "Assumir" antes.
 
   async function agir(fn: () => any, ok?: string) { try { const r = await fn(); if (r?.error) throw new Error(r.error.message); if (ok) toast(ok); carregarLista(); if (sel) carregarMsgs(sel); } catch (e: any) { toast(e?.message || "Não foi possível"); } }
 
@@ -317,9 +420,24 @@ export function LeadChat() {
     catch (e: any) { toast(e?.message || "Não foi possível enviar o convite"); }
     finally { setEnviando(false); await carregarMsgs(conv.id); carregarLista(); }
   }
+  // quem escreve passa a ser o dono: não precisa clicar em "Assumir" antes. Só pega a conversa
+  // que está na fila — a que já é de outra pessoa continua dela, a gente só responde junto.
+  const assumindo = useRef(false);
+  async function assumirSePreciso() {
+    if (!conv || assumindo.current) return;
+    assumindo.current = true;
+    try {
+      if (conv.estado === "encerrada") await sb.rpc("lc_encerrar", { p_id: conv.id, p_reabrir: true });
+      if (!conv.atendente_id) await sb.rpc("lc_assumir", { p_id: conv.id });
+      if (conv.estado === "encerrada" || !conv.atendente_id) carregarLista();
+    } catch { /* o envio ainda tenta: o servidor decide */ }
+    finally { assumindo.current = false; }
+  }
   async function enviarTexto() {
     const t = texto.trim(); if (!t || enviando || !conv) return;
-    setTexto(""); await mandar({ tipo: "text", texto: t });
+    setTexto("");
+    await assumirSePreciso();
+    await mandar({ tipo: "text", texto: t });
   }
   async function subir(f: File | Blob, nome: string, tipo: string) {
     const ext = (nome.match(/\.[a-z0-9]+$/i) || [""])[0].toLowerCase();
@@ -331,6 +449,7 @@ export function LeadChat() {
   }
   async function escolheu(e: any) {
     const fs: File[] = Array.from(e.target.files || []); e.target.value = ""; if (!conv) return;
+    await assumirSePreciso();
     for (const f of fs) {
       if (f.size > 40e6) { toast(f.name + " passa de 40 MB"); continue; }
       const tipo = f.type.startsWith("image/") ? "picture" : f.type.startsWith("video/") ? "video" : f.type.startsWith("audio/") ? "audio" : "file";
@@ -339,6 +458,7 @@ export function LeadChat() {
   }
   async function gravar() {
     if (gravando >= 0) { rec.current?.mr.stop(); return; }
+    await assumirSePreciso();
     try {
       const st = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mime = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
@@ -363,7 +483,7 @@ export function LeadChat() {
 
   return <div>
     <Estilo />
-    <div className={"lc" + (conv ? " mostra-conv" : "")}>
+    <div ref={caixaRef} className={"lc" + (conv ? " mostra-conv" : "")}>
       <div className="lc-lista">
         <div className="lc-top">
           <input type="search" placeholder="🔎 Buscar nome, telefone, mensagem…" value={q} onChange={e => setQ(e.target.value)} />
@@ -401,7 +521,8 @@ export function LeadChat() {
             <div className="lc-av" style={{ background: cor(nomeDe(conv)), width: 38, height: 38 }}>{nomeDe(conv).charAt(0).toUpperCase()}</div>
             <div className="t"><b>{nomeDe(conv)}</b><small>{fone(conv.telefone)}{conv.telefone ? " · " : ""}{campNome(conv.campanha_id)}{conv.atendente_id ? " · com " + (conv.atendente_id === eu ? "você" : nomeEq(conv.atendente_id)) : " · na fila"}</small></div>
             <div className="bt">
-              {livre && <button className="lc-b pri" onClick={() => agir(() => sb.rpc("lc_assumir", { p_id: conv.id }), "Conversa sua")}>Assumir</button>}
+              <button className="lc-b pri" onClick={() => setAgendando(true)} title="Abrir o agendamento deste cliente sem sair da conversa">📅 Agendar este cliente</button>
+              {livre && <button className="lc-b" onClick={() => agir(() => sb.rpc("lc_assumir", { p_id: conv.id }), "Conversa sua")}>Assumir</button>}
               {(meu || gerencia) && conv.atendente_id && <select className="lc-b" value="" onChange={e => { if (e.target.value) agir(() => sb.rpc("lc_transferir", { p_id: conv.id, p_para: e.target.value }), "Conversa transferida"); }} disabled={!gerencia && !eAtend?.pode_transferir}>
                 <option value="">Passar para…</option>{equipe.filter(x => x.ativo && x.id !== conv.atendente_id).map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</select>}
               {(meu || gerencia) && conv.atendente_id && <button className="lc-b" onClick={() => agir(() => sb.rpc("lc_devolver", { p_id: conv.id }), "Devolvida para a fila")}>Devolver</button>}
@@ -412,8 +533,10 @@ export function LeadChat() {
             {diasOrdenados.map((m: any) => m.sep ? <div key={m.k} className="lc-dia">{diaRot(m.sep)}</div> : m.dir === "sys" ? <div key={m.id} className="lc-sys">{m.texto} · {hhmm(m.criada_em)}</div> : <Balao key={m.id} m={m} url={urls.url} />)}
             <div ref={fimRef} />
           </div>
-          {apenasVer ? <div className="lc-aviso ver">👁 Conversa com {nomeEq(conv.atendente_id)} — você só acompanha.</div>
-            : conv.canal !== "waba" ? <div className="lc-aviso">Este canal ({conv.canal || "?"}) ainda não responde pelo 360 — responda pela Kommo. <a href={KOMMO_LEAD(conv.lead_id)} target="_blank" rel="noreferrer">Abrir na Kommo</a></div>
+          {deOutro && <div className="lc-nota">👥 Conversa de <b>{nomeEq(conv.atendente_id)}</b> — você pode responder junto; ela continua com {nomeEq(conv.atendente_id)}.</div>}
+          {!conv.atendente_id && conv.estado !== "encerrada" && <div className="lc-nota">✍️ É só escrever: a conversa passa a ser sua automaticamente.</div>}
+          {conv.estado === "encerrada" && <div className="lc-nota">🔁 Conversa encerrada — se você escrever, ela reabre com você.</div>}
+          {conv.canal !== "waba" ? <div className="lc-aviso">Este canal ({conv.canal || "?"}) ainda não responde pelo 360 — responda pela Kommo. <a href={KOMMO_LEAD(conv.lead_id)} target="_blank" rel="noreferrer">Abrir na Kommo</a></div>
             : !janelaOk ? <div className="lc-aviso">⏰ A janela de 24 h fechou (o cliente não escreve desde {conv.ultima_entrada_em ? new Date(conv.ultima_entrada_em).toLocaleString("pt-BR") : "—"}). <button className="lc-b pri" style={{ marginLeft: 8 }} disabled={enviando} onClick={abrirJanela}>📨 Abrir janela de conversa</button></div>
             : gravando >= 0 ? <div className="lc-comp"><button className="lc-ic" onClick={cancelarGravacao} title="Cancelar">🗑</button><div style={{ flex: 1, color: "#d6342c", fontWeight: 600, padding: "10px 4px" }}>● Gravando… {Math.floor(gravando / 60)}:{String(gravando % 60).padStart(2, "0")}</div><button className="lc-ic env" onClick={gravar} title="Parar e enviar">➤</button></div>
             : <div className="lc-comp">
@@ -421,11 +544,13 @@ export function LeadChat() {
               <button className="lc-ic" onClick={() => arqRef.current?.click()} title="Anexar foto, vídeo, áudio ou arquivo" disabled={enviando}>📎</button>
               <textarea rows={3} value={texto} placeholder="Digite uma mensagem" onChange={e => { setTexto(e.target.value); e.target.style.height = "84px"; e.target.style.height = Math.min(220, e.target.scrollHeight) + "px"; }}
                 onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarTexto(); } }} />
-              {texto.trim() ? <button className="lc-ic env" onClick={enviarTexto} disabled={enviando || !podeResponder} title="Enviar">➤</button> : <button className="lc-ic" onClick={gravar} title="Gravar áudio" disabled={enviando}>🎤</button>}
+              {texto.trim() ? <button className="lc-ic env" onClick={enviarTexto} disabled={enviando} title="Enviar">➤</button> : <button className="lc-ic" onClick={gravar} title="Gravar áudio" disabled={enviando}>🎤</button>}
             </div>}
         </>}
       </div>
 
+      {conv && agendando && <AgendarAqui conv={conv} fechar={() => setAgendando(false)}
+        feito={() => { setAgendando(false); carregarLista(); carregarMsgs(conv.id); }} />}
       {conv && <div className="lc-ficha">
         <div className="nm"><div className="lc-av" style={{ background: cor(nomeDe(conv)) }}>{nomeDe(conv).charAt(0).toUpperCase()}</div><div><b>{nomeDe(conv)}</b><br /><small>{fone(conv.telefone) || "sem telefone"}</small></div></div>
         <h4>Origem</h4>
@@ -433,6 +558,9 @@ export function LeadChat() {
         {conv.conjunto_id && <div style={{ marginTop: 3 }}><small>Conjunto <code>{conv.conjunto_id}</code></small></div>}
         {conv.anuncio_id && <div style={{ marginTop: 3 }}><small>Anúncio <code>{conv.anuncio_id}</code></small></div>}
         {!conv.campanha_id && <small>Não veio de anúncio (ou a Kommo não trouxe a campanha).</small>}
+        <h4>Agendamento</h4>
+        <button className="lc-b pri" style={{ width: "100%" }} onClick={() => setAgendando(true)}>📅 Agendar este cliente</button>
+        {conv.chamado_id && <small style={{ display: "block", marginTop: 5, color: "var(--ink-faint)" }}>Já agendado nesta conversa: ficha <b>{conv.chamado_id}</b></small>}
         <h4>Atendimento</h4>
         <div>{conv.atendente_id ? "Com " + (conv.atendente_id === eu ? "você" : nomeEq(conv.atendente_id)) : "Na fila"}</div>
         <div><small>Cliente chegou {new Date(conv.criada_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small></div>
