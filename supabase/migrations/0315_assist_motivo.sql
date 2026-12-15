@@ -1,0 +1,5 @@
+-- Por que a assistência nasceu: erro de projeto, erro de montagem ou falta/defeito de fábrica.
+-- O motivo quem escreve é o montador, em texto livre, dentro do pedido de peça no Exact. Aqui a
+-- gestão lê esse texto com as fotos do problema e carimba a responsabilidade.
+-- (conteúdo aplicado no banco: tabela mt_assist_classe, política de leitura do bucket
+--  montagem-analise, mt_assist_lista(p_dias) e mt_assist_classificar(os, classe, obs))
