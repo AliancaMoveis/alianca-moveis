@@ -14,6 +14,44 @@ const API = "https://alianca-api.ddnsking.com/api";
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-exact-segredo", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 const VERSAO = 3;
+declare const EdgeRuntime: any;
+const depois = (p: Promise<unknown>) => { try { EdgeRuntime.waitUntil(p.catch(() => {})); } catch { p.catch(() => {}); } };
+
+/** nome legível do ambiente pelos módulos que ele tem: "Cozinha + Dormitório", "Home Theater"… */
+const NAO_MOVEL = /^(default|geometria|prateleiras|acess[oó]rios|decore|pontos|portas de passagem|rodap|ilumina|teto|piso|parede)/i;
+export function tituloAmbiente(a: any): string {
+  const n = new Map<string, number>();
+  for (const p of a?.pecas || []) {
+    if (p.nivel !== 0 || p.oculta) continue;
+    let c = String(p.camada || "").replace(/\s*-\s*(frentes|simbologia|portas.*|vista.*)$/i, "").trim();
+    if (!c || NAO_MOVEL.test(c)) continue;
+    if (!/\s/.test(c)) c = c.replace(/s$/i, "");
+    n.set(c, (n.get(c) || 0) + 1);
+  }
+  return [...n].sort((x, y) => y[1] - x[1]).slice(0, 3).map(x => x[0]).join(" + ");
+}
+const tituloCena = (c: any) => [...new Set((c?.ambientes || []).map(tituloAmbiente).filter(Boolean))].join(" · ");
+const chave = (ref: string) => `_promob/${ref.replace(/[^\w\-]+/g, "_")}-v${VERSAO}`;
+async function guardarTitulo(adm: any, ref: string, cena: any) {
+  const t = JSON.stringify({ titulo: tituloCena(cena), vazio: !!cena?.vazio });
+  await adm.storage.from("checklist").upload(chave(ref) + ".t.json", new Blob([t], { type: "application/json" }), { upsert: true, contentType: "application/json" });
+}
+/** lê o .promob (Exact ou bucket), guarda a cena e o título, devolve o texto da cena */
+async function lerEGuardar(adm: any, token: string, ref: string): Promise<{ txt: string; cena: any }> {
+  let bin: Uint8Array;
+  if (ref.startsWith("legacy:")) bin = await baixar(token, ref.slice(7));
+  else {
+    const { data: f, error } = await adm.storage.from("checklist").download(ref.slice(3));
+    if (error || !f) throw new Error("Arquivo do checklist não encontrado no 360");
+    bin = new Uint8Array(await f.arrayBuffer());
+  }
+  const lido = await lerPromob(bin);
+  const cena = { ref, ...lido, miniaturaPequena: reduzir(lido.miniatura), lidoEm: new Date().toISOString() };
+  const txt = JSON.stringify(cena);
+  await adm.storage.from("checklist").upload(chave(ref) + ".json", new Blob([txt], { type: "application/json" }), { upsert: true, contentType: "application/json" });
+  await guardarTitulo(adm, ref, cena).catch(() => {});
+  return { txt, cena };
+}
 
 /** miniatura do Promob reduzida (para os cartões da tela; a grande vem em "miniatura") */
 function reduzir(dataUrl: string | null, larg = 320): string | null {
@@ -49,9 +87,9 @@ async function baixar(token: string, id: string): Promise<Uint8Array> {
   return new Uint8Array(await r.arrayBuffer());
 }
 
-type Arq = { ref: string; nome: string; em: string; venda: string; origem: "checklist" | "venda" | "360"; quem: string; final?: boolean };
+type Arq = { ref: string; nome: string; em: string; venda: string; origem: "checklist" | "venda" | "360"; quem: string; final?: boolean; titulo?: string; vazio?: boolean };
 
-async function listar(adm: any, token: string, pedido: string): Promise<{ vendas: any[]; arquivos: Arq[] }> {
+async function listar(adm: any, token: string, pedido: string, comTitulos = false): Promise<{ vendas: any[]; arquivos: Arq[] }> {
   const { data: vendas } = await adm.rpc("promob_vendas", { p_pedido: pedido });
   const vs: any[] = Array.isArray(vendas) && vendas.length ? vendas : [{ numero: pedido, checklist: false, quem: "" }];
   const arquivos: Arq[] = [];
@@ -79,6 +117,22 @@ async function listar(adm: any, token: string, pedido: string): Promise<{ vendas
   // o final é o último que o checklist subiu; vários ambientes subidos juntos (até 30 min) contam todos como finais
   const ultimo = fin[0]?.em ? new Date(fin[0].em).getTime() : 0;
   for (const a of fin) if (ultimo && ultimo - new Date(a.em).getTime() <= 30 * 60e3) a.final = true;
+  if (comTitulos) { // o que tem em cada arquivo (quando já foi lido uma vez); os ainda não lidos são preparados por trás
+    const faltam: string[] = [];
+    await Promise.all(arquivos.map(async a => {
+      const { data: t } = await adm.storage.from("checklist").download(chave(a.ref) + ".t.json");
+      if (t) { try { const j = JSON.parse(await t.text()); a.titulo = j.titulo || ""; a.vazio = !!j.vazio; } catch { /* */ } }
+      else faltam.push(a.ref);
+    }));
+    if (faltam.length) depois((async () => {
+      for (const r of faltam.slice(0, 6)) {
+        try {
+          const { data: g } = await adm.storage.from("checklist").download(chave(r) + ".json");
+          if (g) await guardarTitulo(adm, r, JSON.parse(await g.text())); else await lerEGuardar(adm, token, r);
+        } catch { /* segue */ }
+      }
+    })());
+  }
   return { vendas: vs, arquivos };
 }
 
@@ -119,7 +173,7 @@ Deno.serve(async (req) => {
 
     if (b.acao === "lista") {
       if (!pedido) return json({ erro: "Informe a venda" }, 400);
-      return json({ pedido, ...(await listar(adm, token, pedido)) });
+      return json({ pedido, ...(await listar(adm, token, pedido, true)) });
     }
 
     // ---------- abrir ----------
@@ -129,26 +183,15 @@ Deno.serve(async (req) => {
       const { arquivos } = await listar(adm, token, pedido);
       if (!arquivos.some(a => a.ref === ref)) return json({ erro: "Arquivo não é desta venda" }, 403);
     }
-    const path = `_promob/${ref.replace(/[^\w\-]+/g, "_")}-v${VERSAO}.json`;
-    if (!b.refazer) {
-      const { data: g } = await adm.storage.from("checklist").download(path);
+    if (!b.refazer && !b.resumo) {
+      const { data: g } = await adm.storage.from("checklist").download(chave(ref) + ".json");
       if (g) return new Response(await g.text(), { headers: { ...CORS, "Content-Type": "application/json", "x-promob-cache": "1" } });
     }
-    let bin: Uint8Array;
-    if (ref.startsWith("legacy:")) bin = await baixar(token, ref.slice(7));
-    else {
-      const { data: f, error } = await adm.storage.from("checklist").download(ref.slice(3));
-      if (error || !f) throw new Error("Arquivo do checklist não encontrado no 360");
-      bin = new Uint8Array(await f.arrayBuffer());
-    }
-    const lido = await lerPromob(bin);
-    const cena = { ref, ...lido, miniaturaPequena: reduzir(lido.miniatura), lidoEm: new Date().toISOString() };
+    const { txt, cena } = await lerEGuardar(adm, token, ref);
     if (b.resumo) {
-      return json({ ...cena, miniatura: cena.miniatura ? cena.miniatura.length + " chars" : null, miniaturaPequena: (cena.miniaturaPequena || "").length,
-        ambientes: cena.ambientes.map((a: any) => ({ ...a, faces: a.faces.length, pecas: a.pecas.length })) });
+      return json({ ...cena, titulo: tituloCena(cena), miniatura: cena.miniatura ? cena.miniatura.length + " chars" : null, miniaturaPequena: (cena.miniaturaPequena || "").length,
+        ambientes: cena.ambientes.map((a: any) => ({ ...a, titulo: tituloAmbiente(a), faces: a.faces.length, pecas: a.pecas.length })) });
     }
-    const txt = JSON.stringify(cena);
-    await adm.storage.from("checklist").upload(path, new Blob([txt], { type: "application/json" }), { upsert: true, contentType: "application/json" });
     return new Response(txt, { headers: { ...CORS, "Content-Type": "application/json" } });
   } catch (e: any) {
     return json({ erro: String(e?.message || e) }, 500);

@@ -8,7 +8,20 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { criarVisualizador } from "../lib/promob/visualizador";
 import { sb } from "../lib/supabase";
 
-type Arq = { ref: string; nome: string; em: string; venda: string; origem: "checklist" | "venda" | "360"; quem: string; final?: boolean };
+// mesmo critério da função promob-ler: ambiente pelo tipo de módulo que ele tem
+const NAO_MOVEL = /^(default|geometria|prateleiras|acess[oó]rios|decore|pontos|portas de passagem|rodap|ilumina|teto|piso|parede)/i;
+function tituloAmbiente(a: any): string {
+  const n = new Map<string, number>();
+  for (const p of a?.pecas || []) {
+    if (p.nivel !== 0 || p.oculta) continue;
+    let c = String(p.camada || "").replace(/\s*-\s*(frentes|simbologia|portas.*|vista.*)$/i, "").trim();
+    if (!c || NAO_MOVEL.test(c)) continue;
+    if (!/\s/.test(c)) c = c.replace(/s$/i, "");
+    n.set(c, (n.get(c) || 0) + 1);
+  }
+  return [...n].sort((x, y) => y[1] - x[1]).slice(0, 3).map(x => x[0]).join(" + ");
+}
+type Arq = { ref: string; nome: string; em: string; venda: string; origem: "checklist" | "venda" | "360"; quem: string; final?: boolean; titulo?: string; vazio?: boolean };
 type Info = { i: number; nome: string; codigo: string; grupo: string; largura: number; altura: number; profundidade: number; doChao: number; topo: number; abre: string; modulo: { i: number; nome: string } | null; caminho: { i: number; nome: string }[] };
 type Medida = { total: number; vertical: number; horizontal: number };
 
@@ -68,7 +81,12 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
   useEffect(() => {
     if (!ref) return;
     let vivo = true; setAbrindo(true); setCena(null); setErro(""); setAmb(0);
-    chamar({ acao: "abrir", id, os, chamado, ref }).then(d => vivo && setCena(d)).catch(e => vivo && setErro(e.message)).finally(() => vivo && setAbrindo(false));
+    chamar({ acao: "abrir", id, os, chamado, ref }).then(d => {
+      if (!vivo) return;
+      setCena(d);
+      const t = [...new Set((d?.ambientes || []).map(tituloAmbiente).filter(Boolean))].join(" · ");
+      setArqs(l => l && l.map(x => x.ref === ref ? { ...x, titulo: x.titulo || t, vazio: !!d?.vazio } : x));
+    }).catch(e => vivo && setErro(e.message)).finally(() => vivo && setAbrindo(false));
     return () => { vivo = false; };
   }, [ref]);
 
@@ -100,19 +118,24 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
   const atual = arqs?.find(x => x.ref === ref);
   const a = cena?.ambientes?.[amb];
   const temFinal = !!arqs?.some(x => x.final);
+  const legivel = (t?: string) => !!t && /[\p{L}\d]/u.test(t) ? t : "";
+  // vários arquivos com o mesmo nome (ex.: AnexoOS_-.promob): mostra o que tem em cada um
+  const rotulo = (x: Arq, k: number) => (x.final ? "★ FINAL · " : x.origem === "venda" ? "vendedor · " : "checklist · ")
+    + (x.titulo || (arqs!.filter(y => y.nome === x.nome).length > 1 ? `Arquivo ${arqs!.length - k} (abrir para ver)` : x.nome.replace(/\.promob$/i, "")))
+    + (x.vazio ? " · sem desenho" : "") + (x.em ? " · " + dataHora(x.em) : "");
 
   return <div className="pmb">
     <style>{CSS}</style>
     <header>
       <div className="tt">
-        <h2>🧊 {a?.nome || atual?.nome?.replace(/\.promob$/i, "") || "Projeto em 3D"}</h2>
+        <h2>🧊 {legivel(a?.nome) || (a && tituloAmbiente(a)) || atual?.titulo || legivel(atual?.nome?.replace(/\.promob$/i, "").replace(/^AnexoOS_?-?$/i, "")) || "Projeto em 3D"}</h2>
         <small>{[atual && ORIGEM[atual.origem], atual?.venda && "venda " + atual.venda, atual?.quem && atual.origem !== "venda" ? atual.quem.replace(/^checklist\./i, "") : "", atual?.em && dataHora(atual.em), cena?.info?.biblioteca].filter(Boolean).join(" · ")}</small>
       </div>
       {arqs && arqs.length > 1 && <select value={ref} onChange={e => setRef(e.target.value)} aria-label="Arquivo .promob">
-        {arqs.map(x => <option key={x.ref} value={x.ref}>{(x.final ? "★ FINAL · " : x.origem === "venda" ? "vendedor · " : "checklist · ") + x.nome + (x.em ? " · " + dataHora(x.em) : "")}</option>)}
+        {arqs.map((x, k) => <option key={x.ref} value={x.ref}>{rotulo(x, k)}</option>)}
       </select>}
       {cena?.ambientes?.length > 1 && <select value={amb} onChange={e => setAmb(+e.target.value)} aria-label="Ambiente">
-        {cena.ambientes.map((x: any, k: number) => <option key={k} value={k}>{x.nome}</option>)}</select>}
+        {cena.ambientes.map((x: any, k: number) => <option key={k} value={k}>{legivel(x.nome) || `Ambiente ${k + 1}`}</option>)}</select>}
       {cena?.miniatura && <button className="lnk" onClick={() => setVerImagem(true)}>Imagem do Promob</button>}
       <button className="fechar" onClick={onFechar} aria-label="Fechar">✕</button>
     </header>
