@@ -7,18 +7,18 @@
 //   Interno/testes: cabeçalho x-exact-segredo + { pedido } ou { anexo }.
 // A cena fica guardada em checklist/_promob/<ref>-v<versão>.json — a segunda abertura não vai ao Exact.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { lerPromob } from "./cena.ts";
+import { lerPromob, unzip, lerListagem, aplicarListagens } from "./cena.ts";
 import jpeg from "npm:jpeg-js@0.4.4";
 
 const API = "https://alianca-api.ddnsking.com/api";
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-exact-segredo", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
-const VERSAO = 3;
+const VERSAO = 5; // 4: peças com NORMAL (plano da parede); 5: acabamento/descrição pela listagem .xml
 declare const EdgeRuntime: any;
 const depois = (p: Promise<unknown>) => { try { EdgeRuntime.waitUntil(p.catch(() => {})); } catch { p.catch(() => {}); } };
 
 /** nome legível do ambiente pelos módulos que ele tem: "Cozinha + Dormitório", "Home Theater"… */
-const NAO_MOVEL = /^(default|geometria|prateleiras|acess[oó]rios|decore|pontos|portas de passagem|rodap|ilumina|teto|piso|parede)/i;
+const NAO_MOVEL = /^(default|geometria|prateleiras|acess[oó]rios|decore|pontos|portas de passagem|rodap|ilumina|luz|catalog|teto|piso|parede|janela|porta)/i;
 export function tituloAmbiente(a: any): string {
   const n = new Map<string, number>();
   for (const p of a?.pecas || []) {
@@ -34,10 +34,28 @@ const tituloCena = (c: any) => [...new Set((c?.ambientes || []).map(tituloAmbien
 const chave = (ref: string) => `_promob/${ref.replace(/[^\w\-]+/g, "_")}-v${VERSAO}`;
 async function guardarTitulo(adm: any, ref: string, cena: any) {
   const t = JSON.stringify({ titulo: tituloCena(cena), vazio: !!cena?.vazio });
-  await adm.storage.from("checklist").upload(chave(ref) + ".t.json", new Blob([t], { type: "application/json" }), { upsert: true, contentType: "application/json" });
+  await adm.storage.from("checklist").upload(chave(ref) + ".t2.json", new Blob([t], { type: "application/json" }), { upsert: true, contentType: "application/json" });
 }
 /** lê o .promob (Exact ou bucket), guarda a cena e o título, devolve o texto da cena */
-async function lerEGuardar(adm: any, token: string, ref: string): Promise<{ txt: string; cena: any }> {
+/** listagens .xml do projeto: anexos .xml da mesma venda no Exact, ou .xml subidos no 360 na pasta do chamado */
+async function listagens(adm: any, token: string, ref: string, venda?: string) {
+  const textos: string[] = [];
+  try {
+    if (ref.startsWith("legacy:") && venda) {
+      const r = await fetch(API + `/attachments-legacy/${venda}`, { headers: { Authorization: "Bearer " + token } });
+      const xs = lista(await r.json().catch(() => [])).filter((a: any) => /\.xml$/i.test(String(a.originalFileName || a.fileName || a.name || ""))).slice(0, 12);
+      for (const a of xs) { try { textos.push(new TextDecoder("utf-8").decode(await baixar(token, String(a.id)))); } catch { /* segue */ } }
+    } else if (ref.startsWith("ck:")) {
+      const pasta = ref.slice(3).split("/")[0];
+      const { data: ls } = await adm.storage.from("checklist").list(pasta, { limit: 200 });
+      for (const o of (ls || []).filter((o: any) => /\.xml$/i.test(o.name || "")).slice(0, 12)) {
+        const { data: f } = await adm.storage.from("checklist").download(pasta + "/" + o.name); if (f) textos.push(await f.text());
+      }
+    }
+  } catch { /* sem listagem: fica sem cor */ }
+  return textos.map(lerListagem).filter(m => m.size);
+}
+async function lerEGuardar(adm: any, token: string, ref: string, venda?: string): Promise<{ txt: string; cena: any }> {
   let bin: Uint8Array;
   if (ref.startsWith("legacy:")) bin = await baixar(token, ref.slice(7));
   else {
@@ -46,6 +64,7 @@ async function lerEGuardar(adm: any, token: string, ref: string): Promise<{ txt:
     bin = new Uint8Array(await f.arrayBuffer());
   }
   const lido = await lerPromob(bin);
+  aplicarListagens(lido, await listagens(adm, token, ref, venda));
   const cena = { ref, ...lido, miniaturaPequena: reduzir(lido.miniatura), lidoEm: new Date().toISOString() };
   const txt = JSON.stringify(cena);
   await adm.storage.from("checklist").upload(chave(ref) + ".json", new Blob([txt], { type: "application/json" }), { upsert: true, contentType: "application/json" });
@@ -92,7 +111,7 @@ type Arq = { ref: string; nome: string; em: string; venda: string; origem: "chec
 async function listar(adm: any, token: string, pedido: string, comTitulos = false): Promise<{ vendas: any[]; arquivos: Arq[] }> {
   const { data: vendas } = await adm.rpc("promob_vendas", { p_pedido: pedido });
   const vs: any[] = Array.isArray(vendas) && vendas.length ? vendas : [{ numero: pedido, checklist: false, quem: "" }];
-  const arquivos: Arq[] = [];
+  let arquivos: Arq[] = [];
   await Promise.all(vs.map(async (v: any) => {
     try {
       const r = await fetch(API + `/attachments-legacy/${v.numero}`, { headers: { Authorization: "Bearer " + token } });
@@ -117,10 +136,12 @@ async function listar(adm: any, token: string, pedido: string, comTitulos = fals
   // o final é o último que o checklist subiu; vários ambientes subidos juntos (até 30 min) contam todos como finais
   const ultimo = fin[0]?.em ? new Date(fin[0].em).getTime() : 0;
   for (const a of fin) if (ultimo && ultimo - new Date(a.em).getTime() <= 30 * 60e3) a.final = true;
+  // com projeto final do checklist, o do vendedor não aparece (nem na lista, nem para abrir)
+  if (arquivos.some(a => a.final)) arquivos = arquivos.filter(a => a.origem !== "venda");
   if (comTitulos) { // o que tem em cada arquivo (quando já foi lido uma vez); os ainda não lidos são preparados por trás
     const faltam: string[] = [];
     await Promise.all(arquivos.map(async a => {
-      const { data: t } = await adm.storage.from("checklist").download(chave(a.ref) + ".t.json");
+      const { data: t } = await adm.storage.from("checklist").download(chave(a.ref) + ".t2.json");
       if (t) { try { const j = JSON.parse(await t.text()); a.titulo = j.titulo || ""; a.vazio = !!j.vazio; } catch { /* */ } }
       else faltam.push(a.ref);
     }));
@@ -128,7 +149,7 @@ async function listar(adm: any, token: string, pedido: string, comTitulos = fals
       for (const r of faltam.slice(0, 6)) {
         try {
           const { data: g } = await adm.storage.from("checklist").download(chave(r) + ".json");
-          if (g) await guardarTitulo(adm, r, JSON.parse(await g.text())); else await lerEGuardar(adm, token, r);
+          if (g) await guardarTitulo(adm, r, JSON.parse(await g.text())); else await lerEGuardar(adm, token, r, arquivos.find(a => a.ref === r)?.venda);
         } catch { /* segue */ }
       }
     })());
@@ -176,18 +197,46 @@ Deno.serve(async (req) => {
       return json({ pedido, ...(await listar(adm, token, pedido, true)) });
     }
 
+    // ---------- estudo (só interno): estrutura bruta do arquivo, para achar cores/materiais ----------
+    if (interno && b.acao === "estudo") {
+      if (b.venda) { // anexos da venda (nome, id, tamanho) e, com "texto", o começo/trechos de um anexo qualquer
+        const r = await fetch(API + `/attachments-legacy/${b.venda}`, { headers: { Authorization: "Bearer " + token } });
+        return json(lista(await r.json().catch(() => [])).map((a: any) => ({ id: a.id, nome: a.originalFileName || a.fileName || a.name, em: a.createdAt, tam: a.size || a.fileSize })));
+      }
+      if (b.texto) {
+        const t = new TextDecoder("utf-8").decode(await baixar(token, String(b.texto)));
+        const ex: Record<string, string> = {};
+        for (const k of (b.busca || [])) { const i = t.search(new RegExp(k, "i")); if (i >= 0) ex[k] = t.slice(Math.max(0, i - (b.antes || 300)), i + (b.depois || 900)); }
+        return json({ tamanho: t.length, inicio: t.slice(0, b.inicio || 3000), ex });
+      }
+      const fs = await unzip(await baixar(token, String(b.anexo)));
+      const tx = (u: Uint8Array) => new TextDecoder("utf-8").decode(u);
+      const out: any = { arquivos: fs.map(f => [f.nome, f.dados.length]) };
+      for (const f of fs) {
+        if (!/\.(info|ambient3d|material|container)$/i.test(f.nome)) continue;
+        const t = tx(f.dados); const tags: Record<string, number> = {};
+        for (const m of t.matchAll(/<([A-Za-z_][\w.]*)/g)) tags[m[1]] = (tags[m[1]] || 0) + 1;
+        const ex: Record<string, string> = {};
+        for (const k of (b.busca || [])) { const i = t.search(new RegExp(k, "i")); if (i >= 0) ex[k] = t.slice(Math.max(0, i - (b.antes || 300)), i + (b.depois || 900)); }
+        out[f.nome] = { tags, ex, inicio: t.slice(0, b.inicio || 0) };
+      }
+      return json(out);
+    }
     // ---------- abrir ----------
     const ref = String(b.ref || (b.anexo ? "legacy:" + String(b.anexo).replace(/\D/g, "") : ""));
     if (!/^(legacy:\d+|ck:[\w\-.\/ ]+)$/.test(ref) || ref.includes("..")) return json({ erro: "Arquivo inválido" }, 400);
+    let venda: string | undefined;
     if (!interno || pedido) { // o arquivo tem que ser desta venda (ou das vendas do checklist do mesmo cliente)
       const { arquivos } = await listar(adm, token, pedido);
-      if (!arquivos.some(a => a.ref === ref)) return json({ erro: "Arquivo não é desta venda" }, 403);
-    }
+      const a = arquivos.find(a => a.ref === ref);
+      if (!a) return json({ erro: "Arquivo não é desta venda" }, 403);
+      venda = a.venda;
+    } else if (b.venda) venda = String(b.venda);
     if (!b.refazer && !b.resumo) {
       const { data: g } = await adm.storage.from("checklist").download(chave(ref) + ".json");
       if (g) return new Response(await g.text(), { headers: { ...CORS, "Content-Type": "application/json", "x-promob-cache": "1" } });
     }
-    const { txt, cena } = await lerEGuardar(adm, token, ref);
+    const { txt, cena } = await lerEGuardar(adm, token, ref, venda);
     if (b.resumo) {
       return json({ ...cena, titulo: tituloCena(cena), miniatura: cena.miniatura ? cena.miniatura.length + " chars" : null, miniaturaPequena: (cena.miniaturaPequena || "").length,
         ambientes: cena.ambientes.map((a: any) => ({ ...a, titulo: tituloAmbiente(a), faces: a.faces.length, pecas: a.pecas.length })) });

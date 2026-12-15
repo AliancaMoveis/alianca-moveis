@@ -9,7 +9,7 @@ import { criarVisualizador } from "../lib/promob/visualizador";
 import { sb } from "../lib/supabase";
 
 // mesmo critério da função promob-ler: ambiente pelo tipo de módulo que ele tem
-const NAO_MOVEL = /^(default|geometria|prateleiras|acess[oó]rios|decore|pontos|portas de passagem|rodap|ilumina|teto|piso|parede)/i;
+const NAO_MOVEL = /^(default|geometria|prateleiras|acess[oó]rios|decore|pontos|portas de passagem|rodap|ilumina|luz|catalog|teto|piso|parede|janela|porta)/i;
 function tituloAmbiente(a: any): string {
   const n = new Map<string, number>();
   for (const p of a?.pecas || []) {
@@ -22,7 +22,7 @@ function tituloAmbiente(a: any): string {
   return [...n].sort((x, y) => y[1] - x[1]).slice(0, 3).map(x => x[0]).join(" + ");
 }
 type Arq = { ref: string; nome: string; em: string; venda: string; origem: "checklist" | "venda" | "360"; quem: string; final?: boolean; titulo?: string; vazio?: boolean };
-type Info = { i: number; nome: string; codigo: string; grupo: string; largura: number; altura: number; profundidade: number; doChao: number; topo: number; abre: string; modulo: { i: number; nome: string } | null; caminho: { i: number; nome: string }[] };
+type Info = { i: number; nome: string; codigo: string; grupo: string; largura: number; altura: number; profundidade: number; doChao: number; topo: number; abre: string; modulo: { i: number; nome: string } | null; caminho: { i: number; nome: string }[]; acabamento?: string; descricao?: string };
 type Medida = { total: number; vertical: number; horizontal: number };
 
 const VISTAS = [["3d", "3D"], ["frente", "Frente"], ["planta", "Planta"], ["promob", "Igual ao Promob"]] as const;
@@ -59,6 +59,8 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
   const [medidas, setMedidas] = useState<Medida[]>([]);
   const [dica, setDica] = useState("");
   const [modulos, setModulos] = useState<any[]>([]);
+  const [acabs, setAcabs] = useState<{ nome: string; n: number; cor: string; vidro: boolean }[]>([]);
+  const [acabSel, setAcabSel] = useState("");
   const [fora, setFora] = useState(0);
   const [verImagem, setVerImagem] = useState(false);
   const [painel, setPainel] = useState(true);
@@ -107,6 +109,7 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
     Object.entries(mostra).forEach(([k, on]) => v.mostrar(k, on));
     setModulos(v.modulos().filter((m: any) => m.pecas > 0).sort((x: any, y: any) => x.abertura - y.abertura || x.fora - y.fora || y.largura - x.largura));
     setFora(v.pecas.filter((p: any) => p.desenhar && p.fora).length);
+    setAcabs(v.acabamentos?.() || []); setAcabSel("");
     setSel(null); setMedidas([]); setVista("3d"); setMedindo(false); setDica("");
     return () => { v.destruir(); viz.current = null; };
   }, [cena, amb]);
@@ -144,7 +147,7 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
     {erro && <p className="aviso">{erro}</p>}
     {!erro && arqs && !arqs.length && <p className="aviso neutro">Nenhum arquivo .promob anexado nesta venda nem na venda do checklist.</p>}
     {!erro && (!arqs || abrindo) && <p className="aviso neutro">{!arqs ? "Procurando os arquivos .promob da venda…" : "Abrindo o projeto em 3D… (arquivo grande demora uns segundos na primeira vez)"}</p>}
-    {cena?.vazio && <p className="aviso">Este .promob não traz o desenho: tem só o cabeçalho e uma chave{cena.info?.bibliotecaId ? ` (biblioteca ${cena.info.bibliotecaId})` : ""}. Ao que tudo indica o projeto ficou guardado na conta Promob de quem desenhou. Para abrir aqui, salve uma cópia local do projeto (Salvar como… no Promob) e anexe esse arquivo na venda.</p>}
+    {cena?.vazio && <p className="aviso">Este .promob não traz o desenho: tem só o cabeçalho e uma chave{cena.info?.bibliotecaId ? ` (biblioteca ${cena.info.bibliotecaId})` : ""}. O projeto ficou só na nuvem do Promob Connect (acontece com a Luciane) e o arquivo anexado é só a chave dele — por enquanto a Luciane não abre em 3D.</p>}
 
     {a && <>
       <div className="barra">
@@ -153,6 +156,12 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
         {fora > 0 && <button className="chip" aria-pressed={mostra.fora} onClick={() => alternar("fora")}><i style={{ background: "#ffd2d9" }} />Fora do ambiente ({fora})</button>}
         <button className="acao" aria-pressed={medindo} onClick={trena}>{medindo ? "Medindo…" : "📏 Medir"}</button>
       </div>
+      {acabs.length > 0 && <div className="barra acabs"><span className="rot">Acabamentos:</span>
+        {acabs.map(x => <button key={x.nome} className="chip" aria-pressed={acabSel === x.nome}
+          title={acabSel === x.nome ? "Mostrar tudo" : "Destacar só " + x.nome}
+          onClick={() => { const v = acabSel === x.nome ? "" : x.nome; setAcabSel(v); viz.current?.destacarAcabamento(v); }}>
+          <i style={{ background: x.cor, opacity: x.vidro ? 0.6 : 1, outline: x.vidro ? "1px dashed #7a8b90" : undefined }} />{x.nome} <small>({x.n})</small></button>)}
+      </div>}
     </>}
     <div className="corpo" style={{ display: a ? undefined : "none" }}>
       <div className="v3d" ref={caixa}>{dica && <div className="dica">{dica}</div>}
@@ -161,7 +170,8 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
         <section>{sel ? <>
           <h3>{sel.nome}</h3>
           <div className="grande"><div><b>{n(sel.largura)}</b><span>largura mm</span></div><div><b>{n(sel.altura)}</b><span>altura mm</span></div><div><b>{n(sel.profundidade)}</b><span>profund. mm</span></div></div>
-          <dl><dt>Tipo</dt><dd>{sel.grupo}{sel.abre ? " · " + (ABRE[sel.abre] || sel.abre) : ""}</dd>
+          <dl>{sel.acabamento && <><dt>Acabamento</dt><dd><i className="amostra" style={{ background: acabs.find(x => x.nome === sel.acabamento)?.cor }} />{sel.acabamento}</dd></>}
+            <dt>Tipo</dt><dd>{sel.grupo}{sel.abre ? " · " + (ABRE[sel.abre] || sel.abre) : ""}</dd>
             <dt>Do chão</dt><dd>{n(sel.doChao)} mm até {n(sel.topo)} mm</dd>
             {sel.codigo && <><dt>Código</dt><dd>{sel.codigo}</dd></>}
             {sel.modulo && sel.modulo.i !== sel.i && <><dt>Módulo</dt><dd>{sel.modulo.nome}</dd></>}</dl>
@@ -180,7 +190,9 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
   </div>;
 }
 
-const CSS = `
+const CSS = `.pmb .acabs{padding-top:0}.pmb .acabs .rot{font-size:12px;font-weight:700;color:#555;margin-right:2px}.pmb .acabs small{opacity:.6;font-weight:500}
+.pmb .amostra{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1px solid rgba(0,0,0,.2)}
+
 .pmb{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;background:#fff;color:#111;font-size:15px;line-height:1.45}
 .pmb header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px;border-top:5px solid #111;padding-top:calc(10px + env(safe-area-inset-top,0px))}
 .pmb .tt{flex:1 1 220px;min-width:0}.pmb h2{margin:0;font-size:20px;line-height:1.15;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pmb header small{color:#5d5d5d;font-size:13px}

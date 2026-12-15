@@ -17,17 +17,48 @@ export const GRUPOS = {
   teto:      { nome: "Teto e forro", cor: 0xdedbd5 },
 };
 
+// Eixos locais da peça. O Promob insere cada peça num plano: a NORMAL é o eixo Z local (chão = +Z; frente de
+// porta basculante = -Z; tamponamento, painel ripado e frentes presas à parede = normal horizontal) e a ROTATION
+// gira o eixo X local em torno dessa normal. Referência do X antes de girar: +X (normal +Z), -X (normal -Z) e -Z
+// (normal horizontal) — conferido nos arquivos reais: as peças ficam dentro do módulo a que pertencem.
+const girar = (v, n, t) => { const c = Math.cos(t), s = Math.sin(t), d = v[0] * n[0] + v[1] * n[1] + v[2] * n[2];
+  const x = [n[1] * v[2] - n[2] * v[1], n[2] * v[0] - n[0] * v[2], n[0] * v[1] - n[1] * v[0]];
+  return [0, 1, 2].map(k => v[k] * c + x[k] * s + n[k] * d * (1 - c)); };
+export function eixosPeca(p) {
+  let n = p.n || [0, 0, 1]; const l = Math.hypot(...n) || 1; n = n.map(v => v / l);
+  const t = ((p.rot || 0) * Math.PI) / 180;
+  const ex = n[2] > 0.9 ? [Math.cos(t), Math.sin(t), 0] : girar(n[2] < -0.9 ? [-1, 0, 0] : [0, 0, -1], n, t);
+  const ey = [n[1] * ex[2] - n[2] * ex[1], n[2] * ex[0] - n[0] * ex[2], n[0] * ex[1] - n[1] * ex[0]];
+  return [ex, ey, n];
+}
+const noMundo = (p, x, y, z) => { const [a, b, c] = p.eixos || (p.eixos = eixosPeca(p));
+  return [0, 1, 2].map(k => p.pos[k] + a[k] * x + b[k] * y + c[k] * z); };
 const caixaMundo = (p) => {
-  // 8 cantos da caixa local girados em Z e levados ao ponto base
-  const r = (p.rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  // 8 cantos da caixa local levados ao mundo (eixos da peça + ponto base)
   const pts = [];
   for (const x of [p.min[0], p.max[0]]) for (const y of [p.min[1], p.max[1]]) for (const z of [p.min[2], p.max[2]])
-    pts.push([p.pos[0] + c * x - s * y, p.pos[1] + s * x + c * y, p.pos[2] + z]);
+    pts.push(noMundo(p, x, y, z));
   const mn = [0, 1, 2].map(k => Math.min(...pts.map(q => q[k]))), mx = [0, 1, 2].map(k => Math.max(...pts.map(q => q[k])));
   return { pts, mn, mx };
 };
 const tam = (p) => [p.max[0] - p.min[0], p.max[1] - p.min[1], p.max[2] - p.min[2]];
 const vol = (p) => tam(p).reduce((a, b) => a * Math.max(b, 1), 1);
+// Cores dos acabamentos (medidas nas imagens que o próprio Promob gera). Vidro fica translúcido.
+const ACABAMENTOS = [
+  [/reflecta|bronze|fum[eê]/i, { cor: 0x8e8576, vidro: 0.5 }],
+  [/espelho/i, { cor: 0xc6ced2, vidro: 0.65 }],
+  [/incolor|vidro|cristal/i, { cor: 0xcfe3e8, vidro: 0.3 }],
+  [/gengibre/i, { cor: 0xbca68e }], [/tear/i, { cor: 0xd5cec4 }], [/palha/i, { cor: 0xbbb39c }],
+  [/champagne|anodizad/i, { cor: 0xcbb894 }], [/branco|white|neve|gelo/i, { cor: 0xf1efe9 }],
+  [/preto|black|ebano/i, { cor: 0x2f2f2f }], [/grafite|chumbo/i, { cor: 0x4b4b4d }], [/cinza|gris|concreto/i, { cor: 0x9a9a9a }],
+  [/carvalho|nogueira|freij|amendo|louro|cedro|castanho|tabaco/i, { cor: 0xa07a52 }], [/off.?white|areia|bege|linho|cru/i, { cor: 0xe3dccd }],
+];
+export function corAcabamento(nome) {
+  for (const [re, c] of ACABAMENTOS) if (re.test(nome)) return c;
+  let h = 0; for (const ch of nome) h = (h * 31 + ch.charCodeAt(0)) >>> 0; // acabamento sem cor cadastrada: tom estável pelo nome
+  const hue = h % 360, s = 0.28, l = 0.68, k = (n) => { const a = s * Math.min(l, 1 - l), x = (n + hue / 30) % 12; return l - a * Math.max(-1, Math.min(x - 3, 9 - x, 1)); };
+  return { cor: (Math.round(k(0) * 255) << 16) | (Math.round(k(8) * 255) << 8) | Math.round(k(4) * 255), semCadastro: true };
+}
 export const mm = (v) => Math.round(v).toLocaleString("pt-BR") + " mm";
 
 // leitura aproximada dos códigos do catálogo (ex.: dor_e15_alt_2416_pro_494_des_apo_bol_con_2pt)
@@ -84,6 +115,7 @@ export function prepararPecas(amb) {
     const ab = /abertura/i.test(porI.get(p.raiz)?.camada || "");
     p.rotulo = uuid ? (ab ? (p.caixa.mn[2] > 300 ? "Janela" : "Porta") : "Módulo") : p.nome;
     if (p.pai == null && !uuid && !ab) p.rotulo = descrever(p.nome) || p.nome;
+    if (p.desc) p.rotulo = p.desc.replace(/\s*\(D\.R\.[^)]*\)/i, "");
   }
   return { P, porI };
 }
@@ -150,6 +182,8 @@ export function criarVisualizador(el, amb, op) {
 
   // ---------- peças ----------
   const malhas = [];
+  const orientar = (o, p) => { const [a, b, c] = p.eixos || (p.eixos = eixosPeca(p));
+    o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...a), new THREE.Vector3(...b), new THREE.Vector3(...c))); };
   const grupos = {}; for (const k of Object.keys(GRUPOS)) { grupos[k] = new THREE.Group(); cena.add(grupos[k]); }
   const geoBox = new THREE.BoxGeometry(1, 1, 1);
   const geoArestas = new THREE.EdgesGeometry(geoBox);
@@ -167,10 +201,26 @@ export function criarVisualizador(el, amb, op) {
     }
     return [mats[k], mats[k + "a"]];
   };
+  const matsAcab = {};
+  const materialAcab = (nome, chapa) => {
+    const k = nome + (chapa ? "|c" : "|v");
+    if (!matsAcab[k]) {
+      const c = corAcabamento(nome);
+      matsAcab[k] = c.vidro ? new THREE.MeshPhongMaterial({ color: c.cor, transparent: true, opacity: c.vidro, depthWrite: false, shininess: 90, specular: 0x666666 })
+        : chapa ? new THREE.MeshLambertMaterial({ color: c.cor, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+        : new THREE.MeshLambertMaterial({ color: c.cor, transparent: true, opacity: 0.12, depthWrite: false });
+      const esc = new THREE.Color(c.cor).multiplyScalar(0.55);
+      matsAcab[k + "a"] = new THREE.LineBasicMaterial({ color: esc, transparent: !chapa, opacity: chapa ? 1 : 0.55 });
+    }
+    return [matsAcab[k], matsAcab[k + "a"]];
+  };
+  const porAcab = new Map();
   for (const p of P) {
     if (!p.desenhar) continue;
     const t = tam(p);
-    const [mat, matA] = material(p.grupo, p.chapa);
+    const usaAcab = p.acab && !["eletrica", "abertura", "teto", "ferragem"].includes(p.grupo);
+    if (usaAcab) porAcab.set(p.acab, (porAcab.get(p.acab) || 0) + 1);
+    const [mat, matA] = usaAcab ? materialAcab(p.acab, p.chapa || /vidro|espelho|reflecta/i.test(p.acab)) : material(p.grupo, p.chapa);
     const obj = new THREE.Group();
     const m = new THREE.Mesh(geoBox, mat);
     const a = new THREE.LineSegments(geoArestas, p.contorno ? matContorno : matA);
@@ -180,7 +230,7 @@ export function criarVisualizador(el, amb, op) {
       o.position.set((p.min[0] + p.max[0]) / 2, (p.min[1] + p.max[1]) / 2, (p.min[2] + p.max[2]) / 2);
       obj.add(o);
     }
-    obj.position.set(...p.pos); obj.rotation.z = (p.rot * Math.PI) / 180;
+    obj.position.set(...p.pos); orientar(obj, p);
     m.userData.peca = p.i; m.userData.mat = mat; a.userData.mat = p.contorno ? matContorno : matA; p.obj = obj; p.malha = m; p.arestas = a;
     grupos[p.grupo].add(obj); malhas.push(m);
     obj.visible = !p.fora;
@@ -216,14 +266,16 @@ export function criarVisualizador(el, amb, op) {
       doChao: b.mn[2], topo: b.mx[2], abre: p.abre || "",
       modulo: raiz ? { i: raiz.i, nome: raiz.rotulo, codigo: raiz.codigo || raiz.nome } : null,
       caminho: caminho.map(c => ({ i: c.i, nome: c.rotulo })), temPai: p.pai != null, atributos: p.attrs || {},
+      acabamento: p.acab || "", descricao: p.desc || "",
     };
   };
   const fantasma = new THREE.MeshLambertMaterial({ color: 0xbdb8b0, transparent: true, opacity: 0.1, depthWrite: false });
   const fantasmaA = new THREE.LineBasicMaterial({ color: 0x9a948b, transparent: true, opacity: 0.25 });
+  let acabDestaque = "";
   function isolar() {
-    // com uma peça escolhida, o resto fica transparente para ela aparecer mesmo atrás das portas
+    // com uma peça escolhida (ou um acabamento da legenda), o resto fica transparente para ela aparecer mesmo atrás das portas
     for (const p of P) if (p.malha) {
-      const dela = !sel || p.i === sel.i || ehDescendente(p.i, sel.i);
+      const dela = (!sel || p.i === sel.i || ehDescendente(p.i, sel.i)) && (!acabDestaque || p.acab === acabDestaque);
       p.malha.material = dela ? p.malha.userData.mat : fantasma;
       p.arestas.material = dela ? p.arestas.userData.mat : fantasmaA;
     }
@@ -239,11 +291,10 @@ export function criarVisualizador(el, amb, op) {
     const e = new THREE.LineSegments(geoArestas, matDest); const t = tam(sel);
     e.scale.set(Math.max(t[0], 1), Math.max(t[1], 1), Math.max(t[2], 1));
     e.position.set((sel.min[0] + sel.max[0]) / 2, (sel.min[1] + sel.max[1]) / 2, (sel.min[2] + sel.max[2]) / 2);
-    e.renderOrder = 11; ob.add(e); ob.position.set(...sel.pos); ob.rotation.z = (sel.rot * Math.PI) / 180;
+    e.renderOrder = 11; ob.add(e); ob.position.set(...sel.pos); orientar(ob, sel);
     destaque.add(ob);
     // cotas: largura e profundidade no pé da peça, altura na lateral
-    const r = (sel.rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
-    const W = (x, y, z) => new THREE.Vector3(sel.pos[0] + c * x - s * y, sel.pos[1] + s * x + c * y, sel.pos[2] + z);
+    const W = (x, y, z) => new THREE.Vector3(...noMundo(sel, x, y, z));
     const [x0, y0, z0] = sel.min, [x1, y1, z1] = sel.max, off = 60;
     const cotas = [
       [W(x0, y0 - off, z0), W(x1, y0 - off, z0), "L " + mm(x1 - x0)],
@@ -327,8 +378,9 @@ export function criarVisualizador(el, amb, op) {
     if (nome === "frente") {
       // de frente para o módulo selecionado (ou para o maior móvel do ambiente)
       const alvo = sel ? porI.get(sel.raiz) : visiveis().filter(p => p.grupo !== "abertura").map(p => porI.get(p.raiz)).sort((a, b) => vol(b) - vol(a))[0];
-      const r = ((alvo?.rot || 0) * Math.PI) / 180;
-      return enquadrar(mn, mx, 1.05, new THREE.Vector3(Math.sin(r), -Math.cos(r), 0.08));
+      // olha para a frente do módulo: -Y local (no plano do chão)
+      const ey = alvo ? eixosPeca(alvo)[1] : [0, 1, 0]; const h = Math.hypot(ey[0], ey[1]) || 1;
+      return enquadrar(mn, mx, 1.05, new THREE.Vector3(-ey[0] / h, -ey[1] / h, 0.08));
     }
     if (nome === "promob" && amb.camera) {
       ctl.target.set(...amb.camera.alvo); cam.position.set(...amb.camera.olho); cam.updateProjectionMatrix(); ctl.update(); return;
@@ -362,6 +414,8 @@ export function criarVisualizador(el, amb, op) {
 
   return {
     pecas: P, info: (i) => pecaInfo(porI.get(i)),
+    acabamentos: () => [...porAcab].sort((a, b) => b[1] - a[1]).map(([nome, n]) => { const c = corAcabamento(nome); return { nome, n, cor: "#" + c.cor.toString(16).padStart(6, "0"), vidro: !!c.vidro, semCadastro: !!c.semCadastro }; }),
+    destacarAcabamento(nome) { acabDestaque = nome || ""; isolar(); desenhar(); },
     modulos: () => {
       const vistos = new Map();
       for (const p of P) if (p.desenhar) { const r = porI.get(p.raiz); if (!vistos.has(r.i)) vistos.set(r.i, r); }
