@@ -44,6 +44,7 @@ export function AssistMotivo() {
   const [lista, setLista] = useState<any[] | null>(null);
   const [dias, setDias] = useState(90);
   const [filtro, setFiltro] = useState("");
+  const [proj, setProj] = useState(""); const [vend, setVend] = useState(""); const [linha, setLinha] = useState("");
   const [q, setQ] = useState("");
   const [obs, setObs] = useState<Record<number, string>>({});
   const [indo, setIndo] = useState(0);
@@ -69,11 +70,14 @@ export function AssistMotivo() {
     return (lista || []).filter(x => {
       if (filtro === "sem" && x.classe) return false;
       if (filtro && filtro !== "sem" && x.classe !== filtro) return false;
+      if (proj && (x.projetista || "—") !== proj) return false;
+      if (vend && (x.vendedor || "—") !== vend) return false;
+      if (linha && (x.linha || "") !== linha) return false;
       if (t && !((x.cliente || "") + " " + (x.venda || "") + " " + (x.montador || "") + " " +
                  (x.itens || []).map((i: any) => i.motivo + " " + i.peca).join(" ")).toLowerCase().includes(t)) return false;
       return true;
     });
-  }, [lista, filtro, q]);
+  }, [lista, filtro, q, proj, vend, linha]);
 
   const contagem = useMemo(() => {
     const c: Record<string, number> = { sem: 0 };
@@ -81,6 +85,11 @@ export function AssistMotivo() {
     return c;
   }, [lista]);
   const itensTotal = (lista || []).reduce((s, x) => s + (x.itens || []).length, 0);
+  const opcoes = (campo: string) => {
+    const m = new Map<string, number>();
+    (lista || []).forEach(x => { const v = x[campo] || "—"; m.set(v, (m.get(v) || 0) + 1); });
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  };
 
   return <section className="view active">
     <style>{CSS}</style>
@@ -92,6 +101,19 @@ export function AssistMotivo() {
       <input type="search" placeholder="🔎 Cliente, venda, montador, peça, motivo…" value={q} onChange={e => setQ(e.target.value)} />
       <select value={dias} onChange={e => setDias(Number(e.target.value))}>
         <option value={30}>Últimos 30 dias</option><option value={90}>Últimos 90 dias</option><option value={365}>Último ano</option>
+      </select>
+      <select value={proj} onChange={e => setProj(e.target.value)} title="Projetista do checklist">
+        <option value="">Todos os projetistas</option>
+        {opcoes("projetista").map(([v, n]) => <option key={v} value={v}>{v === "—" ? "sem projetista" : v} ({n})</option>)}
+      </select>
+      <select value={vend} onChange={e => setVend(e.target.value)} title="Vendedor da venda">
+        <option value="">Todos os vendedores</option>
+        {opcoes("vendedor").map(([v, n]) => <option key={v} value={v}>{v === "—" ? "sem vendedor" : v} ({n})</option>)}
+      </select>
+      <select value={linha} onChange={e => setLinha(e.target.value)} title="Linha pronta ou planejado">
+        <option value="">Linha pronta e planejado</option>
+        <option value="sim">🛋 Só linha pronta</option>
+        <option value="nao">📐 Só planejado</option>
       </select>
       <div className="am-fil">
         <button className={filtro === "" ? "on" : ""} onClick={() => setFiltro("")}>Todas</button>
@@ -108,6 +130,11 @@ export function AssistMotivo() {
             <div>
               <b>{x.cliente}</b>
               <small> · venda {x.venda} · O.S. {x.os} · montador {x.montador || "—"} · {new Date(x.criado).toLocaleDateString("pt-BR")}</small>
+              <div className="am-ids">
+                <span>{x.linha === "sim" ? "🛋 Linha pronta" : x.linha === "nao" ? "📐 Planejado" : "— linha não informada"}</span>
+                <span>📐 Projetista: <b>{x.projetista || "—"}</b>{x.checklist_venda && x.checklist_venda !== x.venda ? " (checklist na venda " + x.checklist_venda + ")" : ""}</span>
+                <span>💼 Vendedor: <b>{x.vendedor || "—"}</b></span>
+              </div>
             </div>
             {x.classe ? <span className="am-sel" style={{ background: COR[x.classe] }}>{ROT[x.classe]}</span>
               : <span className="am-sel am-pend">a classificar</span>}
@@ -146,6 +173,8 @@ const CSS = `
 .am-cx{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:14px 16px;margin-bottom:14px}
 .am-cab{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px}
 .am-cab b{font-size:15.5px} .am-cab small{color:var(--ink-faint);font-size:12.5px}
+.am-ids{display:flex;gap:14px;flex-wrap:wrap;margin-top:4px;font-size:12.5px;color:var(--ink-soft)}
+.am-ids b{color:var(--ink)}
 .am-sel{color:#fff;border-radius:99px;padding:4px 11px;font-size:12px;font-weight:700;white-space:nowrap}
 .am-sel.am-pend{background:var(--surface-2);color:var(--ink-faint);border:1px dashed var(--line)}
 .am-notas{background:var(--surface-2);border-radius:8px;padding:8px 11px;font-size:13px;color:var(--ink-soft);white-space:pre-wrap;margin-bottom:9px}
