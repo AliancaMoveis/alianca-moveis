@@ -44,6 +44,7 @@ export type Peca = {
   min: [number, number, number]; max: [number, number, number]; // caixa local (antes da rotação)
   dim: [number, number, number];                         // largura × altura × profundidade (INSERTDIMENSION)
   folhas: number; oculta: boolean; abre?: string;
+  n?: [number, number, number];                          // NORMAL do plano de inserção (Z local); sem = chão (+Z)
   attrs?: Record<string, string>;
 };
 export type Ambiente = {
@@ -120,7 +121,10 @@ export function lerAmbiente(xml: string): Ambiente {
       const tam = [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]];
       const oculta = n.a.VISIBLE === "N" || AUXILIAR.test(codigo) || /simbologia/i.test(camada) || tam.filter(v => v <= 2).length >= 2;
       const i = pecas.length;
-      pecas.push({ i, pai, nivel, id: n.a.ID || "", nome, codigo, camada, tipo: tipoEnt,
+      const nn = filho(pi, "NORMAL");
+      const nor: [number, number, number] | undefined = nn ? [num(nn.a.A), num(nn.a.B), num(nn.a.C)] : undefined;
+      const normal = nor && (nor[0] || nor[1] || nor[2]) && !(nor[2] > 0.999) ? nor.map(v => Math.round(v * 1e4) / 1e4) as [number, number, number] : undefined;
+      pecas.push({ i, pai, nivel, id: n.a.ID || "", nome, codigo, camada, tipo: tipoEnt, n: normal,
         pos: ponto(filho(pi, "PONTOBASE")), rot: r1(num(filho(pi, "ROTATION")?.x)),
         min: mn, max: mx, dim, folhas: 0, oculta, abre: os?.a.TYPE || undefined, attrs: Object.keys(attrs).length ? attrs : undefined });
       for (const c of filhos(filho(n, "INFORMACOESCOLECAO"), "INFORMACOES")) visitar(c, i, nivel + 1);
