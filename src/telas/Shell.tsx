@@ -71,6 +71,7 @@ import BaseClientes from "./BaseClientes";
 import ClientesVisitados from "./ClientesVisitados";
 import { MtFila, MtAgenda, MtMontadores, MtCalendario, MtFinalizados, MtBuscar, MtAnalise, MtAdicionais } from "./MontagemAgendar";
 import { AssistMotivo } from "./AssistMotivo";
+import { Jornada } from "./Jornada";
 import { SETORES_MENU } from "../lib/regras";
 import { Cadastros, Admin } from "./Cadastros";
 import Detalhe from "../comp/Detalhe";
@@ -252,6 +253,7 @@ export default function Shell() {
             {atual === "mt_quadro" && <MtQuadro />}
             {atual === "mt_analise" && <MtAnalise />}
             {atual === "mt_motivo" && <AssistMotivo />}
+            {atual === "jornada" && <Jornada />}
             {atual === "mt_adicionais" && <MtAdicionais />}
             {(atual === "checklist" || (atual.startsWith("ck_") && !["ck_produtividade", "ck_mensagens", "ck_recuperacao", "ck_validacoes", "ck_agenda_geral", "ck_massa"].includes(atual))) && <Checklist key={atual} aba={atual === "checklist" ? "agendar" : atual.slice(3)} />}
             {atual.startsWith("md_") && <Medidas key={atual} aba={atual.slice(3)} />}

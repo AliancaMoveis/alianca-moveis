@@ -1,0 +1,5 @@
+-- JORNADA DO CLIENTE: a vida inteira de um cliente numa linha do tempo, venda por venda.
+-- Dinheiro: só o que a loja tem de verdade — quanto a venda valia, quanto virou e o que ela
+-- consumiu depois (montagem, adicionais, assistência). Custo de fábrica não existe em sistema
+-- nenhum, então a função não calcula lucro nem margem: isso seria número inventado.
+-- (aplicado no banco: jornada_cliente_guarda() e jornada_cliente(p_busca))
