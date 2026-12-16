@@ -389,7 +389,9 @@ export function LeadChat() {
 
   const conv = convs.find(c => c.id === sel);
   const nomeEq = (id: string) => equipe.find(e => e.id === id)?.nome || "";
-  const campNome = (id: string) => (id ? regras[id] || "Campanha " + id.slice(-5) : "Sem campanha");
+  // os IDs de campanha da Meta terminam quase iguais (…0720): com 5 dígitos duas campanhas
+  // diferentes viravam o mesmo rótulo. 8 dígitos separam todas as que existem hoje.
+  const campNome = (id: string) => (id ? regras[id] || "Campanha " + id.slice(-8) : "Sem campanha");
   const eAtend = equipe.find(e => e.id === eu);
   const verTudo = gerencia || !!eAtend?.ve_tudo;
 
@@ -668,11 +670,13 @@ export function ControleChat() {
       <button className="btn sm" onClick={() => focar(null)}>Voltar a ver todas as campanhas</button>
     </div>}
     <div className="lcc-card"><h3>Como cada campanha distribui as conversas</h3>
-      <p><b>Roleta:</b> a conversa vai para a próxima da fila, uma por vez. <b>Todas veem:</b> aparece na fila para todas e quem responder primeiro fica com ela. <b>Uma pessoa:</b> sempre vai para ela. A linha “Demais campanhas” vale para o que não tem regra própria. Mudar a regra já reorganiza o que está na fila.</p>
+      <p>O nome que você escrever aqui é o que aparece no chat e no filtro por campanha. <b>Roleta:</b> a conversa vai para a próxima da fila, uma por vez. <b>Todas veem:</b> aparece na fila para todas e quem responder primeiro fica com ela. <b>Uma pessoa:</b> sempre vai para ela. A linha “Demais campanhas” vale para o que não tem regra própria. Mudar a regra já reorganiza o que está na fila.</p>
       <p><b>⏸ Pausar:</b> a campanha para de distribuir e sai da fila — ninguém do time recebe. Nada se perde: ao ligar de novo, as conversas voltam e são distribuídas. <b>▶ Só esta:</b> o time inteiro passa a trabalhar só essa campanha.</p>
       {camps.map(c => <div className="lcc-linha" key={c.campanha_id}>
-        <div>{c.campanha_id === "*" ? <b>{c.nome}</b> : <input placeholder={"Campanha " + c.campanha_id.slice(-8)} value={nomes[c.campanha_id] ?? c.nome ?? ""} onChange={e => setNomes({ ...nomes, [c.campanha_id]: e.target.value })} onBlur={() => { if ((nomes[c.campanha_id] ?? c.nome ?? "") !== (c.nome ?? "")) regra(c, c.modo, c.pessoa_id, nomes[c.campanha_id]); }} />}
-          <small>{c.campanha_id === "*" ? "" : "ID " + c.campanha_id + " · "}{c.total30} conversas em 30 dias · {c.abertas} abertas</small></div>
+        <div>{c.campanha_id === "*" ? <b>{c.nome}</b> : <input style={!(nomes[c.campanha_id] ?? c.nome ?? "") ? { borderColor: "var(--warn)" } : undefined} placeholder={"Campanha " + c.campanha_id.slice(-8)} value={nomes[c.campanha_id] ?? c.nome ?? ""} onChange={e => setNomes({ ...nomes, [c.campanha_id]: e.target.value })} onBlur={() => { if ((nomes[c.campanha_id] ?? c.nome ?? "") !== (c.nome ?? "")) regra(c, c.modo, c.pessoa_id, nomes[c.campanha_id]); }} />}
+          <small>{c.campanha_id === "*" ? "" : "ID " + c.campanha_id + " · "}{c.total30} conversas em 30 dias · {c.abertas} abertas</small>
+          {c.campanha_id !== "*" && !(nomes[c.campanha_id] ?? c.nome ?? "") &&
+            <small style={{ display: "block", color: "var(--warn)", fontWeight: 700 }}>⚠ sem nome — no chat as meninas veem só “Campanha {c.campanha_id.slice(-8)}”. Escreva o nome aqui.</small>}</div>
         <select value={c.modo} onChange={e => { const m = e.target.value; if (m === "pessoa") { const p = c.pessoa_id || ativos[0]?.id; if (p) regra(c, m, p); } else regra(c, m, null); }}>
           <option value="todas">Todas veem e pegam</option><option value="roleta">Roleta</option><option value="pessoa">Uma pessoa</option></select>
         {c.modo === "pessoa" ? <select value={c.pessoa_id || ""} onChange={e => regra(c, "pessoa", e.target.value)}>{ativos.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}</select> : <span />}
