@@ -10,11 +10,13 @@ import Orientacoes from "../comp/Orientacoes";
 import Renderizador from "../comp/Renderizador";
 import { useUrls, CartaoArquivo } from "./Galeria";
 
-const POS: Record<string, [number, number]> = {
-  lucas: [80, 235], diretor: [235, 235], analista: [420, 75], estrategista: [420, 235], copy: [605, 75], imagem: [605, 190], video: [605, 305],
-  revisor: [790, 190], aprovacao: [945, 120], midia: [945, 270],
+type No = { x: number; y: number; w: number; h: number };
+const NOS: Record<string, No> = {
+  lucas: { x: 40, y: 36, w: 190, h: 60 }, diretor: { x: 395, y: 16, w: 320, h: 108 },
+  analista: { x: 40, y: 196, w: 190, h: 100 }, estrategista: { x: 250, y: 196, w: 190, h: 100 }, copy: { x: 460, y: 196, w: 190, h: 100 }, imagem: { x: 670, y: 196, w: 190, h: 100 }, video: { x: 880, y: 196, w: 190, h: 100 },
+  revisor: { x: 460, y: 366, w: 190, h: 100 }, aprovacao: { x: 670, y: 366, w: 190, h: 100 }, midia: { x: 880, y: 366, w: 190, h: 100 },
 };
-const NOME: Record<string, string> = { lucas: "Você", diretor: "Diretor", analista: "Analista", estrategista: "Estrategista", copy: "Copywriter", imagem: "Designer", video: "Vídeo", revisor: "Revisor", aprovacao: "Sua aprovação", midia: "Gestor de mídia" };
+const NOME: Record<string, string> = { lucas: "Você", diretor: "Diretor", analista: "Analista", estrategista: "Estrategista", copy: "Copywriter", imagem: "Designer", video: "Vídeo", revisor: "Revisor", aprovacao: "Sua aprovação", midia: "Mídia" };
 const ICO: Record<string, string> = { lucas: "👤", diretor: "🧭", analista: "📊", estrategista: "♟️", copy: "✍️", imagem: "🎨", video: "🎬", revisor: "🔎", aprovacao: "🛂", midia: "📡" };
 const CRIATIVOS = ["copy", "imagem", "video"];
 const ATIVO = ["pendente", "trabalhando", "revisao"];
@@ -24,7 +26,13 @@ const ABAS: [string, string, string][] = [
   ["verba", "◎", "Verba e testes"], ["galeria", "▣", "Galeria"], ["atividade", "∿", "Atividade"], ["ajustes", "⚙", "Ajustes"],
 ];
 
-const curva = (a: [number, number], b: [number, number]) => { const mx = (a[0] + b[0]) / 2; return `M${a[0] + 62},${a[1]} C${mx},${a[1]} ${mx},${b[1]} ${b[0] - 62},${b[1]}`; };
+// linha curva entre dois cartões: "v" sai de baixo e entra por cima; "h" sai pela direita e entra pela esquerda
+const ligacao = (de: string, para: string, tipo: "v" | "h"): { d: string; mx: number; my: number } => {
+  const A = NOS[de], B = NOS[para];
+  if (tipo === "h") { const ax = A.x + A.w, ay = A.y + A.h / 2, bx = B.x, by = B.y + B.h / 2, mx = (ax + bx) / 2; return { d: `M${ax},${ay} C${mx},${ay} ${mx},${by} ${bx},${by}`, mx, my: (ay + by) / 2 }; }
+  const ax = A.x + A.w / 2, ay = A.y + A.h, bx = B.x + B.w / 2, by = B.y, my = (ay + by) / 2;
+  return { d: `M${ax},${ay} C${ax},${my} ${bx},${my} ${bx},${by}`, mx: (ax + bx) / 2, my };
+};
 function proximoCiclo(agora: Date) {
   const d = new Date(agora); d.setSeconds(0, 0);
   for (let i = 0; i < 24 * 60; i++) { d.setMinutes(d.getMinutes() + (i === 0 ? 0 : 1)); const h = d.getHours(), m = d.getMinutes(); if (d > agora && m % 10 === 9 && h >= 8 && h < 20) return d; }
@@ -100,14 +108,18 @@ export default function PainelOrquestrador() {
   const pecasProntas = arqs.filter(a => a.status === "pronto");
   const temAtivo = (id: string) => tarefas.some(t => t.agente_id === id && ATIVO.includes(t.status));
   const revisandoDe = (orig: string) => tarefas.some(t => t.agente_id === "revisor" && ATIVO.includes(t.status) && t.pai_id && porId[t.pai_id]?.agente_id === orig);
-  const arestas = [
-    { de: "lucas", para: "diretor", ativo: true },
-    ...["analista", "estrategista"].map(x => ({ de: "diretor", para: x, ativo: temAtivo(x) })),
-    ...CRIATIVOS.map(x => ({ de: "estrategista", para: x, ativo: tarefas.some(t => t.agente_id === x && ATIVO.includes(t.status)) })),
-    { de: "analista", para: "estrategista", ativo: tarefas.some(t => t.agente_id === "estrategista" && ATIVO.includes(t.status) && (t.depende_de || []).some(d => porId[d]?.agente_id === "analista")) },
-    ...CRIATIVOS.map(x => ({ de: x, para: "revisor", ativo: revisandoDe(x) })),
-    { de: "revisor", para: "aprovacao", ativo: aguardando.length > 0 },
-    { de: "aprovacao", para: "midia", ativo: temAtivo("midia") },
+  const arestas: { de: string; para: string; tipo: "v" | "h"; rot?: string; ativo: boolean }[] = [
+    { de: "lucas", para: "diretor", tipo: "h", rot: "Sua ordem", ativo: true },
+    { de: "diretor", para: "analista", tipo: "v", rot: "Pesquisa", ativo: temAtivo("analista") },
+    { de: "diretor", para: "estrategista", tipo: "v", rot: "Estratégia", ativo: temAtivo("estrategista") },
+    { de: "diretor", para: "copy", tipo: "v", rot: "Textos", ativo: temAtivo("copy") },
+    { de: "diretor", para: "imagem", tipo: "v", rot: "Artes", ativo: temAtivo("imagem") },
+    { de: "diretor", para: "video", tipo: "v", rot: "Vídeos", ativo: temAtivo("video") },
+    { de: "copy", para: "revisor", tipo: "v", rot: "Revisão", ativo: revisandoDe("copy") },
+    { de: "imagem", para: "revisor", tipo: "v", ativo: revisandoDe("imagem") },
+    { de: "video", para: "revisor", tipo: "v", ativo: revisandoDe("video") },
+    { de: "revisor", para: "aprovacao", tipo: "h", ativo: aguardando.length > 0 },
+    { de: "aprovacao", para: "midia", tipo: "h", ativo: temAtivo("midia") },
   ];
 
   // ---- números ----
@@ -181,6 +193,11 @@ export default function PainelOrquestrador() {
     if (error) toast("Não consegui salvar: " + error.message); else { toast("Limite salvo."); carregar(); }
   }
 
+  const feed = useMemo(() => tarefas.slice().sort((a, b) => +new Date(b.atualizado_em) - +new Date(a.atualizado_em)).slice(0, 40).map(t => {
+    const a = ag(t.agente_id); const verbo = t.status === "trabalhando" ? "está trabalhando em" : t.status === "pendente" ? "recebeu" : t.status === "revisao" ? "entregou para revisão" : t.status === "aguardando_aprovacao" ? "deixou para você aprovar" : t.status === "aprovada" ? "teve aprovado" : t.status === "rejeitada" ? "teve rejeitado" : "concluiu";
+    return { em: t.atualizado_em, quem: a?.nome.split(" (")[0] || t.agente_id, emoji: a?.emoji || "•", txt: `${verbo} #${t.id} ${t.titulo}` };
+  }), [tarefas, agentes]);
+
   if (erro) return <div className="po"><div className="po-vz">Não consegui abrir o painel: {erro}</div><Estilo /></div>;
   if (!cfg) return <div className="po"><div className="po-vz">Conectando ao Orquestrador…</div><Estilo /></div>;
 
@@ -197,7 +214,7 @@ export default function PainelOrquestrador() {
     }, "");
     const area = sm("conc") + ` L${x(serie.length - 1)},${H - pB} L${x(0)},${H - pB} Z`;
     return <svg viewBox={`0 0 ${W} ${H}`} className="po-graf" role="img" aria-label="Tarefas concluídas, peças geradas e ciclos com erro por dia">
-      <defs><linearGradient id="pgf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#8b5cf6" stopOpacity=".35" /><stop offset="1" stopColor="#8b5cf6" stopOpacity="0" /></linearGradient></defs>
+      <defs><linearGradient id="pgf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1f9d63" stopOpacity=".35" /><stop offset="1" stopColor="#1f9d63" stopOpacity="0" /></linearGradient></defs>
       {[0, 1, 2, 3].map(i => { const v = Math.round(max * i / 3); return <g key={i}><line x1={pL} x2={W - pR} y1={y(v)} y2={y(v)} className="po-gl" /><text x={pL - 6} y={y(v) + 4} className="po-gt" textAnchor="end">{v}</text></g>; })}
       {serie.map((s, i) => (i % Math.ceil(serie.length / 7) === 0) && <text key={s.d} x={x(i)} y={H - 4} className="po-gt" textAnchor="middle">{s.d.slice(8)}/{s.d.slice(5, 7)}</text>)}
       <path d={area} fill="url(#pgf)" />
@@ -206,43 +223,62 @@ export default function PainelOrquestrador() {
     </svg>;
   };
 
-  // ---------- rede dos agentes ----------
-  const Rede = () => <svg viewBox="0 0 1030 380" className="po-rede" role="img" aria-label="Fluxo de trabalho entre os agentes">
+  // ---------- fluxo da equipe (árvore com linhas curvas) ----------
+  const TXT: Record<string, string> = { trabalhando: "Em execução", fila: "Na fila", bloqueado: "Aguardando", parado: "Livre", alerta: "Revisão final" };
+  const corta = (x: string, m: number) => x.length > m ? x.slice(0, m - 1).trimEnd() + "…" : x;
+  const Rede = () => <svg viewBox="0 0 1100 490" className="po-rede" role="img" aria-label="Fluxo de trabalho entre os agentes">
     <defs>
-      <linearGradient id="prg" x1="0" x2="1"><stop offset="0" stopColor="#8b5cf6" /><stop offset="1" stopColor="#22d3ee" /></linearGradient>
+      <linearGradient id="prg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1100" y2="0"><stop offset="0" stopColor="#2fbf7f" /><stop offset="1" stopColor="#d4a03a" /></linearGradient>
+      <linearGradient id="prb2" x1="0" x2="1"><stop offset="0" stopColor="#1f9d63" /><stop offset="1" stopColor="#d4a03a" /></linearGradient>
       <filter id="prb"><feGaussianBlur stdDeviation="3" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
     </defs>
-    {[[80, "ENTRADA"], [235, "COMANDO"], [420, "INTELIGÊNCIA"], [605, "CRIAÇÃO"], [790, "QUALIDADE"], [945, "SAÍDA"]].map(([cx, t]) => <text key={t as string} x={cx as number} y={16} className="po-col" textAnchor="middle">{t}</text>)}
-    {arestas.map((e, i) => { const d = curva(POS[e.de], POS[e.para]); return <g key={i}>
-      <path d={d} className={"po-ar" + (e.ativo ? " on" : "")} />
-      {e.ativo && <><circle r={3.5} className="po-part" filter="url(#prb)"><animateMotion dur={`${2 + (i % 3) * 0.5}s`} repeatCount="indefinite" path={d} /></circle>
-        <circle r={2.5} className="po-part b" filter="url(#prb)"><animateMotion dur={`${2 + (i % 3) * 0.5}s`} begin="1s" repeatCount="indefinite" path={d} /></circle></>}
+    {arestas.map((e, i) => { const l = ligacao(e.de, e.para, e.tipo); return <g key={i}>
+      <path d={l.d} className={"po-ar" + (e.ativo ? " on" : "")} />
+      {e.ativo && <><circle r={4} className="po-part" filter="url(#prb)"><animateMotion dur={`${2.4 + (i % 3) * 0.5}s`} repeatCount="indefinite" path={l.d} /></circle>
+        <circle r={3} className="po-part b" filter="url(#prb)"><animateMotion dur={`${2.4 + (i % 3) * 0.5}s`} begin="1.2s" repeatCount="indefinite" path={l.d} /></circle></>}
     </g>; })}
-    {Object.keys(POS).map(id => {
-      const [x, y] = POS[id]; const isAp = id === "aprovacao", isL = id === "lucas";
-      const st = isL || isAp ? (isAp && aguardando.length ? "alerta" : "parado") : estadoAg(id);
-      const t = !isL && !isAp ? atual(id) : null, n = isAp ? aguardando.length : isL ? 0 : contagem(id);
-      const sub = isL ? "dá a direção" : isAp ? (n ? `${n} esperando` : "nada pendente") : st === "trabalhando" ? "▶ " + (t?.titulo || "").slice(0, 20) : st === "fila" ? `${n} na fila` : st === "bloqueado" ? "⛓ aguardando" : "livre";
-      return <g key={id} transform={`translate(${x - 62},${y - 29})`} className={"po-no " + st + (sel === id ? " sel" : "")} onClick={() => setSel(id === "lucas" ? "diretor" : id === "aprovacao" ? "aprovacao" : id)} style={{ cursor: "pointer" }}>
-        <rect width={124} height={58} rx={12} className="po-card" />
-        {st === "trabalhando" && <rect width={124} height={58} rx={12} className="po-pulso" />}
-        <text x={20} y={36} className="po-emo">{ICO[id]}</text>
-        <text x={40} y={26} className="po-nm">{NOME[id]}</text>
-        <text x={40} y={43} className="po-sub">{sub}</text>
-        {n > 0 && <g transform="translate(116,0)"><circle r={10} className={"po-bdg" + (isAp ? " al" : "")} /><text className="po-bdgt" y={4} textAnchor="middle">{n}</text></g>}
+    {arestas.filter(e => e.rot).map(e => { const l = ligacao(e.de, e.para, e.tipo), w = e.rot!.length * 6.8 + 24; return <g key={"r" + e.para} transform={`translate(${l.mx},${l.my})`} className={"po-rot" + (e.ativo ? " on" : "")}>
+      <rect x={-w / 2} y={-11} width={w} height={22} rx={11} /><circle cx={-w / 2 + 11} cy={0} r={3} /><text x={-w / 2 + 19} y={4}>{e.rot}</text></g>; })}
+    {Object.keys(NOS).map(id => {
+      const { x, y, w, h } = NOS[id]; const isAp = id === "aprovacao", isL = id === "lucas", isD = id === "diretor";
+      const st = isL ? "parado" : isD ? (cfg.ativo ? "trabalhando" : "parado") : isAp ? (aguardando.length ? "alerta" : "parado") : estadoAg(id);
+      const t = !isL && !isAp && !isD ? atual(id) : null, n = isAp ? aguardando.length : isL ? 0 : isD ? abertas : contagem(id);
+      const p = porAgente.find(q => q.a.id === id), feitas = p?.feitas || 0, prog = isD ? saude.geral : isAp ? (verAprov ? pct(100 * aprovadasMidia.length / verAprov) : 0) : (feitas + n ? pct(100 * feitas / (feitas + n)) : 0);
+      const papel = ag(id)?.papel || "";
+      const sub = isL ? "Dá a direção" : isD ? "Coordena · Delega · Otimiza" : isAp ? "Valida e libera" : st === "trabalhando" && t ? "▶ " + corta(t.titulo, 17) : corta(papel, 20);
+      const chip = isD ? (cfg.ativo ? "Ativo" : "Pausado") : isL ? "" : TXT[st];
+      const cw = chip.length * 6.4 + 22;
+      const esq = isD ? `${abertas} tarefas · ${agentes.length} agentes` : "";
+      const cy = isD ? 38 : isL ? 30 : 32;
+      return <g key={id} transform={`translate(${x},${y})`} className={"po-no " + st + (isD ? " dir" : "") + (sel === id ? " sel" : "")} onClick={() => !isL && setSel(id)} style={{ cursor: isL ? "default" : "pointer" }}>
+        <rect width={w} height={h} rx={16} className="po-card" />
+        {st === "trabalhando" && <rect width={w} height={h} rx={16} className="po-pulso" />}
+        <circle cx={32} cy={cy} r={isD ? 24 : 19} className="po-ico" /><text x={32} y={cy + 7} className="po-emo">{ICO[id]}</text>
+        <text x={isD ? 70 : 60} y={isD ? 34 : isL ? 27 : 28} className="po-nm">{NOME[id]}</text>
+        <text x={isD ? 70 : 60} y={isD ? 55 : isL ? 45 : 47} className="po-sub">{sub}</text>
+        {chip && <g transform={isD ? `translate(${w - cw - 12},12)` : `translate(16,${h - 29})`}><rect width={cw} height={20} rx={10} className={"po-ch " + st} /><circle cx={10} cy={10} r={3} className={"po-chd " + st} /><text x={19} y={14} className={"po-cht " + st}>{chip}</text></g>}
+        {!isL && <><rect x={16} y={h - 40} width={w - 32} height={5} rx={3} className="po-bar" /><rect x={16} y={h - 40} width={Math.max(0, (w - 32) * prog / 100)} height={5} rx={3} fill="url(#prb2)" />
+          {esq && <text x={16} y={h - 12} className="po-sub">{esq}</text>}
+          {!isAp && <text x={w - 16} y={h - (isD ? 12 : 14)} className="po-sub" textAnchor="end">{isD ? "saúde " : "feitas "}{prog}%</text>}</>}
+        {n > 0 && !isD && <g transform={`translate(${w - 4},4)`}><circle r={10} className={"po-bdg" + (isAp ? " al" : "")} /><text className="po-bdgt" y={4} textAnchor="middle">{n}</text></g>}
       </g>;
     })}
-    <g transform="translate(1030,0)" />
+    <g transform="translate(40,400)" className="po-lgd">
+      <line x1={0} x2={34} y1={0} y2={0} stroke="url(#prg)" strokeWidth={2.4} /><text x={44} y={4}>Fluxo ativo</text>
+      <line x1={0} x2={34} y1={24} y2={24} className="po-ar" /><text x={44} y={28}>Em espera</text>
+      <circle cx={17} cy={48} r={4} className="po-part" /><text x={44} y={52}>Tarefa em movimento</text>
+      <text x={0} y={80} className="po-dica">Clique num cartão para abrir o agente.</text>
+    </g>
   </svg>;
 
   // ---------- telas ----------
   const Geral = () => <div className="po-geral">
     <div className="po-kpis">
-      <div className="po-k"><i style={{ background: "#2d2478" }}>🤖</i><span><small>Agentes ativos</small><b>{agentes.length}</b><em>{trabalhando} trabalhando agora</em></span></div>
-      <div className="po-k"><i style={{ background: "#173a63" }}>☑</i><span><small>Tarefas abertas</small><b>{abertas}</b><em>{novasHoje} criadas hoje</em></span></div>
+      <div className="po-k"><i style={{ background: "#0f4a32" }}>🤖</i><span><small>Agentes ativos</small><b>{agentes.length}</b><em>{trabalhando} trabalhando agora</em></span></div>
+      <div className="po-k"><i style={{ background: "#4a3510" }}>☑</i><span><small>Tarefas abertas</small><b>{abertas}</b><em>{novasHoje} criadas hoje</em></span></div>
       <div className={"po-k" + (verAprov ? " alerta" : "")}><i style={{ background: "#5a3a0a" }}>✋</i><span><small>Esperando você</small><b>{verAprov}</b><em>{maisAntigaAprov > 2 ? "a mais antiga há " + Math.round(maisAntigaAprov) + " h" : "tarefas, peças e programações"}</em></span></div>
-      <div className="po-k"><i style={{ background: "#0e4a52" }}>🖼️</i><span><small>Peças geradas hoje</small><b>{geradasHoje}<u> / {limite}</u></b><em>{pct(100 * geradasHoje / limite)}% do limite diário</em></span></div>
-      <div className="po-k"><i style={{ background: "#14452e" }}>💰</i><span><small>Meta · 7 dias</small><b>{camp == null ? "…" : camp.length ? gasto7.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }) : "—"}</b><em>{camp && camp.length ? `${Math.round(conv7)} conversas · ${noAr} no ar` : "sem leitura do Meta agora"}</em></span></div>
+      <div className="po-k"><i style={{ background: "#124236" }}>🖼️</i><span><small>Peças geradas hoje</small><b>{geradasHoje}<u> / {limite}</u></b><em>{pct(100 * geradasHoje / limite)}% do limite diário</em></span></div>
+      <div className="po-k"><i style={{ background: "#0c3b27" }}>💰</i><span><small>Meta · 7 dias</small><b>{camp == null ? "…" : camp.length ? gasto7.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }) : "—"}</b><em>{camp && camp.length ? `${Math.round(conv7)} conversas · ${noAr} no ar` : "sem leitura do Meta agora"}</em></span></div>
     </div>
     <div className="po-ordem">
       <span>🧭</span>
@@ -250,8 +286,8 @@ export default function PainelOrquestrador() {
       <button className="po-bt" disabled={enviando || !ordem.trim()} onClick={darOrdem}>{enviando ? "Planejando…" : "Enviar ordem"}</button>
     </div>
     {resposta && <div className="po-resp"><b>🧭 Diretor:</b> {resposta}<button onClick={() => setResposta("")}>✕</button></div>}
-    <div className="po-lin">
       <div className="po-pn rede"><div className="po-ph"><h3>Fluxo da equipe</h3><small>Trabalho passando entre os agentes, ao vivo. Clique para abrir.</small></div><Rede /></div>
+    <div className="po-lin t3">
       <div className="po-pn saude">
         <div className="po-ph"><h3>Saúde da operação</h3><small>Ciclos, conclusão e fila</small></div>
         <div className="po-don">
@@ -261,8 +297,6 @@ export default function PainelOrquestrador() {
           </div>
         </div>
       </div>
-    </div>
-    <div className="po-lin b">
       <div className="po-pn graf">
         <div className="po-ph"><div><h3>Desempenho</h3><small>Tarefas concluídas, peças geradas e ciclos com erro por dia</small></div>
           <div className="po-sw"><span><i className="v" />Concluídas {serie.reduce((s, x) => s + x.conc, 0)}</span><span><i className="c" />Peças {serie.reduce((s, x) => s + x.pec, 0)}</span><span><i className="r" />Erros {serie.reduce((s, x) => s + x.err, 0)}</span>
@@ -316,10 +350,6 @@ export default function PainelOrquestrador() {
     <ArquivosGrade lista={arqs.slice(0, 60)} aoMudar={carregar} />
     {!arqs.length && <div className="po-vz">Ainda não há peças geradas.</div>}
   </div>;
-  const feed = useMemo(() => tarefas.slice().sort((a, b) => +new Date(b.atualizado_em) - +new Date(a.atualizado_em)).slice(0, 40).map(t => {
-    const a = ag(t.agente_id); const verbo = t.status === "trabalhando" ? "está trabalhando em" : t.status === "pendente" ? "recebeu" : t.status === "revisao" ? "entregou para revisão" : t.status === "aguardando_aprovacao" ? "deixou para você aprovar" : t.status === "aprovada" ? "teve aprovado" : t.status === "rejeitada" ? "teve rejeitado" : "concluiu";
-    return { em: t.atualizado_em, quem: a?.nome.split(" (")[0] || t.agente_id, emoji: a?.emoji || "•", txt: `${verbo} #${t.id} ${t.titulo}` };
-  }), [tarefas, agentes]);
   const Atividade = () => <div className="po-sc po-2c">
     <div><div className="po-sec">Transcrição da equipe</div>{feed.map((f, i) => <div key={i} className="po-fd"><small>{quando(f.em)}</small><span>{f.emoji} <b>{f.quem}</b> {f.txt}</span></div>)}</div>
     <div><div className="po-sec">Rotina automática</div>{ciclos.slice(0, 40).map(c => <div key={c.id} className={"po-fd" + (c.erro ? " err" : "")}><small>{quando(c.em)}</small><span>⚙ {c.tipo === "plano" ? "Diretor planejou o dia" : c.tipo === "passo" ? "Passo da equipe" : c.tipo}{c.erro ? " — falhou: " + String(c.erro).slice(0, 120) : c.resumo ? " — " + String(c.resumo).slice(0, 120) : ""}</span></div>)}</div>
@@ -378,33 +408,33 @@ function ArquivosGrade({ lista, aoMudar }: { lista: any[]; aoMudar: () => void }
 
 function Estilo() { return <style>{CSS}</style>; }
 const CSS = `
-.po{--v:#8b5cf6;--c:#22d3ee;--ink:#e8e6ff;--mut:#9a96c8;--bd:rgba(139,120,255,.22);--gl:rgba(24,20,70,.72);
-  --surface:#13113a;--surface-2:#1a174a;--line:rgba(139,120,255,.25);--line-soft:rgba(139,120,255,.14);--primary:#6d4df0;--primary-ink:#fff;--primary-soft:rgba(109,77,240,.2);--ink-soft:#b5b1e6;--ink-faint:#8f8bc4;--bg:#0a0920;
+.po{--v:#1f9d63;--c:#d4a03a;--ink:#e9f2ec;--mut:#8fb0a0;--bd:rgba(52,160,110,.22);--gl:rgba(8,32,23,.76);
+  --surface:#0a2219;--surface-2:#0e2a1f;--line:rgba(52,160,110,.25);--line-soft:rgba(52,160,110,.14);--primary:#0f7a4b;--primary-ink:#fff;--primary-soft:rgba(15,122,75,.2);--ink-soft:#b6cfc2;--ink-faint:#7fa08f;--bg:#0a0920;
   position:relative;display:grid;grid-template-columns:224px minmax(0,1fr);height:calc(100dvh - 32px);min-height:560px;border-radius:18px;overflow:hidden;color:var(--ink);font-family:Inter,system-ui,sans-serif;font-size:13.5px;
-  background:radial-gradient(1200px 600px at 78% -10%,#2a1b73 0%,transparent 60%),radial-gradient(900px 500px at 0% 100%,#0e2a5c 0%,transparent 55%),#080720;border:1px solid var(--bd)}
+  background:radial-gradient(1200px 600px at 78% -10%,#0f4a31 0%,transparent 60%),radial-gradient(900px 500px at 0% 100%,#3d2d0a 0%,transparent 55%),#06130d;border:1px solid var(--bd)}
 .po *{box-sizing:border-box}
 .po button{font:inherit;color:inherit;cursor:pointer}
 .po small{color:var(--mut);font-size:11.5px}
 .po-vz{padding:24px;text-align:center;color:var(--mut)}
-.po-side{display:flex;flex-direction:column;gap:12px;padding:16px 12px;border-right:1px solid var(--bd);background:rgba(10,8,36,.55);backdrop-filter:blur(10px);min-height:0}
-.po-brand{display:flex;gap:10px;align-items:center;padding:4px 8px 10px} .po-brand i{font-style:normal;font-size:22px;width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:linear-gradient(135deg,#6d4df0,#22d3ee)} .po-brand b{display:block;font-size:15px}
+.po-side{display:flex;flex-direction:column;gap:12px;padding:16px 12px;border-right:1px solid var(--bd);background:rgba(5,20,14,.55);backdrop-filter:blur(10px);min-height:0}
+.po-brand{display:flex;gap:10px;align-items:center;padding:4px 8px 10px} .po-brand i{font-style:normal;font-size:22px;width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:linear-gradient(135deg,#0f7a4b,#d4a03a)} .po-brand b{display:block;font-size:15px}
 .po-side nav{display:flex;flex-direction:column;gap:4px;flex:1;overflow:auto}
-.po-side nav button{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:11px;border:1px solid transparent;background:transparent;color:#b5b1e6;text-align:left;font-size:13.5px}
+.po-side nav button{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:11px;border:1px solid transparent;background:transparent;color:#b6cfc2;text-align:left;font-size:13.5px}
 .po-side nav button i{font-style:normal;width:20px;text-align:center;opacity:.9}
-.po-side nav button:hover{background:rgba(139,120,255,.12)}
-.po-side nav button.on{background:linear-gradient(90deg,#5b3fd6,#7c5cf0);color:#fff;box-shadow:0 6px 22px rgba(109,77,240,.45)}
+.po-side nav button:hover{background:rgba(52,160,110,.12)}
+.po-side nav button.on{background:linear-gradient(90deg,#0e6b43,#19905a);color:#fff;box-shadow:0 6px 22px rgba(15,122,75,.45)}
 .po-side nav button b{margin-left:auto;background:#f87171;color:#2b0a0a;border-radius:10px;padding:0 7px;font-size:11px}
 .po-me,.po-sys{display:flex;gap:10px;align-items:center;padding:10px;border-radius:13px;background:var(--gl);border:1px solid var(--bd)}
-.po-me i{font-style:normal;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#3b2ea8;font-weight:600}
+.po-me i{font-style:normal;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#0e6b43;font-weight:600}
 .po-me b,.po-sys b{display:block;font-size:13px}
 .po-sys svg{width:46px;height:46px}
 .po-main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .po-top{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:16px 20px 8px;flex-wrap:wrap}
 .po-top h2{margin:0;font-size:21px;font-weight:600;letter-spacing:-.01em}
 .po-acoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.po-live{font-size:12px;color:#fbbf24;font-weight:600} .po-live.on{color:#34d399}
+.po-live{font-size:12px;color:#fbbf24;font-weight:600} .po-live.on{color:#3fb985}
 .po-chip{font-size:12px;color:var(--mut);padding:6px 11px;border-radius:99px;border:1px solid var(--bd);background:var(--gl)} .po-chip b{color:#fff;font-family:ui-monospace,Menlo,monospace}
-.po-bt{border:1px solid #7c5cf0;background:linear-gradient(135deg,#6d4df0,#8b5cf6);color:#fff;padding:8px 14px;border-radius:11px;font-weight:600;font-size:13px;box-shadow:0 6px 18px rgba(109,77,240,.4)}
+.po-bt{border:1px solid #19905a;background:linear-gradient(135deg,#0f7a4b,#1f9d63);color:#fff;padding:8px 14px;border-radius:11px;font-weight:600;font-size:13px;box-shadow:0 6px 18px rgba(15,122,75,.4)}
 .po-bt.g{background:var(--gl);border-color:var(--bd);box-shadow:none;color:var(--ink)} .po-bt:disabled{opacity:.55;cursor:default}
 .po-corpo{flex:1;min-height:0;overflow:auto;padding:6px 20px 20px}
 .po-geral{display:flex;flex-direction:column;gap:12px}
@@ -415,50 +445,61 @@ const CSS = `
 .po-k.alerta{border-color:#fbbf24;box-shadow:0 0 0 1px #fbbf2455,0 10px 36px rgba(0,0,0,.3)}
 .po-k i{font-style:normal;font-size:22px;width:46px;height:46px;border-radius:13px;display:grid;place-items:center;flex:none}
 .po-k b{display:block;font-size:26px;font-weight:600;line-height:1.1;color:#fff} .po-k b u{text-decoration:none;font-size:15px;color:var(--mut);font-weight:500}
-.po-k em{font-style:normal;font-size:11.5px;color:#34d399} .po-k.alerta em{color:#fbbf24}
+.po-k em{font-style:normal;font-size:11.5px;color:#3fb985} .po-k.alerta em{color:#fbbf24}
 .po-ordem{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:14px;background:var(--gl);border:1px solid var(--bd)}
 .po-ordem input{flex:1;min-width:0;background:rgba(0,0,0,.25);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;color:var(--ink);font:inherit}
-.po-resp{padding:10px 14px;border-radius:12px;background:rgba(91,63,214,.18);border:1px solid var(--bd);position:relative;padding-right:34px} .po-resp button{position:absolute;right:8px;top:6px;background:none;border:0;color:var(--mut)}
-.po-lin{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:12px} .po-lin.b{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
-.po-rede{width:100%;height:auto;max-height:340px;display:block}
-.po-col{font:600 10px ui-monospace,Menlo,monospace;letter-spacing:.18em;fill:#6f6aa8}
-.po-ar{fill:none;stroke:rgba(139,120,255,.28);stroke-width:1.4} .po-ar.on{stroke:url(#prg);stroke-width:2;opacity:.95}
-.po-part{fill:#c4b5fd} .po-part.b{fill:#67e8f9}
-.po-card{fill:rgba(28,24,84,.92);stroke:rgba(139,120,255,.4);stroke-width:1}
-.po-no.trabalhando .po-card{stroke:#34d399} .po-no.alerta .po-card{stroke:#fbbf24} .po-no.fila .po-card{stroke:#22d3ee} .po-no.sel .po-card{stroke:#fff;stroke-width:1.6} .po-no:hover .po-card{fill:rgba(44,38,120,.95)}
-.po-pulso{fill:none;stroke:#34d399;stroke-width:1.5;animation:populso 1.8s ease-out infinite} @keyframes populso{0%{opacity:.9;stroke-width:1}100%{opacity:0;stroke-width:9}}
-.po-emo{font-size:19px;text-anchor:middle} .po-nm{font:600 12.5px Inter,system-ui,sans-serif;fill:#fff} .po-sub{font:11px Inter,system-ui,sans-serif;fill:#a8a3df}
-.po-bdg{fill:#3b82f6} .po-bdg.al{fill:#f59e0b} .po-bdgt{font:700 11px Inter,sans-serif;fill:#fff}
+.po-resp{padding:10px 14px;border-radius:12px;background:rgba(15,122,75,.2);border:1px solid var(--bd);position:relative;padding-right:34px} .po-resp button{position:absolute;right:8px;top:6px;background:none;border:0;color:var(--mut)}
+.po-lin{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:12px} .po-lin.t3{grid-template-columns:minmax(260px,1fr) minmax(0,1.8fr) minmax(250px,1.05fr)}
+.po-rede{width:100%;height:auto;max-height:560px;display:block}
+.po-ar{fill:none;stroke:rgba(52,160,110,.34);stroke-width:1.6;stroke-dasharray:5 6} .po-ar.on{stroke:url(#prg);stroke-width:2.4;stroke-dasharray:none;opacity:.98;filter:drop-shadow(0 0 4px rgba(63,185,133,.55))}
+.po-part{fill:#8fe0b5} .po-part.b{fill:#f0cf7a}
+.po-card{fill:rgba(8,34,24,.96);stroke:rgba(52,160,110,.38);stroke-width:1.2}
+.po-no.dir .po-card{stroke:#3fb985;stroke-width:1.6;filter:drop-shadow(0 0 14px rgba(63,185,133,.4))}
+.po-ico{fill:rgba(31,157,99,.16);stroke:rgba(63,185,133,.55);stroke-width:1.2}
+.po-no.trabalhando .po-card{stroke:#3fb985} .po-no.alerta .po-card{stroke:#fbbf24} .po-no.fila .po-card{stroke:#d4a03a} .po-no.sel .po-card{stroke:#fff;stroke-width:1.6} .po-no:hover .po-card{fill:rgba(8,34,24,.96);stroke:rgba(52,160,110,.38);stroke-width:1.2}
+.po-no.dir .po-card{stroke:#3fb985;stroke-width:1.6;filter:drop-shadow(0 0 14px rgba(63,185,133,.4))}
+.po-ico{fill:rgba(31,157,99,.16);stroke:rgba(63,185,133,.55);stroke-width:1.2}
+.po-pulso{fill:none;stroke:#3fb985;stroke-width:1.5;animation:populso 1.8s ease-out infinite} @keyframes populso{0%{opacity:.9;stroke-width:1}100%{opacity:0;stroke-width:9}}
+.po-emo{font-size:20px;text-anchor:middle} .po-nm{font:600 17px Inter,system-ui,sans-serif;fill:#fff} .po-sub{font:12.5px Inter,system-ui,sans-serif;fill:#9fbfae}
+.po-ch{fill:rgba(63,185,133,.1);stroke:rgba(63,185,133,.4)} .po-ch.fila{fill:rgba(212,160,58,.12);stroke:rgba(212,160,58,.5)} .po-ch.bloqueado{fill:rgba(224,138,69,.12);stroke:rgba(224,138,69,.5)} .po-ch.parado{fill:rgba(143,176,160,.08);stroke:rgba(143,176,160,.3)} .po-ch.alerta{fill:rgba(230,179,77,.14);stroke:rgba(230,179,77,.6)}
+.po-chd{fill:#3fb985} .po-chd.fila{fill:#d4a03a} .po-chd.bloqueado{fill:#e08a45} .po-chd.parado{fill:#8fb0a0} .po-chd.alerta{fill:#e6b34d}
+.po-cht{font:600 11.5px Inter,sans-serif;fill:#8fe0b5} .po-cht.fila{fill:#f0cf7a} .po-cht.bloqueado{fill:#f1a977} .po-cht.parado{fill:#9fbfae} .po-cht.alerta{fill:#f5d27a}
+.po-bar{fill:rgba(52,160,110,.16)}
+.po-rot rect{fill:rgba(6,26,18,.96);stroke:rgba(52,160,110,.4)} .po-rot circle{fill:#5f8a75} .po-rot text{font:500 12px Inter,sans-serif;fill:#b6cfc2} .po-rot.on rect{stroke:#3fb985} .po-rot.on circle{fill:#3fb985} .po-rot.on text{fill:#fff}
+.po-lgd text{font:12.5px Inter,sans-serif;fill:#9fbfae} .po-lgd .po-dica{fill:#5f8a75;font-size:11.5px}
+.po-bdg{fill:#1f9d63} .po-bdg.al{fill:#f59e0b} .po-bdgt{font:700 11px Inter,sans-serif;fill:#fff}
 .po-don{display:flex;gap:14px;align-items:center;flex-wrap:wrap} .po-don svg{width:132px;height:132px;flex:none}
-.po-dtr{fill:none;stroke:rgba(139,120,255,.2);stroke-width:11} .po-dpr{fill:none;stroke:#8b5cf6;stroke-width:11;stroke-linecap:round;filter:drop-shadow(0 0 6px #8b5cf6aa)}
-.po-dn{font:700 25px Inter,sans-serif;fill:#fff} .po-dn.s{font-size:26px} .po-dl{font:11px Inter,sans-serif;fill:#9a96c8}
-.po-leg{flex:1;min-width:150px;display:flex;flex-direction:column;gap:9px} .po-leg div{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:12px;color:var(--ink-soft)} .po-leg b{color:#fff} .po-leg i{grid-column:1/3;height:5px;border-radius:9px;background:rgba(139,120,255,.18);overflow:hidden} .po-leg s{display:block;height:100%;background:linear-gradient(90deg,#8b5cf6,#22d3ee);border-radius:9px}
-.po-graf{width:100%;height:auto;max-height:230px;display:block} .po-gl{stroke:rgba(139,120,255,.15)} .po-gt{font:10px Inter,sans-serif;fill:#8f8bc4}
-.po-ln{fill:none;stroke-width:2.2;stroke-linecap:round} .po-ln.v{stroke:#8b5cf6;filter:drop-shadow(0 0 5px #8b5cf6)} .po-ln.c{stroke:#22d3ee;stroke-dasharray:2 4} .po-ln.r{stroke:#f87171;stroke-width:1.6;stroke-dasharray:7 4} .po-pt{fill:#8b5cf6;stroke:#13113a;stroke-width:1.5}
-.po-sw{display:flex;gap:12px;align-items:center;font-size:11.5px;color:var(--ink-soft);flex-wrap:wrap} .po-sw i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle} .po-sw i.v{background:#8b5cf6} .po-sw i.c{background:#22d3ee} .po-sw i.r{background:#f87171}
+.po-dtr{fill:none;stroke:rgba(52,160,110,.2);stroke-width:11} .po-dpr{fill:none;stroke:#1f9d63;stroke-width:11;stroke-linecap:round;filter:drop-shadow(0 0 6px #1f9d63aa)}
+.po-dn{font:700 25px Inter,sans-serif;fill:#fff} .po-dn.s{font-size:26px} .po-dl{font:11px Inter,sans-serif;fill:#8fb0a0}
+.po-leg{flex:1;min-width:150px;display:flex;flex-direction:column;gap:9px} .po-leg div{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:12px;color:var(--ink-soft)} .po-leg b{color:#fff} .po-leg i{grid-column:1/3;height:5px;border-radius:9px;background:rgba(52,160,110,.18);overflow:hidden} .po-leg s{display:block;height:100%;background:linear-gradient(90deg,#1f9d63,#d4a03a);border-radius:9px}
+.po-graf{width:100%;height:auto;max-height:230px;display:block} .po-gl{stroke:rgba(52,160,110,.15)} .po-gt{font:10px Inter,sans-serif;fill:#7fa08f}
+.po-ln{fill:none;stroke-width:2.2;stroke-linecap:round} .po-ln.v{stroke:#1f9d63;filter:drop-shadow(0 0 5px #1f9d63)} .po-ln.c{stroke:#d4a03a;stroke-dasharray:2 4} .po-ln.r{stroke:#f87171;stroke-width:1.6;stroke-dasharray:7 4} .po-pt{fill:#1f9d63;stroke:#0a2219;stroke-width:1.5}
+.po-sw{display:flex;gap:12px;align-items:center;font-size:11.5px;color:var(--ink-soft);flex-wrap:wrap} .po-sw i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle} .po-sw i.v{background:#1f9d63} .po-sw i.c{background:#d4a03a} .po-sw i.r{background:#f87171}
 .po-sw select{background:rgba(0,0,0,.3);border:1px solid var(--bd);color:var(--ink);border-radius:8px;padding:4px 8px;font:inherit;font-size:12px}
 .po-al{display:flex;flex-direction:column;max-height:250px;overflow:auto}
 .po-a{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line-soft);line-height:1.35} .po-a:first-child{border-top:0} .po-a i{font-style:normal;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;flex:none;font-size:13px}
-.po-a.red i{background:#4a1b24;color:#fca5a5} .po-a.amb i{background:#4a3410;color:#fcd34d} .po-a.cia i{background:#0e3c47;color:#67e8f9} .po-a.vio i{background:#33246e;color:#c4b5fd} .po-a span{font-size:12.5px} .po-a small{display:block;margin-top:1px}
+.po-a.red i{background:#4a1b24;color:#fca5a5} .po-a.amb i{background:#4a3410;color:#fcd34d} .po-a.cia i{background:#4a3a10;color:#f0cf7a} .po-a.vio i{background:#0f3d2a;color:#8fe0b5} .po-a span{font-size:12.5px} .po-a small{display:block;margin-top:1px}
 .po-tb{display:flex;flex-direction:column;overflow:auto}
-.po-tr{display:grid;grid-template-columns:minmax(150px,1.5fr) repeat(4,minmax(70px,.7fr)) minmax(100px,.9fr);gap:8px;align-items:center;padding:9px 6px;border-top:1px solid var(--line-soft);font-size:13px;cursor:pointer} .po-tr.h{cursor:default;color:var(--mut);font-size:11.5px;border-top:0} .po-tr:not(.h):hover{background:rgba(139,120,255,.1)} .po-tr i{font-style:normal;margin-right:4px}
-.po-st{font-style:normal;font-size:11.5px;padding:3px 9px;border-radius:99px;border:1px solid var(--bd);color:var(--ink-soft);white-space:nowrap} .po-st.trabalhando{color:#6ee7b7;border-color:#34d39966;background:#34d3991a} .po-st.fila{color:#67e8f9;border-color:#22d3ee66;background:#22d3ee1a} .po-st.bloqueado{color:#fcd34d;border-color:#fbbf2466;background:#fbbf241a}
+.po-tr{display:grid;grid-template-columns:minmax(150px,1.5fr) repeat(4,minmax(70px,.7fr)) minmax(100px,.9fr);gap:8px;align-items:center;padding:9px 6px;border-top:1px solid var(--line-soft);font-size:13px;cursor:pointer} .po-tr.h{cursor:default;color:var(--mut);font-size:11.5px;border-top:0} .po-tr:not(.h):hover{background:rgba(52,160,110,.1)} .po-tr i{font-style:normal;margin-right:4px}
+.po-st{font-style:normal;font-size:11.5px;padding:3px 9px;border-radius:99px;border:1px solid var(--bd);color:var(--ink-soft);white-space:nowrap} .po-st.trabalhando{color:#6ee7b7;border-color:#3fb98566;background:#3fb9851a} .po-st.fila{color:#f0cf7a;border-color:#d4a03a66;background:#d4a03a1a} .po-st.bloqueado{color:#fcd34d;border-color:#fbbf2466;background:#fbbf241a}
 .po-eq{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
-.po-ag{text-align:left;display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:16px;background:var(--gl);border:1px solid var(--bd);box-shadow:0 10px 30px rgba(0,0,0,.3)} .po-ag.trabalhando{border-color:#34d399aa} .po-ag:hover{border-color:#a78bfa}
-.po-agh{display:flex;gap:10px;align-items:center} .po-agh i{font-style:normal;font-size:22px;width:42px;height:42px;display:grid;place-items:center;background:#241f66;border-radius:12px} .po-agh b{flex:1;font-size:15px} .po-agt{font-size:12.5px;color:var(--ink);min-height:34px} .po-agn{font-size:11.5px;color:var(--mut)} .po-agn b{color:#fff}
+.po-ag{text-align:left;display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:16px;background:var(--gl);border:1px solid var(--bd);box-shadow:0 10px 30px rgba(0,0,0,.3)} .po-ag.trabalhando{border-color:#3fb985aa} .po-ag:hover{border-color:#3fb985}
+.po-agh{display:flex;gap:10px;align-items:center} .po-agh i{font-style:normal;font-size:22px;width:42px;height:42px;display:grid;place-items:center;background:#0f3a2a;border-radius:12px} .po-agh b{flex:1;font-size:15px} .po-agt{font-size:12.5px;color:var(--ink);min-height:34px} .po-agn{font-size:11.5px;color:var(--mut)} .po-agn b{color:#fff}
 .po-sc{display:flex;flex-direction:column;gap:10px} .po-2c{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
-.po-sec{font:600 11px ui-monospace,Menlo,monospace;letter-spacing:.16em;text-transform:uppercase;color:#8f8bc4;margin:8px 0 2px}
-.po-fil{display:flex;gap:6px;flex-wrap:wrap} .po-fil button{padding:6px 12px;border-radius:99px;border:1px solid var(--bd);background:var(--gl);color:var(--ink-soft);font-size:12.5px} .po-fil button.on{background:#5b3fd6;color:#fff;border-color:#7c5cf0}
+.po-sec{font:600 11px ui-monospace,Menlo,monospace;letter-spacing:.16em;text-transform:uppercase;color:#7fa08f;margin:8px 0 2px}
+.po-fil{display:flex;gap:6px;flex-wrap:wrap} .po-fil button{padding:6px 12px;border-radius:99px;border:1px solid var(--bd);background:var(--gl);color:var(--ink-soft);font-size:12.5px} .po-fil button.on{background:#0e6b43;color:#fff;border-color:#19905a}
 .po-fd{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line-soft);font-size:12.5px} .po-fd small{width:78px;flex:none} .po-fd.err{color:#fca5a5}
 .po-arqs{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
 .po-rec{padding:10px 12px;border-radius:12px;background:var(--gl);border:1px solid var(--bd);display:flex;flex-direction:column;gap:3px}
 .po-cx{display:flex;gap:14px;justify-content:space-between;align-items:center;padding:14px;border-radius:14px;background:var(--gl);border:1px solid var(--bd)} .po-cx b{display:block} .po-num{width:90px;background:rgba(0,0,0,.3);border:1px solid var(--bd);color:var(--ink);border-radius:9px;padding:8px;font:inherit}
-.po-gav{position:absolute;top:0;right:0;bottom:0;width:min(470px,100%);background:rgba(10,8,36,.97);border-left:1px solid var(--bd);box-shadow:-20px 0 50px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:10px;padding:16px;overflow:auto;z-index:5}
+.po-gav{position:absolute;top:0;right:0;bottom:0;width:min(470px,100%);background:rgba(5,20,14,.97);border-left:1px solid var(--bd);box-shadow:-20px 0 50px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:10px;padding:16px;overflow:auto;z-index:5}
 .po-x{position:absolute;right:12px;top:10px;background:none;border:0;font-size:18px;color:var(--mut)}
-.po-gh{display:flex;gap:12px;align-items:center;padding-right:28px} .po-gh i{font-style:normal;font-size:26px;width:50px;height:50px;display:grid;place-items:center;background:#241f66;border-radius:14px} .po-gh b{display:block;font-size:16px}
+.po-gh{display:flex;gap:12px;align-items:center;padding-right:28px} .po-gh i{font-style:normal;font-size:26px;width:50px;height:50px;display:grid;place-items:center;background:#0f3a2a;border-radius:14px} .po-gh b{display:block;font-size:16px}
 .po-gt{display:flex;flex-direction:column;gap:8px}
 .po input,.po select,.po textarea{color-scheme:dark}
-@media (max-width:1180px){.po-lin,.po-lin.b{grid-template-columns:1fr}.po-2c{grid-template-columns:1fr}}
+.po .cp.escuro{color:#dcebe2} .po .cp.escuro .cp-kpis div,.po .cp.escuro .cp-teste{background:rgba(8,34,24,.85);border-color:rgba(52,160,110,.25)} .po .cp.escuro .cp-kpis small,.po .cp.escuro .cp-row.cab{color:#8fb0a0} .po .cp.escuro .cp-row{border-color:rgba(52,160,110,.14)} .po .cp.escuro .cp-barra{background:#06190f}
+.po .orz.escuro{background:rgba(6,26,18,.7);border-color:rgba(212,160,58,.4);color:#dcebe2} .po .orz.escuro .orz-c{border-color:rgba(52,160,110,.25);border-left-color:#3fb985;background:rgba(8,34,24,.85)} .po .orz.escuro .orz-c.alta{border-left-color:#ef4444} .po .orz.escuro .orz-tx small,.po .orz.escuro .orz-vz{color:#8fb0a0}
+@media (max-width:1180px){.po-lin,.po-lin.t3{grid-template-columns:1fr}.po-2c{grid-template-columns:1fr}}
 @media (max-width:860px){
   .po{grid-template-columns:1fr;height:calc(100dvh - 120px)}
   .po-side{flex-direction:row;align-items:center;padding:8px;overflow:auto;border-right:0;border-bottom:1px solid var(--bd)}
