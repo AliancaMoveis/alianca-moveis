@@ -21,6 +21,40 @@ type Linha = {
 const brl = (v: any) => v == null ? "—" : "R$ " + Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pct = (v: any) => v == null ? "—" : String(Math.round(Number(v) * 1000) / 10).replace(".", ",") + "%";
 const doc = (x: any) => { const d = String(x || "").replace(/\D/g, ""); return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d || "—"; };
+// ── campo de dinheiro em português: a pessoa digita e a pontuação aparece sozinha ──
+// Importante: o que sai daqui SEMPRE leva vírgula ("100.025,00"). Sem a vírgula, um valor
+// com ponto de milhar ("100.025") seria lido pelo servidor como número cru = R$ 100,03.
+/** deixa só dígitos e a primeira vírgula, com no máximo 2 casas */
+const limpaMoeda = (t: string) => {
+  const x = String(t ?? "").replace(/[^\d,]/g, "");
+  const i = x.indexOf(",");
+  return i < 0 ? x : x.slice(0, i + 1) + x.slice(i + 1).replace(/,/g, "").slice(0, 2);
+};
+/** põe o ponto do milhar enquanto digita, sem mexer nas casas que ela ainda está escrevendo */
+const moedaDigitando = (t: string) => {
+  const x = limpaMoeda(t);
+  if (!x) return "";
+  const [ini, dec] = x.split(",");
+  const comPonto = ini.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return dec === undefined ? comPonto : comPonto + "," + dec;
+};
+/** fecha o valor com as duas casas: "100025" → "100.025,00" */
+const moedaFechada = (t: string) => {
+  const x = limpaMoeda(t);
+  if (!x || x === ",") return "";
+  const [ini, dec = ""] = x.split(",");
+  const n = (ini || "0").replace(/^0+(?=\d)/, "");
+  return n.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "," + (dec + "00").slice(0, 2);
+};
+/** o número do banco vira texto bonito para o campo */
+const moedaDoBanco = (v: any) => v == null ? "" : moedaFechada(Number(v).toFixed(2).replace(".", ","));
+
+function Moeda({ valor, onChange, titulo }: { valor: string; onChange: (v: string) => void; titulo?: string }) {
+  return <input inputMode="decimal" title={titulo} style={{ width: 118, fontSize: 12.5, textAlign: "right" }}
+    value={valor} onChange={e => onChange(moedaDigitando(e.target.value))}
+    onBlur={e => { const f = moedaFechada(e.target.value); if (f !== e.target.value) onChange(f); }} />;
+}
+
 const SIT: Record<string, [string, string]> = {
   pendente: ["⏳ Aguardando o financeiro", "var(--warn)"], aprovado: ["✅ Aprovado", "var(--st-concluida)"],
   recusado: ["❌ Recusado", "var(--danger)"], pago: ["💰 Pago", "var(--st-concluida)"],
@@ -82,8 +116,8 @@ export default function RecuperacaoCk() {
   }, [linhas]);
 
   // o que está escrito na linha hoje, para comparar com o que a pessoa digitou
-  const vCupom = (l: Linha) => l.valorInicial == null ? "" : String(l.valorInicial).replace(".", ",");
-  const vFinal = (l: Linha) => l.valorFinal == null ? "" : String(l.valorFinal).replace(".", ",");
+  const vCupom = (l: Linha) => moedaDoBanco(l.valorInicial);
+  const vFinal = (l: Linha) => moedaDoBanco(l.valorFinal);
   const vPct = (l: Linha) => l.descontoPct == null ? "" : String(Math.round(Number(l.descontoPct) * 1e6) / 1e4).replace(".", ",");
   const mexeu = (l: Linha) => (editC[l.chamado] != null && editC[l.chamado] !== vCupom(l))
     || (edit[l.chamado] != null && edit[l.chamado] !== vFinal(l))
@@ -95,7 +129,8 @@ export default function RecuperacaoCk() {
     if (status === "recusado") { motivo = prompt("Por que está recusando a comissão de " + l.cliente + "?") || ""; if (!motivo.trim()) return; }
     setOcupado(l.chamado);
     try { await A.ckRecupDecidir(l.chamado, status, {
-        valorInicial: editC[l.chamado] || undefined, valorFinal: edit[l.chamado] || undefined,
+        valorInicial: editC[l.chamado] ? moedaFechada(editC[l.chamado]) : undefined,
+        valorFinal: edit[l.chamado] ? moedaFechada(edit[l.chamado]) : undefined,
         descontoPct: editD[l.chamado] || undefined, vendaTatico: editV[l.chamado] || undefined, motivo });
       setEdit(e => { const n = { ...e }; delete n[l.chamado]; return n; });
       setEditV(e => { const n = { ...e }; delete n[l.chamado]; return n; });
@@ -303,12 +338,13 @@ ${sub ? `<div class="sub">${sub}</div>` : ""}
                       value={editV[l.chamado] ?? (l.vendaTatico || "")} onChange={e => setEditV(x => ({ ...x, [l.chamado]: e.target.value }))} />
                   : l.vendaTatico ? <b>{l.vendaTatico}</b> : <span style={{ color: "var(--warn)", fontWeight: 700, fontSize: 12 }}>falta tirar</span>}</td>
                 <td>{podeDecidir && l.status !== "pago"
-                  ? <input inputMode="decimal" style={{ width: 110, fontSize: 12.5 }} title="Cupom — o financeiro pode corrigir"
-                      value={editC[l.chamado] ?? vCupom(l)} onChange={e => setEditC(x => ({ ...x, [l.chamado]: e.target.value }))} />
+                  ? <Moeda titulo="Cupom — o financeiro pode corrigir" valor={editC[l.chamado] ?? vCupom(l)}
+                      onChange={v => setEditC(x => ({ ...x, [l.chamado]: v }))} />
                   : brl(l.valorInicial)}</td>
-                <td>{podeDecidir && l.status !== "pago" ? <input inputMode="decimal" style={{ width: 110, fontSize: 12.5 }}
-                  value={edit[l.chamado] ?? (l.valorFinal == null ? "" : String(l.valorFinal).replace(".", ","))}
-                  onChange={e => setEdit(x => ({ ...x, [l.chamado]: e.target.value }))} /> : brl(l.valorFinal)}</td>
+                <td>{podeDecidir && l.status !== "pago"
+                  ? <Moeda titulo="Projeto final — o financeiro pode corrigir" valor={edit[l.chamado] ?? vFinal(l)}
+                      onChange={v => setEdit(x => ({ ...x, [l.chamado]: v }))} />
+                  : brl(l.valorFinal)}</td>
                 <td>{brl(l.diferenca)}</td>
                 <td>{podeDecidir && l.status !== "pago"
                   ? <span style={{ whiteSpace: "nowrap" }}><input inputMode="decimal" style={{ width: 72, fontSize: 12.5 }} title="Percentual usado no cálculo — o financeiro pode corrigir"
