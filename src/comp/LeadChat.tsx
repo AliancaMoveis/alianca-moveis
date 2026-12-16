@@ -73,17 +73,18 @@ async function paraMp3(b: Blob): Promise<Blob> {
 }
 
 const CSS = `
-.lc{display:grid;grid-template-columns:340px minmax(0,1fr) 270px;height:var(--lc-h,calc(100dvh - 32px));min-height:460px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.lc{display:grid;grid-template-columns:340px minmax(0,1fr) 270px;grid-template-rows:minmax(0,1fr);height:var(--lc-h,calc(100dvh - 32px));background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:var(--shadow)}
+.lc>*{min-height:0;min-width:0}
 .lc.sem-ficha{grid-template-columns:340px minmax(0,1fr)}
 .lc-lista{border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0;background:var(--surface)}
-.lc-top{padding:10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:7px}
+.lc-top{flex:none;padding:10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:7px}
 .lc-top input,.lc-top select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:13.5px}
 .lc-abas{display:flex;gap:5px;flex-wrap:wrap}
 .lc-abas button{border:1px solid var(--line);background:var(--surface);color:var(--ink-soft);padding:5px 10px;border-radius:99px;font-size:12.5px;font-weight:600}
 .lc-abas button.on{background:var(--primary);color:var(--primary-ink);border-color:var(--primary)}
 .lc-abas button i{font-style:normal;opacity:.75;margin-left:4px}
-.lc-itens{overflow:auto;flex:1}
-.lc-item{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line-soft);width:100%;text-align:left;background:transparent;color:var(--ink);cursor:pointer;border-left:3px solid transparent}
+.lc-itens{overflow-y:auto;flex:1;min-height:0;overscroll-behavior:contain;scrollbar-gutter:stable}
+.lc-item{display:flex;gap:10px;padding:10px 12px;border:0;border-bottom:1px solid var(--line-soft);width:100%;text-align:left;background:transparent;color:var(--ink);cursor:pointer;border-left:3px solid transparent}
 .lc-item:hover{background:var(--surface-2)} .lc-item.on{background:var(--primary-soft)}
 .lc-item.espera{border-left-color:#e08a00}
 .lc-av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;flex:none}
@@ -95,12 +96,12 @@ const CSS = `
 .lc-vazio{padding:30px 16px;text-align:center;color:var(--ink-faint);font-size:13.5px}
 .lc-conv{display:flex;flex-direction:column;min-width:0;background:#EDF7F1}
 :root[data-tema="escuro"] .lc-conv,.escuro .lc-conv{background:#0d141a}
-.lc-cab{background:var(--surface);border-bottom:1px solid var(--line);padding:9px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lc-cab{flex:none;background:var(--surface);border-bottom:1px solid var(--line);padding:9px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .lc-cab .t{flex:1;min-width:140px} .lc-cab .t b{display:block;font-size:15px} .lc-cab .t small{color:var(--ink-faint);font-size:12px}
 .lc-cab .bt{display:flex;gap:6px;flex-wrap:wrap}
 .lc-b{border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:6px 10px;border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer}
 .lc-b.pri{background:var(--primary);color:var(--primary-ink);border-color:var(--primary)} .lc-b:disabled{opacity:.5}
-.lc-msgs{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:3px}
+.lc-msgs{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px;display:flex;flex-direction:column;gap:3px}
 .lc-dia{align-self:center;background:var(--surface);color:var(--ink-soft);font-size:11.5px;padding:3px 10px;border-radius:8px;margin:8px 0;box-shadow:0 1px 1px #0002}
 .lc-sys{align-self:center;background:#fff7d6;color:#6b5a00;font-size:12px;padding:3px 10px;border-radius:8px;margin:4px 0;text-align:center;max-width:80%}
 .lc-m{max-width:min(78%,560px);padding:8px 11px 5px;border-radius:10px;font-size:15.5px;line-height:1.35;box-shadow:0 1px 1px #0002;word-break:break-word;white-space:pre-wrap;position:relative}
@@ -114,13 +115,15 @@ const CSS = `
 .lc-m img.fig{max-height:140px;cursor:default}
 .lc-m audio{width:240px;max-width:100%;height:38px;display:block}
 .lc-arq{display:flex;gap:8px;align-items:center;background:#0001;border-radius:7px;padding:8px 10px;color:inherit;text-decoration:none;font-size:13.5px}
-.lc-comp{background:var(--surface);border-top:2px solid var(--primary);padding:14px 16px 16px;display:flex;gap:10px;align-items:flex-end;box-shadow:0 -6px 18px #0000000f}
-.lc-nota{background:var(--surface-2);color:var(--ink-soft);font-size:12px;padding:5px 14px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+.lc-comp{flex:none;background:var(--surface);border-top:1px solid var(--line);padding:12px 14px 14px;display:flex;gap:8px;align-items:flex-end}
+.lc-cx{flex:1;min-width:0;display:flex;align-items:flex-end;gap:2px;background:var(--surface-2);border:1.5px solid var(--line);border-radius:26px;padding:4px 6px;transition:border-color .15s,box-shadow .15s}
+.lc-cx:focus-within{border-color:var(--primary);box-shadow:0 0 0 4px color-mix(in srgb,var(--primary) 14%,transparent);background:var(--surface)}
+.lc-nota{flex:none;background:var(--surface-2);color:var(--ink-soft);font-size:12px;padding:5px 14px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
 .lc-nota b{color:var(--ink)}
-.lc-comp textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:20px;padding:14px 18px;font:inherit;font-size:16px;line-height:1.35;background:var(--surface-2);color:var(--ink);max-height:220px;min-height:84px}
-.lc-ic{width:48px;height:48px;border-radius:50%;border:0;background:transparent;color:var(--ink-soft);font-size:19px;flex:none;cursor:pointer}
-.lc-ic:hover{background:var(--surface-2)} .lc-ic.env{background:#00864E;color:#fff} .lc-ic.rec{background:#d6342c;color:#fff}
-.lc-aviso{background:#fff3cd;color:#7a5b00;padding:9px 14px;font-size:13px;text-align:center;border-top:1px solid #ecd98a}
+.lc-comp textarea{flex:1;min-width:0;resize:none;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;padding:11px 6px!important;text-indent:0;font:inherit;font-size:16px;line-height:1.4;color:var(--ink);height:45px;max-height:180px;min-height:45px;overflow-y:auto}
+.lc-ic{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:0;background:transparent;color:var(--ink-soft);font-size:19px;flex:none;cursor:pointer}
+.lc-ic:hover{background:var(--surface-2)} .lc-ic.env{background:#00864E;color:#fff;width:52px;height:52px;box-shadow:0 6px 16px #00864e44} .lc-ic.env:disabled{opacity:.6} .lc-ic.rec{background:#d6342c;color:#fff}
+.lc-aviso{flex:none;background:#fff3cd;color:#7a5b00;padding:9px 14px;font-size:13px;text-align:center;border-top:1px solid #ecd98a}
 .lc-aviso.ver{background:#E4F1FD;color:#155C9C;border-color:#B5D6F2}
 .lc-ficha{border-left:1px solid var(--line);padding:14px;overflow:auto;background:var(--surface);font-size:13.5px}
 .lc-ficha h4{margin:14px 0 5px;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-faint)}
@@ -304,6 +307,10 @@ export function LeadChat() {
   const selRef = useRef(""); selRef.current = sel;
   const rec = useRef<{ mr: MediaRecorder; partes: Blob[]; t: any; cancelado?: boolean } | null>(null);
   const arqRef = useRef<HTMLInputElement>(null);
+  const txtRef = useRef<HTMLTextAreaElement>(null);
+  // a caixa cresce com o texto e volta ao tamanho de uma linha depois de enviar
+  useEffect(() => { const t = txtRef.current; if (t) { t.style.height = "45px"; t.style.height = Math.min(180, t.scrollHeight) + "px"; } }, [texto, sel]);
+  useEffect(() => { if (sel && window.innerWidth > 760) setTimeout(() => txtRef.current?.focus({ preventScroll: true }), 60); }, [sel]);
   const gerencia = R.ehGestao() || R.mySetores().includes("marketing_supervisao");
   useEffect(() => { sb.rpc("lc_modo_aberto").then(({ data }: any) => { if (typeof data === "boolean") setAberto(data); }); }, []);
   useEffect(() => { const h = document.documentElement; const o = h.style.overflow; h.style.overflow = "hidden"; window.scrollTo(0, 0); return () => { h.style.overflow = o; }; }, []);
@@ -314,12 +321,17 @@ export function LeadChat() {
     const medir = () => {
       const el = caixaRef.current; if (!el) return;
       const topo = el.getBoundingClientRect().top + window.scrollY;
-      el.style.setProperty("--lc-h", Math.max(460, window.innerHeight - topo - 10) + "px");
+      const vis = window.visualViewport?.height || window.innerHeight;   // no celular, desconta o teclado aberto
+      const barra = document.querySelector(".mv-tabs") as HTMLElement | null;
+      el.style.setProperty("--lc-h", Math.max(300, vis - topo - (barra && vis > window.innerHeight - 120 ? barra.offsetHeight + 34 : 10)) + "px");
     };
+    // faixa de aviso que aparece ou some acima do chat muda onde ele começa
+    const ro = new ResizeObserver(medir); const pai = caixaRef.current?.closest("main"); if (pai) Array.from(pai.children).forEach(x => ro.observe(x));
+    window.visualViewport?.addEventListener("resize", medir);
     medir();
     const t = setTimeout(medir, 120);            // depois que as fontes e o menu assentam
     window.addEventListener("resize", medir);
-    return () => { clearTimeout(t); window.removeEventListener("resize", medir); };
+    return () => { clearTimeout(t); ro.disconnect(); window.visualViewport?.removeEventListener("resize", medir); window.removeEventListener("resize", medir); };
   }, []);
 
   const carregarLista = useCallback(async () => {
@@ -369,7 +381,7 @@ export function LeadChat() {
   };
   useEffect(() => {
     const p = msgs.filter(m => m.anexo?.path).map(m => m.anexo.path); if (p.length) urls.pedir(p);
-    fimRef.current?.scrollIntoView({ block: "end" });
+    const cx = fimRef.current?.parentElement; if (cx) cx.scrollTop = cx.scrollHeight;
   }, [msgs.length, sel]);
 
   const conv = convs.find(c => c.id === sel);
@@ -397,7 +409,6 @@ export function LeadChat() {
   const campanhas = useMemo(() => { const m = new Map<string, number>(); convs.forEach(c => { const k = c.campanha_id || ""; m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); }, [convs]);
 
   const meu = conv && conv.atendente_id === eu;
-  const livre = conv && !conv.atendente_id;
   const deOutro = conv && conv.atendente_id && conv.atendente_id !== eu;
   const janelaOk = conv?.ultima_entrada_em && horasDesde(conv.ultima_entrada_em) < 24;
   // quem decide de verdade se o envio passa é o servidor (lc_pode_enviar). Aqui a caixa fica
@@ -420,23 +431,10 @@ export function LeadChat() {
     catch (e: any) { toast(e?.message || "Não foi possível enviar o convite"); }
     finally { setEnviando(false); await carregarMsgs(conv.id); carregarLista(); }
   }
-  // quem escreve passa a ser o dono: não precisa clicar em "Assumir" antes. Só pega a conversa
-  // que está na fila — a que já é de outra pessoa continua dela, a gente só responde junto.
-  const assumindo = useRef(false);
-  async function assumirSePreciso() {
-    if (!conv || assumindo.current) return;
-    assumindo.current = true;
-    try {
-      if (conv.estado === "encerrada") await sb.rpc("lc_encerrar", { p_id: conv.id, p_reabrir: true });
-      if (!conv.atendente_id) await sb.rpc("lc_assumir", { p_id: conv.id });
-      if (conv.estado === "encerrada" || !conv.atendente_id) carregarLista();
-    } catch { /* o envio ainda tenta: o servidor decide */ }
-    finally { assumindo.current = false; }
-  }
+  // quem responde uma conversa da fila passa a ser o dono dela no próprio envio (lc_pode_enviar)
   async function enviarTexto() {
     const t = texto.trim(); if (!t || enviando || !conv) return;
     setTexto("");
-    await assumirSePreciso();
     await mandar({ tipo: "text", texto: t });
   }
   async function subir(f: File | Blob, nome: string, tipo: string) {
@@ -449,7 +447,6 @@ export function LeadChat() {
   }
   async function escolheu(e: any) {
     const fs: File[] = Array.from(e.target.files || []); e.target.value = ""; if (!conv) return;
-    await assumirSePreciso();
     for (const f of fs) {
       if (f.size > 40e6) { toast(f.name + " passa de 40 MB"); continue; }
       const tipo = f.type.startsWith("image/") ? "picture" : f.type.startsWith("video/") ? "video" : f.type.startsWith("audio/") ? "audio" : "file";
@@ -458,7 +455,6 @@ export function LeadChat() {
   }
   async function gravar() {
     if (gravando >= 0) { rec.current?.mr.stop(); return; }
-    await assumirSePreciso();
     try {
       const st = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mime = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
@@ -522,7 +518,6 @@ export function LeadChat() {
             <div className="t"><b>{nomeDe(conv)}</b><small>{fone(conv.telefone)}{conv.telefone ? " · " : ""}{campNome(conv.campanha_id)}{conv.atendente_id ? " · com " + (conv.atendente_id === eu ? "você" : nomeEq(conv.atendente_id)) : " · na fila"}</small></div>
             <div className="bt">
               <button className="lc-b pri" onClick={() => setAgendando(true)} title="Abrir o agendamento deste cliente sem sair da conversa">📅 Agendar este cliente</button>
-              {livre && <button className="lc-b" onClick={() => agir(() => sb.rpc("lc_assumir", { p_id: conv.id }), "Conversa sua")}>Assumir</button>}
               {(meu || gerencia) && conv.atendente_id && <select className="lc-b" value="" onChange={e => { if (e.target.value) agir(() => sb.rpc("lc_transferir", { p_id: conv.id, p_para: e.target.value }), "Conversa transferida"); }} disabled={!gerencia && !eAtend?.pode_transferir}>
                 <option value="">Passar para…</option>{equipe.filter(x => x.ativo && x.id !== conv.atendente_id).map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</select>}
               {(meu || gerencia) && conv.atendente_id && <button className="lc-b" onClick={() => agir(() => sb.rpc("lc_devolver", { p_id: conv.id }), "Devolvida para a fila")}>Devolver</button>}
@@ -534,17 +529,20 @@ export function LeadChat() {
             <div ref={fimRef} />
           </div>
           {deOutro && <div className="lc-nota">👥 Conversa de <b>{nomeEq(conv.atendente_id)}</b> — você pode responder junto; ela continua com {nomeEq(conv.atendente_id)}.</div>}
-          {!conv.atendente_id && conv.estado !== "encerrada" && <div className="lc-nota">✍️ É só escrever: a conversa passa a ser sua automaticamente.</div>}
+          {!conv.atendente_id && conv.estado !== "encerrada" && <div className="lc-nota">✍️ É só responder: a conversa passa a ser sua.</div>}
           {conv.estado === "encerrada" && <div className="lc-nota">🔁 Conversa encerrada — se você escrever, ela reabre com você.</div>}
           {conv.canal !== "waba" ? <div className="lc-aviso">Este canal ({conv.canal || "?"}) ainda não responde pelo 360 — responda pela Kommo. <a href={KOMMO_LEAD(conv.lead_id)} target="_blank" rel="noreferrer">Abrir na Kommo</a></div>
             : !janelaOk ? <div className="lc-aviso">⏰ A janela de 24 h fechou (o cliente não escreve desde {conv.ultima_entrada_em ? new Date(conv.ultima_entrada_em).toLocaleString("pt-BR") : "—"}). <button className="lc-b pri" style={{ marginLeft: 8 }} disabled={enviando} onClick={abrirJanela}>📨 Abrir janela de conversa</button></div>
             : gravando >= 0 ? <div className="lc-comp"><button className="lc-ic" onClick={cancelarGravacao} title="Cancelar">🗑</button><div style={{ flex: 1, color: "#d6342c", fontWeight: 600, padding: "10px 4px" }}>● Gravando… {Math.floor(gravando / 60)}:{String(gravando % 60).padStart(2, "0")}</div><button className="lc-ic env" onClick={gravar} title="Parar e enviar">➤</button></div>
             : <div className="lc-comp">
               <input ref={arqRef} type="file" multiple hidden accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip" onChange={escolheu} />
-              <button className="lc-ic" onClick={() => arqRef.current?.click()} title="Anexar foto, vídeo, áudio ou arquivo" disabled={enviando}>📎</button>
-              <textarea rows={3} value={texto} placeholder="Digite uma mensagem" onChange={e => { setTexto(e.target.value); e.target.style.height = "84px"; e.target.style.height = Math.min(220, e.target.scrollHeight) + "px"; }}
-                onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarTexto(); } }} />
-              {texto.trim() ? <button className="lc-ic env" onClick={enviarTexto} disabled={enviando} title="Enviar">➤</button> : <button className="lc-ic" onClick={gravar} title="Gravar áudio" disabled={enviando}>🎤</button>}
+              <div className="lc-cx">
+                <button className="lc-ic" onClick={() => arqRef.current?.click()} title="Anexar foto, vídeo, áudio ou arquivo" aria-label="Anexar arquivo" disabled={enviando}>📎</button>
+                <textarea ref={txtRef} rows={1} value={texto} placeholder={"Escreva para " + nomeDe(conv).split(" ")[0] + "…"} onChange={e => setTexto(e.target.value)}
+                  onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarTexto(); } }} />
+                {!texto.trim() && <button className="lc-ic" onClick={gravar} title="Gravar áudio" aria-label="Gravar áudio" disabled={enviando}>🎤</button>}
+              </div>
+              <button className="lc-ic env" onClick={enviarTexto} disabled={enviando || !texto.trim()} title="Enviar" aria-label="Enviar">➤</button>
             </div>}
         </>}
       </div>

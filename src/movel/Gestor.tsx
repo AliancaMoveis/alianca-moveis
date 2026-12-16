@@ -1,5 +1,6 @@
 // App do celular — Gestão / Supervisões: painel completo (Marketing primeiro, Call center depois),
 // equipe (consultores, vendedores, operadoras, setores), fila de ação e busca de clientes.
+import { papelMkt } from "../comp/RespMkt";
 import { useEffect, useRef, useState } from "react";
 import { A } from "../lib/acoes";
 import { fmtTempo, mediaHoras } from "../lib/atendimento";
@@ -75,7 +76,7 @@ function SelArea({ area, setArea, a, todas }: any) {
 
 // quem vê R$ das vendas da loja: Gestão e Gerente de Loja (o banco também só entrega o valor para eles)
 export const veValorLoja = (R: any) => R.ehGestao() || R.mySetores().includes("gerente_loja");
-const doMkt = (u: any) => !!u && (u.setores || []).some((x: string) => ["marketing_operadora", "marketing_supervisao"].includes(x));
+const doMkt = papelMkt;
 const diaLocal = (v: any) => { const x = parseData(v); return isNaN(+x) ? "" : isoLocal(x); };
 // produção e pagamento de cada pessoa do marketing no período (mesma regra da tela Produtividade)
 export function useTimeMkt(P: { de: string; ate: string }, tick = 0) {

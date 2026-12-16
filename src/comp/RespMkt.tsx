@@ -4,7 +4,12 @@ import { useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 
-export const equipeMkt = (R: any) => R.state.usuarios.filter((u: any) => u.ativo && (u.setores || []).some((x: string) => ["marketing_operadora", "marketing_supervisao"].includes(x)))
+/** quem faz parte do processo do marketing: as operadoras e a supervisão. Gerente de loja e donos ficam de fora
+ *  mesmo quando têm o acesso da supervisão do marketing para consultar (ex.: Adriel). */
+export const papelMkt = (u: any) => !!u && (u.setores || []).some((x: string) => ["marketing_operadora", "marketing_supervisao"].includes(x))
+  && !(u.setores || []).some((x: string) => ["gerente_loja", "proprietario"].includes(x));
+export const ehDoMkt = (u: any) => !!u.ativo && papelMkt(u);
+export const equipeMkt = (R: any) => R.state.usuarios.filter(ehDoMkt)
   .sort((a: any, b: any) => a.nome.localeCompare(b.nome, "pt-BR"));
 
 export function SelRespMkt({ valor, mudar, movel }: { valor: string; mudar: (v: string) => void; movel?: boolean }) {

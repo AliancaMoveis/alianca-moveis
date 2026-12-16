@@ -3,6 +3,7 @@
 // Operadora: vê a própria produtividade, a meta do dia e quanto tem a receber.
 // Regra: R$ (config) por venda fechada (efetivada) de cliente que ela agendou — consultor externo ou direto na loja —
 //        + bônus de cada dia em que ela bateu a meta de agendamentos definida pela supervisora.
+import { ehDoMkt } from "../comp/RespMkt";
 import { useEffect, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
@@ -28,7 +29,7 @@ export default function Produtividade() {
   const carregar = () => { A.listarMetasMkt(de, ate).then(setMetas).catch((e: any) => { setMetas([]); toast(e.message); }); A.listarPagamentosMkt(de, ate).then(setPags).catch(() => setPags([])); };
   useEffect(() => { carregar(); }, [mes]);
 
-  const ops = st.usuarios.filter((u: any) => u.ativo && (u.setores || []).some((x: string) => ["marketing_operadora", "marketing_supervisao"].includes(x)) && (gestor || u.id === R.currentUserId));
+  const ops = st.usuarios.filter((u: any) => ehDoMkt(u) && (gestor || u.id === R.currentUserId));
   const metaDe: Record<string, any> = {}; (metas || []).forEach((m: any) => (metaDe[m.dia] = m));
   const meusCli = (uid: string) => st.chamados.filter((c: any) => R.domMarketing(c) && c.solicitanteId === uid);
   const calc = (uid: string) => {

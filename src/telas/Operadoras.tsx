@@ -1,5 +1,6 @@
 // Controle das operadoras do marketing (Supervisão Marketing / Gestão):
 // quem cada uma agendou (para consultor ou direto na loja), quantos vieram e quantos compraram.
+import { papelMkt } from "../comp/RespMkt";
 import { useState } from "react";
 import { useApp } from "../estado";
 import { STATUS_CLIENTE, fmtDate, fmtDateTime, fmtMoeda, hojeISO, isoLocal } from "../lib/regras";
@@ -19,7 +20,7 @@ export default function Operadoras() {
   const [filtro, setFiltro] = useState("todos");
 
   // clientes cadastrados no período pelas pessoas do marketing
-  const doMkt = (uid: string) => { const u = R.getUser(uid); return !!u && (u.setores || []).some((s: string) => ["marketing_operadora", "marketing_supervisao"].includes(s)); };
+  const doMkt = (uid: string) => papelMkt(R.getUser(uid));
   const base = st.chamados.filter((c: any) => R.domMarketing(c) && R.podeVer(c) && doMkt(c.solicitanteId) && R.dentroPeriodo(c.criadoEm, de, ate));
   const resumo = (l: any[]) => {
     const cons = l.filter((c: any) => !R.ehDireto(c)), loja = l.filter((c: any) => R.ehDireto(c));
