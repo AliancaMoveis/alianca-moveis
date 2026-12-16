@@ -699,7 +699,11 @@ function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: {
   const [imgsProj, setImgsProj] = useState<Img[]>(t0.imagensProjeto || []);
   // contrato com assinatura online (link + QR Code)
   const [ct, setCt] = useState<any>(null);
-  const verContrato = () => A.ckContrato("status", c.id).then(r => { setCt(r.contrato); return r.contrato; }).catch(() => null);
+  // ambientes que já saíram em contrato ASSINADO deste cliente (vem da função "contrato")
+  const [ambFechados, setAmbFechados] = useState<string[]>([]);
+  const verContrato = () => A.ckContrato("status", c.id).then(r => {
+    setCt(r.contrato); setAmbFechados(Array.isArray(r.ambientesFechados) ? r.ambientesFechados : []);
+    return r.contrato; }).catch(() => null);
   useEffect(() => { verContrato(); }, [c.id]);
   const [mudou, _setMudou] = useState(false);
   const setMudou = (v: boolean) => { _setMudou(v); setSujo(v); };
@@ -860,7 +864,7 @@ function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: {
             imgsProj={imgsProj} setImgsProj={(f: any) => { setImgsProj(f); setMudou(true); }}
             aoLer={(nome: string, l: Listagem) => { setArquivos(xs => [...new Set([...xs, nome])]); setMeta((m: any) => ({ cliente: m.cliente || l.cliente, projeto: [m.projeto, l.projeto].filter(Boolean).join(" · "), data: m.data || l.data })); setMudou(true); }} />}
           {etapa === 3 && <Etapa3 c={c} t0={t0} ambs={ambs} proj={proj} imgsProj={imgsProj} naoInc={naoInc} obs={obs} ferragens={ferragens} arqs={arqs} liberado={e2} ocupado={ocupado} toast={toast}
-            ct={ct} setCt={setCt} assinado={e4} seguir={() => setEtapa(5)} antes={async () => (mudou ? await salvar("salvar", {}, "") : true)}
+            ambFechados={ambFechados} ct={ct} setCt={setCt} assinado={e4} seguir={() => setEtapa(5)} antes={async () => (mudou ? await salvar("salvar", {}, "") : true)}
             gerar={async (paginas: number) => salvar("impressao", { impressao: { paginas } }, "Impressão registrada")} />}
           {etapa === 4 && <Etapa4 c={c} t0={t0} ct={ct} arqs={arqs} ocupado={ocupado} setOcupado={setOcupado} toast={toast} liberado={e3} recarregar={recarregar}
             registrar={(assinado: any) => salvar("assinado", { assinado }, assinado.exact ? "Digitalizado anexado e enviado ao Exact" : "Digitalizado anexado no 360")} />}
@@ -1512,7 +1516,7 @@ function ContratoAssinado({ ct, toast }: { ct: any; toast: (m: string) => void }
     <button className="btn sm" disabled={abrindo || !ct.url} onClick={imprimir}>{abrindo ? "Abrindo…" : "🖨 Imprimir contrato assinado"}</button>
   </div>;
 }
-function Etapa3({ c, t0, ambs, proj, imgsProj = [], naoInc, obs, ferragens, arqs, liberado, ocupado, toast, gerar, ct, setCt, assinado, seguir, antes }: any) {
+function Etapa3({ c, t0, ambs, proj, imgsProj = [], naoInc, obs, ferragens, arqs, liberado, ocupado, toast, gerar, ct, setCt, ambFechados = [], assinado, seguir, antes }: any) {
   const [montando, setMontando] = useState("");
   const [refazer, setRefazer] = useState(false); // refazer o contrato depois de assinado / aguardando o titular
   // quem está aqui é o titular da compra? Se não, ele assina como representante e o titular assina depois, pelo 2º link.
@@ -1520,6 +1524,7 @@ function Etapa3({ c, t0, ambs, proj, imgsProj = [], naoInc, obs, ferragens, arqs
   // ambientes que entram NESTE contrato (às vezes um ambiente fica para depois e o resto já é fechado)
   const [ambSel, setAmbSel] = useState<string[] | null>(null);   // null = todos
   const nomesAmb = (ambs as Amb[]).map(a => a.nome.trim()).filter(Boolean);
+  const ambFaltam = nomesAmb.filter(n => !ambFechados.includes(n));
   const entra = (n: string) => !ambSel || ambSel.includes(n);
   const ambsDoContrato = (ambs as Amb[]).filter(a => entra(a.nome.trim()));
   const [reprNome, setReprNome] = useState("");
@@ -1648,7 +1653,19 @@ function Etapa3({ c, t0, ambs, proj, imgsProj = [], naoInc, obs, ferragens, arqs
     {!liberado && <div className="alert">O contrato libera quando a conferência de todos os ambientes estiver completa (nada em amarelo). Volte à etapa 2.</div>}
     {ct?.status === "assinado" ? <>
       <ContratoAssinado ct={ct} toast={toast} />
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      {/* o contrato assinado não cobriu todos os ambientes: dá para fechar o resto num contrato à parte,
+          sem cancelar o que já foi assinado (era o que levava a equipe a cancelar e refazer tudo) */}
+      {ambFechados.length > 0 && ambFaltam.length > 0 && <div style={{ marginTop: 10, padding: "10px 12px", borderRadius: 10, background: "#FFF8E8", border: "1.5px solid #F0D9A8" }}>
+        <b style={{ fontSize: 14 }}>Faltam {ambFaltam.length} ambiente(s) neste cliente</b>
+        <div className="hint" style={{ marginTop: 4 }}>
+          Já contratado(s): <b>{ambFechados.join(", ")}</b>.<br />
+          Ainda sem contrato: <b style={{ color: "#8a5d00" }}>{ambFaltam.join(", ")}</b>.
+        </div>
+        <div className="hint" style={{ marginTop: 4 }}>Pode fechar agora ou noutro dia. O contrato assinado continua valendo e não é cancelado.</div>
+        <button className="btn primary sm" style={{ marginTop: 8 }}
+          onClick={() => { setAmbSel(ambFaltam.slice()); setRefazer(true); }}>➕ Fazer o contrato dos que faltam</button>
+      </div>}
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
         <button className="btn sm" style={{ background: "#3f8f4f", color: "#fff", borderColor: "#3f8f4f" }} onClick={seguir}>Seguir → Finalizar atendimento</button>
         <button className="btn sm ghost" onClick={() => setRefazer(v => !v)}>{refazer ? "✕ Deixar como está" : "↻ Fazer um contrato novo"}</button>
       </div>

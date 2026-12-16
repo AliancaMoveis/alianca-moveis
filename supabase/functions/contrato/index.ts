@@ -263,6 +263,9 @@ Deno.serve(async (req: Request) => {
       if (rep && repNome.length < 5) return json({ erro: "Escreva o nome completo de quem vai assinar" }, 400);
       if (rep && repTel.length < 10) return json({ erro: "Informe o telefone de quem vai assinar" }, 400);
       const { data: k, error } = await adm.from("ck_contratos").insert({ chamado_id: ctx.id, criado_por: ctx.usuario, criado_por_nome: ctx.nome, aceites: [],
+        // 16/12/2026: guarda QUAIS ambientes entraram neste contrato, para dar para fechar os que
+        // faltaram num contrato novo em vez de cancelar e refazer o assinado.
+        ambientes: (b.dados.ambientes || []).map((a: any) => String(a?.nome || "").trim()).filter(Boolean),
         cliente: ch?.cliente || b.dados.cliente || "", venda: ch?.pedido || b.dados.venda || "",
         titular_nome: rep ? (ch?.cliente || b.dados.cliente || "") : null,
         titular_telefone: rep ? String(ch?.telefone || "").replace(/\D/g, "") : null,
@@ -275,8 +278,15 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, token: k.token, expira: k.expira_em, hash: k2?.doc_hash || "" });
     }
     if (b.acao === "status") {
+      // todos os contratos vivos do chamado: a tela precisa saber o que JÁ foi assinado e com quais
+      // ambientes, senão quem precisa fechar o resto cancela o assinado e refaz tudo.
+      const { data: todos } = await adm.from("ck_contratos")
+        .select("id,status,criado_em,criado_por_nome,assinado_em,nome_assinante,ambientes,assinado_html_path")
+        .eq("chamado_id", ctx.id).neq("status", "cancelado").order("criado_em");
+      const fechados = Array.from(new Set(([] as string[]).concat(
+        ...(todos || []).filter((x: any) => x.status === "assinado").map((x: any) => x.ambientes || []))));
       const { data: k } = await adm.from("ck_contratos").select("*").eq("chamado_id", ctx.id).neq("status", "cancelado").order("criado_em", { ascending: false }).limit(1).maybeSingle();
-      if (!k) return json({ ok: true, contrato: null });
+      if (!k) return json({ ok: true, contrato: null, contratos: todos || [], ambientesFechados: fechados });
       let url = "", selfie = "", urlParcial = "";
       if (k.status === "assinado") {
         const a = await adm.storage.from("checklist").createSignedUrl(k.assinado_html_path, 3600); url = a.data?.signedUrl || "";
@@ -312,7 +322,9 @@ Deno.serve(async (req: Request) => {
         nome: k.nome_assinante, assinado_em: k.assinado_em, exact: k.exact, url, urlParcial, selfie, alteracoes: k.resposta?.alteracoes || [],
         // titular da compra: quem é, se já assinou e o link para ele assinar
         titular: k.titular_nome || "", tokenTitular: k.titular_token || "", titularAssinadoEm: k.titular_assinado_em || null,
-        representante: k.repr_nome || "", reprTelefone: k.repr_telefone || "", telefoneTitular: k.titular_telefone || "" } });
+        representante: k.repr_nome || "", reprTelefone: k.repr_telefone || "", telefoneTitular: k.titular_telefone || "",
+        ambientes: k.ambientes || [] },
+        contratos: todos || [], ambientesFechados: fechados });
     }
     if (b.acao === "cancelar") {
       await adm.from("ck_contratos").update({ status: "cancelado" }).eq("chamado_id", ctx.id).eq("status", "pendente");
