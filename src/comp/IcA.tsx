@@ -1,0 +1,50 @@
+// Ícones de linha do padrão visual Aliança (viewBox 24, traço 1.9, sem emoji).
+const P: Record<string, string> = {
+  lucas: "M12 12a4 4 0 100-8 4 4 0 000 8zM4.5 20a7.5 7.5 0 0115 0",
+  diretor: "M12 3l2.4 5.6L20 9.5l-4.2 3.8 1.2 5.7L12 16l-5 3 1.2-5.7L4 9.5l5.6-.9L12 3z",
+  analista: "M5 20V11M12 20V5M19 20v-7",
+  estrategista: "M4 20h16M7 20V9l5-5 5 5v11M10 20v-5h4v5",
+  copy: "M4 20l4.5-1 10-10a2.1 2.1 0 00-3-3l-10 10L4 20zM13.5 7.5l3 3",
+  imagem: "M4 5h16v14H4zM8.5 10a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM4 17l5-5 4 4 3-3 4 4",
+  video: "M4 6h11v12H4zM15 10l5-3v10l-5-3",
+  revisor: "M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4",
+  aprovacao: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3zM9 12l2.2 2.2L15.5 10",
+  midia: "M5 12a7 7 0 0114 0M8 12a4 4 0 018 0M12 12v8M12 12h.01",
+  agentes: "M12 9a3 3 0 100-6 3 3 0 000 6zM5 21v-2a4 4 0 014-4h6a4 4 0 014 4v2",
+  equipe: "M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 6.5M18 14.5a6.5 6.5 0 013.5 5.5",
+  geral: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  tarefas: "M5 4h14v16H5zM9 9l1.8 1.8L14.5 7M9 15h6",
+  aprov: "M5 12.5l4.5 4.5L19 7.5",
+  verba: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v10M9.5 9.5c0-1 1.1-1.7 2.5-1.7s2.5.7 2.5 1.7-1.1 1.6-2.5 1.9-2.5.8-2.5 1.9 1.1 1.7 2.5 1.7 2.5-.7 2.5-1.7",
+  galeria: "M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15.5 9.5h.01",
+  atividade: "M3 12h4l2.5-7 5 14L17 12h4",
+  ajustes: "M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2-1.2L14.3 3h-4l-.4 2.6a7 7 0 00-2 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 002 1.2l.4 2.6h4l.4-2.6a7 7 0 002-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z",
+  mao: "M8 12V5a1.5 1.5 0 013 0v6M11 11V3.5a1.5 1.5 0 013 0V11M14 11V5a1.5 1.5 0 013 0v8c0 4-2 7-6 7-3 0-4.5-1.5-6-4l-2-3a1.5 1.5 0 012.4-1.8L8 14",
+  alerta: "M12 4l9 16H3L12 4zM12 10v4M12 17h.01",
+  parar: "M12 21a9 9 0 100-18 9 9 0 000 18zM5.6 5.6l12.8 12.8",
+  estrela: "M12 3l2.4 5.6L20 9.5l-4.2 3.8 1.2 5.7L12 16l-5 3 1.2-5.7L4 9.5l5.6-.9L12 3z",
+  alvo: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 16a4 4 0 100-8 4 4 0 000 8zM12 12h.01",
+  play: "M7 4.5l12 7.5-12 7.5v-15z",
+  pausa: "M8 5v14M16 5v14",
+  fechar: "M6 6l12 12M18 6L6 18",
+  relogio: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2",
+  teste: "M9 3h6M10 3v6l-5 9a2 2 0 001.8 3h10.4a2 2 0 001.8-3l-5-9V3",
+  arquivo: "M6 3h8l4 4v14H6zM14 3v4h4",
+  mic: "M12 15a3 3 0 003-3V6a3 3 0 00-6 0v6a3 3 0 003 3zM6 11a6 6 0 0012 0M12 17v4",
+  etiqueta: "M3 12V4h8l10 10-8 8L3 12zM7.5 8.5h.01",
+  megafone: "M3 10v4l11 4V6L3 10zM14 8c3 .5 5 2 5 4s-2 3.5-5 4M6 14l1.5 5",
+  mapa: "M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14",
+  capelo: "M2 9l10-5 10 5-10 5L2 9zM6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5",
+  chat: "M4 5h16v11H9l-5 4V5z",
+  lista: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  seta: "M5 12h14M13 6l6 6-6 6",
+  raio: "M13 3L5 14h6l-1 7 8-11h-6l1-7z",
+  fluxo: "M5 5h5v5H5zM14 14h5v5h-5zM7.5 10v4a2 2 0 002 2H14",
+  relatorio: "M6 3h12v18H6zM9 8h6M9 12h6M9 16h3",
+};
+export function IcA({ n, s = 18, w = 1.9 }: { n: string; s?: number; w?: number }) {
+  const d = P[n] || P.estrela;
+  return <svg className="ica" width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+}
+export const ICONE_AGENTE = (id: string) => (P[id] ? id : id === "diretor" ? "diretor" : "agentes");
+export function IcAg({ id, s = 18 }: { id: string; s?: number }) { return <IcA n={ICONE_AGENTE(id)} s={s} />; }

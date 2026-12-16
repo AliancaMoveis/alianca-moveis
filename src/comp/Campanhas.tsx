@@ -1,4 +1,4 @@
-// 💰 Campanhas e verbas: o que está rodando no Meta (orçamento por dia, gasto, conversas, custo) + os testes com verba liberada
+// Campanhas e verbas: o que está rodando no Meta (orçamento por dia, gasto, conversas, custo) + os testes com verba liberada
 // pelo Lucas (piloto automático: pausa variação cara e para quando a verba acaba). Usado no Orquestrador e na Sala de operação.
 import { useEffect, useState } from "react";
 import { sb } from "../lib/supabase";
@@ -61,35 +61,35 @@ export default function Campanhas({ escuro }: { escuro?: boolean }) {
       <div><small>Verba de teste em uso</small><b>{R$(rodando.reduce((s, t) => s + Number(t.gasto), 0))} / {R$(rodando.reduce((s, t) => s + Number(t.verba_total), 0))}</b></div>
     </div>
 
-    {testes.length > 0 && <div className="cp-sec"><h4>🧪 Testes com verba liberada</h4>
+    {testes.length > 0 && <div className="cp-sec"><h4>Testes com verba liberada</h4>
       {testes.map(t => { const pct = Math.min(100, (Number(t.gasto) / Number(t.verba_total)) * 100); const ads: any[] = t.anuncios || [];
         return <div key={t.id} className={"cp-teste " + t.status}>
-          <div className="cp-th"><b>{t.nome}</b><span className={"cp-tst " + t.status}>{t.status === "rodando" ? "● rodando" : t.status}</span>
-            {t.status === "rodando" && <button className="btn ghost" onClick={() => pausar(t)}>⏸ Pausar teste</button>}</div>
+          <div className="cp-th"><b>{t.nome}</b><span className={"cp-tst " + t.status}>{t.status === "rodando" ? "rodando" : t.status}</span>
+            {t.status === "rodando" && <button className="btn ghost" onClick={() => pausar(t)}>Pausar teste</button>}</div>
           <div className="cp-barra"><i style={{ width: pct + "%" }} /><span>{R$(Number(t.gasto))} de {R$(Number(t.verba_total))} · {Math.round(Number(t.conversas))} conversa(s){Number(t.conversas) ? " · " + R$(Number(t.gasto) / Number(t.conversas)) + "/conversa" : ""}{t.teto_custo_conversa ? " · teto " + R$(Number(t.teto_custo_conversa)) : ""}</span></div>
           {ads.length > 0 && <div className="cp-ads">{ads.map((a: any) => { const parte = Number(t.gasto) ? (a.gasto / Number(t.gasto)) * 100 : 0;
-            return <div key={a.id} className={"cp-ad " + (a.status === "ACTIVE" ? "on" : "off")}><span>{a.status === "ACTIVE" ? "▶" : "⏸"} {a.nome}</span><i style={{ width: Math.max(2, parte) + "%" }} /><small>{R$(a.gasto)} · {a.conversas} conv.{a.custo ? " · " + R$(a.custo) : ""}</small></div>; })}</div>}
+            return <div key={a.id} className={"cp-ad " + (a.status === "ACTIVE" ? "on" : "off")}><span>{a.status === "ACTIVE" ? "Ativo" : "Pausado"} · {a.nome}</span><i style={{ width: Math.max(2, parte) + "%" }} /><small>{R$(a.gasto)} · {a.conversas} conv.{a.custo ? " · " + R$(a.custo) : ""}</small></div>; })}</div>}
           {(t.log || []).length > 0 && <details><summary>Histórico do piloto ({t.log.length})</summary>{t.log.slice().reverse().map((l: any, i: number) => <div key={i} className="cp-log"><small>{new Date(l.em).toLocaleString("pt-BR")}</small> {l.txt}</div>)}</details>}
         </div>; })}
     </div>}
 
-    <div className="cp-sec"><h4>📊 Campanhas do Meta (conta da Aliança)</h4>
+    <div className="cp-sec"><h4>Campanhas do Meta (conta da Aliança)</h4>
       {erro && <div className="oq-obs">{erro}</div>}
       {!cs && !erro && <div className="dn-vazio">Lendo as campanhas no Meta…</div>}
       {cs && <div className="cp-tab"><div className="cp-row cab"><span>Campanha</span><span>Situação</span><span>Orç./dia</span><span>Gasto 7d</span><span>Conv. 7d</span><span>R$/conv.</span><span>Gasto mês</span><span>Ações</span></div>
         {cs.map(c => { const tst = testes.find(t => t.campanha_id === c.id && t.status === "rodando"); const maxG = Math.max(1, ...cs.map(x => x.gasto_7d));
           return <div key={c.id} className={"cp-row" + (c.status === "ACTIVE" ? " on" : "")}>
             <span className="cp-nm"><b>{c.nome}</b><i className="cp-mini" style={{ width: (c.gasto_7d / maxG) * 100 + "%" }} /></span>
-            <span>{ST[c.status] || c.status}{tst ? " · 🧪" : ""}</span><span>{c.orcamento_dia ? R$(c.orcamento_dia) : "—"}</span><span>{R$(c.gasto_7d)}</span><span>{Math.round(c.conversas_7d)}</span>
+            <span>{ST[c.status] || c.status}{tst ? " · " : ""}</span><span>{c.orcamento_dia ? R$(c.orcamento_dia) : "—"}</span><span>{R$(c.gasto_7d)}</span><span>{Math.round(c.conversas_7d)}</span>
             <span className={c.custo_conversa_7d && c.custo_conversa_7d > 30 ? "ruim" : ""}>{R$(c.custo_conversa_7d)}</span><span>{R$(c.gasto_mes)}</span>
-            <span className="cp-bt">{c.status === "ACTIVE" ? <button className="btn ghost" title="Pausar no Meta" onClick={() => mudarStatus(c, "PAUSED")}>⏸</button> : <button className="btn ghost" title="Ligar no Meta" onClick={() => mudarStatus(c, "ACTIVE")}>▶</button>}
-              {c.cbo && <button className="btn ghost" title="Mudar orçamento por dia" onClick={() => mudarOrc(c)}>💰</button>}
-              {!tst && c.status !== "ACTIVE" && <button className="btn ghost" title="Ligar com verba de teste e piloto automático" onClick={() => setAbrir(c)}>🧪</button>}</span>
+            <span className="cp-bt">{c.status === "ACTIVE" ? <button className="btn ghost" title="Pausar no Meta" onClick={() => mudarStatus(c, "PAUSED")}>Pausar</button> : <button className="btn ghost" title="Ligar no Meta" onClick={() => mudarStatus(c, "ACTIVE")}>Ligar</button>}
+              {c.cbo && <button className="btn ghost" title="Mudar orçamento por dia" onClick={() => mudarOrc(c)}>Verba</button>}
+              {!tst && c.status !== "ACTIVE" && <button className="btn ghost" title="Ligar com verba de teste e piloto automático" onClick={() => setAbrir(c)}>Testar</button>}</span>
           </div>; })}</div>}
     </div>
 
     {abrir && <div className="oq-modal" onClick={e => { if (e.target === e.currentTarget && !env) setAbrir(null); }}><div className="oq-mc">
-      <div className="oq-mh"><b>🧪 Verba de teste — {abrir.nome}</b><button onClick={() => setAbrir(null)}>✕</button></div>
+      <div className="oq-mh"><b>Verba de teste — {abrir.nome}</b><button onClick={() => setAbrir(null)}>Fechar</button></div>
       <p className="oq-mnota">Só para campanha já criada e revisada (ex.: as que o 360 publicou pausadas). O sistema liga tudo, grava o limite de gasto no próprio Meta e, a cada 10 minutos, pausa a variação que passar do teto por conversa (depois de gastar o mínimo), sempre mantendo uma rodando. Quando a verba acaba, pausa a campanha.</p>
       <div className="oq-m2"><label>Verba do teste (R$)<input inputMode="decimal" value={verba} onChange={e => setVerba(e.target.value)} /></label><label>Teto por conversa (R$)<input inputMode="decimal" value={teto} onChange={e => setTeto(e.target.value)} /></label></div>
       <label>Gasto mínimo antes de julgar uma variação (R$)<input inputMode="decimal" value={min} onChange={e => setMin(e.target.value)} /></label>

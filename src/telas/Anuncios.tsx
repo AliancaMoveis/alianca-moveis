@@ -1,4 +1,4 @@
-// 📣 Anúncios: investimento e resultado das campanhas (Meta e Google, via Reportei) cruzados com o 360.
+// Anúncios: investimento e resultado das campanhas (Meta e Google, via Reportei) cruzados com o 360.
 // Os números vêm da tabela anuncios_dia, que uma tarefa agendada atualiza a partir do Reportei.
 // Só Gestão e proprietário leem (RLS _ve_anuncios).
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -11,7 +11,7 @@ import { fmtDate, fmtMoeda, hojeISO, isoLocal, pagamentosVenda, vendaContaVolume
 
 // períodos: hoje, 7 dias, semana atual (segunda até hoje), 15 dias, 30 dias, mês atual, mês anterior e personalizado
 export type Per = "hoje" | "7" | "semana" | "15" | "30" | "mes" | "ant" | "pers";
-export const PERIODOS: [Per, string][] = [["hoje", "Hoje"], ["7", "7 dias"], ["semana", "Semana atual"], ["15", "15 dias"], ["30", "30 dias"], ["mes", "Mês atual"], ["ant", "Mês anterior"], ["pers", "📅 Personalizado"]];
+export const PERIODOS: [Per, string][] = [["hoje", "Hoje"], ["7", "7 dias"], ["semana", "Semana atual"], ["15", "15 dias"], ["30", "30 dias"], ["mes", "Mês atual"], ["ant", "Mês anterior"], ["pers", "Personalizado"]];
 export function periodoDe(per: Per, pDe: string, pAte: string) {
   const hj = new Date(); const hoje = isoLocal(hj); const menos = (n: number) => isoLocal(new Date(hj.getFullYear(), hj.getMonth(), hj.getDate() - n));
   if (per === "hoje") return { de: hoje, ate: hoje };
@@ -125,7 +125,7 @@ export default function Anuncios({ de: de0, ate: ate0, movel, resumo }: { de?: s
   const custoRes = (c: any) => { const r = c.plataforma === "meta" ? c.conversas : c.conversoes; return r ? din(c.gasto / r) : "—"; };
 
   const faltaReportei = !!dados.sync?.ate && ate > dados.sync.ate;
-  const avisoReportei = faltaReportei ? <div className="pb-per" style={{ margin: "8px 0", padding: "8px 12px", borderRadius: 8, background: "rgba(255,180,0,.12)", color: "#e0a800" }}>⏳ O Reportei só entregou os dados <b>até {fmtDate(dados.sync.ate)}</b>. {de > dados.sync.ate ? "Neste período o investimento, as impressões e os cliques ainda não chegaram e aparecem zerados" : "Os últimos dias do período ainda não chegaram do Reportei"} — eles entram quando o Reportei atualizar. Cadastros, agendamentos e compras do 360 são em tempo real. Para ver o investimento, use <b>7 dias</b>, <b>Semana atual</b> ou <b>Mês atual</b>.</div> : null;
+  const avisoReportei = faltaReportei ? <div className="pb-per" style={{ margin: "8px 0", padding: "8px 12px", borderRadius: 8, background: "rgba(255,180,0,.12)", color: "#e0a800" }}>O Reportei só entregou os dados <b>até {fmtDate(dados.sync.ate)}</b>. {de > dados.sync.ate ? "Neste período o investimento, as impressões e os cliques ainda não chegaram e aparecem zerados" : "Os últimos dias do período ainda não chegaram do Reportei"} — eles entram quando o Reportei atualizar. Cadastros, agendamentos e compras do 360 são em tempo real. Para ver o investimento, use <b>7 dias</b>, <b>Semana atual</b> ou <b>Mês atual</b>.</div> : null;
   return <div className={"an" + (movel ? " an-movel" : "")}>
     {!de0 && <div className="an-per">{PERIODOS.map(([k, l]) => <button key={k} className={"chip" + (per === k ? " on" : "")} onClick={() => setPer(k)}>{l}</button>)}
       {per === "pers" && <span className="an-pers"><input type="date" value={pDe} max={pAte} onChange={e => setPDe(e.target.value || pDe)} /> até <input type="date" value={pAte} min={pDe} max={hoje} onChange={e => setPAte(e.target.value || pAte)} /></span>}</div>}
@@ -141,7 +141,7 @@ export default function Anuncios({ de: de0, ate: ate0, movel, resumo }: { de?: s
     </div>
 
     <h3 className="an-h">No 360: o que os anúncios viraram <small>(todo cliente cadastrado pelo marketing vem de anúncio · Meta e Google juntos)</small></h3>
-    {cortado && <div className="an-aviso">📌 Os cadastros pelo 360 começaram em <b>15/10</b>. Este bloco conta de {ate < INICIO_360 ? "15/10 (sem dados no período escolhido)" : <><b>{fmtDate(cl(de))}</b> a <b>{fmtDate(ate)}</b></>} — o investimento usado no custo por cliente é o desse mesmo intervalo.</div>}
+    {cortado && <div className="an-aviso">Os cadastros pelo 360 começaram em <b>15/10</b>. Este bloco conta de {ate < INICIO_360 ? "15/10 (sem dados no período escolhido)" : <><b>{fmtDate(cl(de))}</b> a <b>{fmtDate(ate)}</b></>} — o investimento usado no custo por cliente é o desse mesmo intervalo.</div>}
     <div className="pb-bigs">
       <Grande v={n0(F1.cad)} l={`Clientes cadastrados · ${din(div(gastoTotal1, F1.cad))} por cliente`} a={F1.cad} b={F0.cad} fmt={n0} />
       <Grande v={n0(F1.loja)} l={`Agendados na loja · ${din(div(gastoTotal1, F1.loja))} por agendamento`} a={F1.loja} b={F0.loja} fmt={n0} />
@@ -191,7 +191,7 @@ export default function Anuncios({ de: de0, ate: ate0, movel, resumo }: { de?: s
   </div>;
 }
 
-// ---------- 📅 melhor dia da semana: o que se avalia é GERAR CONVERSA (contatos e custo por contato, do Reportei) ----------
+// ---------- melhor dia da semana: o que se avalia é GERAR CONVERSA (contatos e custo por contato, do Reportei) ----------
 // cadastros e agendamentos do 360 entram como apoio (pelo dia em que o lead chegou); valor de venda não entra
 const DIAS_SEM = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 const diaLocal = (v: any) => { const d = new Date(String(v).length <= 10 ? v + "T12:00" : v); return isNaN(+d) ? null : d; };
@@ -211,8 +211,8 @@ function DiaSemana({ linhas, mk, de, ate, de360 }: { linhas: Linha[]; mk: any[];
   const volume = comCont.length ? comCont.reduce((a, b) => (porDia(b) > porDia(a) ? b : a)) : -1;
   const mxD = Math.max(1, ...ordem.map(porDia)); const cs = comCont.map(i => cpc(i) as number); const mxC = Math.max(1, ...cs);
   return <div className="panel">
-    <h3>📅 Melhor dia da semana <small>(de {fmtDate(de)} a {fmtDate(ate)} · contatos gerados pelos anúncios e custo por contato)</small></h3>
-    {barato >= 0 && <div className="an-aviso" style={{ marginBottom: 8 }}>🏆 Contato mais barato: <b>{DIAS_SEM[barato]}</b> ({din(cpc(barato))}) · mais contatos por dia: <b>{DIAS_SEM[volume]}</b> ({n0(porDia(volume))}/dia){caro >= 0 && caro !== barato ? <> · contato mais caro: <b>{DIAS_SEM[caro]}</b> ({din(cpc(caro))})</> : null}</div>}
+    <h3>Melhor dia da semana <small>(de {fmtDate(de)} a {fmtDate(ate)} · contatos gerados pelos anúncios e custo por contato)</small></h3>
+    {barato >= 0 && <div className="an-aviso" style={{ marginBottom: 8 }}>Contato mais barato: <b>{DIAS_SEM[barato]}</b> ({din(cpc(barato))}) · mais contatos por dia: <b>{DIAS_SEM[volume]}</b> ({n0(porDia(volume))}/dia){caro >= 0 && caro !== barato ? <> · contato mais caro: <b>{DIAS_SEM[caro]}</b> ({din(cpc(caro))})</> : null}</div>}
     <div className="an-semgraf">{ordem.map(i => { const x = L[i]; const c = cpc(i);
       return <div key={i} className={"an-semcol" + (i === barato ? " top" : "")} title={DIAS_SEM[i] + ": " + n0(porDia(i)) + " contatos por dia · " + din(c) + " por contato"}>
         <div className="an-sembar"><i className="c" style={{ height: (porDia(i) / mxD * 100) + "%" }} /><i className="k" style={{ height: ((c || 0) / mxC * 100) + "%" }} /></div>
@@ -227,7 +227,7 @@ function DiaSemana({ linhas, mk, de, ate, de360 }: { linhas: Linha[]; mk: any[];
   </div>;
 }
 
-// ---------- 📍 de onde vêm os clientes: cidade e bairro (pela base de clientes: nº da venda ou telefone) ----------
+// ---------- de onde vêm os clientes: cidade e bairro (pela base de clientes: nº da venda ou telefone) ----------
 function OrigemClientes({ mk, de, ate, contatos, deAn }: { mk: any[]; de: string; ate: string; contatos: number; deAn: string }) {
   const [quem, setQuem] = useState<"vend" | "cad">("cad"); const [nivel, setNivel] = useState<"cidade" | "bairro">("cidade"); const [cidSel, setCidSel] = useState("CURITIBA"); const [todas, setTodas] = useState(false);
   const lista = useMemo(() => de > ate ? [] : mk.filter((c: any) => { const d = diaLocal(c.criadoEm); if (!d) return false; const iso = isoLocal(d); return iso >= de && iso <= ate && (quem === "cad" || vendaContaVolume(c.venda)); }), [mk, de, ate, quem]);
@@ -255,7 +255,7 @@ function OrigemClientes({ mk, de, ate, contatos, deAn }: { mk: any[]; de: string
   const achados = lista.length - sem; const base = nivel === "bairro" ? (porCid[cid] || 0) : achados;
   const lim = todas ? rank.length : nivel === "cidade" ? 15 : 30; const resto = rank.slice(lim).reduce((t, [, g]) => ({ n: t.n + g.n, fat: t.fat + g.fat }), { n: 0, fat: 0 });
   return <div className="panel">
-    <h3>📍 De onde vêm os leads <small>(clientes do marketing que chegaram de {fmtDate(de)} a {fmtDate(ate)} · cidade e bairro pelo endereço do cadastro ou pela base de clientes)</small></h3>
+    <h3>De onde vêm os leads <small>(clientes do marketing que chegaram de {fmtDate(de)} a {fmtDate(ate)} · cidade e bairro pelo endereço do cadastro ou pela base de clientes)</small></h3>
     <div className="an-funil-o">
       <div><b>{n0(contatos)}</b><span>contatos dos anúncios<br /><small>{fmtDate(deAn)} a {fmtDate(ate)} · Reportei</small></span></div><i>→</i>
       <div><b>{n0(mk.filter((c: any) => { const d = diaLocal(c.criadoEm); const iso = d ? isoLocal(d) : ""; return iso >= de && iso <= ate; }).length)}</b><span>cadastrados no 360<br /><small>{fmtDate(de)} a {fmtDate(ate)}{deAn < de ? " · o 360 começou em 15/10" : ""}</small></span></div><i>→</i>
@@ -279,7 +279,7 @@ function OrigemClientes({ mk, de, ate, contatos, deAn }: { mk: any[]; de: string
   </div>;
 }
 
-// ---------- ⏰ melhor horário: quando os leads chegam (hora do cadastro no 360) e quantos viram venda ----------
+// ---------- melhor horário: quando os leads chegam (hora do cadastro no 360) e quantos viram venda ----------
 function Horario({ mk, de, ate }: { mk: any[]; de: string; ate: string }) {
   if (de > ate) return null;
   const H = Array.from({ length: 24 }, () => ({ cad: 0, vend: 0 }));
@@ -291,8 +291,8 @@ function Horario({ mk, de, ate }: { mk: any[]; de: string; ate: string }) {
   const pico = faixa.reduce((a, b) => (b.cad > a.cad ? b : a));
   const melhorConv = relevantes.length ? relevantes.reduce((a, b) => (b.vend / b.cad > a.vend / a.cad ? b : a)) : null;
   return <div className="panel">
-    <h3>⏰ Melhor horário <small>(hora em que o cliente foi cadastrado no 360 — o horário do contato · o Reportei só traz o investimento por dia)</small></h3>
-    <div className="an-aviso" style={{ marginBottom: 8 }}>📈 Pico de leads: <b>{pico.h}h–{pico.h + 1}h</b> ({n0(pico.cad)} cadastros){melhorConv ? <> · melhor conversão em venda: <b>{melhorConv.h}h–{melhorConv.h + 1}h</b> ({pctTxt(melhorConv.vend / melhorConv.cad)})</> : null}</div>
+    <h3>Melhor horário <small>(hora em que o cliente foi cadastrado no 360 — o horário do contato · o Reportei só traz o investimento por dia)</small></h3>
+    <div className="an-aviso" style={{ marginBottom: 8 }}>Pico de leads: <b>{pico.h}h–{pico.h + 1}h</b> ({n0(pico.cad)} cadastros){melhorConv ? <> · melhor conversão em venda: <b>{melhorConv.h}h–{melhorConv.h + 1}h</b> ({pctTxt(melhorConv.vend / melhorConv.cad)})</> : null}</div>
     <div className="an-horas">{faixa.map(x => <div key={x.h} className={"an-hora" + (melhorConv && x.h === melhorConv.h ? " top" : "")} title={x.h + "h: " + n0(x.cad) + " cadastros · " + n0(x.vend) + " vendas (" + (pctTxt(div(x.vend, x.cad))) + ")"}>
       <div className="an-hbar"><i className="c" style={{ height: (x.cad / mx * 100) + "%" }} /><i className="v" style={{ height: (x.vend / mx * 100) + "%" }} /></div>
       <span>{x.h}h</span><small>{x.cad ? pctTxt(x.vend / x.cad) : ""}</small></div>)}</div>
@@ -300,7 +300,7 @@ function Horario({ mk, de, ate }: { mk: any[]; de: string; ate: string }) {
   </div>;
 }
 
-// ---------- 🗺️ mapa das cidades (Curitiba e região): bolha do tamanho do nº de clientes ----------
+// ---------- mapa das cidades (Curitiba e região): bolha do tamanho do nº de clientes ----------
 const COORD: Record<string, [number, number]> = {
   "CURITIBA": [-25.43, -49.27], "SAO JOSE DOS PINHAIS": [-25.53, -49.21], "COLOMBO": [-25.29, -49.22], "FAZENDA RIO GRANDE": [-25.66, -49.31], "ARAUCARIA": [-25.59, -49.40],
   "ALMIRANTE TAMANDARE": [-25.32, -49.31], "PINHAIS": [-25.44, -49.19], "CAMPO LARGO": [-25.46, -49.53], "PIRAQUARA": [-25.44, -49.06], "CAMPINA GRANDE DO SUL": [-25.30, -49.05],

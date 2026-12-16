@@ -271,12 +271,12 @@ export default function Shell() {
             {atual === "ce_agenda" && <AgendaConsultores />}
             {(atual === "presenca" || atual === "presenca_porta") && R.temPresenca() && <Presenca key={atual} novoPorta={atual === "presenca_porta"} />}
             {atual === "qualidade" && R.veQualidade() && <Qualidade />}
-            {atual === "anuncios" && R.veAnuncios() && <section className="view active"><div className="view-head"><div><h2>📣 Anúncios</h2><p>Investimento e resultado das campanhas do Meta (Instagram/Facebook) e do Google, e o que viraram no 360. Dados do Reportei.</p></div></div><Anuncios /></section>}
-            {atual === "galeria_anuncios" && R.veAnuncios() && <section className="view active"><div className="view-head"><div><h2>🗂️ Galeria</h2><p>Logos, arquivos (fotos reais), peças geradas pela IA e as vozes autorizadas. Daqui saem as peças dos anúncios.</p></div></div><Galeria /></section>}
-            {atual === "treino_anuncios" && R.veAnuncios() && <section className="view active"><div className="view-head"><div><h2>🎓 Treinamento</h2><p>Como funciona cada agente, cada etapa e cada ação da operação de anúncios — e os ajustes de cada agente.</p></div></div><TreinamentoAnuncios /></section>}
-            {atual === "orquestrador_visual" && R.veAnuncios() && <section className="view active"><OrquestradorVisual /></section>}
-            {atual === "orquestrador" && R.veAnuncios() && <section className="view active"><PainelOrquestrador /></section>}
-            {atual === "orquestrador_lista" && R.veAnuncios() && <section className="view active"><div className="view-head"><div><h2>📋 Lista do Orquestrador</h2><p>A equipe de agentes de IA dos anúncios. Você dá a direção, o Diretor distribui o trabalho, e as peças chegam aqui revisadas para você aprovar. Nada vai para o Meta/Google sem a sua aprovação.</p></div></div><Orquestrador /></section>}
+            {atual === "anuncios" && R.veAnuncios() && <section className="view active anx"><div className="view-head"><div><h2>Anúncios</h2><p>Investimento e resultado das campanhas do Meta (Instagram/Facebook) e do Google, e o que viraram no 360. Dados do Reportei.</p></div></div><Anuncios /></section>}
+            {atual === "galeria_anuncios" && R.veAnuncios() && <section className="view active anx"><div className="view-head"><div><h2>Galeria</h2><p>Logos, arquivos (fotos reais), peças geradas pela IA e as vozes autorizadas. Daqui saem as peças dos anúncios.</p></div></div><Galeria /></section>}
+            {atual === "treino_anuncios" && R.veAnuncios() && <section className="view active anx"><div className="view-head"><div><h2>Treinamento</h2><p>Como funciona cada agente, cada etapa e cada ação da operação de anúncios — e os ajustes de cada agente.</p></div></div><TreinamentoAnuncios /></section>}
+            {atual === "orquestrador_visual" && R.veAnuncios() && <section className="view active anx"><OrquestradorVisual /></section>}
+            {atual === "orquestrador" && R.veAnuncios() && <section className="view active anx"><PainelOrquestrador /></section>}
+            {atual === "orquestrador_lista" && R.veAnuncios() && <section className="view active anx"><div className="view-head"><div><h2>Lista do Orquestrador</h2><p>A equipe de agentes de IA dos anúncios. Você dá a direção, o Diretor distribui o trabalho, e as peças chegam aqui revisadas para você aprovar. Nada vai para o Meta/Google sem a sua aprovação.</p></div></div><Orquestrador /></section>}
             {atual === "ce_realizadas" && <VisitasRealizadas />}
             {atual === "ce_vendas" && (R.ehGestao() || R.mySetores().includes("marketing_supervisao")) && <VendasConsultores />}
             {atual === "montagem_pag" && <MontagemPagamento />}

@@ -1,4 +1,4 @@
-// 🎓 Treinamento dos Anúncios: o manual da operação + os ajustes atuais de cada agente (editáveis).
+// Treinamento dos Anúncios: o manual da operação + os ajustes atuais de cada agente (editáveis).
 import { useEffect, useState } from "react";
 import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
@@ -22,14 +22,14 @@ export default function TreinamentoAnuncios() {
       <h3>{s.icone} {s.titulo}</h3>
       <div className="tr-txt">{s.texto}</div>
       {agDaSecao && <div className="tr-aj">
-        <h4>🛠️ Ajustes atuais deste agente</h4>
+        <h4>Ajustes atuais deste agente</h4>
         {agDaSecao.instrucoes ? <pre>{agDaSecao.instrucoes}</pre> : <p className="dn-vazio">Nenhum ajuste ainda.</p>}
         <textarea rows={2} placeholder={`Novo ajuste para ${agDaSecao.nome} (ex.: sempre usar o logo no canto inferior direito)`} value={novo[agDaSecao.id] || ""} onChange={e => setNovo({ ...novo, [agDaSecao.id]: e.target.value })} />
         <div className="oq-acoes"><button className="btn primary" disabled={!(novo[agDaSecao.id] || "").trim()} onClick={() => ajustar(agDaSecao.id, "acrescentar", novo[agDaSecao.id])}>Gravar ajuste</button>
           {agDaSecao.instrucoes && <button className="btn ghost" onClick={() => { if (confirm("Apagar todos os ajustes deste agente?")) ajustar(agDaSecao.id, "substituir", ""); }}>Limpar ajustes</button>}</div>
       </div>}
       {sec === "ajustes" && <div className="tr-aj"><h4>Ajustes de todos os agentes</h4>{ags.map(a => <div key={a.id} className="tr-ajl"><b>{a.emoji} {a.nome}</b>{a.instrucoes ? <pre>{a.instrucoes}</pre> : <small> — sem ajustes</small>}</div>)}</div>}
-      <p className="tr-dica">💬 Dúvida sobre a operação? Pergunte ao Assistente (botão no canto): ele conhece este manual, vê a situação da equipe e pode gravar ajustes nos agentes com a sua confirmação.</p>
+      <p className="tr-dica">Dúvida sobre a operação? Pergunte ao Assistente (botão no canto): ele conhece este manual, vê a situação da equipe e pode gravar ajustes nos agentes com a sua confirmação.</p>
     </article>
   </div>;
 }

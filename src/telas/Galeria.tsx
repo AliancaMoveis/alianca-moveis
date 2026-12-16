@@ -1,5 +1,6 @@
-// 🗂️ GALERIA dos anúncios: Logos · Arquivos (fotos reais, materiais) · Gerados (IA) · Pessoas e vozes.
+// GALERIA dos anúncios: Logos · Arquivos (fotos reais, materiais) · Gerados (IA) · Pessoas e vozes.
 // Tudo no bucket privado "anuncios" (só quem vê anúncios). Gerar imagem/vídeo/narração pelo Runway (/api/midia).
+import { IcA } from "../comp/IcA";
 import { useEffect, useRef, useState } from "react";
 import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
@@ -36,7 +37,7 @@ export function Midia({ a, url, grande }: { a: Arq; url?: string; grande?: boole
   if (a.tipo === "imagem") return <img src={url} alt={a.nome} loading="lazy" />;
   if (a.tipo === "video") return <video src={url} controls={!!grande} muted loop playsInline autoPlay={!grande} />;
   if (a.tipo === "audio") return <audio src={url} controls />;
-  return <a href={url} target="_blank" rel="noreferrer" className="gl-doc">📄 {a.nome}</a>;
+  return <a href={url} target="_blank" rel="noreferrer" className="gl-doc">{a.nome}</a>;
 }
 
 export function CartaoArquivo({ a, url, aoMudar, compacto }: { a: Arq; url?: string; aoMudar: () => void; compacto?: boolean }) {
@@ -47,11 +48,11 @@ export function CartaoArquivo({ a, url, aoMudar, compacto }: { a: Arq; url?: str
   return <>
     <button className={"gl-card " + a.status + (compacto ? " cp" : "")} onClick={() => setVer(true)}>
       <div className="gl-mid"><Midia a={a} url={url} /></div>
-      <div className="gl-inf"><b>{a.nome}</b><small>{a.origem === "ia" ? "🤖 " + (a.modelo || "IA") : "⬆ " + (a.criado_por_nome || "")} · {quando(a.criado_em)}</small>
-        <span className={"gl-st " + a.status}>{a.status === "aprovado" ? "✔ aprovado" : a.status === "reprovado" ? "✕ reprovado" : a.status === "gerando" ? "◌ gerando" : a.status === "erro" ? "erro" : "para revisar"}</span></div>
+      <div className="gl-inf"><b>{a.nome}</b><small>{a.origem === "ia" ? "" + (a.modelo || "IA") : "⬆ " + (a.criado_por_nome || "")} · {quando(a.criado_em)}</small>
+        <span className={"gl-st " + a.status}>{a.status === "aprovado" ? "Aprovado" : a.status === "reprovado" ? "Reprovado" : a.status === "gerando" ? "Gerando" : a.status === "erro" ? "erro" : "para revisar"}</span></div>
     </button>
     {ver && <div className="oq-modal" onClick={e => { if (e.target === e.currentTarget) setVer(false); }}><div className="oq-mc gl-ver">
-      <div className="oq-mh"><b>#{a.id} · {a.nome}</b><button onClick={() => setVer(false)}>✕</button></div>
+      <div className="oq-mh"><b>#{a.id} · {a.nome}</b><button onClick={() => setVer(false)}>Fechar</button></div>
       <div className="gl-grande"><Midia a={a} url={url} grande /></div>
       {a.prompt && <details><summary>Como foi criado</summary><pre className="gl-pre">{a.prompt}</pre></details>}
       {a.tarefa_id && <small>Da tarefa #{a.tarefa_id}{a.agente_id ? " · agente " + a.agente_id : ""}</small>}
@@ -60,8 +61,8 @@ export function CartaoArquivo({ a, url, aoMudar, compacto }: { a: Arq; url?: str
         {url && <a className="btn ghost" href={url} target="_blank" rel="noreferrer" download>⬇ Baixar</a>}
         {a.status !== "gerando" && a.status !== "erro" && <>
           <input placeholder="Observação (o que mudar)" value={obs} onChange={e => setObs(e.target.value)} />
-          <button className="btn primary" onClick={() => decidir("aprovado")}>✔ Aprovar</button>
-          <button className="btn ghost" onClick={() => decidir("reprovado")}>✕ Reprovar</button>
+          <button className="btn primary" onClick={() => decidir("aprovado")}>Aprovar</button>
+          <button className="btn ghost" onClick={() => decidir("reprovado")}>Reprovar</button>
         </>}
         <button className="btn danger" onClick={apagar}>Apagar</button>
       </div>
@@ -104,13 +105,13 @@ export default function Galeria() {
   return <div className="gl">
     <Renderizador aoTerminar={carregar} />
     <div className="gl-top">
-      <div className="an-per">{([["gerados", "✨ Gerados"], ["arquivos", "📁 Arquivos"], ["logos", "🏷️ Logos"], ["pessoas", "🎙️ Pessoas e vozes"]] as const).map(([k, l]) => <button key={k} className={"chip" + (aba === k ? " on" : "")} onClick={() => setAba(k)}>{l} {k !== "pessoas" ? <small>({n(k)})</small> : <small>({pessoas.length})</small>}</button>)}</div>
+      <div className="an-per">{([["gerados", "Gerados"], ["arquivos", "Arquivos"], ["logos", "Logos"], ["pessoas", "Pessoas e vozes"]] as const).map(([k, l]) => <button key={k} className={"chip" + (aba === k ? " on" : "")} onClick={() => setAba(k)}>{l} {k !== "pessoas" ? <small>({n(k)})</small> : <small>({pessoas.length})</small>}</button>)}</div>
       {aba !== "pessoas" && <div className="oq-botoes">
         <button className="btn" disabled={subindo} onClick={() => inp.current?.click()}>{subindo ? "Enviando…" : "⬆ Enviar arquivos"}</button>
         <input ref={inp} type="file" multiple hidden accept={aba === "logos" ? "image/*" : "image/*,video/*,audio/*,application/pdf"} onChange={e => { subir(e.target.files); e.target.value = ""; }} />
-        <button className="btn primary" onClick={() => setGerar("imagem")}>✨ Criar arte (Claude)</button>
-        {runway && <button className="btn" onClick={() => setGerar("video")}>🎬 Gerar vídeo</button>}
-        {runway && <button className="btn" onClick={() => setGerar("narracao")}>🎙️ Gerar narração</button>}
+        <button className="btn primary" onClick={() => setGerar("imagem")}>Criar arte (Claude)</button>
+        {runway && <button className="btn" onClick={() => setGerar("video")}>Gerar vídeo</button>}
+        {runway && <button className="btn" onClick={() => setGerar("narracao")}>Gerar narração</button>}
       </div>}
     </div>
     {aba === "logos" && <p className="gl-dica">Suba o logo da Aliança (PNG com fundo transparente, de preferência). O Designer usa o logo mais recente como referência quando a peça pede marca.</p>}
@@ -154,7 +155,7 @@ function Gerar({ tipo, arqs, pessoas, urls, fechar, aoFim }: { tipo: "imagem" | 
     setEnv(false);
   }
   return <div className="oq-modal" onClick={e => { if (e.target === e.currentTarget && !env) fechar(); }}><div className="oq-mc">
-    <div className="oq-mh"><b>{tipo === "imagem" ? "✨ Criar arte com o Claude" : tipo === "video" ? "🎬 Gerar vídeo a partir de uma imagem" : "🎙️ Gerar narração"}</b><button onClick={fechar}>✕</button></div>
+    <div className="oq-mh"><b>{tipo === "imagem" ? "Criar arte com o Claude" : tipo === "video" ? "Gerar vídeo a partir de uma imagem" : "Gerar narração"}</b><button onClick={fechar}>Fechar</button></div>
     {tipo === "video" && <><small>Escolha a imagem que vai ganhar movimento:</small>
       <div className="gl-esc">{imagens.slice(0, 30).map(a => <button key={a.id} className={"gl-mini" + (img === a.id ? " on" : "")} onClick={() => setImg(a.id)}>{a.path && urls[a.path] ? <img src={urls[a.path]} alt="" /> : "#" + a.id}</button>)}</div></>}
     {tipo === "imagem" && <p className="oq-mnota">O Claude monta a arte com a foto real do produto, o título, a chamada e o logo — como um designer faria no Canva. Ele não inventa foto: anexe ou escolha a foto do produto.</p>}
@@ -164,7 +165,7 @@ function Gerar({ tipo, arqs, pessoas, urls, fechar, aoFim }: { tipo: "imagem" | 
     {tipo === "video" && <label>Duração (s)<input type="number" min={2} max={10} value={dur} onChange={e => setDur(+e.target.value)} /></label>}
     {tipo === "imagem" && <>
       <label className="gl-chk"><input type="checkbox" checked={logo} onChange={e => setLogo(e.target.checked)} /> Colocar o logo da Aliança (o mais recente da pasta Logos)</label>
-      <div className="gl-anexo"><label className="btn">{anexando ? "Enviando…" : "📎 Anexar foto"}<input type="file" accept="image/*" multiple hidden onChange={e => { anexar(e.target.files); e.target.value = ""; }} /></label><small>A foto anexada vai para a pasta Arquivos e já entra nesta arte.</small></div>
+      <div className="gl-anexo"><label className="btn">{anexando ? "Enviando…" : "Anexar foto"}<input type="file" accept="image/*" multiple hidden onChange={e => { anexar(e.target.files); e.target.value = ""; }} /></label><small>A foto anexada vai para a pasta Arquivos e já entra nesta arte.</small></div>
       <small>Fotos para usar na arte (até 4):</small>
       <div className="gl-esc">{anexos.map(a => <button key={"n" + a.id} className={"gl-mini" + (refs.includes(a.id) ? " on" : "")} onClick={() => setRefs(refs.includes(a.id) ? refs.filter(x => x !== a.id) : [...refs, a.id].slice(-4))}><img src={a.url} alt="" /></button>)}
         {imagens.filter(a => a.pasta === "arquivos" && !anexos.some(n => n.id === a.id)).slice(0, 30).map(a => <button key={a.id} className={"gl-mini" + (refs.includes(a.id) ? " on" : "")} onClick={() => setRefs(refs.includes(a.id) ? refs.filter(x => x !== a.id) : [...refs, a.id].slice(-4))}>{a.path && urls[a.path] ? <img src={urls[a.path]} alt="" /> : "#" + a.id}</button>)}
@@ -182,11 +183,11 @@ function Pessoas({ pessoas, urls, aoMudar, runway }: { pessoas: Pessoa[]; urls: 
   return <div className="gl-pes">
     <div className="gl-nova"><input placeholder="Nome (ex.: Washington)" value={nova} onChange={e => setNova(e.target.value)} /><input placeholder="Cargo (ex.: proprietário)" value={cargo} onChange={e => setCargo(e.target.value)} /><button className="btn primary" onClick={criar} disabled={!nova.trim()}>+ Pessoa</button></div>
     <div className="gl-grid">{pessoas.map(p => <div key={p.id} className={"gl-pcard" + (sel === p.id ? " on" : "")}>
-      <div className="gl-pav">🎙️</div><b>{p.nome}</b><small>{p.cargo || ""}</small>
-      <span className={"gl-st " + (p.voz_status === "pronta" ? "aprovado" : p.voz_status === "revogada" ? "reprovado" : "")}>{p.voz_status === "pronta" ? "✔ voz autorizada" : p.voz_status === "revogada" ? "voz revogada" : "sem voz"}</span>
+      <div className="gl-pav"><IcA n="mic" s={22} /></div><b>{p.nome}</b><small>{p.cargo || ""}</small>
+      <span className={"gl-st " + (p.voz_status === "pronta" ? "aprovado" : p.voz_status === "revogada" ? "reprovado" : "")}>{p.voz_status === "pronta" ? "Voz autorizada" : p.voz_status === "revogada" ? "voz revogada" : "sem voz"}</span>
       {p.voz_path && p.voz_status === "pronta" && urls[p.voz_path] && <audio src={urls[p.voz_path]} controls />}
       {p.consentimento?.nome && p.voz_status === "pronta" && <small className="gl-dica">Autorizado por {p.consentimento.nome} em {new Date(p.consentimento.em).toLocaleDateString("pt-BR")}</small>}
-      <button className="btn" onClick={() => setSel(sel === p.id ? null : p.id)}>{p.voz_status === "pronta" ? "🎙️ Trocar a voz" : "🎙️ Adicionar voz (gravar ou enviar arquivo)"}</button>
+      <button className="btn" onClick={() => setSel(sel === p.id ? null : p.id)}>{p.voz_status === "pronta" ? "Trocar a voz" : "Adicionar voz (gravar ou enviar arquivo)"}</button>
       {p.voz_status === "pronta" && <button className="btn danger" onClick={async () => { if (!confirm(`Revogar a voz de ${p.nome}? O áudio é apagado e a voz deixa de ser usada.`)) return; if (p.voz_path) await sb.storage.from("anuncios").remove([p.voz_path]); const { error } = await sb.rpc("orq_pessoa_salvar", { p: { id: p.id, voz_path: null, voz_status: "revogada" } }); if (error) toast(error.message); aoMudar(); }}>Revogar voz</button>}
       {sel === p.id && <GravarVoz p={p} fim={() => { setSel(null); aoMudar(); }} />}
     </div>)}</div>
@@ -219,7 +220,7 @@ function GravarVoz({ p, fim }: { p: Pessoa; fim: () => void }) {
   return <div className="gl-grav">
     <p><b>{p.nome}</b>, leia em voz alta, com calma (até 30 s):</p>
     <blockquote>{TEXTO_LEITURA}</blockquote>
-    <div className="oq-acoes">{!gravando ? <button className="btn primary" onClick={comecar}>🎤 Gravar agora</button> : <button className="btn" onClick={parar}>■ Parar ({seg}s)</button>}
+    <div className="oq-acoes">{!gravando ? <button className="btn primary" onClick={comecar}>Gravar agora</button> : <button className="btn" onClick={parar}>Parar ({seg}s)</button>}
       <label className="btn">⬆ Enviar arquivo de áudio (MP3, WAV, M4A, OGG — até 30 s)<input type="file" accept="audio/*,.m4a,.ogg,.opus,.wav,.mp3" hidden onChange={e => { const f = e.target.files?.[0]; if (f) { if (f.size > 20 * 1024 * 1024) { toast("Arquivo grande demais (máx. 20 MB)."); return; } setBlob(f); } }} /></label></div>
     <small className="gl-dica">Pode ser um áudio de WhatsApp da própria pessoa, com a voz limpa, sem música nem barulho.</small>
     {blob && <audio src={URL.createObjectURL(blob)} controls />}
