@@ -6,7 +6,8 @@ import { fmtTempo, mediaHoras } from "../lib/atendimento";
 import { useApp } from "../estado";
 import { calcGeral } from "../lib/geral";
 import { ck, etapaCk, grupoCk, reservaVencida, querEnc, aConfirmar, cfgAgenda } from "../telas/Checklist";
-import { ValidarVenda } from "../comp/VendaValidar";
+import { Aprovar, pendGestao, useFilasFora } from "./Aprovar";
+import { Heroi, Linha, Numeros, Saudacao, Sec, plural } from "./pecas";
 import { itensPendentes, TIPO_REEMBOLSO, numsVenda, temPendenteGestao, STATUS, STATUS_CLIENTE, fmtDate, fmtMoeda, hojeISO, isoLocal, parseData, parseMoeda, vendaContaComissao, vendaContaVolume, vendasDoPeriodo } from "../lib/regras";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -143,23 +144,27 @@ function buscar(todos: any[], q: string) {
   if (t.length < 2) return [];
   return todos.filter((c: any) => (c.cliente + " " + c.id + " " + (c.produto || "") + " " + numsVenda(c)).toLowerCase().includes(t) || (dg.length >= 3 && String(c.telefone || "").replace(/\D/g, "").includes(dg))).slice(0, 60);
 }
-// visão geral da Gestão no celular: mesma faixa e mesmos 5 cartões do computador
-function VisaoGeral({ P, area, setArea, ir }: any) {
+// visão geral da Gestão no celular: as mesmas contas dos cartões do computador (calcGeral), na ordem do dia:
+// o que espera a sua decisão → a loja agora → como está cada setor → o que precisa de você
+function VisaoGeral({ P, setArea, ir }: any) {
   const { R, st } = useApp() as any;
   const G = calcGeral(R, st, P.de, P.ate);
+  const F = useFilasFora();
+  const g = pendGestao(R, st), n = g.total + F.n;
   const ARE: Record<string, string> = { cc: "cc", ag: "mkt", cons: "cons", ck: "ck", vendas: "mkt" };
-  const alvo = (x: string) => x === "definir" ? "distribuir" : "acao";
+  const TOM: Record<string, string> = { cc: "azul", ag: "verde", cons: "roxo", ck: "ouro", vendas: "verde" };
+  const hoje = hojeISO();
+  const mk = st.chamados.filter((c: any) => R.domMarketing(c));
+  const loja = mk.filter((c: any) => dia(c.dataLoja) === hoje);
+  const partes = [g.vendas && plural(g.vendas, "venda", "vendas"), F.mont.length && plural(F.mont.length, "montagem", "montagens"), F.frete.length && plural(F.frete.length, "frete", "fretes"), F.adic.length && plural(F.adic.length, "adicional", "adicionais"), g.reemb && plural(g.reemb, "reembolso", "reembolsos"), g.transf && plural(g.transf, "transferência", "transferências")].filter(Boolean) as string[];
+  const alertas = G.alertas.filter(x => x.ir !== "aprovacoes");
   return <>
-    <div className={"pb-faixa mv-faixa" + (G.alertas.length ? "" : " ok")}>
-      <b>{G.alertas.length ? "Precisa de você agora" : "✓ Nada urgente agora"}</b>
-      {G.alertas.length > 0 && <div className="pb-alertas">{G.alertas.map(x => <button key={x.l} className={"pb-al " + x.cls} onClick={() => ir && ir(alvo(x.ir))}><span>{x.ic}</span><b>{x.n}</b>{x.l}</button>)}</div>}
-    </div>
-    <div className="pg-grid mv-geral">
-      {G.cartoes.filter(x => !(x.k === "cons" && R.oculto("consultores"))).map(x => <button key={x.k} className={"pg-card" + (ARE[x.k] === area ? " on" : "") + (x.alerta ? " alerta" : "")} onClick={() => setArea(ARE[x.k])}>
-        <div className="pg-t">{x.ic} {x.t}</div><div className="pg-n"><b>{x.n}</b><span>{x.l}</span></div>
-        {x.linhas.length > 0 && <div className="pg-l">{x.linhas.map(([l, n]) => <span key={l}>{l} <b>{n}</b></span>)}</div>}
-        <div className="pg-p">⏳ {x.pend}</div></button>)}
-    </div>
+    <Heroi des="grafico" rot="Para você aprovar" t={n ? plural(n, "pendência", "pendências") : "Nada esperando"} s={partes.length ? partes.join(", ") : "Vendas, montagens, fretes e reembolsos em dia."}>
+      {n > 0 && <button type="button" className="pc-b" onClick={() => ir && ir("acao")}>✅ Aprovar agora</button>}</Heroi>
+    <Numeros itens={[{ n: loja.length, l: "na loja hoje", ic: "🏬" }, { n: mk.filter((c: any) => dia(c.dataVisita) === hoje && !R.ehDireto(c)).length, l: "visitas hoje", ic: "📍", tom: "roxo" }, { n: loja.filter((c: any) => R.atendendoAgora(c)).length, l: "em atendimento", ic: "💬", tom: "ouro" }]} />
+    {alertas.length > 0 && <><Sec t="Precisa de você" n={alertas.length} />{alertas.map(x => <Linha key={x.l} ic={x.ic} tom={x.cls === "crit" ? "verm" : "ouro"} t={x.l.replace(/^./, c => c.toUpperCase())} sel={x.n} selTom={x.cls === "crit" ? "verm" : "ouro"} on={() => ir && ir(x.ir === "definir" ? "distribuir" : "acao")} />)}</>}
+    <Sec t={"Setores · " + P.nome} />
+    {G.cartoes.filter(x => !(x.k === "cons" && R.oculto("consultores"))).map(x => <Linha key={x.k} ic={x.ic} tom={TOM[x.k]} t={x.t} s={x.n + " " + x.l + (x.linhas.length ? " · " + x.linhas.slice(0, 2).map(([l, v]) => l + " " + v).join(" · ") : "") + " · " + x.pend} sel={x.alerta ? "Atenção" : "Em dia"} selTom={x.alerta ? "ouro" : "verde"} on={() => { setArea(ARE[x.k]); setTimeout(() => document.getElementById("gest-area")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); }} />)}
   </>;
 }
 
@@ -174,10 +179,12 @@ export function GestResumo({ ir }: { ir?: (aba: string) => void }) {
   const [q, setQ] = useState("");
   const achados = buscar(a.todos, q);
   return <>
+    {q.trim().length < 2 && <Saudacao resumo={geral ? "O dia da loja e o que espera por você." : "Os números do período e os clientes."} />}
     <input className="mv-busca" type="search" placeholder="🔎 Consultar cliente: nome, telefone, nº…" value={q} onChange={e => setQ(e.target.value)} />
     {q.trim().length >= 2 ? <><div className="mv-sec">Resultado <i>{achados.length}</i></div>{achados.length ? achados.map((c: any) => <LinhaCliente key={c.id} c={c} R={R} abrir={() => abrirDetalhe(c.id)} />) : <div className="mv-vazio">Nenhum cliente encontrado.</div>}</> : <>
     <SelPer per={per} setPer={p => { setPer(p); L.fechar(); }} livre={livre} setLivre={setLivre} />
-    {geral && <VisaoGeral P={P} area={area} setArea={(x: any) => { setArea(x); L.fechar(); }} ir={ir} />}
+    {geral && <VisaoGeral P={P} setArea={(x: any) => { setArea(x); L.fechar(); }} ir={ir} />}
+    <div id="gest-area" style={{ scrollMarginTop: 80 }}>{geral && <Sec t="Números do setor" />}</div>
     <SelArea area={area} setArea={(x: any) => { setArea(x); L.fechar(); }} a={a} todas />
     {area === "mkt" ? <ResMkt todos={a.todos} noPer={noPer} P={P} L={L} /> : area === "cons" ? <ResCons todos={a.todos} noPer={noPer} P={P} L={L} /> : area === "ck" ? <ResCk todos={a.todos} noPer={noPer} P={P} L={L} /> : <ResCC todos={a.todos} noPer={noPer} P={P} L={L} />}
     <ListaClientes sel={L.sel} fechar={L.fechar} />
@@ -509,44 +516,6 @@ export function GestEquipe({ irTime, irVend }: { irTime?: () => void; irVend?: (
   </>;
 }
 
-// ================= APROVAÇÕES (Gestão): vendas, transferências e reembolsos =================
-function Aprovar() {
-  const { R, st, abrirDetalhe, executar: ex, toast } = useApp() as any;
-  const [abre, setAbre] = useState("");
-  const p = R.pendenciasGestao();
-  const reemb = (st.reembolsos || []).filter((r: any) => r.status === "pendente").sort((a: any, b: any) => String(a.criadoEm).localeCompare(String(b.criadoEm)));
-  if (!p.vendasConfirmar.length && !p.transferencias.length && !reemb.length) return null;
-  const pend = (c: any) => Array.isArray(c.venda.itens) ? itensPendentes(c.venda) : [];
-  const val = (c: any) => Array.isArray(c.venda.itens) ? pend(c).reduce((x: number, i: any) => x + i.valor, 0) : parseMoeda(c.venda.valor);
-  const nums = (c: any) => (Array.isArray(c.venda.itens) ? pend(c).map((i: any) => i.numero).join(", ") : "") || c.venda.numero || "—";
-  const vendedor = (c: any) => c.atendenteId ? R.nomeUser(c.atendenteId) : (c.venda.vendedor || "—");
-  const efetivar = (c: any) => { if (!confirm(`EFETIVAR a venda ${nums(c)} · ${c.cliente} · ${fmtMoeda(val(c))}?`)) return; ex(() => A.validarVendasLote([c.id], "efetivada"), "Venda efetivada"); };
-  const verComp = async (r: any) => { const u = await A.urlComprovante(r.path); if (!u) { toast("Não foi possível abrir o comprovante"); return; } window.open(u, "_blank", "noopener"); };
-  const recusar = (r: any) => { const m = (prompt("Motivo da recusa do reembolso:") || "").trim(); if (m.length < 3) { if (m) toast("Escreva o motivo da recusa"); return; } ex(() => A.decidirReembolso(r.id, false, m), "Reembolso recusado"); };
-  return <div className="mv-aprov">
-    <div className="mv-sec">✅ Para você aprovar <i>{p.vendasConfirmar.length + p.transferencias.length + reemb.length}</i></div>
-    {p.vendasConfirmar.length > 0 && <div className="mv-bloco-t">🧾 Vendas a confirmar ({p.vendasConfirmar.length})</div>}
-    {p.vendasConfirmar.map((c: any) => <div key={c.id} className="mv-ap">
-      <div className="mv-ap-c" onClick={() => abrirDetalhe(c.id)}><b>{c.cliente}</b><span>Venda {nums(c)} · {fmtDate(c.venda.dataVendaReal || c.venda.dataVenda || c.venda.quando)} · {vendedor(c)}{c.consultorId ? " · cons. " + primeiro(R.nomeUser(c.consultorId)) : ""}</span>
-        {pend(c).length > 0 && <small>{pend(c).map((i: any) => (i.tipo === "promissoria" ? "📄 promissória " : "💵 paga ") + fmtMoeda(i.valor)).join(" · ")}</small>}</div>
-      <div className="mv-ap-v"><b>{fmtMoeda(val(c))}</b></div>
-      <div className="mv-ap-b"><button className="btn primary sm" onClick={() => efetivar(c)}>✅ Efetivar</button><button className="btn ghost sm" onClick={() => setAbre(abre === c.id ? "" : c.id)}>{abre === c.id ? "Fechar" : "Validar nº a nº"}</button></div>
-      {abre === c.id && <div className="mv-ap-x"><ValidarVenda c={c} onFeito={() => setAbre("")} /></div>}
-    </div>)}
-    {p.transferencias.length > 0 && <div className="mv-bloco-t">🔁 Transferências de vendedor ({p.transferencias.length})</div>}
-    {p.transferencias.map((c: any) => { const tr = c.transferencia; return <div key={c.id} className="mv-ap">
-      <div className="mv-ap-c" onClick={() => abrirDetalhe(c.id)}><b>{c.cliente}</b><span>{R.nomeUser(tr.de)} → <b>{R.nomeUser(tr.para)}</b> · pedido por {primeiro(R.nomeUser(tr.solicitadoPor))} em {fmtDate(tr.quando)}</span></div>
-      <div className="mv-ap-b"><button className="btn primary sm" onClick={() => ex(() => A.responderTransferencia(c.id, true, "aprovacoes"), "Transferência aprovada")}>Aprovar</button><button className="btn danger sm" onClick={() => ex(() => A.responderTransferencia(c.id, false, "aprovacoes"), "Transferência recusada")}>Recusar</button></div>
-    </div>; })}
-    {reemb.length > 0 && <div className="mv-bloco-t">💵 Reembolsos ({reemb.length})</div>}
-    {reemb.map((r: any) => <div key={r.id} className="mv-ap">
-      <div className="mv-ap-c"><b>{R.nomeUser(r.usuarioId)} · {TIPO_REEMBOLSO[r.tipo] || r.tipo}</b><span>{fmtDate(r.data)}{r.descricao ? " · " + r.descricao : ""}{r.chamadoId ? " · cliente " + r.chamadoId : ""}</span></div>
-      <div className="mv-ap-v"><b>{fmtMoeda(r.valor)}</b></div>
-      <div className="mv-ap-b"><button className="btn primary sm" onClick={() => ex(() => A.decidirReembolso(r.id, true), "Reembolso aprovado")}>Aprovar</button><button className="btn danger sm" onClick={() => recusar(r)}>Recusar</button>{r.path && <button className="btn ghost sm" onClick={() => verComp(r)}>Comprovante</button>}</div>
-    </div>)}
-  </div>;
-}
-
 // ================= AÇÃO =================
 export function GestAcao() {
   const { R, st, abrirDetalhe } = useApp() as any;
@@ -567,7 +536,7 @@ export function GestAcao() {
   return <>
     <input className="mv-busca" type="search" placeholder="🔎 Consultar cliente: nome, telefone, nº, venda…" value={q} onChange={e => setQ(e.target.value)} />
     {t.length >= 2 ? <><div className="mv-sec">Resultado <i>{achados.length}</i></div>{achados.length ? achados.map((c: any) => <LinhaCliente key={c.id} c={c} R={R} abrir={() => abrirDetalhe(c.id)} />) : <div className="mv-vazio">Nenhum cliente encontrado.</div>}</> : <>
-      {R.ehGestao() && <Aprovar />}
+      <Aprovar />
       <SelArea area={area} setArea={(x: any) => { setArea(x); L.fechar(); }} a={a} />
       {grupos.map((g: any) => <div key={g.chave} className="mv-grupo">
         <button className="mv-grupo-h" onClick={() => L.abrirLista(g.chave, g.titulo, g.itens)} style={{ borderLeftColor: g.cor }}><b>{g.titulo}</b><i style={{ background: g.cor }}>{g.itens.length}</i></button>

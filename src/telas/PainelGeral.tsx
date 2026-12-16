@@ -1,5 +1,6 @@
 // 📊 Painel controle geral — a visão do dono: só os números do negócio, sem nada por pessoa. Cada cartão leva à tela de detalhe.
 // Bruno e Washington (acesso extra "painel_geral"). Valor investido em anúncios fica escondido (olho) até ele tocar.
+import { Barras, Colunas, Divisao, Heroi, Numeros, Quadro, Saudacao, plural } from "../movel/pecas";
 import { useEffect, useMemo, useState } from "react";
 import { periodoPadrao } from "../lib/preferencias";
 import { useApp } from "../estado";
@@ -129,7 +130,11 @@ export default function PainelGeral({ movel }: { movel?: boolean }) {
     const [cde, cate0] = cicloDoMes(ymDe(P.ate)); const cate = h < cate0 ? h : cate0; const campoF = pagCampo(cde, cate0); // ciclo inteiro: o auxílio fixo (dia 15) já entra na previsão
     const campoA = campoF, ade = cde;
     const comissoes = campoF.total;
-    return { V, VA, tot, totA, serie, lojaHoje, emAtd, esperando, chegaram, faltaram, vend, vendHoje, vendFerias, vendFolga, atendendo, atdPer, atdVenda, durMed, porta, portaV, G, card, linha, agend, vieram, vMkt, vExt, extHoje, consHoje, medidas, medHoje, pvAbertas, comissoes, cde, cate, campoF, campoA, ade };
+    const soma = (l: any[]) => l.reduce((s: number, c: any) => s + val(c), 0);
+    const origem = { mkt: soma(vMkt), ext: soma(vExt), loja: Math.max(0, tot - soma(vMkt) - soma(vExt)) };
+    const abertos = todos.filter((c: any) => c.status !== "concluida");
+    const filas = { cc: abertos.filter((c: any) => R.doCC(c)).length, med: abertos.filter((c: any) => c.tipo === "medidas").length, ck: abertos.filter((c: any) => c.tipo === "checklist").length };
+    return { origem, filas, V, VA, tot, totA, serie, lojaHoje, emAtd, esperando, chegaram, faltaram, vend, vendHoje, vendFerias, vendFolga, atendendo, atdPer, atdVenda, durMed, porta, portaV, G, card, linha, agend, vieram, vMkt, vExt, extHoje, consHoje, medidas, medHoje, pvAbertas, comissoes, cde, cate, campoF, campoA, ade };
   }, [st, P.de, P.ate, P.pde, P.pate, R, h]);
 
   // ---- anúncios ----
@@ -173,23 +178,30 @@ export default function PainelGeral({ movel }: { movel?: boolean }) {
   const funil = [["Contatos (anúncios)", aT.c], ["Agendados", c.agend.length], ["Vieram à loja", c.vieram.length], ["Compraram", c.vMkt.length]] as [string, number][];
 
   return (
-    <section className={movel ? "" : "view active"}>
+    <section className={movel ? "pg-cel" : "view active"}>
       <style>{CSS}</style>
       <div className="pg">
+        {movel && <Saudacao resumo={c.emAtd.length ? plural(c.emAtd.length, "cliente em atendimento agora.", "clientes em atendimento agora.") : c.lojaHoje.length ? plural(c.lojaHoje.length, "cliente na agenda da loja hoje.", "clientes na agenda da loja hoje.") : "Os números da loja em uma tela."} />}
         <div className="pg-top">
-          <div><h1>📊 Painel controle geral</h1><div className="pg-sub">Período: <b>{P.nome}</b> · {P.cmp} · clique num número para ver o detalhe</div></div>
+          <div style={movel ? { display: "none" } : undefined}><h1>📊 Painel controle geral</h1><div className="pg-sub">Período: <b>{P.nome}</b> · {P.cmp} · clique num número para ver o detalhe</div></div>
           <div className="pg-seg">{([["hoje", "Hoje"], ["semana", "Semana"], ["mes", "Mês atual"], ["mesant", "Mês anterior"], ["per", "📅 Período"]] as [Per, string][]).map(([k, l]) => <b key={k} className={per === k ? "on" : ""} onClick={() => setPer(k)}>{l}</b>)}</div>
         </div>
         {per === "per" && <div style={{ display: "flex", gap: 8, marginBottom: 10 }}><input type="date" value={pDe} onChange={e => setPDe(e.target.value)} /><input type="date" value={pAte} onChange={e => setPAte(e.target.value)} /></div>}
 
+        {movel && <>
+          <Heroi des="grafico" rot={"Vendido · " + P.nome} t={fmtMoeda(c.tot)} s={c.totA ? (c.tot >= c.totA ? Math.round((c.tot - c.totA) / c.totA * 100) + "% acima" : Math.round((c.totA - c.tot) / c.totA * 100) + "% abaixo") + " · " + P.cmp : "Sem base para comparar"} on={() => irPara("financeiro")} />
+          <Numeros itens={[{ n: c.emAtd.length, l: "em atendimento", ic: "💬", on: () => irPara("presenca") }, { n: c.lojaHoje.filter((x: any) => !R.ehPorta(x)).length, l: "agendados hoje", ic: "📅", tom: "ouro", on: () => irPara("agenda") }, { n: Math.max(0, c.vendHoje.length - c.atendendo.size), l: "vendedores livres", ic: "👥", tom: "azul" }]} />
+          {c.serie.length > 1 && <Quadro t="Vendas por dia" s="últimos 7 do período, em mil reais"><Colunas d={c.serie.slice(-7).map(x => ({ l: x.d.slice(8, 10) + "/" + x.d.slice(5, 7), n: x.a }))} fmt={n => (n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: n && n < 10000 ? 1 : 0 })} /></Quadro>}
+          <Quadro t="De onde veio a venda" s={P.nome}><Divisao fmt={fmtMoeda} d={[{ l: "Loja", n: c.origem.loja, cor: "#00864E" }, { l: "Marketing", n: c.origem.mkt, cor: "#EBA21C" }, { l: "Consultores", n: c.origem.ext, cor: "#2F86CC" }]} /></Quadro>
+        </>}
         <Sec ic="💰" t="Vendas" s={P.nome} />
         <div className="pg-grid">
-          <Card big hl t="Total vendido no período" v={fmtMoeda(c.tot)} d={<><Var a={c.tot} b={c.totA} money /><span className="pg-d neu">valor cheio das vendas fechadas no período</span></>} ir="financeiro" />
+          {!movel && <Card big hl t="Total vendido no período" v={fmtMoeda(c.tot)} d={<><Var a={c.tot} b={c.totA} money /><span className="pg-d neu">valor cheio das vendas fechadas no período</span></>} ir="financeiro" />}
           <Card t="Vendas efetivadas" v={n0(c.V.length)} d={<Var a={c.V.length} b={c.VA.length} />} ir="financeiro" />
           <Card t="Ticket médio" v={din(c.V.length ? c.tot / c.V.length : null)} d={<Var a={c.V.length ? c.tot / c.V.length : 0} b={c.VA.length ? c.totA / c.VA.length : 0} />} />
         </div>
         <div className="pg-row2">
-          <div className="pg-panel"><h3>📈 Vendas por dia <small>— barras: {P.nome} · linha: período anterior</small></h3>
+          <div className="pg-panel"><h3>📈 {movel ? "Comparado ao período anterior" : "Vendas por dia"} <small>— barras: {P.nome} · linha: período anterior</small></h3>
             <svg viewBox={`0 0 ${W} ${Hh + 18}`} width="100%" role="img" aria-label="Vendas por dia">
               {c.serie.map((s, i) => { const xx = 6 + i * (W - 12) / c.serie.length; const hh = s.a / mx * (Hh - 10); const dom = parseData(s.d + "T12:00").getDay() === 0;
                 return <g key={s.d}><rect x={xx} y={Hh - hh} width={bw} height={Math.max(hh, 0)} rx="2" fill={dom ? "#9FD4B7" : "#00864E"}><title>{s.d.slice(8, 10) + "/" + s.d.slice(5, 7) + ": " + fmtMoeda(s.a) + " (antes " + fmtMoeda(s.b) + ")"}</title></rect>
@@ -215,6 +227,11 @@ export default function PainelGeral({ movel }: { movel?: boolean }) {
             {freteOficial != null && freteLanc > 0 && Math.abs(freteLanc - freteOficial) > 1 && <div className="pg-d neu" style={{ marginTop: 8 }}>Frete digitado nos romaneios até agora: {fmtMoeda(freteLanc)}</div>}</div>
         </div>
 
+        {!movel && <div className="pc-tres">
+          <Quadro t="De onde veio a venda" s={P.nome}><Divisao fmt={fmtMoeda} d={[{ l: "Loja", n: c.origem.loja, cor: "#00864E" }, { l: "Marketing", n: c.origem.mkt, cor: "#EBA21C" }, { l: "Consultores", n: c.origem.ext, cor: "#2F86CC" }]} /></Quadro>
+          <Quadro t="Entrada de clientes" s={P.nome}><Barras d={[{ l: "Porta", n: c.porta.length }, { l: "Consultor", n: c.card("ag") ? Number(c.linha("ag", "Externos")) || 0 : 0 }, { l: "Marketing", n: c.agend.length }]} /></Quadro>
+          <Quadro t="Setores com fila" s="agora"><Barras d={[{ l: "Call center", n: c.filas.cc }, { l: "Medidas", n: c.filas.med }, { l: "Checklist", n: c.filas.ck }, { l: "Pós-venda", n: c.pvAbertas }]} /></Quadro>
+        </div>}
         <Sec ic="🏬" t="Atendimento da loja" s="agora e no período" />
         <div className="pg-grid">
           <Card hl t={<><i className="pg-live" />Clientes sendo atendidos agora</>} v={n0(c.emAtd.length)} d={<span className="pg-d neu">{c.esperando.length} esperando · {c.atendendo.size} vendedor(es) atendendo</span>} ir="presenca" />

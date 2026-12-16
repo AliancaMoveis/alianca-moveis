@@ -7,6 +7,7 @@
 //   🛠 Assistências — as que estão na agenda dele e as abertas a partir de montagens que ele fez
 // Só o que é dele (as funções do banco filtram pelo montador ligado ao usuário).
 // Próxima etapa: finalizar a montagem com fotos e GPS, e abrir assistência por aqui.
+import { Aviso, Heroi, Numeros, Saudacao, Sec, plural } from "./pecas";
 import { useEffect, useState } from "react";
 import { useApp } from "../estado";
 import { A, comprimir } from "../lib/acoes";
@@ -488,10 +489,23 @@ export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
       {d === null ? <div style={card}>Carregando…</div> : (porD[diaSel] || []).length ? (porD[diaSel] || []).map(cartao) : <div style={{ ...card, ...suave }}>Nada marcado neste dia.</div>}
     </div>;
   }
+  // o que fazer agora: a que está em andamento; senão, a próxima de hoje que ainda não terminou
+  const deHoje = itens.filter(x => x.dia === hojeIso()), faltam = deHoje.filter(x => !x.finalizado);
+  const agora = faltam.find(x => x.iniciado) || faltam[0];
+  const horas = faltam.reduce((t, x) => t + Number(x.horas || 0), 0);
   return <div style={{ padding: "4px 2px" }}>
-    <Chips v={modo} set={setModo} ops={[["lista", "☰ Lista"], ["mes", "🗓 Calendário"]]} />
+    <Saudacao resumo={!d ? "Carregando suas montagens…" : faltam.length ? plural(faltam.length, "montagem hoje", "montagens hoje") + (horas ? ", " + String(horas).replace(".", ",") + " h no total." : ".") : deHoje.length ? "Tudo feito por hoje. 👏" : "Nada marcado para hoje."} />
+    {devol.length > 0 && <Aviso tom="verm" ic="↩️" t={plural(devol.length, "montagem devolvida", "montagens devolvidas") + " para ajuste"} s={devol[0].cliente + ": " + (devol[0].motivo || "veja o que falta")} on={() => abrir(devol[0].os)} />}
+    {agora && <Heroi des="armario" rot={(agora.iniciado ? "Em andamento" : "Agora") + " · " + hora(agora.inicio) + (agora.fim ? " às " + hora(agora.fim) : "")} t={agora.cliente} s={<>O.S. {agora.numero}{agora.horas ? " · " + agora.horas + " h" : ""}<br />{agora.endereco || "sem endereço"}</>}
+      on={agora.temFicha ? () => abrir(agora.os) : undefined}>
+      {agora.temFicha ? <button type="button" className="pc-b" onClick={() => abrir(agora.os)}>{agora.iniciado ? "Continuar a montagem" : "▶️ Iniciar montagem"}</button> : <div style={{ fontSize: 13 }}>O 360 ainda não tem a ficha desta O.S. Veja no Exact.</div>}
+      {agora.endereco && <a className="pc-b v" href={"https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(agora.endereco)} target="_blank" rel="noopener">🗺 Abrir rota</a>}
+    </Heroi>}
+    {d && d.montador && <Numeros itens={[{ n: faltam.length, l: "a fazer hoje", ic: "🔧" }, { n: deHoje.length - faltam.length, l: "feitas hoje", ic: "✅" }, { n: devol.length, l: devol.length === 1 ? "voltou para você" : "voltaram para você", ic: "📦", tom: devol.length ? "verm" : "ouro" }]} />}
     {blocoEnviados}
-    {blocoDevol}
+    {devol.length > 1 && blocoDevol}
+    <Sec t="Sua agenda" />
+    <Chips v={modo} set={setModo} ops={[["lista", "☰ Lista"], ["mes", "🗓 Calendário"]]} />
     <Chips v={dias} set={setDias} ops={[[1, "Hoje"], [7, "7 dias"], [15, "15 dias"]]} />
     {erro ? <div style={card}>{erro}</div>
       : !d ? <div style={card}>Carregando suas montagens…</div>

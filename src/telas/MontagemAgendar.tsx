@@ -1551,7 +1551,7 @@ function CartaoAnalise({ x, links, mudou }: { x: any; links: Record<string, stri
   </div>;
 }
 /** fotos da análise de uma O.S.: as do app do Exact (por produto/categoria) + anexos do ticket */
-function FotosAnaliseOS({ os, exec }: { os: number; exec?: number }) {
+export function FotosAnaliseOS({ os, exec }: { os: number; exec?: number }) {
   const [f, setF] = useState<any[] | null>(null); const [anexos, setAnexos] = useState<any[]>([]); const [erro, setErro] = useState("");
   const [ver, setVer] = useState<number | null>(null); const [conc, setConc] = useState<any>(null);
   useEffect(() => { (async () => {

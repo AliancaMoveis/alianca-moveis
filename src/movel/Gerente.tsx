@@ -1,5 +1,6 @@
 // App do Gerente de Loja: dia a dia da loja — chamar vendedor, agenda, abrir chamado e consultar clientes.
 // Sem resultados de consultores e sem valores de venda (o banco também não devolve valores para o gerente).
+import { Heroi, Linha, Numeros, Saudacao, Sec, plural } from "./pecas";
 import { useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
@@ -40,32 +41,28 @@ export function GerHoje({ ir }: { ir: (aba: string) => void }) {
   const { grupos } = R.minhasPendencias();
   const pend = grupos.filter((g: any) => g.chave !== "gerabertos");
   const defN = st.chamados.filter((c: any) => R.domMarketing(c) && R.podeVer(c) && c.setorDestino === "suporte_consultores" && !c.atendenteId && R.statusClienteDe(c) === "agendado_loja" && R.precisaDefinirVendedor(c) && c.dataLoja && String(c.dataLoja).slice(0, 10) >= hoje).length;
+  const prox = semVend[0];
+  const quem = (c: any) => c.consultorId ? "Visita de " + primeiro(R.nomeUser(c.consultorId)) : "Marketing";
   return <>
-    <div className="gr-acoes">
-      <button className="gr-chamar" onClick={() => ir("chamar")}><span>📣</span><b>Chamar vendedor</b><small>apita no app do vendedor</small></button>
-      <button className="gr-urg" onClick={() => ir("chamar")}><span>🚨</span><b>Todos para a fila</b><small>urgente · só quem está disponível</small></button>
-    </div>
-    {defN > 0 && <button className="mv-principal" style={{ marginBottom: 10 }} onClick={() => ir("distribuir")}>🔀 Definir vendedor · {defN} pendente{defN > 1 ? "s" : ""}</button>}
-    <button className="mv-mais" style={{ marginBottom: 10, width: "100%" }} onClick={() => ir("vendedores")}>👥 Controle dos vendedores — folgas, domingos, férias</button>
-    <div className="mv-nums">
-      <button className="mv-num" onClick={() => ir("loja")}><b>{loja.length}</b><span>clientes hoje</span></button>
-      <button className="mv-num" onClick={() => ir("loja")} style={semVend.length ? { color: "var(--warn)" } : undefined}><b>{semVend.length}</b><span>sem vendedor</span></button>
-      <button className="mv-num" onClick={() => ir("loja")}><b>{emAtd.length}</b><span>em atendimento</span></button>
-    </div>
-    {semVend.length > 0 && <>
-      <div className="mv-sec">Sem vendedor hoje <i>{semVend.length}</i></div>
-      {semVend.slice(0, 6).map((c: any) => (
-        <button key={c.id} className="mv-linha" onClick={() => abrirDetalhe(c.id)}><b>{horaDe(c.dataLoja)} · {c.cliente}</b><span>{c.consultorId ? "Consultor " + primeiro(R.nomeUser(c.consultorId)) : "Marketing"}{c.telefone ? " · " + fmtTel(c.telefone) : ""}</span></button>))}
-    </>}
-    {pend.length > 0 && <>
-      <div className="mv-sec">Minhas pendências <i>{pend.reduce((s: number, g: any) => s + g.itens.length, 0)}</i></div>
-      {pend.map((g: any) => g.itens.slice(0, 5).map((c: any) => (
-        <button key={g.chave + c.id} className="mv-linha" style={{ borderLeftColor: g.cor }} onClick={() => abrirDetalhe(c.id)}><b>{c.cliente}</b><span>{g.titulo}</span></button>)))}
-    </>}
-    <div className="mv-sec">Chamados que você abriu <i>{meus.length}</i></div>
-    {!meus.length ? <div className="mv-vazio">Nenhum chamado seu em andamento. Use “Chamado” para abrir uma solicitação.</div> :
-      meus.slice(0, 12).map((c: any) => { const s = STATUS[c.status]; return (
-        <button key={c.id} className="mv-linha" onClick={() => abrirDetalhe(c.id)}><b>{c.cliente} <small style={{ color: "var(--ink-faint)" }}>{c.id}</small></b><span>{R.tipoNome(c.tipo)} → {R.setorNome(c.setorDestino)} · {s ? s.label : c.status} · {fmtDateTime(c.criadoEm)}</span></button>); })}
+    <Saudacao resumo={semVend.length ? plural(semVend.length, "cliente de hoje ainda sem vendedor.", "clientes de hoje ainda sem vendedor.") : loja.length ? "Todos os clientes de hoje já têm vendedor." : "Nenhum cliente agendado para hoje."} />
+    {prox ? <Heroi des="sofa" on={() => abrirDetalhe(prox.id)} rot={"Precisa de vendedor · " + horaDe(prox.dataLoja)} t={prox.cliente} s={<>{prox.produto ? <>{prox.produto}<br /></> : null}{quem(prox)}</>}>
+      <button type="button" className="pc-b" onClick={() => ir("chamar")}>📣 Chamar vendedor</button>{defN > 0 && <button type="button" className="pc-b v" onClick={() => ir("distribuir")}>🔀 Definir vendedor</button>}
+    </Heroi> : <Heroi des="sofa" rot="Loja" t={emAtd.length ? plural(emAtd.length, "atendimento agora", "atendimentos agora") : "Tudo em ordem"} s="Ninguém esperando vendedor."><button type="button" className="pc-b" onClick={() => ir("chamar")}>📣 Chamar vendedor</button></Heroi>}
+    <Numeros itens={[{ n: loja.length, l: "clientes hoje", ic: "👥", on: () => ir("loja") }, { n: semVend.length, l: "sem vendedor", ic: "⚠️", tom: "ouro", on: () => ir("loja") }, { n: emAtd.length, l: "em atendimento", ic: "💬", on: () => ir("loja") }]} />
+    <Sec t="Fazer agora" />
+    {defN > 0 && <Linha ic="🔀" tom="ouro" t="Definir vendedor" s="Clientes agendados que ainda não têm vendedor" sel={defN} selTom="ouro" on={() => ir("distribuir")} />}
+    <Linha ic="🚨" tom="verm" t="Todos para a fila" s="Urgente: chama só quem está disponível" on={() => ir("chamar")} />
+    {R.temPresenca() && <Linha ic="➕" t="Cliente porta" s="Entrou direto na loja" on={() => ir("porta")} />}
+    <Linha ic="📝" tom="azul" t="Abrir chamado" s="Assistência, vistoria, montagem, pós-venda" on={() => ir("chamado")} />
+    {R.podeConsultaProduto() && <Linha ic="🏷" tom="ouro" t="Consultar produto" s="Ler a etiqueta" on={() => ir("produto")} />}
+    <Linha ic="📅" tom="roxo" t="Escala dos vendedores" s="Folgas, domingos e férias" on={() => ir("vendedores")} />
+    {semVend.length > 1 && <><Sec t="Também sem vendedor hoje" n={semVend.length - 1} />
+      {semVend.slice(1, 7).map((c: any) => <Linha key={c.id} ic="👥" tom="ouro" t={horaDe(c.dataLoja) + " · " + c.cliente} s={quem(c) + (c.telefone ? " · " + fmtTel(c.telefone) : "")} on={() => abrirDetalhe(c.id)} />)}</>}
+    {pend.length > 0 && <><Sec t="Suas pendências" n={pend.reduce((s: number, g: any) => s + g.itens.length, 0)} />
+      {pend.map((g: any) => g.itens.slice(0, 5).map((c: any) => <Linha key={g.chave + c.id} ic="🕒" tom="ouro" t={c.cliente} s={g.titulo} on={() => abrirDetalhe(c.id)} />))}</>}
+    <Sec t="Seus chamados" n={meus.length} />
+    {!meus.length ? <div className="mv-vazio">Nenhum chamado seu em andamento.</div> :
+      meus.slice(0, 12).map((c: any) => { const s = STATUS[c.status]; return <Linha key={c.id} ic="📝" tom="azul" t={c.cliente} s={R.tipoNome(c.tipo) + " → " + R.setorNome(c.setorDestino) + " · " + fmtDateTime(c.criadoEm)} sel={s ? s.label : c.status} selTom="ouro" on={() => abrirDetalhe(c.id)} />; })}
   </>;
 }
 

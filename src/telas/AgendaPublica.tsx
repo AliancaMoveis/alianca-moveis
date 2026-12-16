@@ -42,6 +42,18 @@ export default function AgendaPublica() {
   const [qtd, setQtd] = useState<Record<string, number>>({});   // nº de imagens/arquivos por cliente
   const [ver, setVer] = useState<any>(null);                     // "Ver imagens": { x, sel, passo: nome | confirmar | ok, programado, arquivos }
   const [zoom, setZoom] = useState("");
+  const [tela, setTela] = useState<"agenda" | "visitas">("agenda");
+  const [qv, setQv] = useState(""); const [vis, setVis] = useState<any[] | null>(null); const [erroV, setErroV] = useState("");
+  // visitas realizadas: procura sozinho depois que para de digitar; nunca mostra a lista sem pesquisa
+  const qvOk = qv.trim().length >= 3 && (!/^[\d\s().+-]+$/.test(qv.trim()) || qv.replace(/\D/g, "").length >= 4);
+  useEffect(() => {
+    setVis(null); setErroV(""); if (tela !== "visitas" || !qvOk) return;
+    let vivo = true;
+    const t = setTimeout(() => A.agendaPublicaVisitados(token, qv.trim()).then(r => { if (vivo) setVis(r); }).catch((e: any) => { if (vivo) setErroV(e.message || "Não foi possível buscar"); }), 500);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [qv, tela]);
+  // tela parada volta para a agenda e apaga a pesquisa (o computador da loja é de todos)
+  useEffect(() => { if (tela !== "visitas") return; const t = setTimeout(() => { setQv(""); setTela("agenda"); }, 180000); return () => clearTimeout(t); }, [tela, qv]);
   useEffect(() => { if (token) A.agendaPublicaVendedores(token).then(setVendedores).catch(() => setVendedores([])); }, []);
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 6000); return () => clearTimeout(t); }, [aviso]);
   const dia = (() => { const d = new Date(); d.setDate(d.getDate() + off); return d; })();
@@ -90,6 +102,16 @@ export default function AgendaPublica() {
   const assumir = async () => {
     const x = escolher; if (!x) return;
     if (!sel) { setAviso({ ok: false, t: "Selecione o seu nome" }); return; }
+    if (x._visitado) {
+      if (!senha) { setAviso({ ok: false, t: "Digite a sua senha do sistema" }); return; }
+      setEnviando(x.id);
+      try { const r = await A.agendaPublicaAssumirVisitado(token, x.id, sel, senha); setEscolher(null); setSenha(""); setQv(""); setVis(null); setTela("agenda"); setFiltro("todos"); setOff(0);
+        setAviso({ ok: true, t: "✓ " + x.cliente + " está com " + soNome(r.nome) + " e entrou na agenda de hoje." });
+        A.agendaPublicaDia(token, iso(new Date())).then(l => setDados(l)).catch(() => null); }
+      catch (e: any) { setAviso({ ok: false, t: e.message || "Não foi possível assumir" }); }
+      finally { setEnviando(""); }
+      return;
+    }
     const ehOutro = sel === "outro", nomeOutro = outro.trim();
     if (ehOutro && nomeOutro.length < 2) { setAviso({ ok: false, t: "Escreva o seu nome" }); return; }
     if (!ehOutro && !senha) { setAviso({ ok: false, t: "Digite a sua senha do sistema" }); return; }
@@ -156,7 +178,17 @@ export default function AgendaPublica() {
         <div className="ap-tit"><b>Agenda da loja</b><span>Aliança Móveis</span></div>
         <div className="ap-relogio"><b>{String(agora.getHours()).padStart(2, "0")}:{String(agora.getMinutes()).padStart(2, "0")}</b><span>{DIAS[agora.getDay()].replace(/^./, c => c.toUpperCase())}, {agora.getDate()} de {MESES[agora.getMonth()]}</span></div>
       </header>
-      <form className="ap-busca" onSubmit={buscar}>
+      <nav className="ap-abas" aria-label="Telas"><button className={tela === "agenda" ? "on" : ""} onClick={() => { setTela("agenda"); setQv(""); }}>Agenda da loja</button><button className={tela === "visitas" ? "on" : ""} onClick={() => setTela("visitas")}>Visitas realizadas</button></nav>
+      {tela === "visitas" && <section className="ap-vr">
+        <div className="ap-busca"><input value={qv} onChange={e => setQv(e.target.value)} placeholder="🔎 Nome do cliente ou final do telefone" autoComplete="off" autoFocus />{qv && <button type="button" className="ap-limpar" onClick={() => setQv("")}>✕ Limpar</button>}</div>
+        <p>Cliente que o consultor já visitou e veio à loja sem data marcada. Pesquise, confirme o telefone com ele e assuma o atendimento.</p>
+        {erroV ? <div className="ap-vazio">{erroV}</div> : !qvOk ? <div className="ap-vazio">Digite pelo menos 3 letras do nome ou 4 números do telefone.</div> : vis === null ? <div className="ap-vazio">Buscando…</div>
+          : !vis.length ? <div className="ap-vazio">Nenhum cliente visitado com “{qv.trim()}”. Se ele já tem data marcada, procure em Agenda da loja.</div>
+          : vis.map(x => <div key={x.id} className="ap-achado"><div className="q"><b>Visita</b><span>{x.visita ? x.visita.slice(8, 10) + "/" + x.visita.slice(5, 7) : "—"}</span></div>
+            <div className="c"><b>{x.cliente}</b><span>{x.telefone ? "📞 " + fmtTel(x.telefone) : "sem telefone"}</span><small>{[x.consultor ? "Visitado por " + soNome(x.consultor) : "", x.produto].filter(Boolean).join(" · ")}</small></div>
+            <div className="ap-ach-bts"><button className="ap-veio" disabled={enviando === x.id} onClick={() => { setSel(""); setOutro(""); setSenha(""); setEscolher({ ...x, _visitado: true }); }}>✋ Assumir atendimento</button></div></div>)}
+      </section>}
+      {tela === "agenda" && <><form className="ap-busca" onSubmit={buscar}>
         <input value={busca} onChange={e => { const v = e.target.value; setBusca(v); setAchados(null); clearTimeout((window as any).__apT);
           // digitou e ninguém do dia combina: procura sozinho nos outros dias
           if (v.trim().length >= 3) (window as any).__apT = setTimeout(() => { if (!(dados || []).some(x => casa2(x, v))) buscar(null, v); }, 800); }} placeholder="🔎 Digite o nome ou telefone do cliente — aparece na hora aqui embaixo" autoComplete="off" />
@@ -207,15 +239,16 @@ export default function AgendaPublica() {
       </div>
       {reag.filter(r => r.tipo === "saiu").length > 0 && <div className="ap-reag-lista"><b>🔁 Reagendados para outro dia ({reag.filter(r => r.tipo === "saiu").length})</b>
         {reag.filter(r => r.tipo === "saiu").map((r, i) => <div key={i} className="ap-reag-lin"><span>{r.hora}</span><b>{r.cliente}</b><em>era {fmtDH(r.de)} → agora {fmtDH(r.para)}</em></div>)}</div>}
+      </>}
       {escolher && <div className="ap-modal" onClick={() => setEscolher(null)}>
         <div className="ap-modal-c" onClick={e => e.stopPropagation()}>
           <b>Assumir o atendimento de {escolher.cliente}</b>
-          <span>{escolher._troca ? <><b>{soNome(escolher.vendedor)}</b> foi chamado(a) {escolher.avisos}x e não apareceu. O cliente passa para o seu nome e {soNome(escolher.vendedor)} é avisado(a).</> : <>O cliente fica no seu nome, marcado como <b>assumido na fila</b>.</>} Você se responsabiliza pelo atendimento — confirme com a <b>sua senha do sistema</b>.</span>
+          <span>{escolher._troca ? <><b>{soNome(escolher.vendedor)}</b> foi chamado(a) {escolher.avisos}x e não apareceu. O cliente passa para o seu nome e {soNome(escolher.vendedor)} é avisado(a).</> : escolher._visitado ? <>O cliente entra na agenda de hoje no seu nome{escolher.consultor ? <> e <b>{soNome(escolher.consultor)}</b> recebe o aviso</> : null}.</> : <>O cliente fica no seu nome, marcado como <b>assumido na fila</b>.</>} Você se responsabiliza pelo atendimento — confirme com a <b>sua senha do sistema</b>.</span>
           <label className="ap-campo">Seu nome
             <select value={sel} onChange={e => setSel(e.target.value)} autoFocus>
               <option value="">Selecione…</option>
               {vendedores.filter(v => !escolher._troca || soNome(v.nome) !== soNome(escolher.vendedor)).map(v => <option key={v.id} value={v.id}>{soNome(v.nome)}</option>)}
-              {!escolher._troca && <option value="outro">Outro (não estou na lista)</option>}
+              {!escolher._troca && !escolher._visitado && <option value="outro">Outro (não estou na lista)</option>}
             </select></label>
           {sel === "outro" && <label className="ap-campo">Escreva seu nome completo<input value={outro} onChange={e => setOutro(e.target.value)} placeholder="Ex.: Pedro Almeida (freelancer)" autoFocus /></label>}
           {sel && sel !== "outro" && <label className="ap-campo">Sua senha do sistema<Senha autoComplete="off" value={senha} onChange={e => setSenha(e.target.value)} onKeyDown={e => { if (e.key === "Enter") assumir(); }} placeholder="a mesma do app" autoFocus /></label>}

@@ -423,6 +423,17 @@ export const A = {
     if (r && r.erro) throw new Error(r.erro);
     return r;
   },
+  // aba "Visitas realizadas": só por pesquisa (3 letras ou 4 números do telefone)
+  agendaPublicaVisitados: async (token: string, q: string): Promise<any[]> => {
+    if ((import.meta as any).env?.VITE_MOCK) return [{ id: "V1", cliente: "Renata Exemplo", telefone: "41900000001", consultor: "Consultor — Anderson", visita: new Date().toISOString().slice(0, 10), produto: "Cozinha planejada" }, { id: "V2", cliente: "Rogério Exemplo", telefone: "41900000002", consultor: "Consultor — Priscila", visita: "2026-12-10", produto: "Dormitório" }].filter(x => (x.cliente + x.telefone).toLowerCase().includes(q.toLowerCase()));
+    return (await rpc<any[]>("agenda_publica_visitados", { p_token: token, p_q: q })) || [];
+  },
+  agendaPublicaAssumirVisitado: async (token: string, id: string, vendedor: string, senha: string) => {
+    if ((import.meta as any).env?.VITE_MOCK) return senha === "errada" ? Promise.reject(new Error("Senha incorreta")) : { nome: "Lucas" };
+    const r = await rpc<any>("agenda_publica_assumir_visitado", { p_token: token, p_id: id, p_vendedor: vendedor, p_senha: senha });
+    if (r && r.erro) throw new Error(r.erro);
+    return r;
+  },
   agendaPublicaVeioHoje: (token: string, id: string) => rpc("agenda_publica_veio_hoje", { p_token: token, p_id: id }),
   avaliacaoCriar2: (p: any) => rpc<{ id: string; token: string; reaproveitada: boolean }>("avaliacao_criar2", { p }),
   avaliacaoResponder3: (token: string, nps: number, estrelas: (number | null)[], comentario: string, podeLigar: boolean) =>

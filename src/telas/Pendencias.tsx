@@ -22,9 +22,12 @@ export function Pendencias() {
         <Kpi n={grupos.length} l="Tipos de pendência" />
       </div>
       {!total && <div id="pdVazio" className="empty"><div className="big">Tudo em dia</div>Nenhuma pendência pessoal no momento.</div>}
+      <div className={total ? "pc-dois" : ""}>{total > 0 && <aside className="pc-resumo"><b>Precisa de você</b>
+        {grupos.map((g: any) => <button type="button" key={g.chave} onClick={() => document.getElementById("pd-" + g.chave)?.scrollIntoView({ behavior: "smooth", block: "start" })}><span>{g.titulo}</span><em>{g.itens.length}</em></button>)}
+        <small>Some daqui assim que for resolvido.</small></aside>}
       <div id="pdSecoes">
         {grupos.map((g: any) => (
-          <div className="ap-sec" key={g.chave}>
+          <div className="ap-sec" key={g.chave} id={"pd-" + g.chave} style={{ scrollMarginTop: 90 }}>
             <h3>{g.titulo} <span className="badge b-tratativa">{g.itens.length}</span></h3>
             <div className="sub">{g.desc}</div>
             {g.itens.map((c: any) => {
@@ -42,7 +45,7 @@ export function Pendencias() {
             })}
           </div>
         ))}
-      </div>
+      </div></div>
     </section>
   );
 }

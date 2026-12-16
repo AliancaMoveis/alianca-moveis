@@ -135,9 +135,9 @@ function Aprovar({ lancs, rec, toast, nome }: { lancs: Lanc[]; rec: () => any; t
 }
 
 // ---------- grupo por freteiro (usado nas duas abas) ----------
-type Grupo = { freteiro: string; linhas: Lanc[]; roms: Lanc[]; tots: Lanc[]; somaRom: number; somaTot: number; dif: number | null; pagar: number; aPagar: Lanc[]; status: string };
+export type Grupo = { freteiro: string; linhas: Lanc[]; roms: Lanc[]; tots: Lanc[]; somaRom: number; somaTot: number; dif: number | null; pagar: number; aPagar: Lanc[]; status: string };
 const contaPagar = (l: Lanc, todos: Lanc[]) => l.tipo === "romaneio" || !todos.some(x => x.freteiro === l.freteiro && x.tipo === "romaneio");
-function agrupar(lancs: Lanc[]): Grupo[] {
+export function agrupar(lancs: Lanc[]): Grupo[] {
   const m: Record<string, Lanc[]> = {};
   lancs.forEach(l => (m[l.freteiro] = m[l.freteiro] || []).push(l));
   return Object.entries(m).map(([freteiro, linhas]) => {

@@ -1,0 +1,18 @@
+// Fotografa inteira uma aba do celular por perfil. uso: node teste/inicio.mjs <pasta> 11:Hoje,11:Painel,...
+import { chromium } from "playwright"; import fs from "fs";
+const out = process.argv[2]; fs.mkdirSync(out, { recursive: true }); const b = await chromium.launch(); let mau = 0;
+for (const x of process.argv[3].split(",")) { const [n, aba] = x.split(":");
+  const p = await b.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1.5 }); const e = []; p.on("pageerror", z => e.push(z.message)); p.on("dialog", d => d.dismiss());
+  const H = new Date().toISOString().slice(0, 10), J = v => ({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, body: JSON.stringify(v) });
+  const M = { mt_minhas_montagens: { montador: "Exemplo", itens: [{ os: 1, numero: "000001", dia: H, inicio: H + "T08:00", fim: H + "T13:00", horas: 5, cliente: "Camila Duarte", endereco: "Rua Exemplo, 10, Xaxim, Curitiba", temFicha: true, classe: "normal" }, { os: 2, numero: "000002", dia: H, inicio: H + "T14:00", fim: H + "T17:00", horas: 3, cliente: "Edna Moreira", endereco: "Rua Modelo, 22, Sítio Cercado", temFicha: true }] },
+    mt_meus_enviados: [{ os: 3, externo: "000003", dia: H, hora: "08:00", horas: 4, cliente: "Rogério Lemos", endereco: "Fazenda Rio Grande", confirmado_cliente: true }], mt_minhas_devolvidas: [{ os: 4, numero: "000004", cliente: "Leandro Pires", motivo: "Falta a foto do nicho do forno", endereco: "Rua Teste, 5" }],
+    pode_mt_agendar: true, _mt_pode_valor: true, mt_analise_fila: Array.from({ length: 14 }, (_, i) => ({ os: 10 + i, numero: "00001" + i, cliente: "Cliente Exemplo " + i, montador: "Montador Exemplo", valor: 385, finalizada: H, app: { fotos: 9, checklist: true, exec: 1 } })),
+    mt_adicionais_pendentes: [{ id: 1, os: 10, numero: "000010", cliente: "Cliente Exemplo", descricao: "Auxílio viagem", valor: 120, por: "Equipe da montagem" }], agenda_publica_visitados: [] };
+  await p.route(/supabase\.co/, r => { const m = r.request().url().match(/rpc\/(\w+)/); if (r.request().method() === "OPTIONS") return r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    if (/frete_lancamentos/.test(r.request().url())) return r.fulfill(J([1, 2].map(i => ({ id: i, freteiro: "Freteiro Exemplo", data: H, romaneio: "00000" + i, valor: 1159, tipo: "romaneio", obs: "", lancado_por: "Controle", status: "enviado" }))));
+    if (m && M[m[1]] !== undefined) return r.fulfill(J(M[m[1]])); if (/lc_conversa/.test(r.request().url())) return r.fulfill(J([{ id: 1, nome: "Exemplo", ultima_em: new Date(Date.now() - 72e4).toISOString(), atendente_id: null }])); return r.abort(); });
+  await p.goto("http://localhost:5199/mock.html?uid=00000000-0000-4000-a000-" + n.padStart(12, "0")); await p.waitForSelector(".mv-tabs button", { timeout: 9000 }).catch(() => e.push("sem app"));
+  if (aba) { let l = p.locator(".mv-tabs button", { hasText: aba }); if (!await l.count()) { await p.locator(".mv-tabs button", { hasText: "Menu" }).click(); l = p.locator(".mv-menu-g button", { hasText: aba }); } await l.first().click({ timeout: 4000 }).catch(() => e.push("sem aba " + aba)); }
+  await p.waitForTimeout(900); const l = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  await p.screenshot({ path: `${out}/${n}-${aba || "ini"}.png`, fullPage: true }); if (e.length || l > 1) { mau++; console.log("!!", x, e, l); } await p.close(); }
+await b.close(); console.log("ok, problemas:", mau);

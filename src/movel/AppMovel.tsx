@@ -30,7 +30,7 @@ import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A, ACEITA_ANEXO, ACEITA_GALERIA, enviarArquivos, enviarFotos, prepararArquivos } from "../lib/acoes";
 import { baixarTodasFotos } from "../comp/Fotos";
-import { numsVenda, telefonesDe, EM_ATENDIMENTO, STATUS, STATUS_CLIENTE, fmtDate, fmtDateTime, fmtMoeda, hojeISO, isoLocal, parseData, parseMoeda, vendaContaVolume, vendasDoPeriodo, temCancelamento } from "../lib/regras";
+import { pvPrazo, numsVenda, telefonesDe, EM_ATENDIMENTO, STATUS, STATUS_CLIENTE, fmtDate, fmtDateTime, fmtMoeda, hojeISO, isoLocal, parseData, parseMoeda, vendaContaVolume, vendasDoPeriodo, temCancelamento } from "../lib/regras";
 import { entrarComo, sair, simulacao, voltarGestao } from "../lib/teste";
 import Detalhe from "../comp/Detalhe";
 import { AlterarSenha, Configuracoes, MeusDados } from "../comp/Modal";
@@ -66,6 +66,7 @@ import { LeadChatMovel } from "../comp/LeadChat";
 import ConsultaProduto from "../telas/ConsultaProduto";
 import AgendaVendedores from "../telas/AgendaVendedores";
 import { FichaMontador, MontAgenda, MontAssistencias, MontFinanceiro, MontHistorico, MontPainel } from "./Montador";
+import { Anel, Area, Aviso, Barras, Colunas, Heroi, Numeros, Quadro, Saudacao, Sec, Taxas, plural, porDia, porSemana } from "./pecas";
 import { CartaoMedida, FolhaMedida, MedHoje, MedLista, QuadroTipos, Reembolsos, medDados, porTipo, tipoMedida, SeloTipo, TIPO_CLIENTE } from "./Medidas";
 
 export type Perfil = "montador" | "consultor" | "vendedor" | "gestor" | "gerente" | "marketing" | "medidor" | "dono" | "juridico" | "posvenda" | "produtos";
@@ -101,7 +102,16 @@ function GerCliAbas() {
 // Jurídico no celular: casos em andamento, prazos dos próximos 15 dias e novo caso (mesmas telas do computador)
 function JurMovel() {
   const [a, setA] = useState<"andamento" | "prazos" | "novo">("andamento");
+  const { R, st, abrirDetalhe } = useApp() as any;
+  const jd = (c: any) => (c.tratativa && c.tratativa.juridico) || {};
+  const ab = st.chamados.filter((c: any) => c.tipo === "juridico" && c.status !== "concluida" && R.podeVer(c));
+  const comPrazo = ab.filter((c: any) => jd(c).prazo).sort((x: any, y: any) => String(jd(x).prazo).localeCompare(String(jd(y).prazo)));
+  const h = hojeISO(), l15 = new Date(); l15.setDate(l15.getDate() + 15);
+  const venc = comPrazo.filter((c: any) => String(jd(c).prazo).slice(0, 10) < h).length, prox15 = comPrazo.filter((c: any) => String(jd(c).prazo).slice(0, 10) >= h && String(jd(c).prazo).slice(0, 10) <= isoLocal(l15)).length, u = comPrazo[0];
   return <div className="mv-jur">
+    {a !== "novo" && <><Saudacao resumo={ab.length ? plural(ab.length, "caso em andamento", "casos em andamento") + (venc ? ", " + plural(venc, "com prazo vencido.", "com prazo vencido.") : ".") : "Nenhum caso em andamento."} />
+      {u && <Heroi tom={String(jd(u).prazo).slice(0, 10) < h ? "verm" : undefined} on={() => abrirDetalhe(u.id)} rot={(String(jd(u).prazo).slice(0, 10) < h ? "Prazo vencido" : "Próximo prazo") + " · " + fmtDate(jd(u).prazo)} t={u.cliente} s={[jd(u).orgao, jd(u).protocolo || jd(u).processo].filter(Boolean).join(" · ")}><button type="button" className="pc-b" onClick={() => abrirDetalhe(u.id)}>Abrir o caso</button></Heroi>}
+      <Numeros itens={[{ n: ab.length, l: "em andamento", ic: "⚖" }, { n: prox15, l: "prazos em 15 dias", ic: "📅", tom: "ouro", on: () => setA("prazos") }, { n: venc, l: "vencidos", ic: "⚠️", tom: "verm", on: () => setA("prazos") }]} /></>}
     <div className="mv-seg">{([["andamento", "Em andamento"], ["prazos", "Prazos 15 dias"], ["novo", "＋ Novo caso"]] as [any, string][]).map(([k, l]) => <button key={k} className={a === k ? "on" : ""} onClick={() => setA(k)}>{l}</button>)}</div>
     <Juridico key={a} aba={a} />
   </div>;
@@ -110,12 +120,20 @@ function JurMovel() {
 // Pós-venda no celular: solicitações de clientes e montadores, números e nova solicitação (mesmas telas do computador)
 function PvMovel({ aba }: { aba: string }) {
   const [a, setA] = useState(aba === "nova" ? "cliente" : "clientes");
-  const { abrirDetalhe } = useApp() as any;
+  const { abrirDetalhe, R, st } = useApp() as any;
   if (aba === "nova") return <div className="mv-pv">
     <div className="mv-seg">{([["cliente", "👤 Do cliente"], ["montador", "🔧 Do montador"]] as [string, string][]).map(([k, l]) => <button key={k} className={a === k ? "on" : ""} onClick={() => setA(k)}>{l}</button>)}</div>
     <Nova key={a} escopo="pv" pvFixo={a as any} pronto={(id: string) => abrirDetalhe(id)} />
   </div>;
+  const pvd = (c: any) => c.posvenda || {};
+  const ab = st.chamados.filter((c: any) => c.tipo === "posvenda" && R.podeVer(c) && c.status !== "concluida");
+  const peso = (c: any) => pvd(c).paradoObra ? 0 : pvPrazo(c) === "vencido" ? 1 : pvPrazo(c) === "hoje" ? 2 : pvd(c).prazo ? 3 : 4;
+  const urg = ab.slice().sort((x: any, y: any) => peso(x) - peso(y) || +new Date(pvd(x).prazo || x.criadoEm) - +new Date(pvd(y).prazo || y.criadoEm))[0];
+  const parados = ab.filter((c: any) => pvd(c).paradoObra).length, hj = ab.filter((c: any) => pvPrazo(c) === "hoje").length, venc = ab.filter((c: any) => pvPrazo(c) === "vencido").length;
   return <div className="mv-pv">
+    <Saudacao resumo={parados || hj || venc ? [parados && plural(parados, "montador parado", "montadores parados"), hj && plural(hj, "prazo para hoje", "prazos para hoje"), venc && plural(venc, "vencido", "vencidos")].filter(Boolean).join(", ") + "." : "Nenhum prazo estourado."} />
+    {urg && <Heroi des="armario" tom={peso(urg) < 2 ? "verm" : undefined} on={() => abrirDetalhe(urg.id)} rot={["Montador parado na obra", "Prazo vencido", "Vence hoje", "Próximo prazo", "Sem prazo definido"][peso(urg)]} t={urg.cliente} s={[pvd(urg).pecaAfetada || urg.produto, pvd(urg).prazo ? "até " + fmtDateTime(pvd(urg).prazo) : ""].filter(Boolean).join(" · ")}><button type="button" className="pc-b" onClick={() => abrirDetalhe(urg.id)}>🔧 Resolver agora</button></Heroi>}
+    <Numeros itens={[{ n: ab.length, l: "em aberto", ic: "📋" }, { n: hj, l: "vencem hoje", ic: "🕒", tom: "ouro" }, { n: venc, l: "vencidos", ic: "⚠️", tom: "verm" }]} />
     <div className="mv-seg">{([["clientes", "Clientes"], ["montadores", "Montadores"], ["encaminhadas", "Encaminhadas"], ["numeros", "Números"]] as [string, string][]).map(([k, l]) => <button key={k} className={a === k ? "on" : ""} onClick={() => setA(k)}>{l}</button>)}</div>
     <PosVenda key={a} aba={a} semNovo />
   </div>;
@@ -140,11 +158,11 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
     : perfil === "medidor" ? [["hoje", "Hoje", "☀"], ["medidas", "Medidas", "📐"], ["painel", "Painel", "📊"], ["fin", "Financeiro", "💰"], ["eu", "Eu", "👤"]]
     : perfil === "consultor" ? [["hoje", "Hoje", "☀"], ["clientes", "Clientes", "👥"], ["novo", "Novo", "＋"], ["cagenda", "Agenda", "📅"], ["loja", "Loja", "🏬"], ["painel", "Painel", "📊"], ["fin", "Financeiro", "💰"], ["eu", "Eu", "👤"]]
     : perfil === "vendedor" ? [["hoje", "Hoje", "☀"], ["urgente", "Urgente", "🚨"], ["clientes", "Clientes", "👥"], ["loja", "Loja", "🏬"], ["painel", "Painel", "📊"], ["eu", "Eu", "👤"]]
-    : !R.ehGestao() && R.mySetores().includes("marketing_supervisao") ? [["resumo", "Painel", "📊"], ["chat", "Chat", "💬"], ["distribuir", "Distribuir", "🔀"], ...(gerAnuncios ? [] : [["time", "Time", "🎯"]] as [string, string, string][]), ["equipe", "Equipe", "👥"], ...(R.veAnuncios() ? [["anuncios", "Anúncios", "📣"]] as [string, string, string][] : []), ["loja", "Loja", "🏬"], ["eu", "Mais", "☰"]]
-    : podeDistribuir(R) ? [["resumo", "Painel", "📊"], ["distribuir", "Distribuir", "🔀"], ["equipe", "Equipe", "👥"], ["acao", "Ação", "⚑"], ...(R.veAnuncios() ? [["anuncios", "Anúncios", "📣"]] as [string, string, string][] : []), ["loja", "Loja", "🏬"], ["eu", "Mais", "☰"]]
-    : [["resumo", "Painel", "📊"], ["equipe", "Equipe", "👥"], ["acao", "Ação", "⚑"], ["eu", "Mais", "☰"]];
+    : !R.ehGestao() && R.mySetores().includes("marketing_supervisao") ? [["resumo", R.ehGestao() ? "Hoje" : "Painel", R.ehGestao() ? "☀" : "📊"], ["chat", "Chat", "💬"], ["distribuir", "Distribuir", "🔀"], ...(gerAnuncios ? [] : [["time", "Time", "🎯"]] as [string, string, string][]), ["equipe", "Equipe", "👥"], ...(R.veAnuncios() ? [["anuncios", "Anúncios", "📣"]] as [string, string, string][] : []), ["loja", "Loja", "🏬"], ["eu", "Mais", "☰"]]
+    : podeDistribuir(R) ? [["resumo", R.ehGestao() ? "Hoje" : "Painel", R.ehGestao() ? "☀" : "📊"], ["distribuir", "Distribuir", "🔀"], ["equipe", "Equipe", "👥"], R.ehGestao() ? ["acao", "Aprovar", "✓"] : ["acao", "Ação", "⚑"], ...(R.veAnuncios() ? [["anuncios", "Anúncios", "📣"]] as [string, string, string][] : []), ["loja", "Loja", "🏬"], ["eu", "Mais", "☰"]]
+    : [["resumo", R.ehGestao() ? "Hoje" : "Painel", R.ehGestao() ? "☀" : "📊"], ["equipe", "Equipe", "👥"], R.ehGestao() ? ["acao", "Aprovar", "✓"] : ["acao", "Ação", "⚑"], ["eu", "Mais", "☰"]];
   // 📊 Painel controle geral (Bruno, Washington): primeira aba no celular
-  if (R.temAcesso("painel_geral") && !abas.some(x => x[0] === "geral")) abas.unshift(["geral", "Geral", "📊"]);
+  if (R.temAcesso("painel_geral") && !abas.some(x => x[0] === "geral")) abas.splice(perfil === "gestor" ? 1 : 0, 0, ["geral", "Geral", "📊"]);
   // dono: o Painel controle geral substitui o "Resumo" (Painel do dono), que ficava repetido
   if (perfil === "dono" && R.temAcesso("painel_geral")) { for (const k of ["painel", "resumo"]) { const i = abas.findIndex(x => x[0] === k); if (i >= 0) abas.splice(i, 1); } } // e o "Ver tudo"
   // 📍 Clientes visitados: quem acompanha pela agenda offline (donos e Gestão) acha o cliente visitado
@@ -165,12 +183,15 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   const { abrirDetalhe } = useApp() as any;
   const podeRegistrar = !gerAnuncios && (perfil === "marketing" || perfil === "consultor" || (perfil === "gestor" && (R.ehGestao() || R.temMarketing())));
   const papel = perfil === "montador" ? "Montador" : perfil === "produtos" ? "TI · Produtos" : perfil === "juridico" ? "Jurídico" : perfil === "posvenda" ? "Pós-venda" : perfil === "dono" ? "Proprietário" : perfil === "gerente" ? "Gerente" : perfil === "marketing" ? "Marketing" : perfil === "medidor" ? "Medidas" : perfil === "consultor" ? "Consultor" : perfil === "vendedor" ? "Vendedor" : R.ehGestao() ? "Gestão" : R.temMarketing() ? "Marketing" : R.mySetores().includes("suporte_consultores") ? "Suporte" : "Supervisão";
+  // montagens, adicionais e fretes esperando: contados pela tela "Hoje"/"Aprovar"
+  const [nFora, setNFora] = useState(0);
+  useEffect(() => { const f = (e: any) => setNFora(Number(e.detail) || 0); window.addEventListener("filas-fora", f); return () => window.removeEventListener("filas-fora", f); }, []);
   const urg = perfil === "vendedor" ? pendUrgentes(R) : 0;
-  const apv = perfil === "gestor" && R.ehGestao() ? R.pendenciasGestao().total - R.pendenciasGestao().promissorias.length + (R.state.reembolsos || []).filter((r: any) => r.status === "pendente").length : 0;
+  const apv = perfil === "gestor" && R.ehGestao() ? R.pendenciasGestao().total - R.pendenciasGestao().promissorias.length + (R.state.reembolsos || []).filter((r: any) => r.status === "pendente").length + nFora : perfil === "gestor" ? nFora : 0;
   const pend = perfil === "vendedor" ? R.state.chamados.filter((c: any) => c.atendenteId === R.currentUserId && (R.parecerCobrado(c) || R.semParecer(c))).length : 0;
   // barra de baixo: no máximo 5 posições, com a ação principal no meio; o que não couber fica no Menu
   const CENTRO: Partial<Record<Perfil, string[]>> = { consultor: ["novo"], marketing: ["novo"], vendedor: ["produto", "urgente"], gerente: ["chamar"], posvenda: ["pvnova"], gestor: ["acao", "distribuir"], montador: ["magenda"], medidor: ["medidas"], dono: ["status"], juridico: ["jur"] };
-  const ORDEM: Partial<Record<Perfil, string[]>> = { consultor: ["hoje", "clientes", "cagenda", "painel"], vendedor: ["hoje", "clientes", "loja", "painel"], marketing: ["hoje", "chat", "clientes", "ganhos"], montador: ["mpainel", "massist", "mfin", "mhist"], gerente: ["hoje", "loja", "clientes"], dono: ["geral", "resumo", "loja", "atend_vend", "anuncios"], gestor: ["geral", "resumo", "equipe", "loja"], medidor: ["hoje", "painel", "fin", "eu"] };
+  const ORDEM: Partial<Record<Perfil, string[]>> = { consultor: ["hoje", "clientes", "cagenda", "painel"], vendedor: ["hoje", "clientes", "loja", "painel"], marketing: ["hoje", "chat", "clientes", "ganhos"], montador: ["mpainel", "massist", "mfin", "mhist"], gerente: ["hoje", "loja", "clientes"], dono: ["geral", "resumo", "loja", "atend_vend", "anuncios"], gestor: ["resumo", "geral", "equipe", "loja"], medidor: ["hoje", "painel", "fin", "eu"] };
   const centro = abas.length >= 4 ? (CENTRO[perfil] || []).find(k => abas.some(x => x[0] === k)) || "" : "";
   const lados = [...(ORDEM[perfil] || []).map(k => abas.find(x => x[0] === k)).filter(Boolean) as [string, string, string][], ...abas.filter(x => !(ORDEM[perfil] || []).includes(x[0]))].filter(x => x[0] !== centro);
   const cabem = (abas.length <= 5 ? 5 : 4) - (centro ? 1 : 0);
@@ -183,7 +204,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
     <div className="mv">
       <header className="mv-top">
         <img src="/logo.png" alt="" className="mv-logo" />
-        <div className="mv-tit"><b>{u?.nome ? "Olá, " + primeiro(u.nome) : "Aliança Móveis"}</b><span>{papel}</span></div>
+        <div className="mv-tit"><b>{["hoje", "resumo", "magenda", "pv", "jur", "geral"].includes(aba) ? "Aliança Móveis" : (abas.find(x => x[0] === aba) || ["", "Aliança Móveis"])[1]}</b><span>{papel}</span></div>
         <ChatMovel />
         <SinoAvisos claro />
       </header>
@@ -205,16 +226,15 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
         {aba === "presenca" && <div className="mv-anun"><div className="mv-sec">✅ Confirmação de presença</div><Presenca movel /></div>}
         {aba === "porta" && <div className="mv-anun"><div className="mv-sec">🚪 Novo cliente porta</div><Presenca movel novoPorta key={"porta" + nPorta} /></div>}
         {aba === "anuncios" && <AnunciosMovel />}
-        {aba === abas[0][0] && perfil !== "produtos" && R.podeConsultaProduto() && <button type="button" className="mv-btn-produto" onClick={() => setAba("produto")}><span>🏷</span><b>Consultar produto</b><small>ler o código de barras da etiqueta · estoque e preço</small></button>}
         {perfil === "dono" && aba === "resumo" && <GestResumo ir={k => abas.some(x => x[0] === k) && setAba(k)} />}
         {perfil === "gerente" && aba === "hoje" && <GerHoje ir={setAba} />}
         {perfil === "gerente" && aba === "chamar" && <GerChamar />}
         {perfil === "gerente" && aba === "clientes" && <GerCliAbas />}
         {aba === "visitados" && <ClientesVisitados movel />}
         {perfil === "gerente" && aba === "chamado" && <div className="mv-nova"><div className="mv-sec">Abrir solicitação no call center</div><Nova escopo="cc" pronto={id => { setAba("hoje"); abrirDetalhe(id); }} /></div>}
-        {perfil === "medidor" && aba === "hoje" && <MedHoje abrir={setAberto} ir={setAba} />}
+        {perfil === "medidor" && aba === "hoje" && <MedHoje abrir={setAberto} ir={setAba} Atalhos={Atalhos} />}
         {perfil === "medidor" && aba === "medidas" && <MedLista abrir={setAberto} />}
-        {perfil === "vendedor" && aba === "hoje" && <VendHoje abrir={setAberto} />}
+        {perfil === "vendedor" && aba === "hoje" && <VendHoje abrir={setAberto} ir={setAba} />}
         {perfil === "vendedor" && aba === "clientes" && <VendClientes abrir={setAberto} />}
         {perfil === "vendedor" && aba === "urgente" && <VendUrgentes />}
         {aba === "chat" && <LeadChatMovel />}
@@ -238,6 +258,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
         {perfil === "posvenda" && aba === "pvnova" && <PvMovel aba="nova" />}
         {aba === "loja" && <div className="mv-agenda">{perfil === "marketing" && <button className="mv-voltar" onClick={() => setAba("hoje")}>‹ Voltar</button>}<Agenda /></div>}
         {aba === "eu" && <Eu perfil={perfil} completa={completa} irTime={gereMkt && !abas.some(x => x[0] === "time") ? () => setAba("time") : undefined} irVend={perfil === "gerente" && podeGerirVendedores(R) ? () => setAba("vendedores") : undefined} />}
+        {aba === abas[0][0] && !["produtos", "vendedor", "gerente"].includes(perfil) && R.podeConsultaProduto() && <button type="button" className="mv-btn-produto" onClick={() => setAba("produto")}><span>🏷</span><b>Consultar produto</b><small>ler o código de barras da etiqueta · estoque e preço</small></button>}
       </main>
       {perfil === "gestor" && podeRegistrar && aba === "resumo" && <button className="mv-fab" onClick={() => setAba("novo")}>＋ Cliente</button>}
       <nav className="mv-tabs">
@@ -254,7 +275,6 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
 }
 
 // ---------- blocos comuns ----------
-const Num = ({ n, l, cor, on }: any) => <button className={"mv-num" + (on ? " on" : "")} onClick={on} style={cor ? { color: cor } : undefined}><b>{n}</b><span>{l}</span></button>;
 function Cartao({ c, abrir, linha, destaque }: any) {
   const { R } = useApp() as any;
   const sc = R.statusClienteDe(c);
@@ -305,32 +325,40 @@ function ConsHoje({ abrir, ir, irFiltro }: any) {
   const d = consDados(R, st);
   const md = medDados(R);
   const prox = d.atrasadas[0] || d.deHoje[0] || d.aFazer[0];
+  // "Mais hoje": visitas e medidas do dia juntas, na ordem do relógio
+  const maisHoje = [...d.deHoje.filter((c: any) => c !== prox), ...md.hoje].sort(porDataCampo);
+  const naLista = new Set(maisHoje.map((c: any) => c.id));
+  const atrasos = d.atrasadas.length + md.atrasadas.length;
+  const nHoje = d.deHoje.length + md.hoje.length, h1 = [...d.deHoje, ...md.hoje].sort(porDataCampo)[0];
   return <>
-    <div className="mv-nums">
-      <Num n={d.deHoje.length} l="Visitas hoje" on={() => ir("clientes")} />
-      <Num n={d.faltaLoja.length} l="Agendar loja" cor={d.faltaLoja.length ? "var(--warn)" : undefined} on={() => irFiltro("loja")} />
-      <Num n={d.semAnexo.length} l="Sem anexo" cor={d.semAnexo.length ? "#b07a00" : undefined} on={() => irFiltro("anexo")} />
-      <Num n={md.aFazer.length} l="📐 Medidas" cor={md.atrasadas.length ? "var(--danger)" : "#7c3aed"} on={() => irFiltro("medidas")} />
-    </div>
-    <QuadroTipos t={porTipo(st, d.aFazer, md.aFazer)} titulo="🧭 Visitas a fazer" nota="🟢 você vai vender · 🟣 e 🔵 o cliente já comprou, é só medir"
+    <Saudacao resumo={nHoje ? plural(nHoje, "visita hoje", "visitas hoje") + (hora(dataCampo(h1)) ? ". A primeira é às " + hora(dataCampo(h1)) + "." : ".") : "Nenhuma visita marcada para hoje."} />
+    <Numeros itens={[{ n: nHoje, l: "visitas hoje", ic: "📍", on: () => irFiltro("rota") }, { n: d.faltaLoja.length, l: "falta agendar loja", ic: "🏬", tom: "ouro", on: () => irFiltro("loja") }, { n: d.semAnexo.length, l: "sem foto ou anexo", ic: "🖼", tom: "verm", on: () => irFiltro("anexo") }]} />
+    {prox ? <Heroi des="rota" on={() => abrir(prox.id)} rot={(d.atrasadas.includes(prox) ? "Visita atrasada" : "Próxima visita") + " · " + diaCurto(prox.dataVisita) + " " + hora(prox.dataVisita)} t={prox.cliente} s={<>{prox.produto ? <>{prox.produto}<br /></> : null}{prox.endereco || "sem endereço"}</>}>
+      <Atalhos c={prox} />
+    </Heroi> : <Vazio t="Nenhuma visita a fazer. 👍" />}
+    {atrasos > (d.atrasadas.includes(prox) ? 1 : 0) && <Aviso tom="verm" ic="⏰" t={plural(atrasos, "visita passou da data", "visitas passaram da data")} s="Marque como feita ou combine um novo dia." on={() => irFiltro("atrasados")} />}
+    <QuadroTipos t={porTipo(st, d.aFazer, md.aFazer)} titulo="Visitas a fazer" verTodas={() => irFiltro("fazer")}
       on={k => irFiltro(k === "pre" ? "pre" : k === "pos" ? "pos" : "conf")} />
-    {prox ? <div className="mv-hero" onClick={() => abrir(prox.id)}>
-      <div className="mv-hero-l">{d.atrasadas.includes(prox) ? "Visita atrasada" : "Próxima visita"} · 🟢 visita de venda</div>
-      <div className="mv-hero-q">{diaCurto(prox.dataVisita)} {hora(prox.dataVisita)}</div>
-      <div className="mv-hero-n">{prox.cliente}</div>
-      <div className="mv-hero-s">{prox.endereco || "sem endereço"}</div>
-      <Contato c={prox} />
-    </div> : <Vazio t="Nenhuma visita a fazer. 👍" />}
-    {d.faltaLoja.length > 0 && <><div className="mv-sec">Visita feita — falta agendar a loja</div>
-      {d.faltaLoja.map((c: any) => <Cartao key={c.id} c={c} abrir={abrir} linha={{ hora: hora(c.dataVisita), dia: diaCurto(c.dataVisita), sub: "Toque para agendar a vinda à loja" }} destaque />)}</>}
-    {d.deHoje.filter((c: any) => c !== prox).length > 0 && <><div className="mv-sec">Mais visitas hoje</div>
-      {d.deHoje.filter((c: any) => c !== prox).map((c: any) => <Cartao key={c.id} c={c} abrir={abrir} linha={{ hora: hora(c.dataVisita), dia: "hoje", sub: c.endereco }} />)}</>}
-    {d.cancelados.length > 0 && <><div className="mv-sec">❌ Cancelaram a visita — toque para reabilitar com nova data</div>
+    {maisHoje.length > 0 && <><Sec t="Mais hoje" n={maisHoje.length} ver="Ver a rota" on={() => irFiltro("rota")} />
+      {maisHoje.map((c: any) => c.tipo === "medidas" ? <CartaoMedida key={c.id} c={c} abrir={abrir} /> : <Cartao key={c.id} c={c} abrir={abrir} linha={{ hora: hora(c.dataVisita), dia: "hoje", sub: c.endereco }} />)}</>}
+    {d.faltaLoja.length > 0 && <><Sec t="Visita feita, falta agendar a loja" n={d.faltaLoja.length} on={d.faltaLoja.length > 6 ? () => irFiltro("loja") : undefined} />
+      {d.faltaLoja.slice(0, 6).map((c: any) => <Cartao key={c.id} c={c} abrir={abrir} linha={{ hora: hora(c.dataVisita), dia: diaCurto(c.dataVisita), sub: "Toque para agendar a vinda à loja" }} destaque />)}</>}
+    {(["confirmacao", "pos"] as const).map(k => { const l = md.aFazer.filter((c: any) => tipoMedida(c, st) === k && !naLista.has(c.id)); const x = TIPO_CLIENTE[k]; return l.length > 0 && <div key={k}>
+      <Sec t={k === "pos" ? "Medidas pós-venda" : "Confirmações de medida"} n={l.length} on={l.length > 6 ? () => irFiltro(k === "pos" ? "pos" : "conf") : undefined} />
+      <div className="pc-nota">{x.s}{k === "pos" && R.cfg().pagamentoVisita ? " · R$ " + R.cfg().pagamentoVisita + " cada" : ""}</div>
+      {l.slice(0, 6).map((c: any) => <CartaoMedida key={c.id} c={c} abrir={abrir} />)}</div>; })}
+    {d.cancelados.length > 0 && <><Sec t="Cancelaram a visita" n={d.cancelados.length} /><div className="pc-nota">Toque para reabilitar com nova data.</div>
       {d.cancelados.slice(0, 8).map((c: any) => <Cartao key={c.id} c={c} abrir={abrir} linha={{ hora: "", dia: c.tratativa?.cancelouEm ? diaCurto(c.tratativa.cancelouEm) : "", sub: "♻️ Reabilitar e marcar nova visita" + (c.tratativa?.situacaoObs ? " · " + c.tratativa.situacaoObs : "") }} />)}</>}
-    {(["confirmacao", "pos"] as const).map(k => { const l = md.aFazer.filter((c: any) => tipoMedida(c, st) === k); const x = TIPO_CLIENTE[k]; return l.length > 0 && <div key={k} className="mv-med-sec" style={{ borderColor: x.cor, background: x.bg }}>
-      <div className="mv-med-t" style={{ color: x.cor }}>{x.ic} {x.t} <small>{x.s}{k === "pos" && R.cfg().pagamentoVisita ? " · R$ " + R.cfg().pagamentoVisita + " cada" : ""}</small></div>
-      {l.map((c: any) => <CartaoMedida key={c.id} c={c} abrir={abrir} />)}</div>; })}
   </>;
+}
+/** os dois botões do cartão verde: abrir a rota e ligar (os outros contatos ficam na ficha) */
+export function Atalhos({ c }: any) {
+  const { R } = useApp() as any;
+  const t: any = c.tratativa || {};
+  const n = telefonesDe([c.telefone, c.telefone2, t.medida?.telefone2, t.checklist?.telefone2].filter(Boolean).join(" / "))[0];
+  const maps = R.mapsLink(c), waze = R.wazeLink(c), wa = n ? R.waLinkCliente(c, n) : "";
+  return <>{maps && <a className="pc-b" href={maps} target="_blank" rel="noopener">🗺 Abrir rota</a>}{n && <a className="pc-b v" href={"tel:" + n.replace(/\D/g, "")}>📞 Ligar</a>}
+    {wa && <a className="pc-b v" href={wa} target="_blank" rel="noopener">💬 WhatsApp</a>}{waze && <a className="pc-b v" href={waze} target="_blank" rel="noopener">🚗 Waze</a>}</>;
 }
 // busca por nome, telefone, produto, endereço ou nº do chamado
 const busca = (l: any[], q: string) => { const t = q.trim().toLowerCase(); if (!t) return l; const dg = t.replace(/\D/g, "");
@@ -414,20 +442,29 @@ function vendDados(R: any, st: any) {
   const semAtual = meus.filter((c: any) => !c.venda && R.clienteCriticoInatividade(c) && !cobrados.includes(c) && !semParecer.includes(c));
   return { meus, abertos, deHoje, proximos, cobrados, semParecer, semAtual };
 }
-function VendHoje({ abrir }: any) {
-  const { R, st } = useApp() as any;
+function VendHoje({ abrir, ir }: any) {
+  const { R, st, executar: ex } = useApp() as any;
   const d = vendDados(R, st);
   const [f, setF] = useState<"hoje" | "prox">("hoje");
-  const lista = f === "hoje" ? d.deHoje : d.proximos;
+  const atd = d.deHoje.find((c: any) => R.atendendoAgora(c));
+  const prox = atd || d.deHoje.find((c: any) => R.podeIniciarAtend(c)) || d.deHoje[0] || d.proximos[0];
+  const ehHoje = prox && dia(prox.dataLoja) === hojeISO();
+  const lista = (f === "hoje" ? d.deHoje : d.proximos).filter((c: any) => c !== prox);
+  const pend = d.cobrados.length + d.semParecer.length;
+  const mes = mesPeriodo(0), vendasMes = vendasDoPeriodo(d.meus, mes.de, mes.ate).length;
+  const iniciar = () => { if (confirm("Iniciar o atendimento de " + prox.cliente + "?")) ex(() => A.iniciarAtendimento(prox.id), "Atendimento iniciado").then(() => abrir(prox.id)); };
   return <>
-    <div className="mv-nums">
-      <Num n={d.deHoje.length} l="Hoje" on={() => setF("hoje")} />
-      <Num n={d.proximos.length} l="Próximos" on={() => setF("prox")} />
-      <Num n={d.cobrados.length + d.semParecer.length} l="Falta parecer" cor={d.cobrados.length + d.semParecer.length ? "var(--danger)" : undefined} />
-    </div>
-    <div className="mv-seg"><button className={f === "hoje" ? "on" : ""} onClick={() => setF("hoje")}>Hoje<i>{d.deHoje.length}</i></button><button className={f === "prox" ? "on" : ""} onClick={() => setF("prox")}>Próximos<i>{d.proximos.length}</i></button></div>
+    <Saudacao resumo={(d.deHoje.length ? plural(d.deHoje.length, "cliente hoje", "clientes hoje") : "Nenhum cliente seu hoje") + (pend ? " e " + plural(pend, "parecer para dar.", "pareceres para dar.") : ".")} />
+    {d.cobrados.length > 0 && <Aviso tom="verm" t={plural(d.cobrados.length, "parecer cobrado", "pareceres cobrados")} s={d.cobrados.slice(0, 2).map((c: any) => c.cliente).join(", ") + (d.cobrados.length > 2 ? " e outros" : "") + ": o suporte espera a sua resposta."} on={() => ir("clientes")} />}
+    {d.semAtual.length > 0 && <Aviso tom="ouro" ic="🕒" t={plural(d.semAtual.length, "cliente parado", "clientes parados") + " há mais de 24 h"} s="Atualize a situação de cada um." on={() => ir("clientes")} />}
+    {prox ? <Heroi des="sofa" on={() => abrir(prox.id)} rot={(atd ? "Em atendimento agora" : "Próximo cliente") + " · " + diaCurto(prox.dataLoja) + " " + hora(prox.dataLoja)} t={prox.cliente} s={<>{prox.produto || "—"}{prox.tratativa?.querProjeto === "sim" ? <><br />Quer ver projeto</> : null}</>}>
+      {ehHoje && !atd && R.podeIniciarAtend(prox) ? <button type="button" className="pc-b" onClick={iniciar}>▶️ Iniciar atendimento</button> : <button type="button" className="pc-b" onClick={() => abrir(prox.id)}>Abrir a ficha</button>}
+    </Heroi> : <Vazio t="Nenhum cliente marcado com você." />}
+    <Numeros itens={[{ n: d.deHoje.length, l: "clientes hoje", ic: "👥", on: () => setF("hoje"), sel: f === "hoje" }, { n: pend, l: "falta parecer", ic: "📝", tom: pend ? "verm" : "ouro", on: () => ir("clientes") }, { n: vendasMes, l: "vendas no ciclo", ic: "⭐", on: () => ir("painel") }]} />
+    <div className="mv-seg"><button className={f === "hoje" ? "on" : ""} onClick={() => setF("hoje")}>Mais hoje<i>{d.deHoje.length}</i></button><button className={f === "prox" ? "on" : ""} onClick={() => setF("prox")}>Próximos dias<i>{d.proximos.length}</i></button></div>
     {lista.length ? lista.map((c: any) => <Cartao key={c.id} c={c} abrir={abrir} linha={{ hora: hora(c.dataLoja), dia: diaCurto(c.dataLoja), sub: (c.tratativa && c.tratativa.querProjeto === "sim" ? "📐 quer projeto · " : "") + (c.produto || "—") }} />)
-      : <Vazio t={f === "hoje" ? "Nenhum cliente seu hoje." : "Nenhum agendamento futuro."} />}
+      : <Vazio t={f === "hoje" ? (d.deHoje.length ? "É só este cliente hoje." : "Nenhum cliente seu hoje.") : "Nenhum outro agendamento futuro."} />}
+    {R.podeConsultaProduto() && <button type="button" className="mv-btn-produto" onClick={() => ir("produto")}><span>🏷</span><b>Consultar produto</b><small>ler o código de barras da etiqueta · estoque e preço</small></button>}
   </>;
 }
 function VendClientes({ abrir }: any) {
@@ -502,7 +539,9 @@ function Painel({ perfil, abrir }: any) {
     conteudo = <>
       {caixaPago || <div className="mv-receber"><span>Previsão a receber · {off === 0 ? P.nome + " (até hoje)" : P.nome}</span><b>{fmtMoeda(ex.total)}</b><small>{ex.medidas.length} medida(s) × {fmtMoeda(cfg.pagamentoVisita)} + reembolsos aprovados {fmtMoeda(ex.totalReembolsos)}{ex.auxilio ? " + auxílio fixo " + fmtMoeda(ex.auxilio) + " (dia " + (cfg.diaAuxilio || 15) + ")" : ""}</small></div>}
       {!snap && linhaCompl(ex)}
-      <div className="mv-sec">📋 Suas visitas · {off === 0 ? P.nome + " (até hoje)" : P.nome}</div>
+      <Quadro><div className="pc-lado"><Anel v={feitasM.length} max={feitasM.length + mdM.aFazer.length} centro={feitasM.length} sub={"de " + (feitasM.length + mdM.aFazer.length)} />
+        <div><h3>{plural(feitasM.length, "medida feita", "medidas feitas")}</h3><p>{mdM.aFazer.length ? (mdM.aFazer.length === 1 ? "Falta 1" : "Faltam " + mdM.aFazer.length) + " das que estão com você agora." : "Nenhuma medida pendente com você."}</p></div></div></Quadro>
+      {off === 0 && <Quadro t="Medidas por dia" s="últimos 7 dias"><Colunas d={porDia(mdM.feitas, (c: any) => c.tratativa.medida.realizadaEm)} /></Quadro>}
       <QuadroTipos t={TfazerM} semPre titulo="🧭 Medidas a fazer" nota="toda medida é visita de pós-venda · toque para ver os clientes"
         sel={lista === "fazerpos" ? "pos" : lista === "fazerconf" ? "confirmacao" : ""} on={k => alternar(k === "pos" ? "fazerpos" : "fazerconf")} />
       {listaUI(["fazerpos", "fazerconf"])}
@@ -548,15 +587,18 @@ function Painel({ perfil, abrir }: any) {
     conteudo = <>
       {caixaPago || <div className="mv-receber"><span>Previsão a receber · {off === 0 ? P.nome + " (até hoje)" : P.nome}</span><b>{fmtMoeda(ex.total)}</b><small>{ex.visitas.length} visita(s) + {ex.medidas.length} medida(s) × {fmtMoeda(cfg.pagamentoVisita)} + comissão {String(cfg.comissaoPct).replace(".", ",")}% das vendas efetivadas{ex.totalReembolsos ? " + reembolsos " + fmtMoeda(ex.totalReembolsos) : ""}{ex.auxilio ? " + auxílio fixo " + fmtMoeda(ex.auxilio) + " (dia " + (cfg.diaAuxilio || 15) + ")" : ""}</small></div>}
       {!snap && linhaCompl(ex)}
-      <div className="mv-sec">📋 Suas atividades · {off === 0 ? P.nome + " (até hoje)" : P.nome}</div>
-      <QuadroTipos t={Tfazer} titulo="🧭 Visitas a fazer" nota="toque em um tipo para ver os clientes"
-        sel={lista === "avisitar" ? "pre" : lista === "fazerpos" ? "pos" : lista === "fazerconf" ? "confirmacao" : ""}
-        on={k => alternar(k === "pre" ? "avisitar" : k === "pos" ? "fazerpos" : "fazerconf")} />
-      {listaUI(["avisitar", "fazerpos", "fazerconf"])}
       <QuadroTipos t={Tfeitas} titulo="✅ Visitas realizadas" nota="🟢 visita de venda (gera comissão) · 🟣 e 🔵 medida de quem já comprou (sem comissão)"
         sel={lista === "visitas" ? "pre" : lista === "feitaspos" ? "pos" : lista === "feitasconf" ? "confirmacao" : ""}
         on={k => alternar(k === "pre" ? "visitas" : k === "pos" ? "feitaspos" : "feitasconf")} />
       {listaUI(["visitas", "feitaspos", "feitasconf"])}
+      <Quadro t="Visitas por semana" s="vendas e medidas feitas no ciclo"><Colunas d={porSemana([...AT.visitadas.map((c: any) => ({ d: (c.tratativa || {}).visitaRealizadaEm || c.dataVisita })), ...feitasPer.map((c: any) => ({ d: c.tratativa.medida.realizadaEm }))], (x: any) => x.d, P.de, P.ate)} /></Quadro>
+      <div onClick={() => alternar("clientes")} role="button"><Quadro t="Da visita à venda" s="clientes do ciclo"><Barras d={[{ l: "Clientes", n: F.total }, { l: "Visitados", n: F.realizadas }, { l: "Agend. loja", n: F.agendadas }, { l: "Vieram", n: F.vieram }, { l: "Compraram", n: F.vendas }]} />
+        <Taxas d={[[pctTxt(F.pPresenca), "presença na loja"], [pctTxt(F.pVisitaVenda), "visita vira venda"], [pctTxt(F.pLojaVenda), "loja vira venda"]]} /></Quadro></div>
+      {listaUI(["clientes"])}
+      <QuadroTipos t={Tfazer} titulo="🧭 Visitas a fazer" nota="toque em um tipo para ver os clientes"
+        sel={lista === "avisitar" ? "pre" : lista === "fazerpos" ? "pos" : lista === "fazerconf" ? "confirmacao" : ""}
+        on={k => alternar(k === "pre" ? "avisitar" : k === "pos" ? "fazerpos" : "fazerconf")} />
+      {listaUI(["avisitar", "fazerpos", "fazerconf"])}
       <div className="mv-tiles">
         <Tile k="atrasadas" n={AT.atrasadas.length} l="Visitas atrasadas" cor={AT.atrasadas.length ? "var(--danger)" : undefined} on={() => alternar("atrasadas")} /><Tile k="faltaloja" n={AT.faltaLoja.length} l="Visitados sem loja agendada" cor={AT.faltaLoja.length ? "var(--warn)" : undefined} on={() => alternar("faltaloja")} />
         <Tile k="naloja" n={AT.naLoja.length} l="Agendados na loja" on={() => alternar("naloja")} /><Tile k="vieram" n={AT.vieram.length} l="Vieram na loja" cor="var(--st-concluida)" on={() => alternar("vieram")} />
@@ -571,12 +613,6 @@ function Painel({ perfil, abrir }: any) {
       </div>
       {listaUI(["vendas", "futura", "confirmar", "medidas"])}
       <FechamentoMeu uid={eu} movel />
-      <div className="mv-sec">Seus clientes no mês: visita → loja → venda</div>
-      <div className="mv-funil" onClick={() => alternar("clientes")}>
-        {barra("Clientes", F.total, F.total, "var(--primary)")}{barra("Visitados", F.realizadas, F.total, "var(--st-respondida)")}
-        {barra("Agend. loja", F.agendadas, F.total, "var(--st-tratativa)")}{barra("Vieram", F.vieram, F.total, "var(--warn)")}{barra("Vendas", F.vendas, F.total, "var(--st-concluida)")}
-        <div className="mv-taxas"><span>Presença <b>{pctTxt(F.pPresenca)}</b></span><span>Visita→venda <b>{pctTxt(F.pVisitaVenda)}</b></span><span>Loja→venda <b>{pctTxt(F.pLojaVenda)}</b></span></div>
-      </div>
       {aConfirmar.length > 0 && <div className="mv-dica">A comissão entra quando a Gestão valida a venda (efetivada ou entrada). {aConfirmar.length} venda(s) pendente(s) de análise.</div>}
       <Reembolsos de={P.de} ate={P.ate} />
     </>;
@@ -590,21 +626,20 @@ function Painel({ perfil, abrir }: any) {
     const total = vendas.reduce((s: number, c: any) => s + parseMoeda(c.venda.valor), 0);
     const orc = atendidos.filter((c: any) => ["orcamento", "sem_resposta", "reagendado"].includes(R.statusClienteDe(c)) && !c.venda);
     const conv = vieram.length ? Math.round(vendas.length / vieram.length * 100) : null;
+    const acumulado = (() => { const r: { l: string; n: number }[] = []; let t = 0; const d = new Date(P.de + "T12:00"), f = new Date(P.ate + "T12:00");
+      for (; d <= f; d.setDate(d.getDate() + 1)) { const k = isoLocal(d); vendas.forEach((c: any) => { if (dia(c.venda.dataVenda || c.venda.quando) === k) t += parseMoeda(c.venda.valor); }); r.push({ l: k.slice(8) + "/" + k.slice(5, 7), n: t }); } return r; })();
     if (lista === "atendidos") { itens = atendidos; tituloLista = "Clientes agendados com você"; }
     if (lista === "vendas") { itens = vendas; tituloLista = "Suas vendas"; }
     if (lista === "orc") { itens = orc; tituloLista = "Orçamentos em aberto"; }
     if (lista === "faltaram") { itens = faltaram; tituloLista = "Não compareceram"; }
     conteudo = <>
       <div className="mv-receber"><span>Total vendido · {off === 0 ? P.nome + " (até hoje)" : P.nome}</span><b>{fmtMoeda(total)}</b><small>Comissão estimada (2%): <b>{fmtMoeda(total * 0.02)}</b> — o valor oficial é calculado no Tático</small></div>
+      {vendas.length > 0 && <Quadro t="Vendido no ciclo" s="somando dia a dia"><Area d={acumulado} fmt={fmtMoeda} /></Quadro>}
+      <Quadro t="Quem veio e comprou"><div className="pc-lado"><Anel v={vendas.length} max={vieram.length} centro={pctTxt(conv)} /><div><Barras d={[{ l: "Agendados", n: atendidos.length }, { l: "Vieram", n: vieram.length }, { l: "Vendas", n: vendas.length }]} /></div></div></Quadro>
       <div className="mv-tiles">
         <Tile k="vendas" n={vendas.length} l="Vendas" cor="var(--st-concluida)" on={() => alternar("vendas")} /><Tile n={vendas.length ? fmtMoeda(total / vendas.length) : "—"} l="Ticket médio" />
         <Tile k="atendidos" n={atendidos.length} l="Clientes agendados" on={() => alternar("atendidos")} /><Tile n={vieram.length} l="Vieram à loja" />
         <Tile k="orc" n={orc.length} l="Orçamentos em aberto" cor={orc.length ? "var(--warn)" : undefined} on={() => alternar("orc")} /><Tile k="faltaram" n={faltaram.length} l="Não compareceram" cor={faltaram.length ? "var(--danger)" : undefined} on={() => alternar("faltaram")} />
-      </div>
-      <div className="mv-sec">Conversão</div>
-      <div className="mv-funil">
-        {barra("Agendados", atendidos.length, atendidos.length, "var(--primary)")}{barra("Vieram", vieram.length, atendidos.length, "var(--warn)")}{barra("Vendas", vendas.length, atendidos.length, "var(--st-concluida)")}
-        <div className="mv-taxas"><span>Quem veio e comprou <b>{pctTxt(conv)}</b></span></div>
       </div>
     </>;
   }

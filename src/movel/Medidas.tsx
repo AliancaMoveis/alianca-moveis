@@ -1,4 +1,5 @@
 // App de campo: medidas (medidor e consultor) e pedidos de reembolso (pedágio, estacionamento…).
+import { Aviso, Heroi, Numeros, Saudacao, Sec, plural } from "./pecas";
 import { useEffect, useState } from "react";
 import { ImagensVenda, Anteriores } from "../comp/MedidaArquivos";
 import { ObsMedida, temObsNaoLida } from "../comp/ObsMedida";
@@ -61,28 +62,20 @@ export type PorTipo = ReturnType<typeof porTipo>;
 
 /** O quadro que separa pré-venda de pós-venda.
  *  Antes "visitas" era um número só, e quem está em campo não sabia o que era venda e o que era medida. */
-export function QuadroTipos({ t, titulo, nota, sel, on, semPre }: {
-  t: PorTipo; titulo: string; nota?: string; sel?: string; on?: (k: TipoCliente) => void; semPre?: boolean;
+export function QuadroTipos({ t, titulo, nota, sel, on, semPre, verTodas }: {
+  t: PorTipo; titulo: string; nota?: string; sel?: string; on?: (k: TipoCliente) => void; semPre?: boolean; verTodas?: () => void;
 }) {
   const quais: TipoCliente[] = semPre ? ["pos", "confirmacao"] : ["pre", "pos", "confirmacao"];
   const n = (k: TipoCliente) => (k === "pre" ? t.pre : k === "pos" ? t.pos : t.confirmacao).length;
   const total = semPre ? t.medidas.length : t.total;
-  return <div style={{ border: "1.5px solid var(--line)", borderRadius: 12, padding: "8px 10px 10px", margin: "6px 0 10px", background: "var(--surface)" }}>
-    <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-      <b style={{ fontSize: 13.5 }}>{titulo}</b>
-      <b style={{ marginLeft: "auto", fontSize: 22, lineHeight: 1 }}>{total}</b>
+  return <div>
+    <Sec t={titulo} n={total} on={verTodas} />
+    <div className="pc-tipos" style={{ gridTemplateColumns: "repeat(" + quais.length + ",minmax(0,1fr))" }}>
+      {quais.map(k => <button key={k} type="button" disabled={!on} aria-pressed={sel === k} className={"tp-" + k + (sel === k ? " on" : "")} onClick={on ? () => on(k) : undefined}>
+        <b>{n(k)}</b><span>{k === "pre" ? "Venda" : k === "pos" ? "Pós-venda" : "Confirmação"}</span>
+        <small>{k === "pre" ? "pré-venda" : k === "pos" ? "já comprou" : "voltou p/ você"}</small></button>)}
     </div>
-    {nota && <div style={{ fontSize: 11.5, color: "var(--ink-faint)", marginTop: 1 }}>{nota}</div>}
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(" + quais.length + ",1fr)", gap: 6, marginTop: 7 }}>
-      {quais.map(k => { const x = TIPO_CLIENTE[k], v = n(k), ativo = sel === k;
-        return <button key={k} type="button" disabled={!on} onClick={on ? () => on(k) : undefined}
-          style={{ minWidth: 0, border: (ativo ? "2.5px solid " : "1.5px solid ") + x.cor, background: ativo ? x.cor : x.bg, color: ativo ? "#fff" : x.cor,
-            borderRadius: 10, padding: "7px 4px", font: "inherit", textAlign: "center", cursor: on ? "pointer" : "default" }}>
-          <b style={{ fontSize: 21, display: "block", lineHeight: 1.1 }}>{v}</b>
-          <span style={{ fontSize: 10.5, fontWeight: 900, letterSpacing: ".02em", display: "block" }}>{x.ic} {k === "pre" ? "VENDA" : k === "pos" ? "PÓS-VENDA" : "CONFIRMAÇÃO"}</span>
-          <span style={{ fontSize: 9.5, fontWeight: 700, display: "block", opacity: .8 }}>{k === "pre" ? "pré-venda" : k === "pos" ? "já comprou" : "voltou p/ você"}</span>
-        </button>; })}
-    </div>
+    {nota && <div className="pc-nota">{nota}</div>}
   </div>;
 }
 
@@ -143,25 +136,22 @@ export function CartaoMedida({ c, abrir }: any) {
 }
 
 // Hoje do medidor
-export function MedHoje({ abrir, ir }: any) {
+export function MedHoje({ abrir, ir, Atalhos }: any) {
   const { R, st } = useApp() as any;
   const d = medDados(R);
   const prox = d.atrasadas[0] || d.hoje[0] || d.aFazer[0];
+  const mais = d.hoje.filter((c: any) => c !== prox);
+  const ler = d.aFazer.filter((c: any) => temObsNaoLida(c));
+  const m = prox ? (prox.tratativa && prox.tratativa.medida) || {} : {};
   return <>
-    <div className="mv-nums">
-      <button className="mv-num" onClick={() => ir("medidas")}><b>{d.hoje.length}</b><span>Medidas hoje</span></button>
-      <button className="mv-num" onClick={() => ir("medidas")} style={d.atrasadas.length ? { color: "var(--danger)" } : undefined}><b>{d.atrasadas.length}</b><span>Atrasadas</span></button>
-      <button className="mv-num" onClick={() => ir("medidas")}><b>{d.aFazer.length}</b><span>A fazer</span></button>
-    </div>
-    <QuadroTipos t={porTipo(st, [], d.aFazer)} semPre titulo="🧭 Medidas a fazer" nota="toda medida é visita de pós-venda · 🔵 é medida que voltou para completar"
-      on={() => ir("medidas")} />
-    {prox ? <div className="mv-hero" onClick={() => abrir(prox.id)}>
-      <div className="mv-hero-l">{d.atrasadas.includes(prox) ? "Medida atrasada" : "Próxima medida"} · {TIPO_CLIENTE[tipoMedida(prox, st)].ic} {TIPO_CLIENTE[tipoMedida(prox, st)].t.toLowerCase()}</div>
-      <div className="mv-hero-q">{diaCurto(prox.dataMedida)} {hora(prox.dataMedida)}</div>
-      <div className="mv-hero-n">{prox.cliente}</div>
-      <div className="mv-hero-s">{prox.endereco || "sem endereço"}</div>
-    </div> : <div className="mv-vazio">Nenhuma medida a fazer. 👍</div>}
-    {d.hoje.filter((c: any) => c !== prox).length > 0 && <><div className="mv-sec">Mais medidas hoje</div>{d.hoje.filter((c: any) => c !== prox).map((c: any) => <CartaoMedida key={c.id} c={c} abrir={abrir} />)}</>}
+    <Saudacao resumo={plural(d.hoje.length, "medida hoje", "medidas hoje") + (d.atrasadas.length ? " e " + plural(d.atrasadas.length, "atrasada.", "atrasadas.") : ".")} />
+    <Numeros itens={[{ n: d.hoje.length, l: "medidas hoje", ic: "📐", on: () => ir("medidas") }, { n: d.atrasadas.length, l: d.atrasadas.length === 1 ? "atrasada" : "atrasadas", ic: "⏰", tom: "verm", on: () => ir("medidas") }, { n: d.aFazer.length, l: "a fazer", ic: "📋", tom: "ouro", on: () => ir("medidas") }]} />
+    {prox ? <Heroi des="planta" on={() => abrir(prox.id)} rot={(d.atrasadas.includes(prox) ? "Medida atrasada" : "Próxima medida") + (prox.dataMedida ? " · " + diaCurto(prox.dataMedida) + " " + hora(prox.dataMedida) : " · combine a data")} t={prox.cliente} s={<>{m.ambientes ? <>{m.ambientes}<br /></> : null}{prox.endereco || "sem endereço"}</>}>
+      <button type="button" className="pc-b o" onClick={() => abrir(prox.id)}>📐 Medir</button>{Atalhos && <Atalhos c={prox} />}
+    </Heroi> : <div className="mv-vazio">Nenhuma medida a fazer. 👍</div>}
+    {ler.slice(0, 3).map((c: any) => <Aviso key={c.id} ic="📝" t="Leia antes de ir" s={c.cliente + " tem observação da supervisão."} on={() => abrir(c.id)} />)}
+    <QuadroTipos t={porTipo(st, [], d.aFazer)} semPre titulo="Medidas a fazer" verTodas={() => ir("medidas")} on={() => ir("medidas")} />
+    {mais.length > 0 && <><Sec t="Mais hoje" n={mais.length} />{mais.map((c: any) => <CartaoMedida key={c.id} c={c} abrir={abrir} />)}</>}
   </>;
 }
 

@@ -1,4 +1,6 @@
 // App do celular — operadoras do marketing: registrar cliente, acompanhar os seus e ver a comissão.
+import { Anel, Barras, Colunas, Heroi, Linha as LinhaPc, Numeros, Quadro, Saudacao, Sec, Taxas, plural, porDia } from "./pecas";
+import { sb } from "../lib/supabase";
 import { SelRespMkt } from "../comp/RespMkt";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
@@ -40,23 +42,28 @@ export function MktHoje({ ir, abrir }: any) {
   const deHoje = l.filter((c: any) => diaLocal(c.criadoEm) === hoje);
   const naLoja = l.filter((c: any) => c.dataLoja && dia(c.dataLoja) >= hoje && !c.venda).sort((a: any, b: any) => String(a.dataLoja).localeCompare(String(b.dataLoja)));
   const meta = T.metaHoje ? T.metaHoje.meta : 0;
-  const pct = meta ? Math.min(100, deHoje.length / meta * 100) : 0;
+  const oculta = R.ocultaValoresMkt(), falta = Math.max(0, meta - deHoje.length);
+  // conversas com mensagem sem resposta: as suas e as que ninguém assumiu (mesma conta do Chat)
+  const [esp, setEsp] = useState<any[]>([]);
+  useEffect(() => {
+    const ler = () => Promise.resolve(sb.from("lc_conversa").select("id,nome,ultima_em,atendente_id").eq("numero", "marketing").neq("estado", "encerrada").gt("nao_lidas", 0).order("ultima_em", { ascending: true }).limit(400))
+      .then(({ data }: any) => setEsp((data || []).filter((c: any) => !c.atendente_id || c.atendente_id === R.currentUserId))).catch(() => {});
+    ler(); const t = setInterval(ler, 60000); return () => clearInterval(t);
+  }, []);
+  const velha = esp[0] && esp[0].ultima_em ? Math.max(0, Math.round((Date.now() - +new Date(esp[0].ultima_em)) / 60000)) : 0;
+  const ha = velha >= 1440 ? plural(Math.floor(velha / 1440), "dia", "dias") : velha >= 60 ? plural(Math.floor(velha / 60), "hora", "horas") : plural(velha, "minuto", "minutos");
+  const lojaHoje = naLoja.filter((c: any) => dia(c.dataLoja) === hoje), depois = naLoja.filter((c: any) => dia(c.dataLoja) !== hoje);
   return <>
-    <div className="mv-receber mk"><span>Hoje · {fmtDate(hoje)}</span>
-      <b>{deHoje.length}{meta ? " / " + meta : ""} <small style={{ fontSize: 15, display: "inline" }}>agendamento(s)</small></b>
-      {meta ? <><div className="mv-prog"><i style={{ width: pct + "%" }}></i></div>
-        <small>{R.ocultaValoresMkt() ? (deHoje.length >= meta ? "🎉 Meta batida!" : "Faltam " + (meta - deHoje.length) + " para bater a meta") : deHoje.length >= meta ? "🎉 Meta batida! Bônus de " + fmtMoeda(Number(T.metaHoje.valor)) : "Faltam " + (meta - deHoje.length) + " para o bônus de " + fmtMoeda(Number(T.metaHoje.valor))}</small></>
-        : <small>Sem meta definida para hoje</small>}</div>
-    <button className="mv-principal" onClick={() => ir("novo")}>＋ Registrar cliente</button>
-    <div className="mv-tiles" style={{ marginTop: 10 }}>
-      {R.ocultaValoresMkt() ? <button className="mv-tile clic" onClick={() => ir("ganhos")}><b>{eu ? eu.ag.length : 0}</b><span>Agendamentos no mês</span></button>
-        : <button className="mv-tile clic" onClick={() => ir("ganhos")}><b style={{ color: "var(--st-concluida)" }}>{fmtMoeda(eu ? eu.total : 0)}</b><span>Comissão do mês (calculada)</span></button>}
-      <button className="mv-tile clic" onClick={() => ir("ganhos")}><b>{eu ? eu.vendas.length : 0}</b><span>Vendas no mês</span></button>
-    </div>
-    <div className="mv-sec">Seus clientes que vêm à loja</div>
-    {naLoja.length ? naLoja.slice(0, 15).map((c: any) => <Linha key={c.id} c={c} abrir={abrir} />) : <div className="mv-vazio">Nenhum agendamento na loja.</div>}
-    {deHoje.length > 0 && <><div className="mv-sec">Cadastrados hoje</div>{deHoje.map((c: any) => <Linha key={c.id} c={c} abrir={abrir} />)}</>}
-    <button className="mv-linha" onClick={() => ir("loja")} style={{ marginTop: 10 }}><b>🏬 Agenda da loja</b><span>Todos os clientes do dia e os seus</span></button>
+    <Saudacao resumo={esp.length ? plural(esp.length, "conversa espera a sua resposta.", "conversas esperam a sua resposta.") : "Nenhuma conversa esperando."} />
+    <Quadro><div className="pc-lado"><Anel v={deHoje.length} max={meta || Math.max(1, deHoje.length)} centro={deHoje.length} sub={meta ? "de " + meta : "hoje"} />
+      <div><h3>{!meta ? "Agendamentos de hoje" : falta ? (falta === 1 ? "Falta 1" : "Faltam " + falta) + " para a meta de hoje" : "Meta de hoje batida!"}</h3><p>{!meta ? "Sem meta definida para hoje." : oculta ? "Cada agendamento conta para o seu mês." : (falta ? "Bônus do dia: " : "Bônus garantido: ") + fmtMoeda(Number(T.metaHoje.valor))}</p></div></div></Quadro>
+    <Heroi des="conversa" rot="Conversas para responder" t={esp.length ? esp.length + " esperando" : "Tudo respondido"} s={esp.length ? "A mais antiga há " + ha : "Os novos contatos aparecem aqui."}><button type="button" className="pc-b" onClick={() => ir("chat")}>💬 Abrir o chat</button><button type="button" className="pc-b v" onClick={() => ir("novo")}>＋ Registrar</button></Heroi>
+    <Numeros itens={[{ n: eu ? eu.ag.length : 0, l: "agendados no mês", ic: "📅", on: () => ir("ganhos") }, { n: eu ? eu.vieram.length : 0, l: "vieram à loja", ic: "🏬", tom: "azul", on: () => ir("ganhos") }, { n: eu ? eu.vendas.length : 0, l: "vendas", ic: "⭐", tom: "ouro", on: () => ir("ganhos") }]} />
+    {!oculta && <LinhaPc ic="💰" t={"Sua comissão do mês: " + fmtMoeda(eu ? eu.total : 0)} s="Calculada até hoje" on={() => ir("ganhos")} />}
+    <Sec t="Seus clientes na loja hoje" n={lojaHoje.length} ver="Ver agenda" on={() => ir("loja")} />
+    {lojaHoje.length ? lojaHoje.map((c: any) => <Linha key={c.id} c={c} abrir={abrir} />) : <div className="mv-vazio">Nenhum cliente seu vem à loja hoje.</div>}
+    {depois.length > 0 && <><Sec t="Próximos dias" n={depois.length} />{depois.slice(0, 15).map((c: any) => <Linha key={c.id} c={c} abrir={abrir} />)}</>}
+    {deHoje.length > 0 && <><Sec t="Cadastrados hoje" n={deHoje.length} />{deHoje.map((c: any) => <Linha key={c.id} c={c} abrir={abrir} />)}</>}
   </>;
 }
 
@@ -108,7 +115,10 @@ export function MktGanhos({ abrir }: any) {
       <div className="mv-tile din"><b style={{ color: pendente ? "var(--warn)" : "var(--ink-faint)" }}>{fmtMoeda(pendente)}</b><span>Pendente de aprovação</span></div>
     </div>
     {pag && Number(pag.total) !== eu.total && <div className="mv-dica">O valor mudou depois da aprovação — a supervisora vai reaprovar.</div>}</>}
-    <div className="mv-sec">Sua produção</div>
+    {off === 0 && <Quadro t="Agendados por dia" s="últimos 7 dias"><Colunas d={porDia(eu.ag, (c: any) => c.criadoEm)} /></Quadro>}
+    <Quadro t="Sua produção" s={P.nome}><Barras d={[{ l: "Agendou", n: eu.ag.length }, { l: "Vieram", n: eu.vieram.length }, { l: "Compraram", n: eu.vendas.length }]} />
+      <Taxas d={[[eu.ag.length ? Math.round(eu.vieram.length / eu.ag.length * 100) + "%" : "—", "vieram à loja"], [eu.vieram.length ? Math.round(eu.vendas.length / eu.vieram.length * 100) + "%" : "—", "de quem veio comprou"]]} /></Quadro>
+    <div className="mv-sec">Ver os clientes</div>
     <div className="mv-tiles c3">
       <button className={"mv-tile clic" + (ver === "ag" ? " sel" : "")} onClick={() => setVer(ver === "ag" ? "" : "ag")}><b>{eu.ag.length}</b><span>Agendou</span></button>
       <button className={"mv-tile clic" + (ver === "vi" ? " sel" : "")} onClick={() => setVer(ver === "vi" ? "" : "vi")}><b>{eu.vieram.length}</b><span>Vieram à loja</span></button>
