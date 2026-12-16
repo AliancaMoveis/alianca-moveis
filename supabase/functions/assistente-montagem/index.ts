@@ -28,9 +28,15 @@ Deno.serve(async (req) => {
   const url = Deno.env.get("SUPABASE_URL")!;
   const auth = req.headers.get("Authorization") || "";
   const user = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
-  const { data: pode, error: ep } = await user.rpc("pode_assistente_montagem");
-  if (ep || !pode) return json({ erro: "Esse assistente não está liberado para o seu acesso." }, 403);
   const sb = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  // conferência interna (servidor): mesmo segredo das outras funções do Exact
+  const seg = req.headers.get("x-exact-segredo");
+  let interno = false;
+  if (seg) { const { data: cfg } = await sb.from("exact_config").select("segredo").eq("id", 1).maybeSingle(); interno = !!cfg?.segredo && seg === cfg.segredo; }
+  if (!interno) {
+    const { data: pode, error: ep } = await user.rpc("pode_assistente_montagem");
+    if (ep || !pode) return json({ erro: "Esse assistente não está liberado para o seu acesso." }, 403);
+  }
   const tok = Deno.env.get("EXACT_TOKEN")!;
   const exact = async (rota: string) => { try { const r = await fetch(API + rota, { headers: { Authorization: "Bearer " + tok } }); return r.ok ? limpa(await r.json()) : null; } catch { return null; } };
   const b: any = await req.json().catch(() => ({}));
@@ -56,13 +62,15 @@ Deno.serve(async (req) => {
     if (acao === "buscar") {
       const t = String(a.texto || "").replace(/[,()*%"\\]/g, " ").replace(/\s+/g, " ").trim(); if (t.length < 3) return json({ erro: "Diga um número ou nome com pelo menos 3 letras." });
       const num = t.replace(/\D/g, ""); const ehNum = num.length >= 4 && num.length >= t.replace(/\s/g, "").length - 1;
-      const like = `%${t}%`; const res: any = {};
+      const norm = (x: any) => String(x ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const pal = norm(t).split(" ").filter(w => w.length >= 3); const temTudo = (o: any) => ehNum || pal.every(w => norm(JSON.stringify(o)).includes(w));
+      const like = `%${ehNum ? t : (pal.sort((x, y) => y.length - x.length)[0] || t)}%`; const res: any = {};
       const fr = await nomeFret();
       // fretes (romaneios do Tático e manuais)
       let romList: any[] = [];
       if (ehNum) { const { data } = await sb.from("frete_tat_rom").select("id,romaneio,data,freteiro_id,transportadora,valor_entregas,km,valor_km,modo,itens,conferido,mes,envio_chave,envio_em,atualizado_por,obs")
         .or(`romaneio.eq.${num},romaneio.eq.M${num},itens.cs.[{"venda":"${num}"}]`).limit(15); romList = data || []; }
-      else { const { data } = await sb.rpc("_asst_rom_por_texto", { p: t }); romList = data || []; }
+      else { const { data } = await sb.rpc("_asst_rom_por_texto", { p: like.slice(1, -1) }); romList = (data || []).filter(temTudo); }
       const us = await nomeUser(romList.map((r: any) => r.atualizado_por));
       res.fretes = romList.map((r: any) => { const f: any = fr.get(r.freteiro_id); const itens = (r.itens || []) as any[];
         const tot = r.modo === "total" ? Number(r.valor_entregas) || 0 : itens.reduce((s, i) => s + (Number(i.valor) || 0), 0) + (Number(r.km) || 0) * (Number(r.valor_km) || 0);
@@ -72,7 +80,7 @@ Deno.serve(async (req) => {
           clientes: itens.slice(0, 8).map(i => ({ cliente: i.cliente, venda: i.venda || null, valor: i.valor ?? null })) }; });
       // montagens / ordens avulsas na tela de pagamento
       const orEf = ehNum ? `chave.ilike.%${num}%,os.ilike.%${num}%,descricao.ilike.%${num}%` : `montador.ilike.${like},descricao.ilike.${like},os.ilike.${like}`;
-      const { data: ef } = await sb.from("montagem_efet").select("*").or(orEf).order("data_montagem", { ascending: false }).limit(20);
+      const { data: ef0 } = await sb.from("montagem_efet").select("*").or(orEf).order("data_montagem", { ascending: false }).limit(200); const ef = (ef0 || []).filter(temTudo).slice(0, 25);
       // chave AVULSA de romaneio enviado
       const chavesEnv = res.fretes.map((x: any) => x.enviado_quinzena?.chave).filter(Boolean);
       let ef2: any[] = []; if (chavesEnv.length) { const { data } = await sb.from("montagem_efet").select("*").in("chave", chavesEnv); ef2 = data || []; }
@@ -80,7 +88,7 @@ Deno.serve(async (req) => {
       res.pagamento_montagem = await efet(todosEf);
       // O.S. de montagem/assistência (cópia do Exact no 360)
       const orOs = ehNum ? `id.eq.${num},externo.eq.${num},venda.eq.${num},titulo.ilike.%${num}%` : `cliente.ilike.${like},owner_nome.ilike.${like},titulo.ilike.${like}`;
-      const { data: os } = await sb.from("mt_os").select("id,externo,venda,titulo,status,tipo,cliente,owner_nome,valor,horas,criado_exact").or(orOs).order("criado_exact", { ascending: false }).limit(12);
+      const { data: os } = await sb.from("mt_os").select("id,externo,venda,titulo,status,tipo,cliente,owner_nome,valor,horas,criado_exact").or(orOs).order("criado_exact", { ascending: false }).limit(60).then((r: any) => ({ ...r, data: (r.data || []).filter(temTudo).slice(0, 12) }));
       res.os = (os || []).map((o: any) => ({ tela: "Montagem › Buscar (ficha da O.S.)", os: o.id, numero: o.externo, venda: o.venda, titulo: o.titulo, status: o.status, tipo: o.tipo, montador: o.owner_nome, valor_montador: o.valor != null ? r2(Number(o.valor)) : null, criada: o.criado_exact }));
       const { data: ag } = await sb.from("mt_agendamento").select("os_id,etapa,montador_nome,dias,exact_estado").in("os_id", (os || []).map((o: any) => o.id));
       for (const o of res.os) { const g = (ag || []).find((x: any) => x.os_id === o.os); if (g) o.agendamento_360 = { etapa: g.etapa, montador: g.montador_nome, dias: g.dias, no_exact: g.exact_estado }; }
