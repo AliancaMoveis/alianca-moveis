@@ -86,9 +86,11 @@ const temDot = (v: string) => !!DOTS[v] || /^st_.+_(fila|mim|cc)$/.test(v) || v 
 export default function Shell() {
   const { R, st, view, irPara, detalheId, modal, setModal, toast } = useApp();
   const sim = simulacao();
-  // menu do usuário no rodapé da barra lateral: recolhido por padrão (abre clicando no nome)
-  const [peAberto, setPeAberto] = useState(() => { try { return localStorage.getItem("a360-pe") === "1"; } catch { return false; } });
-  const alternaPe = () => setPeAberto(v => { try { localStorage.setItem("a360-pe", v ? "0" : "1"); } catch { /* */ } return !v; });
+  // menu do usuário no rodapé da barra lateral: sempre começa recolhido (abre clicando no nome)
+  // e recolhe sozinho ao escolher uma opção ou trocar de tela — não fica guardado aberto.
+  const [peAberto, setPeAberto] = useState(false);
+  const alternaPe = () => setPeAberto(v => !v);
+  useEffect(() => { setPeAberto(false); }, [view, modal]);
   const podeTestar = (R.ehGestao() || !!sim) && st.config.modoTeste !== false;
   const [trocando, setTrocando] = useState(false);
   async function trocar(id: string) {
