@@ -232,6 +232,7 @@ export default function PainelGeral({ movel }: { movel?: boolean }) {
           <Quadro t="Entrada de clientes" s={P.nome}><Barras d={[{ l: "Porta", n: c.porta.length }, { l: "Consultor", n: c.card("ag") ? Number(c.linha("ag", "Externos")) || 0 : 0 }, { l: "Marketing", n: c.agend.length }]} /></Quadro>
           <Quadro t="Setores com fila" s="agora"><Barras d={[{ l: "Call center", n: c.filas.cc }, { l: "Medidas", n: c.filas.med }, { l: "Checklist", n: c.filas.ck }, { l: "Pós-venda", n: c.pvAbertas }]} /></Quadro>
         </div>}
+        <AgendaChecklist movel={movel} irPara={irPara} Sec={Sec} Card={Card} />
         <Sec ic="🏬" t="Atendimento da loja" s="agora e no período" />
         <div className="pg-grid">
           <Card hl t={<><i className="pg-live" />Clientes sendo atendidos agora</>} v={n0(c.emAtd.length)} d={<span className="pg-d neu">{c.esperando.length} esperando · {c.atendendo.size} vendedor(es) atendendo</span>} ir="presenca" />
@@ -336,3 +337,50 @@ const CSS = `
 .pg-alert{padding:8px 10px;border-radius:8px;font-size:13px;margin-bottom:6px}.pg-alert.r{background:var(--danger-bg);color:var(--danger)}.pg-alert.y{background:var(--warn-bg);color:var(--warn)}
 @media(max-width:760px){.pg-card.big{grid-column:span 1}.pg-row2{grid-template-columns:1fr}.pg-v{font-size:24px}}
 `;
+
+// ---------------- 📋 agenda do checklist: o que falta agendar, o que está agendado por mês e a fila ao longo do tempo ----------------
+const ETAPA_CK: Record<string, string> = { em_obras: "Em obra", aguardando: "Aguardando resposta", outra_data: "Pediram outra data", sem_retorno: "Sem retorno",
+  sem_resposta: "Sem resposta", a_contatar: "A contatar", respondeu: "Respondeu", espera: "Em espera" };
+function AgendaChecklist({ Sec, Card }: { movel?: boolean; irPara: (k: string) => void; Sec: any; Card: any }) {
+  const [d, setD] = useState<any>(null); const [erro, setErro] = useState("");
+  useEffect(() => { if (MOCK) return; sb.rpc("ck_painel_agenda").then(({ data, error }) => error ? setErro(error.message) : setD(data)); }, []);
+  if (erro) return null;
+  if (!d) return <div className="pg-panel" style={{ margin: "10px 0" }}><h3>📋 Agenda do checklist</h3><div className="pg-d neu">Carregando…</div></div>;
+  const aAg = Object.entries(d.a_agendar || {}) as [string, number][]; const totA = aAg.reduce((s, x) => s + x[1], 0);
+  const meses: { mes: string; n: number }[] = d.agendados_mes || []; const totM = meses.reduce((s, x) => s + x.n, 0);
+  const serie: { d: string; n: number }[] = d.serie || [];
+  const pico = serie.reduce((a, x) => x.n > a.n ? x : a, { d: "", n: 0 }), vale = serie.reduce((a, x) => x.n < a.n ? x : a, serie[0] || { d: "", n: 0 });
+  const hoje = serie[serie.length - 1];
+  const ddmm = (s: string) => s ? s.slice(8, 10) + "/" + s.slice(5, 7) : "";
+  const nomeM = (ym: string) => MESES[+ym.slice(5, 7) - 1] + (ym.slice(0, 4) !== String(new Date().getFullYear()) ? "/" + ym.slice(2, 4) : "");
+  const W = 720, H = 150, mx = Math.max(1, ...serie.map(x => x.n));
+  const px = (i: number) => 30 + i * (W - 40) / Math.max(1, serie.length - 1), py = (n: number) => H - 8 - n / mx * (H - 28);
+  const ip = serie.findIndex(x => x.d === pico.d);
+  return <>
+    <Sec ic="📋" t="Agenda do checklist" s="agora · a fila desde 05/10" />
+    <div className="pg-grid">
+      <Card big hl t="Agendados esperando o dia" v={n0(totM)} d={<span className="pg-d neu">{meses.map(m => nomeM(m.mes) + ": " + m.n).join(" · ") || "nenhum"}</span>} ir="ck_agendados" />
+      <Card t="A agendar" v={n0(totA)} d={<span className="pg-d neu">{aAg.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => (ETAPA_CK[k] || k) + ": " + n).join(" · ")}</span>} ir="ck_agendar" />
+      <Card t="Data passada sem baixa" v={n0(d.vencidos?.n || 0)} d={<span className="pg-d neg">{d.vencidos?.confirmados || 0} com presença confirmada — marcar realizado ou remarcar</span>} ir="ck_agendados" />
+      <Card t="Maior fila" v={n0(pico.n)} d={<span className="pg-d neu">em {ddmm(pico.d)} · menor {vale?.n ?? 0} em {ddmm(vale?.d)}</span>} />
+    </div>
+    <div className="pg-row2">
+      <div className="pg-panel"><h3>📈 Clientes agendados esperando o checklist <small>— por dia, desde 05/10 · hoje {hoje?.n ?? 0}</small></h3>
+        {serie.length > 1 && <svg viewBox={`0 0 ${W} ${H + 18}`} width="100%" role="img" aria-label={"Fila do checklist: pico de " + pico.n + " em " + ddmm(pico.d)}>
+          <polygon fill="#00864E22" points={`${px(0)},${H - 8} ` + serie.map((x, i) => px(i) + "," + py(x.n)).join(" ") + ` ${px(serie.length - 1)},${H - 8}`} />
+          <polyline fill="none" stroke="#00864E" strokeWidth="2" points={serie.map((x, i) => px(i) + "," + py(x.n)).join(" ")} />
+          {serie.map((x, i) => (i === 0 || i === serie.length - 1 || x.d.slice(8, 10) === "01" || x.d.slice(8, 10) === "15") && <text key={x.d} x={px(i)} y={H + 12} fontSize="10" textAnchor="middle" fill="var(--ink-faint)">{ddmm(x.d)}</text>)}
+          {ip >= 0 && <g><circle cx={px(ip)} cy={py(pico.n)} r="4" fill="#C0392B" /><text x={px(ip)} y={py(pico.n) - 8} fontSize="11" textAnchor="middle" fill="#C0392B" fontWeight="700">pico {pico.n}</text></g>}
+          <line x1="30" y1={H - 8} x2={W - 10} y2={H - 8} stroke="var(--line)" />
+          {serie.map((x, i) => <rect key={"t" + x.d} x={px(i) - 4} y={0} width={8} height={H} fill="transparent"><title>{ddmm(x.d) + ": " + x.n + " agendados esperando"}</title></rect>)}
+        </svg>}
+        <div className="pg-d neu" style={{ marginTop: 4 }}>Conta quem já tinha data marcada e ainda não tinha feito o checklist naquele dia. Antes de 05/10 o checklist não estava no 360.</div>
+      </div>
+      <div className="pg-panel"><h3>🗓 Agendados por mês <small>— só datas de hoje em diante</small></h3>
+        <Barras d={meses.map(m => ({ l: nomeM(m.mes), n: m.n }))} />
+        <h3 style={{ marginTop: 14 }}>⏳ A agendar <small>— {totA} clientes</small></h3>
+        <Barras d={aAg.sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ l: ETAPA_CK[k] || k, n, cor: k === "em_obras" ? "#EBA21C" : undefined }))} />
+      </div>
+    </div>
+  </>;
+}
