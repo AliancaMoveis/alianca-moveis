@@ -1,7 +1,7 @@
 // RH · Funcionários, documentos e admissão por link. Só o Bruno e a Patrícia (RLS confere no banco).
 import { sb } from "./supabase";
 import { separarFicha } from "./rhFicha";
-export { PODE_RH, podeRh } from "./ponto";
+export { podeRh } from "./ponto";
 
 export type Funcionario = {
   id: string; nome: string; cpf: string; rg: string; nascimento: string | null; telefone: string; email: string; endereco: string;

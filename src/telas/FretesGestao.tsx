@@ -34,7 +34,7 @@ export default function FretesGestao() {
     return Object.values(m).sort((a, b) => b.dia.localeCompare(a.dia) || a.freteiro.localeCompare(b.freteiro, "pt-BR"));
   }, [d]);
 
-  if (!podeFretes(R.currentUserId)) return <section className="view active"><div className="empty">Fretes está em simulação, só no usuário do Bruno.</div></section>;
+  if (!podeFretes(R)) return <section className="view active"><div className="empty">Fretes está em simulação, só na Gestão.</div></section>;
   const freteiros = Array.from(new Set(linhas.map(l => l.freteiro))).sort((a, b) => a.localeCompare(b, "pt-BR"));
   const okSt = (l: Linha) => !fSt || (fSt === "aprovar" ? l.status === "enviado" : fSt === "aprovado" ? l.status === "aprovado" : ["conferido", "em_rota", "devolvido"].includes(l.status));
   const vis = linhas.filter(l => (!fFret || l.freteiro === fFret) && okSt(l));

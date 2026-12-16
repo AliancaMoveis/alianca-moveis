@@ -2,8 +2,10 @@
 import { sb } from "./supabase";
 import { MOCK } from "./chat";
 
-export const BRUNO = "00000000-0000-4000-a000-000000000007";
-export const podeFretes = (uid: string) => uid === BRUNO;
+/** romaneio e rota ainda são simulação: só a Gestão */
+export const podeFretes = (R: any): boolean => R.mySetores().includes("gestao");
+export const podeLancarFrete = (R: any): boolean => !!R.temAcesso?.("fretes_lancar");
+export const podeAprovarFrete = (R: any): boolean => !!R.temAcesso?.("fretes");
 
 export type Romaneio = { id: number; numero: string; data: string; freteiro: string; placa: string; tipo: string; status: string; km_ini: number | null; km_fim: number | null; valor_km: number;
   enviado_em: string | null; aprovado_em: string | null; aprovado_por: string | null; devolvido_motivo: string | null };

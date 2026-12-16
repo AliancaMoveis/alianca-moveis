@@ -279,7 +279,7 @@ function buscarApoio(): Promise<any[]> {
     todos("consultor_bloqueios", "*", "de").catch(() => []), // agenda fechada dos consultores (o próprio, Gestão e supervisões)
     todos("visitas_ciclo", "*", "ciclo").catch(() => []), // nº oficial de visitas por ciclo (Gestão lança; o próprio vê o dele)
     todos("vendas_temp", "*", "data", "id").catch(() => []), // vendas lançadas só para a Gestão conferir (RLS: só Gestão) — não geram comissão nem aviso
-    todos("usuario_acessos", "usuario_id,acesso").catch(() => []), // acessos extras por pessoa (o próprio e a Gestão)
+    todos("usuario_acessos", "usuario_id,acesso,origem").catch(() => []), // o que a pessoa abre: pela função ou por exceção (o próprio e a Gestão)
     todos("fechamento_complemento", "*", "gerado_em").catch(() => []), // visitas/medidas de um ciclo pagas no ciclo seguinte (o consultor só vê as publicadas)
   ]);
 }
@@ -358,7 +358,7 @@ async function montar(d: any): Promise<Estado> {
       id: s.id, nome: s.nome,
       liberacoes: { criar: s.lib_criar, verTudo: s.lib_ver_tudo, cadastros: s.lib_cadastros, admin: s.lib_admin, verMarketing: s.lib_ver_marketing, viaCallcenter: !!s.via_callcenter },
     })),
-    usuarios: usuarios.map((u: any) => ({ id: u.id, nome: u.nome, email: u.email, setores: setoresDe[u.id] || [], somenteAtribuidos: u.somente_atribuidos, ativo: u.ativo, fazProjeto: u.faz_projeto !== false, folga: u.folga ?? null, turno: u.turno || null, nomeCompleto: u.nome_completo || null, telefone: u.telefone || null, feriasDe: u.ferias_de || null, feriasAte: u.ferias_ate || null, editaAgenda: !!u.edita_agenda, domingoRef: u.domingo_ref || null, naAgenda: u.na_agenda !== false, menusOcultos: u.menus_ocultos || [], avisosOff: u.avisos_off || [], acessos: (uacess as any[]).filter((a: any) => a.usuario_id === u.id).map((a: any) => a.acesso), freelancer: !!u.freelancer, escalaDom: u.escala_dom || null })),
+    usuarios: usuarios.map((u: any) => ({ id: u.id, nome: u.nome, email: u.email, setores: setoresDe[u.id] || [], somenteAtribuidos: u.somente_atribuidos, ativo: u.ativo, fazProjeto: u.faz_projeto !== false, folga: u.folga ?? null, turno: u.turno || null, nomeCompleto: u.nome_completo || null, telefone: u.telefone || null, feriasDe: u.ferias_de || null, feriasAte: u.ferias_ate || null, editaAgenda: !!u.edita_agenda, domingoRef: u.domingo_ref || null, naAgenda: u.na_agenda !== false, menusOcultos: u.menus_ocultos || [], avisosOff: u.avisos_off || [], acessos: (uacess as any[]).filter((a: any) => a.usuario_id === u.id).map((a: any) => a.acesso), acessosPessoa: (uacess as any[]).filter((a: any) => a.usuario_id === u.id && a.origem === "pessoa").map((a: any) => a.acesso), freelancer: !!u.freelancer, escalaDom: u.escala_dom || null })),
     representantes: reps.map((r: any) => ({ id: r.id, nome: r.nome, whats: r.whats, email: r.email })).sort((a: any, b: any) => String(a.nome || "").trim().localeCompare(String(b.nome || "").trim(), "pt-BR", { sensitivity: "base", numeric: true })),
     fabricas: fabs.map((f: any) => ({ id: f.id, nome: f.nome, emails: f.emails, repId: f.representante_id || "", ipi: f.ipi == null ? 5 : Number(f.ipi), frete: f.frete == null ? 8 : Number(f.frete), apelidos: f.apelidos || "" })).sort((a: any, b: any) => { const na = /n[aã]o informad/i.test(a.nome) ? 1 : 0, nb = /n[aã]o informad/i.test(b.nome) ? 1 : 0; return na - nb || String(a.nome || "").trim().localeCompare(String(b.nome || "").trim(), "pt-BR", { sensitivity: "base", numeric: true }); }),
     tipos: tiposMap,

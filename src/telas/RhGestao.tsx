@@ -64,11 +64,11 @@ export default function RhGestao() {
 
   // a guarda fica DEPOIS de todos os hooks: acima deles o render bloqueado registraria menos
   // hooks que o liberado e o React derrubaria a tela (erro #310).
-  if (!podeRh(R.currentUserId)) return <section className="view active"><div className="empty">Só o Bruno e a Patrícia (RH) veem esta tela.</div></section>;
+  if (!podeRh(R)) return <section className="view active"><div className="empty">Esta tela é da função RH.</div></section>;
 
   return (
     <section className="view active">
-      <div className="view-head"><div><h2>💼 RH · Gestão</h2><p>Valores, prévia da folha cruzando a folha ponto, descontos do mês e controle de férias/13º — só você e a Patrícia.</p></div></div>
+      <div className="view-head"><div><h2>💼 RH · Gestão</h2><p>Valores, prévia da folha cruzando a folha ponto, descontos do mês e controle de férias/13º.</p></div></div>
       {abas}
       {erro && <div className="empty">{erro}</div>}
       {aba === "valores" && <Valores cfg={cfg} setCfg={setCfg} uid={R.currentUserId} toast={toast} />}

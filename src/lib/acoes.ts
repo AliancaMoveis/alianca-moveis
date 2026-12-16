@@ -373,8 +373,16 @@ export const A = {
   minhasMedidasChecklist: () => rpc<Record<string, string>>("minhas_medidas_checklist"),
   // acessos extras da pessoa (fretes, montagem…) — tabela usuario_acessos, só a Gestão grava (RLS)
   salvarAcessos: async (id: string, acessos: string[]) => {
-    const d = await sb.from("usuario_acessos").delete().eq("usuario_id", id); if (d.error) throw new Error(d.error.message);
-    if (acessos.length) { const r = await sb.from("usuario_acessos").insert(acessos.map(acesso => ({ usuario_id: id, acesso }))); if (r.error) throw new Error(r.error.message); }
+    // só as exceções da pessoa; o que vem da função (setor) o banco mantém sozinho
+    const d = await sb.from("usuario_acessos").delete().eq("usuario_id", id).eq("origem", "pessoa"); if (d.error) throw new Error(d.error.message);
+    if (acessos.length) { const r = await sb.from("usuario_acessos").upsert(acessos.map(acesso => ({ usuario_id: id, acesso })), { onConflict: "usuario_id,acesso", ignoreDuplicates: true }); if (r.error) throw new Error(r.error.message); }
+  },
+  acessosDoSetor: async (setor: string): Promise<string[]> => { const r = await sb.from("setor_acessos").select("acesso").eq("setor_id", setor); if (r.error) throw new Error(r.error.message); return (r.data || []).map((x: any) => x.acesso); },
+  // o que a função abre (setor_acessos): vale para todos do setor, na hora — só a Gestão grava (RLS)
+  salvarAcessosSetor: async (setor: string, antes: string[], depois: string[]) => {
+    const novos = depois.filter(x => !antes.includes(x)), fora = antes.filter(x => !depois.includes(x));
+    if (novos.length) { const r = await sb.from("setor_acessos").upsert(novos.map(acesso => ({ setor_id: setor, acesso })), { onConflict: "setor_id,acesso", ignoreDuplicates: true }); if (r.error) throw new Error(r.error.message); }
+    if (fora.length) { const r = await sb.from("setor_acessos").delete().eq("setor_id", setor).in("acesso", fora); if (r.error) throw new Error(r.error.message); }
   },
   salvarUsuario: (id: string, nome: string, setores: string[], somente: boolean) => rpc("salvar_usuario", { p_id: id, p_nome: nome, p_setores: setores, p_somente: somente }),
   desativarUsuario: (id: string) => rpc("desativar_usuario", { p_id: id }),

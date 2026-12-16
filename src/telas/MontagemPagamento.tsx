@@ -276,7 +276,8 @@ export default function MontagemPagamento() {
     return porNorm[norm(nome)] || null;
   };
 
-  const gest = podeMontagemAgend(R), fin = R.mySetores().includes("financeiro");
+  // dinheiro da montagem: só a Gestão e o controle mexem; o Financeiro vê e paga
+  const gest = R.mySetores().includes("gestao") || !!R.temAcesso?.("montagem"), fin = R.mySetores().includes("financeiro");
   const refQ0 = (() => { const q = quinzenaDe(de); return q.de === de && q.ate === ate ? q.ref : ""; })();
   useEffect(() => { if (refQ0) listaDesc(refQ0).then(setDescs).catch(() => setDescs([])); else setDescs([]); }, [refQ0]);
   if (!gest && !fin) return <section className="view active"><div className="empty">Só a Gestão e o Financeiro veem esta tela.</div></section>;
@@ -487,7 +488,7 @@ export default function MontagemPagamento() {
           <button className="btn primary sm" onClick={relFinanceiro} disabled={!grupos.length}>⬇ Relatório para o financeiro (PDF)</button>
           <button className="btn sm" onClick={relDetalhado} disabled={!grupos.length}>⬇ Detalhado por O.S.</button>
           {gest && <button className="btn sm" onClick={() => setModal(<ModalAvulsa cadastro={cadastro} pronto={recarregar} de={de} ate={ate} />)}>＋ Ordem avulsa</button>}
-          {(gest || fin) && refAtual && <button className="btn sm" title={"Parcelas de descontos (ex.: 2/5) do mesmo pagamento do mês anterior"} onClick={async () => { try { const n = await trazerParcelasMont(refAtual, R.nomeUser?.(R.currentUserId) || ""); toast(n ? n + " parcela(s) de desconto trazida(s)" : "Nenhuma parcela de desconto para trazer"); recDesc(); } catch (e: any) { toast(e.message); } }}>↪ Trazer parcelas de desconto</button>}
+          {gest && refAtual && <button className="btn sm" title={"Parcelas de descontos (ex.: 2/5) do mesmo pagamento do mês anterior"} onClick={async () => { try { const n = await trazerParcelasMont(refAtual, R.nomeUser?.(R.currentUserId) || ""); toast(n ? n + " parcela(s) de desconto trazida(s)" : "Nenhuma parcela de desconto para trazer"); recDesc(); } catch (e: any) { toast(e.message); } }}>↪ Trazer parcelas de desconto</button>}
           {gest && aguTodas.length > 0 && <button className="btn sm" onClick={() => setSel(sel.size === aguTodas.length ? new Set() : new Set(aguTodas.map(e => e.chave)))}>{sel.size === aguTodas.length ? "Limpar seleção" : "☑ Selecionar todas aguardando (" + aguTodas.length + ")"}</button>}
           {gest && <button className="btn sm" style={{ borderColor: "var(--st-concluida)", color: "var(--st-concluida)", fontWeight: 700 }} disabled={!grupos.length} onClick={() => setModal(<ModalFechar de={de} ate={ate} pelo={pelo} fs={fs} grupos={grupos} totDescontos={r2(grupos.reduce((s, g) => s + totDesc(g), 0))} mapa={Object.fromEntries(grupos.flatMap(g => Array.from(new Set([g.nome, ...g.itens.map(e => e.montador)])).map(n => [n, g.cad?.id || ""])))} pronto={() => setTela("hist")} />)}>🔒 Fechar pagamento da quinzena</button>}
         </div>
@@ -500,7 +501,7 @@ export default function MontagemPagamento() {
           <table className="ma-tab"><thead><tr><th style={{ width: 28 }}></th><Th k="nome" l="Montador" /><Th k="n" l="Montagens" n /><Th k="prod" l="Produtos" n /><Th k="adic" l="Adicionais" n /><Th k="total" l="Total das O.S." n /><th className="n">➖ Descontos</th><th className="n">💰 A pagar</th><Th k="aprov" l="✅ Aprovado" n /><Th k="agu" l="⏳ Aguardando" n /><th>Conta para pagamento</th><th>Nota fiscal</th></tr></thead>
             <tbody>{vis.map(g => <Linha key={g.nome} g={g} recarregar={recarregar} sel={sel} alternar={alternar} aberto={aberto === g.nome} abrir={() => setAberto(aberto === g.nome ? "" : g.nome)} cadastro={cadastro} temConta={temConta(g)}
               gest={gest} nf={nfs.find(x => x.chave === chaveNf(g) && x.de === de && x.ate === ate) || null} de={de} ate={ate} recNf={recNf}
-              descs={descDe(g)} refQ={refAtual} recDesc={recDesc} podeDesc={gest || fin} quem={R.nomeUser?.(R.currentUserId) || ""}
+              descs={descDe(g)} refQ={refAtual} recDesc={recDesc} podeDesc={gest} quem={R.nomeUser?.(R.currentUserId) || ""}
               vincular={async (id: string | null) => { try { await vincular(g.nome, id); await recarregar(); toast("Vínculo salvo"); } catch (e: any) { toast(e.message); } }} dataDe={dataDe} aoExact={enviarAoExact} />)}</tbody>
             <tfoot><tr><td></td><td>Total</td><td className="n">{soma(g => g.n)}</td><td className="n">{fmtMoeda(soma(g => g.prod))}</td><td className="n">{fmtMoeda(soma(g => g.adic))}</td><td className="n">{fmtMoeda(soma(g => g.total))}</td>
               <td className="n">{soma(totDesc) ? <span style={{ color: "var(--danger)" }}>– {fmtMoeda(soma(totDesc))}</span> : "—"}</td>
@@ -572,7 +573,7 @@ function Linha({ g, aberto, abrir, cadastro, temConta, vincular, dataDe, recarre
           <div className="field" style={{ margin: 0, flex: 1, minWidth: 160 }}><label>Descrição</label><input value={nd.descricao} onChange={e => setNd({ ...nd, descricao: e.target.value })} placeholder="ex.: compra na loja (pedido 123)" /></div>
           <div className="field" style={{ margin: 0, width: 70 }}><label>Parcela</label><input value={nd.parcela} onChange={e => setNd({ ...nd, parcela: e.target.value })} placeholder="1/3" /></div>
           <div className="field" style={{ margin: 0, width: 110 }}><label>Valor</label><input inputMode="decimal" value={nd.valor} onChange={e => setNd({ ...nd, valor: e.target.value })} placeholder="250,00" /></div>
-          <button className="btn sm primary" onClick={addDesc}>＋ Desconto</button>
+          <button className="btn sm primary" onClick={addDesc} disabled={!podeDesc} title={podeDesc ? "" : "Desconto só a Gestão e o controle lançam"}>＋ Desconto</button>
           {tDesc > 0 && <span style={{ marginLeft: "auto" }}>Líquido: <b>{fmtMoeda(r2(g.total - tDesc))}</b></span>}
         </div>
       </div>}

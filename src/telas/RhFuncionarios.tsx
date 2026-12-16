@@ -18,7 +18,7 @@ export default function RhFuncionarios({ abaInicial = "func" }: { abaInicial?: s
   const [aberto, setAberto] = useState<string | "novo" | "">("");
   const rec = () => listarFuncionarios().then(setLista).catch(e => setErro(e.message));
   useEffect(() => { rec(); }, []);
-  if (!podeRh(R.currentUserId)) return <section className="view active"><div className="empty">Só o Bruno e a Patrícia (RH) veem esta tela.</div></section>;
+  if (!podeRh(R)) return <section className="view active"><div className="empty">Esta tela é da função RH.</div></section>;
 
   const l = (lista || []).filter(f => (fSt === "todos" || (fSt === "ativos" ? f.status !== "desligado" : f.status === fSt)))
     .filter(f => !fEmp || f.empresa === fEmp)
@@ -38,7 +38,7 @@ export default function RhFuncionarios({ abaInicial = "func" }: { abaInicial?: s
   const ficha = (id: string | null) => <Ficha key={id || "novo"} id={id} dados={id ? (lista || []).find(f => f.id === id) || null : null} fechar={() => setAberto("")} rec={rec} uid={R.currentUserId} toast={toast} />;
   return (
     <section className="view active">
-      <div className="view-head"><div><h2>👥 RH · Funcionários</h2><p>Cadastro, documentos anexados e admissão por link — só você e a Patrícia têm acesso.</p></div></div>
+      <div className="view-head"><div><h2>👥 RH · Funcionários</h2><p>Cadastro, documentos anexados e admissão por link.</p></div></div>
       <div className="subnav" style={{ margin: "0 0 14px" }}>
         <button className={aba === "func" ? "on" : ""} onClick={() => setAba("func")}>👥 Funcionários</button>
         <button className={aba === "adm" ? "on" : ""} onClick={() => setAba("adm")}>✉ Admissão por link</button>
@@ -107,7 +107,7 @@ function Ficha({ id, dados, fechar, rec, uid, toast }: { id: string | null; dado
         {c("folha", "Nº da folha")}{c("identificador", "Nº identificador (ponto)")}
         {c("cargo", "Cargo / função")}{c("setor", "Setor / departamento")}{c("admissao", "Admissão", { type: "date" })}
         {c("horario", "Horário")}
-        {c("salario", "Salário (R$) — opcional", { inputMode: "decimal", placeholder: "só você e a Patrícia veem" })}
+        {c("salario", "Salário (R$) — opcional", { inputMode: "decimal", placeholder: "só o RH vê" })}
         {c("va_dia", "Vale-refeição/alimentação por dia (R$)", { inputMode: "decimal" })}
         <div className="field"><label>Vale-transporte</label><div style={{ display: "flex", gap: 8, alignItems: "center" }}><label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={!!f.recebe_vt} onChange={e => setF({ ...f, recebe_vt: e.target.checked })} /> recebe</label><input style={{ width: 110 }} value={f.vt_dia ?? 0} onChange={e => setF({ ...f, vt_dia: e.target.value })} inputMode="decimal" placeholder="R$ por dia" /></div></div>
         <div className="field"><label>Situação</label><select value={f.status} onChange={e => setF({ ...f, status: e.target.value })}>{STATUS_FUNC.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></div>

@@ -10,7 +10,7 @@ export default function Fretes() {
   const [d, setD] = useState<{ rom: Romaneio[]; ent: Entrega[] } | null>(null); const [erro, setErro] = useState("");
   const rec = () => carregarFretes().then(setD).catch(e => setErro(e.message));
   useEffect(() => { rec(); const t = setInterval(rec, 15000); return () => clearInterval(t); }, []);
-  if (!podeFretes(R.currentUserId)) return <section className="view active"><div className="empty">Fretes está em simulação, só no usuário do Bruno.</div></section>;
+  if (!podeFretes(R)) return <section className="view active"><div className="empty">Fretes está em simulação, só na Gestão.</div></section>;
   const reiniciar = async () => { if (!confirm("Reiniciar a simulação? O romaneio 104997 volta ao início (sem entregas, km nem aprovação).")) return; try { await reiniciarSimulacao(); await rec(); toast("Simulação reiniciada"); } catch (e: any) { toast(e.message); } };
   return (
     <section className="view active">

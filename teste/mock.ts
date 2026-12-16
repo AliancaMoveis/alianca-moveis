@@ -4,19 +4,25 @@ import type { Estado } from "../src/lib/dados";
 import { fmtValor } from "../src/lib/dados";
 
 const U = (n: number) => `00000000-0000-4000-a000-${String(n).padStart(12, "0")}`;
+// igual ao setor_acessos do banco
+const ABRE: Record<string, string[]> = { gestao: ["montagem_360", "painel_geral", "rh", "fretes", "fretes_lancar", "encontrar_vendas", "posvenda_rapido", "consulta_produto"], proprietario: ["painel_geral", "consulta_produto"], rh: ["rh"], controle: ["montagem", "fretes", "fretes_lancar"], fretes_escritorio: ["fretes_lancar"], posvenda_rapido: ["posvenda_rapido"], projetista_checklist: ["projetista_checklist"] };
+["produtos", "gerente_loja", "atendente_cliente", "callcenter", "marketing_operadora", "marketing_supervisao", "anuncios", "supervisao", "assistencia", "montagem"].forEach(x => (ABRE[x] = ["consulta_produto"]));
+const acessosDe = (st: string[]) => [...new Set(st.flatMap(x => ABRE[x] || []))];
 const usuarios = [
   [7, "Bruno Fiaron", ["gestao"], false], [1, "Rafaela Lima", ["callcenter"], false], [2, "Camila Rocha", ["callcenter"], false],
   [3, "Diego Alves", ["prazo_fabrica"], false], [4, "Bruno Sá", ["montagem"], false], [5, "Paula Reis", ["assistencia", "montagem"], false],
   [8, "Fernanda Melo", ["checklist"], false], [9, "Igor Tavares", ["medidas"], true], [19, "Luciene", ["medidas_supervisao", "medidas"], false], [20, "Washington", ["proprietario"], false], [10, "Ana Ribeiro", ["marketing_operadora"], false],
   [13, "Marcelo Duarte", ["marketing_supervisao", "anuncios"], false], [11, "Consultor — Anderson", ["consultor_externo"], true], [12, "Consultor — Priscila", ["consultor_externo"], true],
   [14, "Suporte — Carla", ["suporte_consultores"], false], [22, "Adriel", ["gerente_loja"], false], [23, "Camila (Presença)", ["presenca", "gerente_loja"], false], [24, "Weverton", ["proprietario", "gerente_loja"], false], [25, "Alexandre Conrado", ["produtos", "prazo_fabrica"], false], [15, "Vendedor — Roy", ["atendente_cliente"], true], [16, "Vendedora — Giovanna", ["atendente_cliente"], true], [21, "Vendedor — Marcelo", ["atendente_cliente"], true], [6, "Supervisão", ["supervisao"], false], [17, "Vânia", ["posvenda"], false], [18, "Camila (Jurídico)", ["juridico"], false],
-].map(([n, nome, setores, s]: any) => ({ id: U(n), nome, email: "", setores, somenteAtribuidos: s, ativo: true, fazProjeto: n !== 21, freelancer: n === 16, folga: n === 15 ? 3 : n === 16 ? 5 : n === 21 ? 2 : null, turno: n === 15 || n === 21 ? "manha" : n === 16 ? "tarde" : null, menusOcultos: n === 24 ? ["anuncios", "presenca", "consultores", "clientes"] : [], acessos: n === 20 || n === 7 ? ["painel_geral"] : [] }));
+  [26, "Patrícia (controle)", ["controle"], false], [27, "Patrícia (RH)", ["financeiro", "rh"], false], [28, "Escritório de fretes", ["fretes_escritorio"], false], [29, "Nilson (montador)", ["montador"], true], [30, "Silvane (projetista)", ["projetista_checklist"], false], [31, "Salete (financeiro)", ["financeiro"], false],
+].map(([n, nome, setores, s]: any) => ({ id: U(n), nome, email: "", setores, somenteAtribuidos: s, ativo: true, fazProjeto: n !== 21, freelancer: n === 16, folga: n === 15 ? 3 : n === 16 ? 5 : n === 21 ? 2 : null, turno: n === 15 || n === 21 ? "manha" : n === 16 ? "tarde" : null, menusOcultos: n === 24 ? ["anuncios", "presenca", "consultores", "clientes"] : [], acessos: acessosDe(setores) }));
 const L = (criar = false, verTudo = false, cadastros = false, admin = false, verMarketing = false) => ({ criar, verTudo, cadastros, admin, verMarketing });
 const setores = [
   ["callcenter", "Call center", L(true)], ["prazo_fabrica", "Prazo de fábrica", { ...L(), viaCallcenter: true }], ["montagem", "Montagem", L()], ["assistencia", "Assistência", L()],
   ["checklist", "Checklist", L()], ["medidas", "Medidas", L()], ["medidas_supervisao", "Supervisão de Medidas", L(true)], ["marketing_operadora", "Operadora Marketing", L(true)],
   ["marketing_supervisao", "Supervisão Marketing", L(true, false, false, false, true)], ["consultor_externo", "Consultor externo", L()],
   ["suporte_consultores", "Suporte Consultores Externos", L()], ["atendente_cliente", "Vendedores (loja)", L()], ["gerente_loja", "Gerente de Loja", L(true, false, false, false, true)], ["presenca", "Confirmação de presença", L()], ["posvenda", "Pós-venda Projetados", L(true)], ["juridico", "Jurídico", L(false, true)], ["produtos", "TI e cadastro de produtos", L(false, false, true)],
+  ["controle", "Controle", L()], ["rh", "RH", L()], ["financeiro", "Financeiro", L()], ["fretes_escritorio", "Escritório de fretes", L()], ["montador", "Montador", L()], ["projetista_checklist", "Projetista do checklist", L()], ["posvenda_rapido", "Pós-venda rápido", L()],
   ["supervisao", "Supervisão (Call center)", L(true, true, true)], ["gestao", "Gestão", L(true, true, true, true)], ["proprietario", "Proprietário", L(true, true, true, true, true)],
 ].map(([id, nome, liberacoes]: any) => ({ id, nome, liberacoes }));
 const tipos: any = {

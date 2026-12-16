@@ -104,7 +104,7 @@ export function Promissorias({ c }: { c: any }) {
   const [pagando, setPagando] = useState(""); const [pg, setPg] = useState({ valor: "", numero: "", data: hojeISO() });
   const [corr, setCorr] = useState(""); const [cf, setCf] = useState({ numero: "", valor: "", data: "", venc: "" });
   if (!itens.length) return null;
-  const G = R.ehGestao();
+  const G = R.podeAprovar();
   const hoje = hojeISO();
   const principais = itens.filter((i: any) => i.tipo !== "pagamento");
   const pagamentosDe = (id: string) => itens.filter((i: any) => i.tipo === "pagamento" && i.promissoriaId === id);

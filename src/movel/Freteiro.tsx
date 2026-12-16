@@ -1,4 +1,4 @@
-// Modo freteiro (celular) — SIMULAÇÃO, só no usuário do Bruno. Abre em /frete.
+// Modo freteiro (celular) — SIMULAÇÃO, só na Gestão. Abre em /frete.
 import { useEffect, useState } from "react";
 import { useApp } from "../estado";
 import { linkWhats } from "../lib/regras";
@@ -23,7 +23,7 @@ export default function Freteiro() {
   useEffect(() => { recarregar(); }, []);
   const sair = () => { location.href = "/"; };
 
-  if (!podeFretes(R.currentUserId)) return <div style={{ padding: 24, fontFamily: "system-ui" }}>Modo freteiro em simulação: disponível só para o usuário do Bruno. <a href="/">Voltar</a></div>;
+  if (!podeFretes(R)) return <div style={{ padding: 24, fontFamily: "system-ui" }}>Modo freteiro em simulação: disponível só para a Gestão. <a href="/">Voltar</a></div>;
   if (erro) return <div style={{ padding: 24 }}>{erro}</div>;
   if (!dados) return <div style={{ padding: 24 }}>Carregando…</div>;
   const r = dados.rom.find(x => x.id === romId) || dados.rom[0];

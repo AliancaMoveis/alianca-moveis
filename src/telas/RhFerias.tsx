@@ -66,7 +66,7 @@ export default function RhFerias() {
   useEffect(() => { listarFuncionarios().then(setFuncs).catch(e => setErro(e.message)); recF(); }, []);
   const h = hoje();
   const linhas = useMemo(() => (funcs || []).filter(f => f.status !== "desligado" && f.admissao).map(f => ({ f, ...calc(f, fs, h) })), [funcs, fs, h]);
-  if (!podeRh(uid)) return <section className="view active"><div className="empty">Só o Bruno e a Patrícia (RH) veem esta tela.</div></section>;
+  if (!podeRh(R)) return <section className="view active"><div className="empty">Esta tela é da função RH.</div></section>;
 
   const deps = Array.from(new Set(linhas.map(l => l.f.setor).filter(Boolean))).sort();
   const vis = linhas.filter(l => (!fEmp || l.f.empresa === fEmp) && (!fDep || l.f.setor === fDep) && (!fSit || l.sit === fSit)
@@ -84,7 +84,7 @@ export default function RhFerias() {
 
   return (
     <section className="view active">
-      <div className="view-head"><div><h2>🏖 RH · Controle de férias</h2><p>Período aquisitivo, saldo de dias, prazo para começar as férias antes de vencer (pagamento em dobro), férias programadas e quem está fora. Só você e a Patrícia.</p></div></div>
+      <div className="view-head"><div><h2>🏖 RH · Controle de férias</h2><p>Período aquisitivo, saldo de dias, prazo para começar as férias antes de vencer (pagamento em dobro), férias programadas e quem está fora. </p></div></div>
       <div className="subnav" style={{ margin: "0 0 12px" }}>
         <button className={aba === "controle" ? "on" : ""} onClick={() => setAba("controle")}>📋 Controle por funcionário</button>
         <button className={aba === "escala" ? "on" : ""} onClick={() => setAba("escala")}>📅 Escala dos próximos meses</button>

@@ -134,7 +134,7 @@ function EditUser({ id }: { id: string | null }) {
   const u: any = id ? st.usuarios.find(x => x.id === id) : { nome: "", setores: [], somenteAtribuidos: false, email: "" };
   const [nome, setNome] = useState(u.nome); const [setores, setSetores] = useState<string[]>(u.setores || []); const [ext, setExt] = useState(!!u.somenteAtribuidos);
   const [email, setEmail] = useState(u.email || ""); const [senha, setSenha] = useState("");
-  const [acessos, setAcessos] = useState<string[]>(u.acessos || []);
+  const [acessos, setAcessos] = useState<string[]>(u.acessosPessoa || u.acessos || []);
   const fechar = () => setModal(null);
   const toggle = (s: string) => setSetores(x => x.includes(s) ? x.filter(y => y !== s) : [...x, s]);
   async function salvar() {
@@ -151,7 +151,7 @@ function EditUser({ id }: { id: string | null }) {
       await A.salvarUsuario(id, nome, ordenados, ext);
       if (email.trim() && email.trim().toLowerCase() !== (u.email || "").toLowerCase()) await A.adminUsuarios({ acao: "email", id, email });
       if (senha) await A.adminUsuarios({ acao: "senha", id, senha });
-      if (JSON.stringify([...acessos].sort()) !== JSON.stringify([...(u.acessos || [])].sort())) await A.salvarAcessos(id, acessos);
+      if (JSON.stringify([...acessos].sort()) !== JSON.stringify([...(u.acessosPessoa || u.acessos || [])].sort())) await A.salvarAcessos(id, acessos);
     }, "Usuário salvo");
     if (ok) fechar();
   }
@@ -163,17 +163,26 @@ function EditUser({ id }: { id: string | null }) {
       <div className="field" style={{ marginBottom: 14 }}><label>Setores <span className="req-star">*</span> <span className="hint">(pode marcar mais de um)</span></label>
         <div id="uSetores">{st.setores.filter(s => R.ehGestao() || !R.setorRestrito(s.id)).map(s => <label key={s.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderBottom: "1px solid var(--line-soft)" }}><input type="checkbox" checked={setores.includes(s.id)} onChange={() => toggle(s.id)} style={{ width: "auto" }} /> {s.nome}</label>)}</div></div>
       <label style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 20 }}><input type="checkbox" checked={ext} onChange={e => setExt(e.target.checked)} style={{ width: "auto" }} /> É consultor externo <span className="hint">(vê e trata apenas o que for atribuído a ele mesmo, mesmo dentro do setor)</span></label>
-      {R.ehGestao() && <div className="field" style={{ marginBottom: 20 }}><label>Acessos extras <span className="hint">(libera módulos só para esta pessoa, sem mudar o setor)</span></label>
+      {R.ehGestao() && <div className="field" style={{ marginBottom: 20 }}><label>Exceções desta pessoa <span className="hint">(o normal é o acesso vir do setor; marque aqui só quando for caso único)</span></label>
         {ACESSOS_EXTRAS.map(([k, l, h]) => <label key={k} style={{ display: "flex", alignItems: "flex-start", gap: 8, padding: "8px 0", borderBottom: "1px solid var(--line-soft)" }}><input type="checkbox" checked={acessos.includes(k)} onChange={() => setAcessos(x => x.includes(k) ? x.filter(y => y !== k) : [...x, k])} style={{ width: "auto", marginTop: 3 }} /> <span><b>{l}</b><div className="hint">{h}</div></span></label>)}</div>}
       <button className="btn primary" onClick={salvar}>Salvar</button>
     </Modal>
   );
 }
 const ACESSOS_EXTRAS: [string, string, string][] = [
-  ["fretes", "🚚 Fretes — fechamento", "Fechamento de fretes do Tático: romaneios, km e valores, descontos e relatório para o financeiro"],
-  ["projetista_checklist", "📋 Projetista do checklist", "Abre a área do projetista: a agenda de checklist dele (o nome do usuário precisa ser o mesmo da lista de projetistas da agenda), a leitura da listagem do Promob e o termo de ciência para o cliente assinar"],
-  ["montagem", "🔧 Montagem — efetivadas e pagamento", "Montagens efetivadas, aprovação, notas fiscais, fechamento e pagamento dos montadores (os agendamentos do Exact ficam com a Gestão)"],
-  ["consulta_produto", "🔎 Consulta de produto", "Busca de produto pelo nome, leitura do código de barras e as imagens e fichas. Só consulta: não edita, não importa e não tira de venda"],
+  ["painel_geral", "📊 Painel controle geral", "Números da loja inteira: atendimentos, vendas, montagem, fretes e anúncios"],
+  ["encontrar_vendas", "🔎 Encontrar e confirmar vendas", "Vendas do Exact e do Tático para validar"],
+  ["montagem", "🔧 Montagem — efetivadas e pagamento", "Aprovar o pagamento dos montadores, descontos, notas fiscais e fechamento"],
+  ["montagem_360", "🔧 Montagem — gestão completa", "Agendamento em massa, adicionais a aprovar, montadores e capacidade"],
+  ["montagem_equipe", "🔧 Montagem — agendar e analisar", "Fila a agendar, agenda, análise das montagens finalizadas. Quem é do setor Montagem já tem"],
+  ["fretes", "🚚 Fretes — fechar e aprovar", "Fechamento de fretes do Tático, aprovação dos lançamentos e relatório para o financeiro"],
+  ["fretes_lancar", "🚚 Fretes — lançar", "Lançar romaneios e totais do freteiro e enviar para aprovação"],
+  ["rh", "🕐 RH", "Funcionários, admissão, folha ponto, férias e valores da folha"],
+  ["posvenda_rapido", "⚡ Pós-venda rápido", "Ligar para o cliente que comprou linha pronta e confirmar produto e prazo"],
+  ["projetista_checklist", "📋 Projetista do checklist", "A agenda de checklist dele (o nome do usuário precisa ser o mesmo da lista de projetistas), a listagem do Promob e o termo de ciência"],
+  ["consulta_produto", "🏷 Consulta de produto", "Busca pelo nome, leitura do código de barras, imagens e fichas. Só consulta"],
+  ["so_comissao_ck", "💵 Financeiro só da comissão do checklist", "Restringe: quem é do Financeiro e tem esta marca vê só a comissão do checklist"],
+  ["crediario", "💳 Crediário", "Consulta e simulação do crediário"],
 ];
 
 function EditSetor({ id }: { id: string | null }) {
@@ -181,13 +190,17 @@ function EditSetor({ id }: { id: string | null }) {
   const s: any = id ? st.setores.find(x => x.id === id) : { nome: "", liberacoes: {} };
   const [nome, setNome] = useState(s.nome); const [libs, setLibs] = useState<Record<string, boolean>>({ ...(s.liberacoes || {}) });
   const fechar = () => setModal(null);
+  const [antes, setAntes] = useState<string[] | null>(id ? null : []); const [abre, setAbre] = useState<string[]>([]);
+  useEffect(() => { if (id) A.acessosDoSetor(id).then(x => { setAntes(x); setAbre(x); }).catch((e: any) => toast(e.message)); }, [id]);
   return (
     <Modal titulo={id ? "Editar setor" : "Novo setor"} onFechar={fechar}>
       <div className="field" style={{ marginBottom: 14 }}><label>Nome do setor <span className="req-star">*</span></label><input value={nome} onChange={e => setNome(e.target.value)} placeholder="Ex.: Trocas e devoluções" /></div>
       <div className="field" style={{ marginBottom: 20 }}><label>Liberações deste setor <span className="hint">(valem para todos os usuários dele)</span></label><div>
         {Object.entries(LIBS).map(([k, l]) => <label key={k} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderBottom: "1px solid var(--line-soft)" }}><input type="checkbox" checked={!!libs[k]} onChange={e => setLibs(x => ({ ...x, [k]: e.target.checked }))} style={{ width: "auto" }} /> {l}</label>)}
       </div></div>
-      <button className="btn primary" onClick={async () => { if (!nome.trim()) { toast("Informe o nome"); return; } if (await executar(() => A.salvarSetor(id, nome, libs), "Setor salvo")) fechar(); }}>Salvar</button>
+      {id && <div className="field" style={{ marginBottom: 20 }}><label>O que este setor abre <span className="hint">(vale na hora para todos dele; quem sai do setor perde)</span></label>
+        {antes === null ? <div className="hint">Carregando…</div> : ACESSOS_EXTRAS.filter(([k]) => k !== "so_comissao_ck").map(([k, l, h]) => <label key={k} style={{ display: "flex", alignItems: "flex-start", gap: 8, padding: "8px 0", borderBottom: "1px solid var(--line-soft)" }}><input type="checkbox" checked={abre.includes(k)} onChange={() => setAbre(x => x.includes(k) ? x.filter(y => y !== k) : [...x, k])} style={{ width: "auto", marginTop: 3 }} /> <span><b>{l}</b><div className="hint">{h}</div></span></label>)}</div>}
+      <button className="btn primary" onClick={async () => { if (!nome.trim()) { toast("Informe o nome"); return; } if (await executar(async () => { await A.salvarSetor(id, nome, libs); if (id && antes) await A.salvarAcessosSetor(id, antes, abre); }, "Setor salvo")) fechar(); }}>Salvar</button>
     </Modal>
   );
 }

@@ -86,7 +86,7 @@ do $$ declare p record; begin
 end $$;
 alter policy rh_storage_rw on storage.objects using (bucket_id = 'rh' and (select public.tem_acesso('rh'))) with check (bucket_id = 'rh' and (select public.tem_acesso('rh')));
 
--- Fretes: o escritório lança, o controle (Patrícia) ou a Gestão aprova; quem lançou não aprova o próprio lançamento
+-- Fretes: o escritório lança, só o controle (Patrícia) ou a Gestão aprova, inclusive o que eles mesmos lançaram
 alter policy frete_lanc_so_bruno on public.frete_lancamentos using ((select public.tem_acesso('fretes_lancar'))) with check ((select public.tem_acesso('fretes_lancar')));
 create or replace function public._trg_frete_lanc() returns trigger
 language plpgsql security definer set search_path to '' as $$
@@ -100,20 +100,12 @@ begin
   new.lancado_por := old.lancado_por;
   if new.status = 'aprovado' and old.status is distinct from 'aprovado' then
     if not aprova then raise exception 'Só o controle ou a Gestão aprova o frete'; end if;
-    if old.lancado_por = eu and not public._so_gestao_setor() then raise exception 'Quem lançou o frete não pode aprovar o próprio lançamento'; end if;
     new.aprovado_por := eu; new.aprovado_em := now();
   end if;
   return new;
 end $$;
 revoke all on function public._trg_frete_lanc() from public, anon, authenticated;
 create trigger frete_lanc_regra before insert or update or delete on public.frete_lancamentos for each row execute function public._trg_frete_lanc();
-
--- Busca do cliente pelo CPF: só para quem cadastra solicitação (antes: qualquer usuário ativo)
-do $$ declare f text; begin
-  f := pg_get_functiondef('public.base_cliente_por_doc(text)'::regprocedure);
-  if position('if not public.usuario_ativo() then' in f) = 0 then raise exception 'base_cliente_por_doc mudou'; end if;
-  execute replace(f, 'if not public.usuario_ativo() then', 'if not (public.usuario_ativo() and public.tem_lib(''criar'')) then');
-end $$;
 
 -- Donos só olham: vendas, reembolsos e fechamentos são decisão do setor Gestão
 create or replace function public._dono_so_olha() returns boolean
@@ -144,3 +136,9 @@ language sql stable security definer set search_path to '' as $$
   -- setores que só a Gestão pode dar ou tirar: Administração, visão global, valores do marketing, Proprietário, dinheiro e RH
   select exists (select 1 from public.setores s where s.id = p_setor and (s.lib_admin or s.lib_ver_tudo or s.lib_ver_marketing or s.id in ('proprietario', 'financeiro')))
       or exists (select 1 from public.setor_acessos a where a.setor_id = p_setor and a.acesso in ('rh', 'montagem', 'fretes', 'fretes_lancar', 'encontrar_vendas', 'painel_geral', 'montagem_360', 'montagem_equipe')) $$;
+
+-- Financeiro da montagem: desconto só a Gestão (Bruno) e o controle (Patrícia); o Financeiro continua lendo para pagar
+alter policy montagem_descontos_acesso on public.montagem_descontos
+  using (public._so_gestao_setor() or (select public.tem_acesso('montagem')))
+  with check (public._so_gestao_setor() or (select public.tem_acesso('montagem')));
+create policy montagem_descontos_financeiro on public.montagem_descontos for select to authenticated using ((select public._eh_financeiro()));

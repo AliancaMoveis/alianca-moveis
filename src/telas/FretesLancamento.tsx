@@ -3,7 +3,7 @@
 // Depois enviam para aprovação; a Gestão confere (um a um × total informado), aprova por freteiro e vê o total a pagar.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
-import { apagarLanc, criarLanc, listarLanc, moeda, mudarLanc, podeFretes, type Lanc } from "../lib/fretes";
+import { apagarLanc, criarLanc, listarLanc, moeda, mudarLanc, podeAprovarFrete, podeLancarFrete, type Lanc } from "../lib/fretes";
 
 const FRETEIROS = ["José Elias da Silva", "Carlos (exemplo)", "Marcos (exemplo)"];
 const num = (s: string) => { const t = String(s || "").replace(/[^\d,.-]/g, ""); const n = Number(/,\d{1,2}$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "")); return isFinite(n) ? n : 0; };
@@ -18,24 +18,25 @@ export default function FretesLancamento() {
   const [de, setDe] = useState("2026-10-01"); const [ate, setAte] = useState(hoje());
   const rec = () => listarLanc().then(setLancs).catch(e => setErro(e.message));
   useEffect(() => { rec(); }, []);
-  if (!podeFretes(R.currentUserId)) return <section className="view active"><div className="empty">Fretes está em simulação, só no usuário do Bruno.</div></section>;
+  if (!podeLancarFrete(R)) return <section className="view active"><div className="empty">O lançamento de fretes é do escritório de fretes, do controle e da Gestão.</div></section>;
+  const aprova = podeAprovarFrete(R);
   const vis = (lancs || []).filter(l => l.data >= de && l.data <= ate);
   return (
     <section className="view active">
-      <div className="view-head"><div><h2>🚚 Lançamento de fretes <span className="pill" style={{ background: "#7a3fb0", color: "#fff", fontSize: 12, verticalAlign: 3 }}>SIMULAÇÃO</span></h2>
-        <p>O escritório lança os romaneios como na planilha de hoje — freteiro, nº e valor — ou só o valor total conferido do freteiro. Depois envia para aprovação e a Gestão contabiliza o total a pagar. O freteiro não precisa usar nada.</p></div></div>
+      <div className="view-head"><div><h2>🚚 Lançamento de fretes</h2>
+        <p>O escritório lança os romaneios como na planilha de hoje — freteiro, nº e valor — ou só o valor total conferido do freteiro. Depois envia para aprovação, e o controle ou a Gestão contabiliza o total a pagar. O freteiro não precisa usar nada.</p></div></div>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
         <div className="subnav" style={{ margin: 0 }}>
-          <button className={aba === "lancar" ? "on" : ""} onClick={() => setAba("lancar")}>✏️ Lançar (as meninas)</button>
-          <button className={aba === "aprovar" ? "on" : ""} onClick={() => setAba("aprovar")}>✅ Aprovar e contabilizar (Gestão)</button>
+          <button className={aba === "lancar" ? "on" : ""} onClick={() => setAba("lancar")}>✏️ Lançar</button>
+          {aprova && <button className={aba === "aprovar" ? "on" : ""} onClick={() => setAba("aprovar")}>✅ Aprovar e contabilizar</button>}
         </div>
         <div className="field" style={{ margin: 0 }}><label>De</label><input type="date" value={de} onChange={e => setDe(e.target.value)} /></div>
         <div className="field" style={{ margin: 0 }}><label>Até</label><input type="date" value={ate} onChange={e => setAte(e.target.value)} /></div>
         <button className="btn sm" style={{ marginLeft: "auto" }} onClick={rec}>↻ Atualizar</button>
       </div>
       {erro ? <div className="empty">{erro}</div> : !lancs ? <div className="empty">Carregando…</div>
-        : aba === "lancar" ? <Lancar lancs={vis} rec={rec} toast={toast} nome={R.nomeUser(R.currentUserId)} />
-        : <Aprovar lancs={vis} rec={rec} toast={toast} />}
+        : aba === "lancar" || !aprova ? <Lancar lancs={vis} rec={rec} toast={toast} nome={R.nomeUser(R.currentUserId)} />
+        : <Aprovar lancs={vis} rec={rec} toast={toast} nome={R.nomeUser(R.currentUserId)} />}
     </section>
   );
 }
@@ -66,7 +67,7 @@ function Lancar({ lancs, rec, toast, nome }: { lancs: Lanc[]; rec: () => any; to
     catch (e: any) { toast(e.message); } finally { setSalvando(false); }
   };
   const enviar = async (f: string, ids: number[]) => {
-    if (!confirm("Enviar os lançamentos de " + f + " para aprovação? Depois disso só a Gestão mexe.")) return;
+    if (!confirm("Enviar os lançamentos de " + f + " para aprovação? Depois disso só o controle ou a Gestão mexe.")) return;
     try { await mudarLanc(ids, { status: "enviado", enviado_em: new Date().toISOString() } as any); await rec(); toast("Enviado para aprovação"); } catch (e: any) { toast(e.message); }
   };
   const grupos = agrupar(lancs);
@@ -105,7 +106,7 @@ function Lancar({ lancs, rec, toast, nome }: { lancs: Lanc[]; rec: () => any; to
 }
 
 // ---------- aba 2: aprovação e contabilização ----------
-function Aprovar({ lancs, rec, toast }: { lancs: Lanc[]; rec: () => any; toast: (m: string) => void }) {
+function Aprovar({ lancs, rec, toast, nome }: { lancs: Lanc[]; rec: () => any; toast: (m: string) => void; nome: string }) {
   const grupos = agrupar(lancs);
   const env = grupos.filter(g => g.linhas.some(l => l.status === "enviado"));
   const totEnv = env.reduce((s, g) => s + g.aPagar.filter(l => l.status === "enviado").reduce((x, l) => x + l.valor, 0), 0);
@@ -115,7 +116,7 @@ function Aprovar({ lancs, rec, toast }: { lancs: Lanc[]; rec: () => any; toast: 
     if (!ids.length) return;
     if (g.dif != null && Math.abs(g.dif) > 0.5 && !confirm("A soma dos romaneios (" + moeda(g.somaRom) + ") é DIFERENTE do total conferido (" + moeda(g.somaTot) + ") — diferença de " + moeda(g.dif) + ".\n\nAprovar mesmo assim?")) return;
     if (!confirm("Aprovar " + g.freteiro + ": " + moeda(g.pagar) + "?")) return;
-    try { await mudarLanc(ids, { status: "aprovado", aprovado_em: new Date().toISOString(), aprovado_por: "Bruno" } as any); await rec(); toast(g.freteiro + " aprovado ✅"); } catch (e: any) { toast(e.message); }
+    try { await mudarLanc(ids, { status: "aprovado", aprovado_em: new Date().toISOString(), aprovado_por: nome } as any); await rec(); toast(g.freteiro + " aprovado ✅"); } catch (e: any) { toast(e.message); }
   };
   const devolver = async (g: Grupo) => {
     const m = prompt("Motivo da devolução (volta para a digitação):"); if (!m) return;

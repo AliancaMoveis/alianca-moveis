@@ -7,7 +7,7 @@ import { sb } from "../lib/supabase";
 import { MOCK } from "../lib/chat";
 import { quinzenaDe, quinzenaAntes } from "./MontagemPagamento";
 import { baixarXlsxFormatado } from "../lib/planilha";
-import { podeFretes } from "../lib/fretes";
+import { podeAprovarFrete } from "../lib/fretes";
 import { rotuloTipo, carregarAssist, criarManual, desfazerEnvioAssist, ehAssist, ehManual, enviarAssist, mapsEntrega, numRom, TIPOS_MANUAL } from "../lib/fretesTatico";
 import { apagarDesconto, apagarRom, avisosRom, carregar, contaRom, criarDesconto, importar, lerCsvTatico, salvarFreteiro, salvarPagto, salvarRom, trazerParcelas,
   type Desconto, type Freteiro, type ItemRom, type RomTat } from "../lib/fretesTatico";
@@ -33,7 +33,7 @@ export default function FretesFechamento() {
   const [busca, setBusca] = useState("");
   const rec = () => carregar(mes).then(x => { setD(x); setErro(""); }).catch(e => setErro(e.message));
   useEffect(() => { setD(null); rec(); }, [mes]);
-  if (!podeFretes(uid) && !R.temAcesso?.("fretes")) return <section className="view active"><div className="empty">Fechamento de fretes está em teste, só no usuário do Bruno.</div></section>;
+  if (!podeAprovarFrete(R)) return <section className="view active"><div className="empty">O fechamento de fretes é do controle e da Gestão.</div></section>;
 
   const subir = async (files: FileList | null) => {
     if (!files?.length || !d) return;

@@ -512,7 +512,7 @@ function Venda({ c }: any) {
         <RowSb k="Gerente que negociou" pb="5px 0">{v.gerenteNome || "—"}</RowSb>
         {vejaVal && <Promissorias c={c} />}
         {nota}
-        {R.ehGestao() && pendG > 0 && <div className="resp-box" style={{ marginTop: 12, borderColor: "var(--primary)" }}><h4>Validar lançamentos</h4><ValidarVenda c={c} /></div>}
+        {R.podeAprovar() && pendG > 0 && <div className="resp-box" style={{ marginTop: 12, borderColor: "var(--primary)" }}><h4>Validar lançamentos</h4><ValidarVenda c={c} /></div>}
         {podeRegistrar && <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className="btn sm" onClick={() => { setLinhas(linhasDoTipo("")); setF((x: any) => ({ ...x, data: hojeISO() })); setModo("adicionar"); }}>＋ Adicionar venda / promissória</button>
           {tudoPendente && <button className="btn ghost sm" onClick={() => { setLinhas(itensAtuais()); setModo("corrigir"); }}>Corrigir dados da venda</button>}

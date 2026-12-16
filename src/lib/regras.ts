@@ -469,7 +469,7 @@ export function criarRegras(state: Estado, currentUserId: string) {
   const podeCriarMkt = () => Object.keys(TIPOS).some(k => TIPOS[k].presale && podeCriarTipo(k));
   const operacionais = () => (state.setores || []).filter(s => !(s.liberacoes && s.liberacoes.verTudo));
   // "presenca" e "anuncios" são permissões de acesso, não setores que recebem solicitações
-  const SETORES_SO_ACESSO = ["presenca", "anuncios"];
+  const SETORES_SO_ACESSO = ["presenca", "anuncios", "rh", "posvenda_rapido", "fretes_escritorio"];
   const setoresVisiveis = () => operacionais().filter(s => !SETORES_SO_ACESSO.includes(s.id) && (!ehSetorMarketing(s.id) || temMarketing() || ehGestao()));
   // gerente de loja não vê valores de venda (o banco também não devolve)
   /** remover anexo/foto: só quem anexou, a Gestão e as supervisões (o banco confere de novo) */
@@ -572,20 +572,16 @@ export function criarRegras(state: Estado, currentUserId: string) {
   const acaoDeFora = (quem: string) => { const u = state.usuarios.find(x => x.nome === quem); return !!u && (u.setores || []).some((x: string) => x === "gestao" || x === "proprietario" || MARKETING_SETORES.includes(x)); };
   const ehMedidor = () => mySetores().includes("medidas") && !!me()?.somenteAtribuidos;
   // Encontrar vendas (Exact × Minha Visita): por enquanto só o Bruno
-  const podeEncontrarVendas = () => ["00000000-0000-4000-a000-000000000007"].includes(currentUserId);
+  const podeEncontrarVendas = () => temAcesso("encontrar_vendas"); // vem da função (Gestão)
+  // aprovar venda, reembolso e fechamento: só o setor Gestão. Dono vê tudo, mas não aprova (o banco confere)
+  const podeAprovar = () => ehGestao() && (mySetores().includes("gestao") || !ehProprietario());
   // 🏷 Consulta de produto: por enquanto só o Bruno (teste)
   // cadastro de usuários: Gestão, e o TI (setor TI e cadastro de produtos) sem poder dar/mexer em setores restritos
   const podeUsuarios = () => ehGestao() || mySetores().includes("produtos");
-  const setorRestrito = (id: string) => { const s: any = getSetor(id); return id === "proprietario" || !!(s && s.liberacoes && (s.liberacoes.admin || s.liberacoes.verTudo || s.liberacoes.verMarketing)); };
+  const setorRestrito = (id: string) => { const s: any = getSetor(id); return ["proprietario", "financeiro", "controle", "rh", "fretes_escritorio"].includes(id) || !!(s && s.liberacoes && (s.liberacoes.admin || s.liberacoes.verTudo || s.liberacoes.verMarketing)); };
   const podeMexerUsuario = (u: any) => ehGestao() || (podeUsuarios() && (!u || (u.id !== currentUserId && !(u.setores || []).some(setorRestrito))));
-  // Quem precisa só consultar produto ganha o acesso extra "consulta_produto" no cadastro do
-  // usuário, em vez de entrar na lista de ids aqui — liberar vira um clique, sem publicar versão.
-  const podeConsultaProduto = () => temAcesso("consulta_produto")
-    || ["00000000-0000-4000-a000-000000000007", "412d3e57-c869-493e-b298-28916054ed72",
-    // também vendem (só consulta): Salete, Francyne, Francilene, Sônia (assistência)
-    "00000000-0000-4000-a000-000000000006", "77248fc5-ae30-4e94-9cdd-528d02ce66d6", "89bf0975-5c78-4de2-bf17-fe0b6986a638", "3b2766ca-cd6f-4377-a65e-e33d9c7082cc"].includes(currentUserId)
-    || ["produtos", "gerente_loja", "atendente_cliente", "callcenter", "proprietario",
-        "marketing_operadora", "marketing_supervisao"].some(x => mySetores().includes(x)); // vendedores, call center e marketing: só consulta
+  // O que cada função abre fica em setor_acessos (Administração → Setores); exceção por pessoa, no cadastro do usuário.
+  const podeConsultaProduto = () => temAcesso("consulta_produto"); // vem da função: cadastro → Setores
   // editar/importar/excluir/tirar de venda: só Gestão e TI; liberar o mostruário: também os gerentes da loja. Vendedor só consulta.
   // 🧾 pré-pedido: todos os vendedores e gerentes da loja (e a Gestão)
   // 🤝 negociação do pré-pedido: gerentes da loja, proprietários e Gestão
@@ -1157,18 +1153,19 @@ export function criarRegras(state: Estado, currentUserId: string) {
       ["mt_agenda", "📅 Agenda da montagem"], ["mt_quadro", "👷 Agenda dos montadores"], ["mt_analise", "🔍 Análise de montagens"], ["mt_motivo", "🧩 Assistências: motivo"], ["mt_finalizados", "✅ Tickets finalizados"], ["montagem_agend", "Agendamentos"]] });
     // acesso extra "montagem" (ex.: Patrícia do controle): só montagens efetivadas e pagamento — os agendamentos do Exact ficam com a Gestão
     else if (temAcesso("montagem")) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Montagem", ic: "🔧", itens: [["montagem_pag", "Montagens efetivadas e pagamento"]] });
-    // RH · Folha ponto: só o Bruno e a Patrícia (RH)
-    if (["00000000-0000-4000-a000-000000000007", "7443a59e-91ae-4428-baa4-aa159f0bdf0b"].includes(currentUserId)) G.push({ g: "RH", ic: "🕐", itens: [["rh_funcionarios", "Funcionários"], ["rh_admissao", "Admissão por link"], ["rh_ponto", "Folha ponto"], ["rh_consulta_dia", "Consulta do dia"], ["rh_ferias", "Controle de férias"], ["rh_gestao", "Gestão (valores e folha)"]] });
-    // Fretes: em SIMULAÇÃO, só no usuário do Bruno
-    if (currentUserId === "00000000-0000-4000-a000-000000000007") G.push({ g: "Fretes", ic: "🚚", itens: [["fretes_fech", "Fechamento de fretes (Tático)"], ["fretes_lanc", "Lançar fretes (escritório)"], ["fretes_gestao", "Gestão de fretes (simulação)"], ["fretes", "Romaneios (simulação)"]] });
+    // RH · Folha ponto: quem tem a função RH (e a Gestão)
+    if (temAcesso("rh")) G.push({ g: "RH", ic: "🕐", itens: [["rh_funcionarios", "Funcionários"], ["rh_admissao", "Admissão por link"], ["rh_ponto", "Folha ponto"], ["rh_consulta_dia", "Consulta do dia"], ["rh_ferias", "Controle de férias"], ["rh_gestao", "Gestão (valores e folha)"]] });
+    // Fretes: o escritório lança; o controle e a Gestão aprovam. Romaneio/rota ainda é simulação, só na Gestão
+    if (temAcesso("fretes") || temAcesso("fretes_lancar")) G.push({ g: "Fretes", ic: "🚚", itens: [
+      ...(temAcesso("fretes") ? [["fretes_fech", "Fechamento de fretes (Tático)"]] : []), ["fretes_lanc", temAcesso("fretes") ? "Lançar e aprovar fretes" : "Lançar fretes"],
+      ...(mySetores().includes("gestao") ? [["fretes_gestao", "Gestão de fretes (simulação)"], ["fretes", "Romaneios (simulação)"]] : [])] });
     // Financeiro (Salete, Patrícia): pagamento dos montadores — relatório em PDF e controle das notas fiscais
-    else if (temAcesso("fretes")) G.push({ g: "Fretes", ic: "🚚", itens: [["fretes_fech", "Fechamento de fretes (Tático)"]] });
-    if (currentUserId !== "00000000-0000-4000-a000-000000000007" && !temAcesso("montagem") && mySetores().includes("financeiro")) G.push({ g: "Financeiro", ic: "💰", itens: temAcesso("so_comissao_ck")
+    if (!mySetores().includes("gestao") && !temAcesso("montagem") && mySetores().includes("financeiro")) G.push({ g: "Financeiro", ic: "💰", itens: temAcesso("so_comissao_ck")
       // quem só cuida da comissão do checklist (a Regina, do caixa) não vê montagem nem frete
       ? [["ck_recuperacao", "💵 Comissão do checklist"]]
       : [["fin_pag", "💰 Pagamentos (montagem e fretes)"], ["montagem_pag", "Notas fiscais dos montadores"], ["montagem_agend", "Agendadoras da montagem · valores"]] });
     // quem tem montagem E é do financeiro (Patrícia): também vê o fechamento dos consultores e medidores, só para ver e baixar
-    else if (currentUserId !== "00000000-0000-4000-a000-000000000007" && temAcesso("montagem") && mySetores().includes("financeiro")) G.push({ g: "Financeiro", ic: "💰", itens: [["fin_pag", "💰 Pagamentos (inclui consultores e medidores)"]] });
+    else if (!mySetores().includes("gestao") && temAcesso("montagem") && mySetores().includes("financeiro")) G.push({ g: "Financeiro", ic: "💰", itens: [["fin_pag", "💰 Pagamentos (inclui consultores e medidores)"]] });
     if (podeConsultaProduto()) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Produtos", ic: "🏷", itens: [["consulta_produto", "Consulta de produto"], ...(podeNegociacao() ? [["negociacao", "🤝 Negociação"]] : [])] });
     if (podeEncontrarVendas()) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Encontrar vendas", ic: "🔎", itens: [["confirmacao_vendas", "✅ Confirmação de vendas"], ["encontrar_vendas360", "Encontrar vendas do 360"], ["encontrar_vendas", "Encontrar vendas da Minha Visita"]] });
     if (ehJuridico() || ehGestao()) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Jurídico", ic: "⚖", itens: [["jur_dossie", "🔎 Dossiê do cliente"], ["jur_novo", "Novo caso"], ["jur_andamento", "Casos em andamento"], ["jur_prazos", "Prazos (próx. 15 dias)"], ["jur_encerrados", "Encerrados"], ["jur_contratos", "Contratos assinados"]] });
@@ -1213,7 +1210,7 @@ export function criarRegras(state: Estado, currentUserId: string) {
   }
 
   return {
-    acompAtivo, podeConsultaProduto, podePrePedido, podeNegociacao, podeEditarProduto, podeLiberarMostruario, podeUsuarios, setorRestrito, podeMexerUsuario, ocultaValoresMkt, ehGerenteLoja, podeRemoverAnexo, podeMudarDataVisita, podeEditarCliente, ehProspeccao, gerentesVenda, ehProprietario, ehMedidor, ehSupMedidas, podeEncontrarVendas, etapaMedida, quemMede, medidasDe, reembolsosDe, visitasOficiais, oficiaisPeriodo, totalVisitasPeriodo, cicloDoPeriodo, state, TIPOS, currentUserId, getSetor, setorNome, destinoDe, tipoNome, getUser, me, mySetores, temLib, setoresLabel, getFab, getRep, nomeFab, nomeUser,
+    acompAtivo, podeAprovar, podeConsultaProduto, podePrePedido, podeNegociacao, podeEditarProduto, podeLiberarMostruario, podeUsuarios, setorRestrito, podeMexerUsuario, ocultaValoresMkt, ehGerenteLoja, podeRemoverAnexo, podeMudarDataVisita, podeEditarCliente, ehProspeccao, gerentesVenda, ehProprietario, ehMedidor, ehSupMedidas, podeEncontrarVendas, etapaMedida, quemMede, medidasDe, reembolsosDe, visitasOficiais, oficiaisPeriodo, totalVisitasPeriodo, cicloDoPeriodo, state, TIPOS, currentUserId, getSetor, setorNome, destinoDe, tipoNome, getUser, me, mySetores, temLib, setoresLabel, getFab, getRep, nomeFab, nomeUser,
     atendendoAgora, escopoSetores, verTudo, ehGestao, podeBaseClientes, temCadastros, doCC, prioridade, emAberto, naMinhaFila, ehCallcenter, viaCC, ehFabrica, podeTreinamento, podeAcompanhar, temMarketing, ehSetorMarketing, domMarketing, statusClienteDe, ultimaAtividade, horasSemAtualizar,
     clienteCriticoInatividade, podeVer, podeTratar, podeAnexar, podeCriarTipo, podeCriarCC, podeCriarMkt, operacionais, setoresVisiveis,
     funil, funilConsultor, clientesConsultor, visitaFeita, ehImportado, compareceu, ancoraVisita,

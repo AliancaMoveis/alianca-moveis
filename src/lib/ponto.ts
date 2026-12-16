@@ -1,10 +1,10 @@
-// RH · Folha ponto — PDF no navegador e guarda no banco. Só o Bruno e a Patrícia (RH) — RLS _eh_rh() confere o mesmo no banco.
+// RH · Folha ponto — PDF no navegador e guarda no banco. Só quem tem a função RH — o banco confere o mesmo no banco.
 import { sb } from "./supabase";
 import type { Cartao, DiaPonto, Item } from "./pontoParse";
 export { parseCartao, minutos, hm, type Item, type Cartao, type DiaPonto } from "./pontoParse";
 
-export const PODE_RH = ["00000000-0000-4000-a000-000000000007", "7443a59e-91ae-4428-baa4-aa159f0bdf0b"];
-export const podeRh = (uid: string) => PODE_RH.includes(uid);
+/** função RH (setor_acessos); o banco confere o mesmo */
+export const podeRh = (R: any): boolean => !!R.temAcesso?.("rh");
 
 /** Lê o PDF no navegador (pdf.js) e devolve os pedaços de texto por página. */
 export async function pdfParaItens(buf: ArrayBuffer): Promise<Item[][]> {
