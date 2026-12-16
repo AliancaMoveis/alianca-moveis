@@ -12,6 +12,7 @@
 // O.S. para FINALIZADO lá. Nada dispara pela Kommo.
 //
 // Cores, como ficou definido: projetado = roxo, linha pronta = verde.
+import { SuporteDaOs } from "../comp/Suporte";
 import { createPortal } from "react-dom";
 import { DURACOES, passaDuracao, zonasTxt, Nivel, NIVEL, horarios } from "../comp/OSFiltros";
 import { Conversa } from "../comp/Conversa";
@@ -651,6 +652,7 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
 
           {o.classe === "pronta" && projeto}
 
+          <SuporteDaOs os={os} />
           <div className="panel" style={{ marginTop: 12 }}>
             <h3>📅 Agendamento</h3>
             <WhatsPainel os={os} toast={toast} mudou={() => { carregar(); mudou?.(); }} />

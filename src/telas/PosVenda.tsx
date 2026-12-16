@@ -12,10 +12,10 @@ import { Ticket } from "../comp/Ticket";
 const Nada = ({ t }: { t: string }) => <div style={{ color: "var(--ink-faint)", fontSize: 13 }}>{t}</div>;
 
 const ABAS_PV: Record<string, [string, string]> = {
-  clientes: ["👤 Solicitações de clientes", "Reclamações de clientes — abertas aqui no pós-venda ou pelo call center: prazos, reembolsos e descontos de montadores."],
-  montadores: ["🔧 Solicitações de montadores", "Suporte aos montadores na obra (WhatsApp / telefone): montador parado, peça faltante, medida, dúvida de projeto."],
-  numeros: ["Números do pós-venda", "Qualidade: responsabilidades, custos, montadores com mais pedidos de suporte, projetistas e medições com erro."],
-  encaminhadas: ["📤 Encaminhadas pelo pós-venda", "Assistência, vistoria, solicitação de montagem e demais pedidos que o pós-venda abriu para outros setores — acompanhe a resposta."],
+  clientes: ["👤 Pós-venda projetados · clientes", "Reclamações do cliente sobre o projeto — abertas aqui ou pelo call center: prazos, reembolsos e descontos de montadores."],
+  montadores: ["🔧 Suporte à montagem · registrados por telefone", "Pedidos de montador que chegaram por ligação ou WhatsApp e foram registrados à mão: montador parado, peça faltante, medida, dúvida de projeto."],
+  numeros: ["Números do pós-venda projetados", "Qualidade: responsabilidades, custos, montadores com mais pedidos de suporte, projetistas e medições com erro."],
+  encaminhadas: ["📤 Encaminhadas pelo pós-venda projetados", "Assistência, vistoria, solicitação de montagem e demais pedidos que o pós-venda abriu para outros setores — acompanhe a resposta."],
   cadastro: ["Montadores", "Cadastro de montadores (WhatsApp e região preferencial) e contas para pagamento — só a Gestão."],
 };
 export default function PosVenda({ aba = "clientes", semNovo }: { aba?: string; semNovo?: boolean }) {

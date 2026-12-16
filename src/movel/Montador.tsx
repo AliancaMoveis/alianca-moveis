@@ -15,6 +15,7 @@ import { sb } from "../lib/supabase";
 import { ChecklistConclusao } from "./ChecklistConclusao";
 import { FotoViewer } from "../comp/Fotos";
 import { useVoltar, TopoTela } from "./voltar";
+import { PedirSuporte, abrirSuporte } from "../comp/Suporte";
 import VisualizadorPromob from "../comp/VerPromob3D";
 
 const COR: Record<string, string> = { projetado: "#7a5bb5", pronta: "#1f9c7a", misto: "#b45309" };
@@ -269,7 +270,7 @@ function PedirAssistencia({ os, produtos }: { os: number; produtos: any[] }) {
     try { await A.mtAssistAbrir(os, tipo, produto, desc, fotos); toast("🛠 Pedido enviado — abrindo a assistência no Exact"); setAberto(false); setDesc(""); setFotos([]); setProduto(""); }
     catch (e: any) { toast(e.message); } finally { setIndo(""); }
   };
-  if (!aberto) return <button style={{ ...bt("#b45309", false), width: "100%", marginBottom: 10 }} onClick={() => setAberto(true)}>🛠 Abrir assistência / pedir peça</button>;
+  if (!aberto) return <button style={{ ...bt("#b45309", false), width: "100%", marginBottom: 10 }} onClick={() => setAberto(true)}>🛠 Abrir assistência (peça ou retorno)</button>;
   return <div style={{ ...card, borderLeft: "4px solid #b45309" }}>
     <b>🛠 Abrir assistência</b>
     <div className="mv-seg" style={{ marginTop: 8 }}>{([["peca", "Peça faltando"], ["avaria", "Avaria / defeito"], ["assistencia", "Outra assistência"]] as [any, string][]).map(([k, l]) =>
@@ -345,6 +346,7 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
         <button onClick={baixarPdf} disabled={baixando} style={{ ...bt(AZ, true), width: "100%", marginBottom: 12, padding: "12px 14px", fontSize: 15.5, fontWeight: 800 }}>
           {baixando ? "⏳ Gerando o PDF no Exact…" : "📄 Baixar a ficha da montagem (PDF)"}</button>
         {erroPdf && <div style={{ ...card, borderLeft: "4px solid var(--danger, #dc2626)", marginTop: -4 }}>{erroPdf}</div>}
+        <PedirSuporte os={os} d={d} />
         <Execucao os={os} mudou={mudou} info={d} />
         <div style={card}>
           <div style={{ fontSize: 19, fontWeight: 900 }}>{d.cliente}</div>
@@ -426,6 +428,9 @@ export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
   const [enviados, setEnviados] = useState<any[]>([]);
   const carregarEnviados = () => A.mtMeusEnviados().then(l => setEnviados(l || [])).catch(() => {});
   useEffect(() => { carregarEnviados(); }, [d]);
+  // conversas de suporte em aberto (ajuda pedida na obra)
+  const [sup, setSup] = useState<any[]>([]);
+  useEffect(() => { const f = () => A.mtSuporteMeus().then((l: any) => setSup((l || []).filter((x: any) => x.estado !== "resolvido"))).catch(() => {}); f(); const t = setInterval(f, 20000); window.addEventListener("suporte-mudou", f); return () => { clearInterval(t); window.removeEventListener("suporte-mudou", f); }; }, []);
   const ciente = async (os: number) => { try { await A.mtCiente(os); toast("Ciência registrada ✓"); carregarEnviados(); } catch (e: any) { toast(e.message); } };
   const blocoEnviados = enviados.length > 0 && <div style={{ marginBottom: 8 }}>
     <div className="mv-sec" style={{ color: "var(--primary)" }}>📨 Clientes enviados para você <i>{enviados.length}</i></div>
@@ -496,6 +501,7 @@ export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
   return <div style={{ padding: "4px 2px" }}>
     <Saudacao resumo={!d ? "Carregando suas montagens…" : faltam.length ? plural(faltam.length, "montagem hoje", "montagens hoje") + (horas ? ", " + String(horas).replace(".", ",") + " h no total." : ".") : deHoje.length ? "Tudo feito por hoje. 👏" : "Nada marcado para hoje."} />
     {devol.length > 0 && <Aviso tom="verm" ic="↩️" t={plural(devol.length, "montagem devolvida", "montagens devolvidas") + " para ajuste"} s={devol[0].cliente + ": " + (devol[0].motivo || "veja o que falta")} on={() => abrir(devol[0].os)} />}
+    {sup.map(x => <Aviso key={x.id} tom={x.novasMontador ? "verm" : "ouro"} ic="🛟" t={x.novasMontador ? "O suporte respondeu" : x.estado === "atendendo" ? "Suporte em atendimento" : "Ajuda pedida, esperando resposta"} s={x.cliente + " · O.S. " + x.numero} on={() => abrirSuporte(x.id)} />)}
     {agora && <Heroi des="armario" rot={(agora.iniciado ? "Em andamento" : "Agora") + " · " + hora(agora.inicio) + (agora.fim ? " às " + hora(agora.fim) : "")} t={agora.cliente} s={<>O.S. {agora.numero}{agora.horas ? " · " + agora.horas + " h" : ""}<br />{agora.endereco || "sem endereço"}</>}
       on={agora.temFicha ? () => abrir(agora.os) : undefined}>
       {agora.temFicha ? <button type="button" className="pc-b" onClick={() => abrir(agora.os)}>{agora.iniciado ? "Continuar a montagem" : "▶️ Iniciar montagem"}</button> : <div style={{ fontSize: 13 }}>O 360 ainda não tem a ficha desta O.S. Veja no Exact.</div>}

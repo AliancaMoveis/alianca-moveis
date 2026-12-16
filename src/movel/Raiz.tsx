@@ -6,6 +6,7 @@ import AppMovel, { perfilMovel } from "./AppMovel";
 import Freteiro from "./Freteiro";
 import { abrirAviso } from "../comp/Avisos";
 import { Assistente } from "../comp/Assistente";
+import { SuporteGlobal } from "../comp/Suporte";
 
 const CHAVE = "a360-versao";
 const ler = () => { try { return localStorage.getItem(CHAVE) || ""; } catch { return ""; } };
@@ -46,11 +47,12 @@ export default function Raiz() {
   // /frete = modo freteiro (celular) — simulação dos fretes
   if (location.pathname.replace(/\/+$/, "") === "/frete" || new URLSearchParams(location.search).has("frete")) return <Freteiro />;
   // montador: o app dele, no celular e também no computador (não há "versão completa" para ele)
-  if (perfil === "montador") return <><AppMovel perfil={perfil} completa={() => {}} /><Assistente /></>;
-  if (cel && perfil && versao !== "completa") return <><AppMovel perfil={perfil} completa={() => trocar("completa")} /><Assistente /></>;
+  if (perfil === "montador") return <><AppMovel perfil={perfil} completa={() => {}} /><Assistente /><SuporteGlobal /></>;
+  if (cel && perfil && versao !== "completa") return <><AppMovel perfil={perfil} completa={() => trocar("completa")} /><Assistente /><SuporteGlobal /></>;
   return <>
     <Shell />
     <Assistente />
+    <SuporteGlobal />
     {cel && perfil && versao === "completa" && <button className="mv-voltar-app" onClick={() => trocar("app")}>📱 Voltar ao app</button>}
   </>;
 }

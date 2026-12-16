@@ -1,4 +1,5 @@
 import { NotifPC } from "../comp/NotifPC";
+import SuporteMontagem, { useSuporteN } from "../comp/Suporte";
 import { MtAvulsos } from "../comp/AvulsoNovo";
 import { MtMassa } from "./MontagemMassa";
 import { MtQuadro } from "./MontagemQuadro";
@@ -79,7 +80,7 @@ import Detalhe from "../comp/Detalhe";
 import { AlterarSenha, Configuracoes, MeusDados } from "../comp/Modal";
 import { menuRecolhido } from "../lib/preferencias";
 
-const DOTS: Record<string, string> = { definir: "dotDefinir", fila: "dotFila", direcionamento: "dotDirecionamento", aprovacoes: "dotAprovacoes", pendencias: "dotPendencias", md_callcenter: "dotMdCC", pv_clientes: "dotPvCli", pv_montadores: "dotPvMont" };
+const DOTS: Record<string, string> = { definir: "dotDefinir", fila: "dotFila", direcionamento: "dotDirecionamento", aprovacoes: "dotAprovacoes", pendencias: "dotPendencias", md_callcenter: "dotMdCC", pv_clientes: "dotPvCli", pv_montadores: "dotPvMont", sup_abertos: "dotSup" };
 
 const temDot = (v: string) => !!DOTS[v] || /^st_.+_(fila|mim|cc)$/.test(v) || v === "jur_prazos";
 export default function Shell() {
@@ -111,6 +112,7 @@ export default function Shell() {
   useEffect(() => { setAbertos(new Set([grupoDe(atual)])); }, [atual]);
 
   const u = R.me()!;
+  const nSup = useSuporteN();
   const contagens = useMemo(() => {
     const n: Record<string, number> = {};
     n.fila = R.state.chamados.filter(c => R.doCC(c) && R.naMinhaFila(c) && (c.status === "aberta" || c.status === "tratativa" || (c.status === "informar" && R.ehCallcenter()))).length;
@@ -121,13 +123,14 @@ export default function Shell() {
     n.pendencias = R.minhasPendencias().total;
     const pvAb = R.state.chamados.filter(c => c.tipo === "posvenda" && ["aberta", "tratativa"].includes(c.status) && R.podeVer(c));
     n.pv_clientes = pvAb.filter(c => ((c as any).posvenda?.origem || "cliente") !== "montador").length;
+    n.sup_abertos = nSup;
     n.pv_montadores = pvAb.filter(c => (c as any).posvenda?.origem === "montador").length;
     SETORES_MENU.forEach(([id]) => { n["st_" + id + "_fila"] = listaSetor(R, R.state, id, "fila").length; n["st_" + id + "_mim"] = listaSetor(R, R.state, id, "mim").length; });
     n.st_checklist_cc = listaSetor(R, R.state, "checklist", "cc").length;
     { const lim = new Date(); lim.setDate(lim.getDate() + 3); const li = lim.toISOString().slice(0, 10); n.jur_prazos = R.state.chamados.filter((c: any) => c.tipo === "juridico" && c.status !== "concluida" && R.podeVer(c) && (c.tratativa?.juridico?.prazo || "") && c.tratativa.juridico.prazo <= li).length; }
     n.md_callcenter = R.state.chamados.filter(c => c.tipo === "solicitacao_medida" && ["aberta", "tratativa"].includes(c.status) && R.podeVer(c)).length;
     return n;
-  }, [R]);
+  }, [R, nSup]);
 
   const itemAtual = G.flatMap((gr: any) => gr.itens.map((it: string[]) => ({ g: gr.g, v: it[0], l: it[1] }))).find((x: any) => x.v === atual);
 
@@ -253,6 +256,7 @@ export default function Shell() {
             {atual === "mt_massa" && <MtMassa />}
             {atual === "mt_quadro" && <MtQuadro />}
             {atual === "mt_analise" && <MtAnalise />}
+            {(atual === "sup_abertos" || atual === "sup_resolvidos") && <SuporteMontagem key={atual} resolvidos={atual === "sup_resolvidos"} />}
             {atual === "mt_motivo" && <AssistMotivo />}
             {atual === "jornada" && <Jornada />}
             {atual === "mt_adicionais" && <MtAdicionais />}

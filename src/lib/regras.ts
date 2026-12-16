@@ -1126,10 +1126,12 @@ export function criarRegras(state: Estado, currentUserId: string) {
     if (verTudo() || temMarketing() || ehSupMedidas() || mySetores().some((x: string) => ["supervisao", "marketing_supervisao", "medidas_supervisao", "gerente_loja"].includes(x))) ge.push(["atividades", ehGestao() ? "Controle de atividades" : "Atividades e produtividade da equipe"]);
     if (ge.length && !oculto("gestao")) G.push({ g: (ehConsultorExterno() || ehMedidor()) && !ehGestao() ? "Meu financeiro" : "Gestão", ic: "▣", itens: ge });
     // Pós-venda Projetados: grupo próprio (Vânia, Jurídico e Gestão)
-    const pv: string[][] = [];
-    if (ehPosvenda() || ehGestao()) pv.push(["novopv_cli", "Nova solicitação do cliente"], ["novopv_mont", "Nova solicitação do montador"]);
-    if (podeVerPosvenda()) pv.push(["pv_clientes", "Solicitações de clientes"], ["pv_montadores", "Solicitações de montadores"], ["pv_encaminhadas", "Encaminhadas (assistência, vistoria, montagem)"], ["pv_numeros", "Números"]);
-    if (pv.length) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Pós-venda", ic: "✚", itens: pv });
+    const pv: string[][] = [], posG = () => G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length;
+    if (ehPosvenda() || ehGestao()) pv.push(["novopv_cli", "Nova solicitação do cliente"]);
+    if (podeVerPosvenda()) pv.push(["pv_clientes", "Solicitações de clientes"], ["pv_encaminhadas", "Encaminhadas (assistência, vistoria, montagem)"], ["pv_numeros", "Números"]);
+    if (pv.length) G.splice(posG(), 0, { g: "Pós-venda projetados", ic: "✚", itens: pv });
+    // 🛟 Suporte à montagem: montador na obra pedindo ajuda agora (aplicativo ou telefone) — separado do cliente e da assistência
+    if (ehPosvenda() || ehGestao()) G.splice(posG(), 0, { g: "Suporte à montagem", ic: "🛟", itens: [["sup_abertos", "Pedidos dos montadores"], ["sup_resolvidos", "Resolvidos"], ["novopv_mont", "Registrar pedido feito por telefone"], ["pv_montadores", "Registrados por telefone"]] });
     // ⚡ Pós-venda rápido (checklist linha pronta): Gestão e quem tem o acesso "posvenda_rapido"
     if (mySetores().includes("gestao") || temAcesso("posvenda_rapido")) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Pós-venda rápido", ic: "⚡", itens: [
       ["pvr_fila", "📞 Vendas a contatar"], ["pvr_concluidos", "✅ Concluídos"], ["pvr_numeros", "📊 Números"], ...(ehGestao() ? [["pvr_roteiro", "📝 Roteiro e mensagem"]] as [string, string][] : [])] });
@@ -1170,7 +1172,7 @@ export function criarRegras(state: Estado, currentUserId: string) {
     if (podeEncontrarVendas()) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Encontrar vendas", ic: "🔎", itens: [["confirmacao_vendas", "✅ Confirmação de vendas"], ["encontrar_vendas360", "Encontrar vendas do 360"], ["encontrar_vendas", "Encontrar vendas da Minha Visita"]] });
     if (ehJuridico() || ehGestao()) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Jurídico", ic: "⚖", itens: [["jur_dossie", "🔎 Dossiê do cliente"], ["jur_novo", "Novo caso"], ["jur_andamento", "Casos em andamento"], ["jur_prazos", "Prazos (próx. 15 dias)"], ["jur_encerrados", "Encerrados"], ["jur_contratos", "Contratos assinados"]] });
     if (!veCC && consultaNoSetor && (ehJuridico() || podeChecklist() || ehSupMedidas() || ehPosvenda())) {
-      const gi = G.findIndex(g => ["Jurídico", "Checklist", "Medidas", "Pós-venda"].includes(g.g)); if (gi >= 0) G[gi].itens.push(["consulta", "Consulta"]);
+      const gi = G.findIndex(g => ["Jurídico", "Checklist", "Medidas", "Pós-venda projetados"].includes(g.g)); if (gi >= 0) G[gi].itens.push(["consulta", "Consulta"]);
     }
     // permissão avulsa de agenda da loja (ex.: Camila no fim de semana), para quem não é do marketing
     const loja: string[][] = [];

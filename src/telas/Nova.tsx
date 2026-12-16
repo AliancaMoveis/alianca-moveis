@@ -214,8 +214,8 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
   return (
     <section className="view active" id="view-nova">
       <div className="view-head"><div>
-        <h2 id="novaTitulo">{escopo === "pv" ? (pvFixo === "montador" ? "Nova solicitação do montador" : "Nova solicitação do cliente") : ehMkt ? "Novo cliente" : "Nova solicitação"}</h2>
-        <p id="novaSub">{escopo === "pv" ? (pvFixo === "montador" ? "Montador pediu suporte na obra (WhatsApp / telefone): registre o montador, a situação, o projetista do checklist e o que ele descreveu." : "Registre o cliente e o relato do problema como foi contado. A análise (responsabilidade, custo) você completa depois, na ficha.") : ehMkt ? "Cadastro de cliente do marketing. Não se mistura com as solicitações do call center." : "Escolha o motivo do contato — ele define para qual setor a tratativa é encaminhada."}</p>
+        <h2 id="novaTitulo">{escopo === "pv" ? (pvFixo === "montador" ? "Suporte à montagem · registrar pedido do montador" : "Pós-venda projetados · nova solicitação do cliente") : ehMkt ? "Novo cliente" : "Nova solicitação"}</h2>
+        <p id="novaSub">{escopo === "pv" ? (pvFixo === "montador" ? "Para quando o montador ligou ou escreveu fora do aplicativo: registre o montador, a situação, o projetista do checklist e o que ele descreveu." : "Registre o cliente e o relato do problema como foi contado. A análise (responsabilidade, custo) você completa depois, na ficha.") : ehMkt ? "Cadastro de cliente do marketing. Não se mistura com as solicitações do call center." : "Escolha o motivo do contato — ele define para qual setor a tratativa é encaminhada."}</p>
       </div></div>
       {origem && <div className="ro-note" style={{ marginBottom: 14 }}>Nova solicitação para <b>{f.cliente}</b>, ligada ao atendimento <a href="#" onClick={e => { e.preventDefault(); abrirDetalhe(origem); }}>{origem}</a> — o histórico do cliente continua junto. Escolha o motivo do novo assunto. <a href="#" onClick={e => { e.preventDefault(); setOrigem(null); }}>Desligar</a></div>}
       {dups.length > 0 && !origem && (

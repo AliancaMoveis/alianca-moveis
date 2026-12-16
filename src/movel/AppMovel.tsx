@@ -23,6 +23,7 @@ function AnunciosMovel() {
     {sub === "treino" && <TreinamentoAnuncios />}
   </div>;
 }
+import SuporteMontagem, { MeusSuportes, useSuporteN } from "../comp/Suporte";
 import Presenca from "../telas/Presenca";
 import { VendUrgentes, pendUrgentes } from "./Urgentes";
 import { DataCalendario } from "../comp/DataCalendario";
@@ -117,6 +118,13 @@ function JurMovel() {
   </div>;
 }
 
+// Suporte à montagem no celular: pedidos dos montadores, resolvidos e os registrados por telefone
+function SuporteAba() {
+  const [a, setA] = useState<"ab" | "ok" | "tel">("ab");
+  return <div className="mv-pv"><div className="mv-seg">{([["ab", "Agora"], ["ok", "Resolvidos"], ["tel", "Por telefone"]] as [any, string][]).map(([k, l]) => <button key={k} className={a === k ? "on" : ""} onClick={() => setA(k)}>{l}</button>)}</div>
+    {a === "tel" ? <PosVenda aba="montadores" semNovo /> : <SuporteMontagem key={a} resolvidos={a === "ok"} />}</div>;
+}
+
 // Pós-venda no celular: solicitações de clientes e montadores, números e nova solicitação (mesmas telas do computador)
 function PvMovel({ aba }: { aba: string }) {
   const [a, setA] = useState(aba === "nova" ? "cliente" : "clientes");
@@ -126,15 +134,15 @@ function PvMovel({ aba }: { aba: string }) {
     <Nova key={a} escopo="pv" pvFixo={a as any} pronto={(id: string) => abrirDetalhe(id)} />
   </div>;
   const pvd = (c: any) => c.posvenda || {};
-  const ab = st.chamados.filter((c: any) => c.tipo === "posvenda" && R.podeVer(c) && c.status !== "concluida");
+  const ab = st.chamados.filter((c: any) => c.tipo === "posvenda" && R.podeVer(c) && c.status !== "concluida" && pvd(c).origem !== "montador");
   const peso = (c: any) => pvd(c).paradoObra ? 0 : pvPrazo(c) === "vencido" ? 1 : pvPrazo(c) === "hoje" ? 2 : pvd(c).prazo ? 3 : 4;
   const urg = ab.slice().sort((x: any, y: any) => peso(x) - peso(y) || +new Date(pvd(x).prazo || x.criadoEm) - +new Date(pvd(y).prazo || y.criadoEm))[0];
-  const parados = ab.filter((c: any) => pvd(c).paradoObra).length, hj = ab.filter((c: any) => pvPrazo(c) === "hoje").length, venc = ab.filter((c: any) => pvPrazo(c) === "vencido").length;
+  const hj = ab.filter((c: any) => pvPrazo(c) === "hoje").length, venc = ab.filter((c: any) => pvPrazo(c) === "vencido").length;
   return <div className="mv-pv">
-    <Saudacao resumo={parados || hj || venc ? [parados && plural(parados, "montador parado", "montadores parados"), hj && plural(hj, "prazo para hoje", "prazos para hoje"), venc && plural(venc, "vencido", "vencidos")].filter(Boolean).join(", ") + "." : "Nenhum prazo estourado."} />
+    <Saudacao resumo={hj || venc ? [hj && plural(hj, "prazo para hoje", "prazos para hoje"), venc && plural(venc, "vencido", "vencidos")].filter(Boolean).join(", ") + "." : "Nenhum prazo estourado."} />
     {urg && <Heroi des="armario" tom={peso(urg) < 2 ? "verm" : undefined} on={() => abrirDetalhe(urg.id)} rot={["Montador parado na obra", "Prazo vencido", "Vence hoje", "Próximo prazo", "Sem prazo definido"][peso(urg)]} t={urg.cliente} s={[pvd(urg).pecaAfetada || urg.produto, pvd(urg).prazo ? "até " + fmtDateTime(pvd(urg).prazo) : ""].filter(Boolean).join(" · ")}><button type="button" className="pc-b" onClick={() => abrirDetalhe(urg.id)}>🔧 Resolver agora</button></Heroi>}
     <Numeros itens={[{ n: ab.length, l: "em aberto", ic: "📋" }, { n: hj, l: "vencem hoje", ic: "🕒", tom: "ouro" }, { n: venc, l: "vencidos", ic: "⚠️", tom: "verm" }]} />
-    <div className="mv-seg">{([["clientes", "Clientes"], ["montadores", "Montadores"], ["encaminhadas", "Encaminhadas"], ["numeros", "Números"]] as [string, string][]).map(([k, l]) => <button key={k} className={a === k ? "on" : ""} onClick={() => setA(k)}>{l}</button>)}</div>
+    <div className="mv-seg">{([["clientes", "Clientes"], ["encaminhadas", "Encaminhadas"], ["numeros", "Números"]] as [string, string][]).map(([k, l]) => <button key={k} className={a === k ? "on" : ""} onClick={() => setA(k)}>{l}</button>)}</div>
     <PosVenda key={a} aba={a} semNovo />
   </div>;
 }
@@ -148,12 +156,12 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   const { R, detalheId, modal } = useApp() as any;
   // gerente de anúncios e distribuição (permissão "anuncios", ex.: Lucas Santana): não agenda cliente nem aprova o time
   const gerAnuncios = R.mySetores().includes("anuncios") && !R.ehGestao() && !R.ehProprietario();
-  const abas: [string, string, string][] = perfil === "montador" ? [["magenda", "Agenda", "📅"], ["mpainel", "Painel", "📊"], ["mfin", "Financeiro", "💰"], ["mhist", "Histórico", "🧾"], ["massist", "Assist.", "🛠"], ["eu", "Eu", "👤"]]
+  const abas: [string, string, string][] = perfil === "montador" ? [["magenda", "Agenda", "📅"], ["mpainel", "Painel", "📊"], ["mfin", "Financeiro", "💰"], ["mhist", "Histórico", "🧾"], ["massist", "Assist.", "🛠"], ["msup", "Suporte", "🛟"], ["eu", "Eu", "👤"]]
     : perfil === "marketing" ? [["hoje", "Hoje", "☀"], ["chat", "Chat", "💬"], ["clientes", "Clientes", "👥"], ["novo", "Registrar", "＋"], ["ganhos", "Meu mês", "💰"], ["eu", "Eu", "👤"]]
     : perfil === "dono" ? [["resumo", "Ver tudo", "📈"], ["painel", "Resumo", "📊"], ["status", "Status", "🚦"], ...(R.veAnuncios() ? [["anuncios", "Anúncios", "📣"]] as [string, string, string][] : []), ["atend_vend", "Vendedores", "👔"], ["loja", "Loja", "🏬"], ["eu", "Conta", "🔑"]]
     : perfil === "gerente" ? [...(R.temPresenca() ? [["porta", "Novo cliente", "＋"], ["presenca", "Presença", "✅"]] as [string, string, string][] : []), ["hoje", "Hoje", "☀"], ["loja", "Agenda", "🏬"], ["chamar", "Chamar", "📣"], ["chamado", "Chamado", "＋"], ["clientes", "Clientes", "🔎"], ["eu", "Mais", "☰"]]
     : perfil === "juridico" ? [...(R.temPresenca() ? [["presenca", "Presença", "✅"], ["porta", "Novo cliente", "＋"]] as [string, string, string][] : []), ["jur", "Jurídico", "⚖"], ...((R.me() as any)?.editaAgenda ? [["loja", "Agenda", "🏬"], ["distribuir", "Vendedor", "🔀"]] as [string, string, string][] : []), ["eu", "Mais", "☰"]]
-    : perfil === "posvenda" ? [...(R.temPresenca() ? [["presenca", "Presença", "✅"], ["porta", "Novo cliente", "＋"]] as [string, string, string][] : []), ["pv", "Pós-venda", "🛠"], ["pvnova", "Nova", "＋"], ["eu", "Mais", "☰"]]
+    : perfil === "posvenda" ? [...(R.temPresenca() ? [["presenca", "Presença", "✅"], ["porta", "Novo cliente", "＋"]] as [string, string, string][] : []), ["pv", "Projetados", "✚"], ["suporte", "Suporte", "🛟"], ["pvnova", "Nova", "＋"], ["eu", "Mais", "☰"]]
     : perfil === "produtos" ? [["produto", "Produto", "🏷"], ["eu", "Mais", "☰"]]
     : perfil === "medidor" ? [["hoje", "Hoje", "☀"], ["medidas", "Medidas", "📐"], ["painel", "Painel", "📊"], ["fin", "Financeiro", "💰"], ["eu", "Eu", "👤"]]
     : perfil === "consultor" ? [["hoje", "Hoje", "☀"], ["clientes", "Clientes", "👥"], ["novo", "Novo", "＋"], ["cagenda", "Agenda", "📅"], ["loja", "Loja", "🏬"], ["painel", "Painel", "📊"], ["fin", "Financeiro", "💰"], ["eu", "Eu", "👤"]]
@@ -168,6 +176,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   // 📍 Clientes visitados: quem acompanha pela agenda offline (donos e Gestão) acha o cliente visitado
   // pelo nome ou pelo telefone direto no celular. O gerente tem o mesmo dentro da aba "Clientes".
   if ((perfil === "dono" || perfil === "gestor") && !abas.some(x => x[0] === "visitados")) abas.splice(Math.max(0, abas.length - 1), 0, ["visitados", "Visitados", "📍"]);
+  if (perfil === "gestor" && R.mySetores().includes("gestao") && !abas.some(x => x[0] === "suporte")) abas.splice(Math.max(0, abas.length - 1), 0, ["suporte", "Suporte", "🛟"]);
   // 🏷 Consulta de produto (teste, só o Bruno): aba antes da última
   if (R.podeConsultaProduto() && !abas.some(x => x[0] === "produto")) abas.splice(Math.max(0, abas.length - 1), 0, ["produto", "Produto", "🏷"]);
   // 📣 perfil "só anúncios" (ex.: Lucas Santana): só a aba dos anúncios e o "Eu"
@@ -182,10 +191,11 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   const gereMkt = R.ehGestao() || R.mySetores().includes("marketing_supervisao");
   const { abrirDetalhe } = useApp() as any;
   const podeRegistrar = !gerAnuncios && (perfil === "marketing" || perfil === "consultor" || (perfil === "gestor" && (R.ehGestao() || R.temMarketing())));
-  const papel = perfil === "montador" ? "Montador" : perfil === "produtos" ? "TI · Produtos" : perfil === "juridico" ? "Jurídico" : perfil === "posvenda" ? "Pós-venda" : perfil === "dono" ? "Proprietário" : perfil === "gerente" ? "Gerente" : perfil === "marketing" ? "Marketing" : perfil === "medidor" ? "Medidas" : perfil === "consultor" ? "Consultor" : perfil === "vendedor" ? "Vendedor" : R.ehGestao() ? "Gestão" : R.temMarketing() ? "Marketing" : R.mySetores().includes("suporte_consultores") ? "Suporte" : "Supervisão";
+  const papel = perfil === "montador" ? "Montador" : perfil === "produtos" ? "TI · Produtos" : perfil === "juridico" ? "Jurídico" : perfil === "posvenda" ? "Pós-venda projetados" : perfil === "dono" ? "Proprietário" : perfil === "gerente" ? "Gerente" : perfil === "marketing" ? "Marketing" : perfil === "medidor" ? "Medidas" : perfil === "consultor" ? "Consultor" : perfil === "vendedor" ? "Vendedor" : R.ehGestao() ? "Gestão" : R.temMarketing() ? "Marketing" : R.mySetores().includes("suporte_consultores") ? "Suporte" : "Supervisão";
   // montagens, adicionais e fretes esperando: contados pela tela "Hoje"/"Aprovar"
   const [nFora, setNFora] = useState(0);
   useEffect(() => { const f = (e: any) => setNFora(Number(e.detail) || 0); window.addEventListener("filas-fora", f); return () => window.removeEventListener("filas-fora", f); }, []);
+  const nSup = useSuporteN();
   const urg = perfil === "vendedor" ? pendUrgentes(R) : 0;
   const apv = perfil === "gestor" && R.ehGestao() ? R.pendenciasGestao().total - R.pendenciasGestao().promissorias.length + (R.state.reembolsos || []).filter((r: any) => r.status === "pendente").length + nFora : perfil === "gestor" ? nFora : 0;
   const pend = perfil === "vendedor" ? R.state.chamados.filter((c: any) => c.atendenteId === R.currentUserId && (R.parecerCobrado(c) || R.semParecer(c))).length : 0;
@@ -198,7 +208,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   const barra = lados.slice(0, cabem);
   if (centro) barra.splice(Math.min(2, barra.length), 0, abas.find(x => x[0] === centro)!);
   const resto = lados.slice(cabem);
-  const avisos = (k: string) => k === "clientes" ? pend : k === "urgente" ? urg : k === "acao" ? apv : 0;
+  const avisos = (k: string) => k === "clientes" ? pend : k === "urgente" ? urg : k === "acao" ? apv : k === "suporte" ? nSup : 0;
   const botao = ([k, l, ic]: [string, string, string], meio = false) => <button key={k} className={(aba === k ? "on" : "") + (meio ? " centro" : "")} onClick={() => { setMenuAb(false); setAba(k); window.scrollTo(0, 0); if (k === "porta") setNPorta(n => n + 1); }}><span className="ic">{ic}</span>{l}{avisos(k) > 0 && <i className="mv-dot">{avisos(k)}</i>}</button>;
   return (
     <div className="mv">
@@ -254,6 +264,8 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
         {aba === "vendedores" && <><button className="mv-voltar" onClick={() => setAba(abas[0][0])}>‹ Voltar</button><ControleVendedores movel /></>}
         {perfil === "juridico" && aba === "jur" && <JurMovel />}
         {aba === "cagenda" && <AgendaConsultores movel />}
+        {perfil === "montador" && aba === "msup" && <MeusSuportes />}
+        {aba === "suporte" && <SuporteAba />}
         {perfil === "posvenda" && aba === "pv" && <PvMovel aba="lista" />}
         {perfil === "posvenda" && aba === "pvnova" && <PvMovel aba="nova" />}
         {aba === "loja" && <div className="mv-agenda">{perfil === "marketing" && <button className="mv-voltar" onClick={() => setAba("hoje")}>‹ Voltar</button>}<Agenda /></div>}

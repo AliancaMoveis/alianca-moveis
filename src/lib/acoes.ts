@@ -10,7 +10,7 @@ async function chamarFuncao(nome: string, corpo: BodyInit, ct?: string): Promise
 // Leituras (não mudam nada no banco): se o banco engasgar — rede caiu, tempo esgotado, 502/503/522 —
 // tenta de novo sozinha com espera crescente, em vez de a tela mostrar "Failed to fetch" e uma lista vazia.
 // Ações que gravam NÃO repetem: um "Failed to fetch" pode ter chegado ao banco e gravado.
-const SO_LEITURA = /^(produto_foto_tatico|pvr_(lista|ficha|ficha_produtos|numeros|resumo|produto_buscar)|mt_conversa|mt_quadro_livre|mt_calendario|mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_avulso_lista|mt_exact_resultado|mt_distribuir|ck_cupons_lista)/;
+const SO_LEITURA = /^(produto_foto_tatico|pvr_(lista|ficha|ficha_produtos|numeros|resumo|produto_buscar)|mt_conversa|mt_quadro_livre|mt_calendario|mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_suporte_(lista|contagem|meus|da_os|ver)|mt_avulso_lista|mt_exact_resultado|mt_distribuir|ck_cupons_lista)/;
 const FALHA_PASSAGEIRA = /failed to fetch|fetch failed|network|timeout|statement timeout|57014|ocupado|connection|502|503|504|520|522|load failed/i;
 async function rpc<T = any>(fn: string, args: Record<string, any> = {}): Promise<T> {
   const tentativas = SO_LEITURA.test(fn) ? 4 : 1;
@@ -250,6 +250,17 @@ export const A = {
   /** o que o cliente já tem: montagem finalizada (que o espelho de O.S. não guarda) e tickets abertos em qualquer setor */
   mtOQueTem: (pedido: string, tel = "", exceto?: string) => rpc<any>("mt_o_que_tem", { p_pedido: pedido, p_tel: tel, p_exceto: exceto || null }),
   mtSituacaoPedido: (pedido: string, tel = "") => rpc<any>("mt_situacao_pedido", { p_pedido: pedido, p_tel: tel }),
+  // 🛟 suporte à montagem (ajuda imediata na obra): separado da assistência
+  mtSuporteAbrir: (os: number, texto: string, arquivos: string[]) => rpc<number>("mt_suporte_abrir", { p_os: os, p_texto: texto, p_arquivos: arquivos }),
+  mtSuporteResponder: (id: number, texto: string, arquivos: string[]) => rpc("mt_suporte_responder", { p_id: id, p_texto: texto, p_arquivos: arquivos }),
+  mtSuporteEstado: (id: number, estado: "atendendo" | "resolvido", solucao = "") => rpc("mt_suporte_estado", { p_id: id, p_estado: estado, p_solucao: solucao }),
+  mtSuporteVer: (id: number) => rpc<any>("mt_suporte_ver", { p_id: id }),
+  mtSuporteLista: (estado: "abertos" | "resolvidos", q = "") => rpc<any[]>("mt_suporte_lista", { p_estado: estado, p_q: q }),
+  mtSuporteContagem: () => rpc<any>("mt_suporte_contagem"),
+  mtSuporteMeus: () => rpc<any[]>("mt_suporte_meus"),
+  mtSuporteDaOs: (os: number) => rpc<any[]>("mt_suporte_da_os", { p_os: os }),
+  mtSuporteContato: (id: number | null = null) => rpc<any>("mt_suporte_contato", { p_id: id }),
+  mtSuporteCfgSalvar: (telefone: string, nome: string, avisar: string[]) => rpc("mt_suporte_cfg_salvar", { p_telefone: telefone, p_nome: nome, p_avisar: avisar }),
   mtMinhasDevolvidas: () => rpc<any[]>("mt_minhas_devolvidas"),
   mtReenviarAnalise: (os: number, obs = "") => rpc<any>("mt_reenviar_analise", { p_os: os, p_obs: obs }),
   mtAnaliseLista: (estado = "pendente", lim = 100) => rpc<any[]>("mt_analise_lista", { p_estado: estado, p_lim: lim }),
