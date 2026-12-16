@@ -263,7 +263,8 @@ export function FolhaMedida({ c, Contato, Anexar }: any) {
     <ImagensVenda c={c} />
     <Contato c={c} rota />
     {(souEu || R.ehSupMedidas()) && etapa === "agendada" && <ContatoMedida c={c} />}
-    <Anexar c={c} />
+    <Unidades c={c} pode={souEu || R.ehSupMedidas()} Anexar={Anexar} />
+    <Anexar c={c} soSemUnidade={!!((c.tratativa?.medida?.unidades) || []).length} />
     {souEu && etapa === "agendada" && <div className="mv-bloco">
       <div className="mv-bloco-t">Registrar a medida</div>
       <textarea rows={3} value={med} onChange={e => setMed(e.target.value)} placeholder="Medidas: parede 3,20m x pé-direito 2,60m…" />
@@ -403,5 +404,66 @@ function ContatoMedida({ c }: any) {
           compromisso fora da agenda, que é pior do que aceitar uma data antiga */}
       <DataCalendario value={dt} onChange={setDt} min="" />
       <button className="btn sm" onClick={salvarData}>{m.dataCombinadaEm ? "Alterar a data combinada" : "Salvar a data combinada"}</button></div>
+  </div>;
+}
+
+
+/** Unidades do mesmo cliente (prédio com vários apartamentos). O medidor cria quantas precisar,
+ *  cada uma com o seu nome, a sua observação e os seus arquivos. Fica aberto: dá para voltar e
+ *  acrescentar outra depois. */
+function Unidades({ c, pode, Anexar }: any) {
+  const { executar: ex, toast } = useApp() as any;
+  const [abrindo, setAbrindo] = useState(false);
+  const [nome, setNome] = useState(""); const [obs, setObs] = useState("");
+  const [aberta, setAberta] = useState<number | null>(null);
+  const unidades: any[] = (c.tratativa?.medida?.unidades) || [];
+  const anexos: any[] = c.anexos || [];
+  const qtdDe = (n: string) => anexos.filter(a => a.unidade === n).length;
+
+  const criar = async () => {
+    const n = nome.trim(); if (!n) { toast("Escreva o nome da unidade"); return; }
+    const ok = await ex(() => A.medidaUnidadeAdd(c.id, n, obs.trim()), "Unidade " + n + " incluída");
+    if (ok !== false) { setNome(""); setObs(""); setAbrindo(false); setAberta(unidades.length); }
+  };
+  const remover = (u: any, i: number) => {
+    const q = qtdDe(u.nome);
+    if (!confirm("Tirar a unidade “" + u.nome + "” desta medida?"
+      + (q ? "\n\nOs " + q + " arquivo(s) dela NÃO são apagados — só deixam de ficar nessa unidade." : ""))) return;
+    ex(() => A.medidaUnidadeRemover(c.id, i), "Unidade retirada");
+  };
+
+  if (!pode && !unidades.length) return null;
+  return <div className="mv-bloco">
+    <div className="mv-bloco-t">Unidades deste cliente {unidades.length ? <small>({unidades.length})</small> : <small>(opcional)</small>}</div>
+    {!unidades.length && <div className="mv-dica" style={{ marginBottom: 6 }}>
+      Mesmo cliente com vários apartamentos ou salas? Crie uma unidade para cada um — assim as fotos de cada unidade ficam separadas, em vez de tudo no mesmo monte.</div>}
+
+    {unidades.map((u: any, i: number) => <div key={u.nome + i} style={{ border: "1.5px solid var(--line)", borderRadius: 12, padding: "8px 10px", marginBottom: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <button type="button" onClick={() => setAberta(aberta === i ? null : i)}
+          style={{ flex: 1, textAlign: "left", background: "none", border: 0, font: "inherit", cursor: "pointer", padding: 0 }}>
+          <b style={{ fontSize: 15 }}>🏢 {u.nome}</b>
+          <div className="mv-dica" style={{ margin: "2px 0 0" }}>
+            {qtdDe(u.nome) ? "📷 " + qtdDe(u.nome) + " arquivo(s)" : <span style={{ color: "#8a5d00", fontWeight: 700 }}>⚠️ sem arquivo</span>}
+            {u.obs ? " · " + u.obs : ""}</div>
+        </button>
+        <span style={{ opacity: .6 }}>{aberta === i ? "▴" : "▾"}</span>
+      </div>
+      {aberta === i && <div style={{ marginTop: 8 }}>
+        <Anexar c={c} unidade={u.nome} />
+        {pode && <button className="mv-link" style={{ color: "var(--warn)" }} onClick={() => remover(u, i)}>Tirar esta unidade</button>}
+      </div>}
+    </div>)}
+
+    {pode && (abrindo
+      ? <div style={{ border: "1.5px dashed var(--line)", borderRadius: 12, padding: "8px 10px" }}>
+          <input value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome da unidade (ex.: Apto 101, Bloco B sala 3)" autoFocus />
+          <input value={obs} onChange={e => setObs(e.target.value)} placeholder="Observação desta unidade (opcional)" style={{ marginTop: 6 }} />
+          <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+            <button className="mv-principal" style={{ flex: 1 }} onClick={criar}>Incluir unidade</button>
+            <button className="mv-tg" onClick={() => { setAbrindo(false); setNome(""); setObs(""); }}>Cancelar</button>
+          </div>
+        </div>
+      : <button className="mv-grande" onClick={() => setAbrindo(true)}>➕ Adicionar unidade</button>)}
   </div>;
 }

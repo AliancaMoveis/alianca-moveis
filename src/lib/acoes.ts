@@ -81,6 +81,10 @@ export const A = {
   medidaDevolver: (id: string, itens: string[], motivo: string) => rpc("medida_devolver", { p_id: id, p_itens: itens, p_motivo: motivo }),
   medidaFaltandoMarcar: (id: string, idx: number, ok: boolean) => rpc("medida_faltando_marcar", { p_id: id, p_idx: idx, p_ok: ok }),
   medidaDataLimite: (id: string, data: string | null) => rpc("medida_data_limite", { p_id: id, p_data: data }),
+  /** unidades do mesmo cliente numa medida só (prédio com vários apartamentos) */
+  medidaUnidadeAdd: (id: string, nome: string, obs = "") => rpc<any>("medida_unidade_add", { p_id: id, p_nome: nome, p_obs: obs }),
+  medidaUnidadeEditar: (id: string, idx: number, nome: string, obs = "") => rpc<any>("medida_unidade_editar", { p_id: id, p_idx: idx, p_nome: nome, p_obs: obs }),
+  medidaUnidadeRemover: (id: string, idx: number) => rpc<any>("medida_unidade_remover", { p_id: id, p_idx: idx }),
   /** observação que quem vai medir precisa ler (vem da venda no Exact ou escrita aqui).
    *  Supervisão de Medidas / Gestão escrevem já liberada; os outros entram pendentes de liberação. */
   // ───────────── montagem no 360 (fase de teste, só quem tem o acesso "montagem_360")

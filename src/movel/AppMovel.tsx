@@ -747,11 +747,15 @@ function Contato({ c, rota = true }: any) {
     </div>
   </>);
 }
-function Anexar({ c }: any) {
+/** `unidade`: anexa e mostra só os arquivos daquela unidade da medida (cliente com vários apartamentos).
+ *  `soSemUnidade`: mostra só o que não pertence a nenhuma unidade. Sem os dois, funciona como antes. */
+function Anexar({ c, unidade, soSemUnidade }: any) {
   const { R, executar: ex, toast, openImg } = useApp() as any;
   const [status, setStatus] = useState("");
   const [pend, setPend] = useState<Pendente[]>([]);
-  const anexos = c.anexos || [];
+  const todos = c.anexos || [];
+  const anexos = unidade ? todos.filter((a: any) => a.unidade === unidade)
+    : soSemUnidade ? todos.filter((a: any) => !a.unidade) : todos;
   const qtd = anexos.length;
   if (!R.podeAnexar(c)) return null;
   // escolher NÃO envia: vai para a conferência; só sobe ao tocar em "Enviar"
@@ -767,14 +771,17 @@ function Anexar({ c }: any) {
   const enviar = async () => {
     const { fotos, outros } = separarPendentes(pend); if (!fotos.length && !outros.length) return;
     setStatus("Enviando " + pend.length + " arquivo(s)…");
-    try { const ok = await ex(async () => { const itens = [...await enviarFotos(c.id, fotos), ...await enviarArquivos(c.id, outros)]; await A.adicionarAnexos(c.id, itens, true); }, "Anexo(s) enviado(s)"); if (ok !== false) setPend([]); }
+    try { const ok = await ex(async () => {
+      const itens = [...await enviarFotos(c.id, fotos), ...await enviarArquivos(c.id, outros)]
+        .map(i => unidade ? { ...i, unidade } : i);   // o arquivo já nasce na unidade certa
+      await A.adicionarAnexos(c.id, itens, true); }, unidade ? "Anexo(s) de " + unidade + " enviado(s)" : "Anexo(s) enviado(s)"); if (ok !== false) setPend([]); }
     finally { setStatus(""); }
   };
   const apagar = (a: any) => { if (confirm("Apagar " + (a.tipo === "img" ? "esta foto" : "este arquivo") + " do cliente " + c.cliente + "?")) ex(() => A.removerAnexo(a.id), "Anexo apagado"); };
   const imgs = anexos.filter((a: any) => a.tipo === "img");
   return (
     <div className="mv-bloco">
-      <div className="mv-bloco-t">Planta, fotos e vídeos {qtd ? <small>({qtd} anexado{qtd > 1 ? "s" : ""})</small> : c.consultorId && !(c.tratativa && c.tratativa.realizada) ? <small>(anexe na visita)</small> : <small style={{ color: "#b07a00" }}>⚠️ sem anexo</small>}</div>
+      <div className="mv-bloco-t">{unidade ? "Arquivos de " + unidade : "Planta, fotos e vídeos"} {qtd ? <small>({qtd} anexado{qtd > 1 ? "s" : ""})</small> : c.consultorId && !(c.tratativa && c.tratativa.realizada) ? <small>(anexe na visita)</small> : <small style={{ color: "#b07a00" }}>⚠️ sem anexo</small>}</div>
       {qtd > 0 && <div className="mv-anx-g">{anexos.map((a: any) => <div key={a.id} className="mv-anx-i">
         {a.tipo === "img" ? <FotoAnexo a={a} onClick={() => openImg(imgs, imgs.indexOf(a))} /> : <a className="arq" href={a.url} target="_blank" rel="noopener">{a.tipo === "pdf" ? "📄" : a.tipo === "video" ? "🎬" : "🔗"}</a>}
         {R.podeRemoverAnexo(a, c) && <button className="mv-anx-del" title="Apagar" onClick={() => apagar(a)}>🗑</button>}</div>)}</div>}

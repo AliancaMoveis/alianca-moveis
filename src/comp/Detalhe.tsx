@@ -719,6 +719,23 @@ function Anexos({ c, editavel }: any) {
   const lista = [...arquivos, ...links];
   return (
     <div className="resp-box"><h4>Anexos{lista.length ? " — planta, vídeos e links (" + lista.length + ")" : ""}</h4>
+      {/* cliente com vários apartamentos: o medidor separa por unidade, e aqui a supervisão vê
+          quantos arquivos vieram de cada uma antes de liberar */}
+      {(() => {
+        const us: any[] = (c.tratativa?.medida?.unidades) || [];
+        if (!us.length) return null;
+        const todos = c.anexos || [];
+        const soltos = todos.filter((a: any) => !a.unidade).length;
+        return <div style={{ margin: "0 0 10px", padding: "8px 10px", borderRadius: 10, background: "var(--surface-2, #F3F7F4)", border: "1px solid var(--line)" }}>
+          <b style={{ fontSize: 13 }}>🏢 {us.length} unidade(s) neste cliente</b>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+            {us.map((u: any, i: number) => { const q = todos.filter((a: any) => a.unidade === u.nome).length;
+              return <span key={i} title={u.obs || ""} style={{ fontSize: 12.5, padding: "3px 8px", borderRadius: 999,
+                border: "1px solid " + (q ? "var(--st-concluida)" : "var(--warn)"), color: q ? "inherit" : "#8a5d00", fontWeight: q ? 600 : 700 }}>
+                {u.nome} · {q ? q + " arquivo(s)" : "sem arquivo"}</span>; })}
+            {soltos > 0 && <span style={{ fontSize: 12.5, padding: "3px 8px", borderRadius: 999, border: "1px dashed var(--line)" }}>sem unidade · {soltos}</span>}
+          </div></div>;
+      })()}
       {mostrarFotos && imgs.length > 0 && <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
         <div className="thumbs" style={{ flex: 1 }}>{imgs.map((a: any, i: number) => <span key={a.id || i} className="thumb-del"><FotoAnexo a={a} className="thumb" onClick={() => openImg(imgs, i)} />{editavel && R.podeRemoverAnexo(a, c) && <button className="rm2" title="Apagar foto" onClick={() => apagar(a)}>✕</button>}</span>)}</div>
         <button className="btn sm" onClick={() => abrirGaleria(c.id, editavel)}>Ver e baixar</button></div>}

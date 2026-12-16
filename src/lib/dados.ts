@@ -238,7 +238,7 @@ async function principal(): Promise<Bruto> {
   }
   const [chamados, vendas, valores, historico, anexos, itens] = await Promise.all([
     todos("chamados", "*", "criado_em", "id"), todos("vendas", "*", "chamado_id"), todos("vendas_valores", "*", "chamado_id"),
-    todos("historico", "chamado_id,quando,quem_nome,texto,id", "id"), todos("anexos", "id,chamado_id,tipo,nome,url,storage_path,criado_em,criado_por", "criado_em", "id"),
+    todos("historico", "chamado_id,quando,quem_nome,texto,id", "id"), todos("anexos", "id,chamado_id,tipo,nome,url,storage_path,criado_em,criado_por,unidade", "criado_em", "id"),
     todos("venda_itens", "*", "registrado_em", "id").catch(() => []),
   ]);
   bruto = { chamados, historico, anexos, vendas, valores, itens }; ate = null;
