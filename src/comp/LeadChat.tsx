@@ -312,6 +312,7 @@ export function LeadChat() {
   useEffect(() => { const t = txtRef.current; if (t) { t.style.height = "45px"; t.style.height = Math.min(180, t.scrollHeight) + "px"; } }, [texto, sel]);
   useEffect(() => { if (sel && window.innerWidth > 760) setTimeout(() => txtRef.current?.focus({ preventScroll: true }), 60); }, [sel]);
   const gerencia = R.ehGestao() || R.mySetores().includes("marketing_supervisao");
+  const [focoTime, setFocoTime] = useState<string>("");   // campanha única definida pela supervisão
   useEffect(() => { sb.rpc("lc_modo_aberto").then(({ data }: any) => { if (typeof data === "boolean") setAberto(data); }); }, []);
   useEffect(() => { const h = document.documentElement; const o = h.style.overflow; h.style.overflow = "hidden"; window.scrollTo(0, 0); return () => { h.style.overflow = o; }; }, []);
   // a altura fixa em 100dvh empurrava a caixa de digitação para fora da tela, porque o cabeçalho
@@ -335,8 +336,10 @@ export function LeadChat() {
   }, []);
 
   const carregarLista = useCallback(async () => {
-    const { data } = await sb.from("lc_conversa").select("*").eq("numero", "marketing").order("ultima_em", { ascending: false, nullsFirst: false }).limit(400);
+    const { data } = await sb.from("lc_conversa").select("*").eq("numero", "marketing").neq("estado", "pausada").order("ultima_em", { ascending: false, nullsFirst: false }).limit(400);
     setConvs(data || []); setCarregado(true);
+    // campanha em foco: a supervisão manda o time trabalhar só uma
+    const f = await sb.rpc("lc_foco"); setFocoTime(f.data || "");
   }, []);
   const carregarMsgs = useCallback(async (id: string) => {
     if (!id) return;
@@ -394,6 +397,7 @@ export function LeadChat() {
     const t = q.trim().toLowerCase(), dg = t.replace(/\D/g, "");
     return convs.filter(c => {
       if (camp && (c.campanha_id || "") !== camp) return false;
+      if (focoTime && !verTudo && (c.campanha_id || "") !== focoTime) return false;
       if (t && !((nomeDe(c) + " " + (c.ultima_texto || "")).toLowerCase().includes(t) || (dg.length >= 3 && String(c.telefone || "").includes(dg)))) return false;
       if (aba === "fim") return c.estado === "encerrada";
       if (c.estado === "encerrada") return false;
@@ -401,7 +405,7 @@ export function LeadChat() {
       if (aba === "fila") return !c.atendente_id;
       return true;
     });
-  }, [convs, aba, camp, q, eu]);
+  }, [convs, aba, camp, q, eu, focoTime, verTudo]);
   const cont = useMemo(() => ({
     minhas: convs.filter(c => c.estado !== "encerrada" && c.atendente_id === eu && c.nao_lidas > 0).length,
     fila: convs.filter(c => c.estado !== "encerrada" && !c.atendente_id).length,
@@ -482,6 +486,8 @@ export function LeadChat() {
     <div ref={caixaRef} className={"lc" + (conv ? " mostra-conv" : "")}>
       <div className="lc-lista">
         <div className="lc-top">
+          {focoTime && !verTudo && <div style={{ background: "#E0F5E9", border: "1.5px solid var(--st-concluida)", borderRadius: 10, padding: "7px 10px", marginBottom: 6, fontSize: 13 }}>
+            ▶ <b>Hoje o time está só na campanha {campNome(focoTime)}</b> — as outras continuam chegando e voltam quando a supervisão liberar.</div>}
           <input type="search" placeholder="🔎 Buscar nome, telefone, mensagem…" value={q} onChange={e => setQ(e.target.value)} />
           <select value={camp} onChange={e => setCamp(e.target.value)}>
             <option value="">Todas as campanhas</option>
@@ -619,12 +625,14 @@ export function PainelChat() {
 export function ControleChat() {
   const { st, toast } = useApp() as any;
   const [camps, setCamps] = useState<any[]>([]);
+  const [foco, setFoco] = useState<string>("");   // campanha única que o time deve trabalhar
   const [eq, setEq] = useState<any[]>([]);
   const [cfg, setCfg] = useState<any>(null);
   const [nomes, setNomes] = useState<Record<string, string>>({});
   const [novo, setNovo] = useState("");
   const carregar = useCallback(async () => {
-    const a = await sb.rpc("lc_campanhas"); setCamps(a.data || []);
+    const a = await sb.rpc("lc_campanhas");
+    setCamps(a.data?.campanhas || []); setFoco(a.data?.foco || "");
     const b = await sb.rpc("lc_equipe"); setEq(b.data || []);
     const c = await sb.rpc("lc_config_ler"); setCfg(c.data);
   }, []);
@@ -634,6 +642,19 @@ export function ControleChat() {
     const { error } = await sb.rpc("lc_regra_set", { p_campanha: c.campanha_id, p_nome: nome ?? c.nome ?? "", p_modo: modo, p_pessoa: pessoa });
     if (error) toast(error.message); else { toast("Regra salva"); carregar(); }
   }
+  /** liga ou desliga a campanha: pausada, ninguém recebe e ela some da fila (as mensagens continuam chegando) */
+  async function ligar(c: any, ativa: boolean) {
+    if (!ativa && !confirm(`Pausar “${c.nome || c.campanha_id}”?\n\nAs conversas dela saem da fila e ninguém do time recebe. As mensagens continuam chegando e voltam quando você ligar de novo.`)) return;
+    const { data, error } = await sb.rpc("lc_campanha_ativa", { p_campanha: c.campanha_id, p_ativa: ativa });
+    if (error) toast(error.message);
+    else { toast(ativa ? `Campanha ligada · ${data?.conversas || 0} conversa(s) voltaram para a fila` : `Campanha pausada · ${data?.conversas || 0} conversa(s) saíram da fila`); carregar(); }
+  }
+  /** trabalhar só esta campanha: o time inteiro passa a ver só ela (quem vê tudo continua vendo tudo) */
+  async function focar(campanha: string | null) {
+    const { error } = await sb.rpc("lc_foco_set", { p_campanha: campanha });
+    if (error) toast(error.message);
+    else { toast(campanha ? "O time agora trabalha só esta campanha" : "O time voltou a ver todas as campanhas"); carregar(); }
+  }
   async function pessoa(p: any, ch: Partial<any>) {
     const x = { ...p, ...ch };
     const { error } = await sb.rpc("lc_atendente_set", { p_usuario: p.id, p_ativo: x.ativo, p_ve_tudo: x.ve_tudo, p_autonomo: x.autonomo, p_transferir: x.pode_transferir, p_roleta: x.na_roleta, p_kommo_user: x.kommo_user_id ? Number(x.kommo_user_id) : null });
@@ -641,15 +662,28 @@ export function ControleChat() {
   }
   const candidatos = (st.usuarios || []).filter((u: any) => u.ativo !== false && !eq.some(e => e.id === u.id));
   return <div><Estilo />
+    {foco && <div className="lcc-card" style={{ background: "#E0F5E9", border: "1.5px solid var(--st-concluida)" }}>
+      <h3 style={{ margin: 0 }}>▶ O time está trabalhando só uma campanha</h3>
+      <p style={{ margin: "6px 0 8px" }}><b>{camps.find(c => c.campanha_id === foco)?.nome || foco}</b> — as outras campanhas continuam chegando, mas não aparecem no chat delas. Quem tem “vê tudo” continua vendo todas.</p>
+      <button className="btn sm" onClick={() => focar(null)}>Voltar a ver todas as campanhas</button>
+    </div>}
     <div className="lcc-card"><h3>Como cada campanha distribui as conversas</h3>
       <p><b>Roleta:</b> a conversa vai para a próxima da fila, uma por vez. <b>Todas veem:</b> aparece na fila para todas e quem responder primeiro fica com ela. <b>Uma pessoa:</b> sempre vai para ela. A linha “Demais campanhas” vale para o que não tem regra própria. Mudar a regra já reorganiza o que está na fila.</p>
+      <p><b>⏸ Pausar:</b> a campanha para de distribuir e sai da fila — ninguém do time recebe. Nada se perde: ao ligar de novo, as conversas voltam e são distribuídas. <b>▶ Só esta:</b> o time inteiro passa a trabalhar só essa campanha.</p>
       {camps.map(c => <div className="lcc-linha" key={c.campanha_id}>
         <div>{c.campanha_id === "*" ? <b>{c.nome}</b> : <input placeholder={"Campanha " + c.campanha_id.slice(-8)} value={nomes[c.campanha_id] ?? c.nome ?? ""} onChange={e => setNomes({ ...nomes, [c.campanha_id]: e.target.value })} onBlur={() => { if ((nomes[c.campanha_id] ?? c.nome ?? "") !== (c.nome ?? "")) regra(c, c.modo, c.pessoa_id, nomes[c.campanha_id]); }} />}
           <small>{c.campanha_id === "*" ? "" : "ID " + c.campanha_id + " · "}{c.total30} conversas em 30 dias · {c.abertas} abertas</small></div>
         <select value={c.modo} onChange={e => { const m = e.target.value; if (m === "pessoa") { const p = c.pessoa_id || ativos[0]?.id; if (p) regra(c, m, p); } else regra(c, m, null); }}>
           <option value="todas">Todas veem e pegam</option><option value="roleta">Roleta</option><option value="pessoa">Uma pessoa</option></select>
         {c.modo === "pessoa" ? <select value={c.pessoa_id || ""} onChange={e => regra(c, "pessoa", e.target.value)}>{ativos.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}</select> : <span />}
-        <span />
+        <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <button className="btn sm" title={c.ativa === false ? "Ligar: as conversas voltam para a fila" : "Pausar: sai da fila, ninguém recebe"}
+            onClick={() => ligar(c, c.ativa === false)}>{c.ativa === false ? "▶ Ligar" : "⏸ Pausar"}</button>
+          {c.campanha_id !== "*" && <button className={"btn sm" + (foco === c.campanha_id ? " primary" : " ghost")}
+            title="O time inteiro trabalha só esta campanha"
+            onClick={() => focar(foco === c.campanha_id ? null : c.campanha_id)}>{foco === c.campanha_id ? "▶ em foco" : "Só esta"}</button>}
+          {c.ativa === false && <small style={{ color: "var(--warn)", fontWeight: 700 }}>pausada{c.pausadas ? ` · ${c.pausadas} parada(s)` : ""}</small>}
+        </span>
       </div>)}
     </div>
     <div className="lcc-card"><h3>Equipe do chat</h3>
