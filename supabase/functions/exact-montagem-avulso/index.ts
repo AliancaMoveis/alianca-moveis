@@ -5,7 +5,7 @@
 //   importar  POST /clients/import { document }    (traz o cliente do Tático para o Exact — cria mais um cadastro)
 //   criar     POST /ticket/assemble/single { clientId, type, value, notes, priority, priorityReason }
 //   depois    GET  /ticket/assemble/{id} → _mt_os_aplicar: o ticket já aparece na fila do 360
-// (cópia do que está publicado no Supabase, versão 12 — + "gerar_assist" (assistência pedida no app do 360); + "reabrir_lote"; + "zonas", "senioridade", "analise" e "pagamento" (listas de aprovação do Exact))
+// (cópia do que está publicado no Supabase, versão 13 — gerar_assist com o tipo certo do Exact; antes versão 12 — + "gerar_assist" (assistência pedida no app do 360); + "reabrir_lote"; + "zonas", "senioridade", "analise" e "pagamento" (listas de aprovação do Exact))
 import { createClient } from "npm:@supabase/supabase-js@2";
 const API = "https://alianca-api.ddnsking.com/api";
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
@@ -159,12 +159,22 @@ Deno.serve(async (req) => {
           prs = [prId];
           await sb.from("mt_assist_pedido").update({ exact_pr: prs }).eq("id", idp);
         }
-        // 3) enviar as solicitações → o Exact abre o ticket de assistência
-        await exact(token, "POST", "/parts-request/approve", { partsRequestIds: prs, fieldReportId: os, type: "INTEGRAL_SUPPORT", newTicketValue: 0, newPartsValue: 0, reason: String(p.descricao || "").slice(0, 500) });
+        // 3) enviar as solicitações — igual à janela "Tipo de Solicitação" do Exact (lida no front em 16/12/2026):
+        //    AUTOMATIC_REQUEST  = tira a peça deste ticket e abre um ticket NOVO em "Aguardando Peça"; o original segue
+        //                         com o valor aprovado para pagamento (newTicketValue) e a assistência nasce com newPartsValue.
+        //    INTEGRAL_SUPPORT   = move o ticket INTEIRO para a assistência (pagamento só depois). O próprio Exact usa este
+        //                         quando o valor do ticket é zero. reason: TRANSPORT · MISSING · ASSEMBLER_ERROR · SELLER_ERROR ·
+        //                         MEASURING_ERROR · FACTORY_ERROR.
+        const valorTicket = (tk?.products || []).reduce((s: number, x: any) => s + (Number(x?.value) || 0), 0);
+        const integral = !(valorTicket > 0);
+        const motivo = p.tipo === "avaria" ? "TRANSPORT" : p.tipo === "peca" ? "MISSING" : "ASSEMBLER_ERROR";
+        await exact(token, "POST", "/parts-request/approve", { partsRequestIds: prs, fieldReportId: os,
+          type: integral ? "INTEGRAL_SUPPORT" : "AUTOMATIC_REQUEST", newTicketValue: integral ? 0 : Math.round(valorTicket * 100) / 100, newPartsValue: 0, reason: motivo });
         const dep: any = await exact(token, "GET", `/ticket/assemble/${os}`);
-        const novo = (dep?.childFieldReports || []).map((c: any) => Number(c?.id)).filter((id: number) => id && !filhosAntes.has(id)).sort((a: number, b2: number) => b2 - a)[0] || null;
+        // integral: a assistência é o próprio ticket (vai para a coluna de assistência); automática: o filho novo
+        const novo = integral ? os : ((dep?.childFieldReports || []).map((c: any) => Number(c?.id)).filter((id: number) => id && !filhosAntes.has(id)).sort((a: number, b2: number) => b2 - a)[0] || null);
         let dono = "";
-        if (novo) {
+        if (novo && novo !== os) {
           try {
             // o ticket novo fica com o montador que pediu (igual ao app do Exact)
             const ch: any = await exact(token, "GET", `/ticket/assemble/${novo}`);
@@ -186,7 +196,7 @@ Deno.serve(async (req) => {
     }
     // leitura: regiões (zonas) do Exact com os usuários (montadores), municípios e bairros de cada uma
     // (Regiões › Zonas do Exact). Grava no 360 (mt_exact_zona) só id, nome, municípios, bairros e id+nome dos
-    // usuários — o Exact devolve o cadastro inteiro de cada usuário (inclusive o hash da senha): nada disso sai daqui.
+    // usuários — o Exact devolve o cadastro inteiro de cada usuário (inclusive dados de acesso): nada disso sai daqui.
     if (b.acao === "zonas") {
       const bruto: any[] = lista(await exact(token, "GET", "/routing-zones?includeInactive=true"));
       const zonas = bruto.map((z: any) => ({ id: z?.id, name: z?.name, type: z?.type, active: z?.active,
@@ -202,7 +212,7 @@ Deno.serve(async (req) => {
     }
     // senioridade dos montadores (Exact › Montadores): 1 Sênior, 2 Pleno, 3 Júnior. O Exact não deixa agendar
     // montador de senioridade MENOR que a do ticket (seniorityId do montador > seniorityId do ticket).
-    // Só id, nome, ativo e senioridade saem daqui (a API devolve o cadastro inteiro, com hash de senha).
+    // Só id, nome, ativo e senioridade saem daqui (a API devolve o cadastro inteiro, com dados de acesso).
     if (b.acao === "senioridade") {
       const [us, niveis] = await Promise.all([
         exact(token, "GET", "/users?moduleName=ASSEMBLE_APP&permission=USER"),
