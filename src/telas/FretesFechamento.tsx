@@ -51,8 +51,8 @@ export default function FretesFechamento() {
 
   return (
     <section className="view active">
-      <div className="view-head"><div><h2>🚚 Fechamento de fretes <span className="pill" style={{ background: "#7a3fb0", color: "#fff", fontSize: 12, verticalAlign: 3 }}>TESTE</span></h2>
-        <p>Suba o relatório de fretes do Tático. Os romaneios ficam na tela: clique, abra igual ao papel e digite o km e o valor que o freteiro anotou. No fim, gere o relatório para o financeiro.</p></div></div>
+      <div className="view-head"><div><h2>🚚 Lançar e fechar fretes</h2>
+        <p>Importe o relatório de fretes do Tático: cada romaneio já vem com os clientes. Lance o valor (nº → valor → Enter), confira e aprove por freteiro. Entregadores vão no relatório para o financeiro; assistência e montadores vão para a quinzena da montagem.</p></div></div>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
         <div className="subnav" style={{ margin: 0 }}>
           <button className={aba === "rom" ? "on" : ""} onClick={() => setAba("rom")}>📄 Romaneios</button>
@@ -77,31 +77,101 @@ export default function FretesFechamento() {
   );
 }
 
-// ---------------- lista de romaneios: um bloco por entregador, todos os romaneios dele na mesma tela ----------------
+// ---------------- lista de romaneios: visual do "Lançar e aprovar" — um cartão por freteiro, lançamento rápido em cima ----------------
+// Tudo continua vindo do Tático: o lançamento rápido procura o romaneio importado (ou cria o manual) e grava o valor nele.
+const ST_ROM: Record<string, [string, string, string]> = {
+  vazio: ["Sem valor", "var(--tn-grey)", "var(--tn-grey-i)"],
+  lancado: ["Aguardando conferência", "var(--tn-amber)", "var(--tn-amber-i)"],
+  conferido: ["Conferido", "var(--tn-green)", "var(--tn-green-i)"],
+  quinzena: ["Enviado à quinzena", "var(--tn-green)", "var(--tn-green-i)"],
+};
+const situacao = (r: RomTat) => r.envio_chave ? "quinzena" : r.conferido ? "conferido" : contaRom(r).lancado ? "lancado" : "vazio";
+const Pill = ({ s }: { s: string }) => { const [t, b, c] = ST_ROM[s] || ST_ROM.vazio; return <span className="pill" style={{ background: b, color: c, fontWeight: 700, fontSize: 11.5, whiteSpace: "nowrap" }}>{t}</span>; };
+
 function ListaRomaneios({ mes, d, uid, toast, rec, aberto, setAberto, fSit, setFSit, busca, setBusca, patch, irAssist }: any) {
-  const { setModal } = useApp() as any;
+  const { setModal, R } = useApp() as any;
+  const nomeUser = (id?: string | null) => (id && R?.nomeUser?.(id)) || "";
   const fr: Freteiro[] = d.fr; const rom: RomTat[] = d.rom;
   const [abertos, setAbertos] = useState<Set<string>>(new Set()); const [novoM, setNovoM] = useState<string | null>(null);
   const [fQuem, setFQuem] = useState<"todos" | "entrega" | "montagem">("todos");
   const filtra = (r: RomTat) => (fSit === "todos" || (fSit === "conf" ? r.conferido : !r.conferido))
     && (!busca || r.romaneio.includes(busca) || r.itens.some(i => i.cliente.toLowerCase().includes(busca.toLowerCase()) || i.venda.includes(busca)));
   const grupos = useMemo(() => {
-    const m = new Map<string, { k: string; nome: string; ordem: number; rs: RomTat[]; assist: boolean; rot: string }>();
+    const m = new Map<string, { k: string; nome: string; ordem: number; rs: RomTat[]; assist: boolean; rot: string; f: Freteiro | null }>();
     for (const r of rom) {
-      const f = fr.find(x => x.id === r.freteiro_id); const k = f ? String(f.id) : "sem:" + r.transportadora;
-      const g = m.get(k) || { k, nome: f ? f.apelido : "⚠ " + r.transportadora + " (sem cadastro)", ordem: f ? f.ordem : 999, rs: [], assist: ehAssist(f), rot: rotuloTipo(f) }; g.rs.push(r); m.set(k, g);
+      const f = fr.find(x => x.id === r.freteiro_id) || null; const k = f ? String(f.id) : "sem:" + r.transportadora;
+      const g = m.get(k) || { k, nome: f ? f.apelido : "⚠ " + r.transportadora + " (sem cadastro)", ordem: f ? f.ordem : 999, rs: [], assist: ehAssist(f), rot: rotuloTipo(f), f }; g.rs.push(r); m.set(k, g);
     }
     for (const g of m.values()) g.rs.sort((a, b) => String(a.data).localeCompare(String(b.data)) || a.romaneio.localeCompare(b.romaneio));
     return Array.from(m.values()).sort((a, b) => Number(a.assist) - Number(b.assist) || a.ordem - b.ordem || a.nome.localeCompare(b.nome, "pt-BR"));
   }, [rom, fr]);
   const conf = rom.filter(r => r.conferido).length;
-  if (!rom.length) return <><div style={{ marginBottom: 10 }}>{novoM === "topo" ? <FormManual fr={fr} mes={mes} uid={uid} toast={toast} fechar={() => setNovoM(null)} feito={rec} /> : <button className="btn sm" onClick={() => setNovoM("topo")}>➕ Romaneio manual</button>}</div><div className="empty">Nenhum romaneio neste mês. Clique em <b>Importar relatório do Tático</b> e escolha o .csv (pode ser um por entregador ou o geral, com todos).</div></>;
   const alterna = (k: string) => setAbertos(s => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
+
+  // ---- lançamento rápido: freteiro → nº do romaneio → valor → Enter (igual à planilha) ----
+  const ativos = fr.filter(f => f.ativo);
+  const [lf, setLf] = useState<string>(""); const [ln, setLn] = useState(""); const [lv, setLv] = useState(""); const [lk, setLk] = useState(""); const [salv, setSalv] = useState(false);
+  const nRef = useRef<HTMLInputElement>(null);
+  const lancar = async () => {
+    const f = fr.find(x => String(x.id) === lf); if (!f) return toast?.("Escolha o freteiro");
+    const n = ln.replace(/\D/g, ""); if (!n) { nRef.current?.focus(); return toast?.("Informe o nº do romaneio"); }
+    const v = num(lv); if (v == null || v <= 0) return toast?.("Informe o valor");
+    const k = num(lk);
+    setSalv(true);
+    try {
+      let r: RomTat | undefined = rom.find(x => x.romaneio === n || x.romaneio === "M" + n);
+      if (!r && !MOCK) { const q = await sb.from("frete_tat_rom").select("*").in("romaneio", [n, "M" + n]).limit(1).maybeSingle(); r = (q.data as any) || undefined; }
+      if (r && r.freteiro_id && r.freteiro_id !== f.id) { toast?.("O romaneio " + n + " é de " + (fr.find(x => x.id === r!.freteiro_id)?.apelido || "outro freteiro") + " no relatório do Tático"); return; }
+      if (r && (r.conferido || r.envio_chave)) { toast?.("O romaneio " + n + " já está conferido" + (r.envio_chave ? " e enviado à quinzena" : "") + " — abra a linha dele para mexer"); return; }
+      if (r && r.modo === "linhas" && r.itens.some(i => i.valor != null || i.km != null) && !confirm("O romaneio " + n + " já tem valores lançados cliente por cliente (" + moeda(contaRom(r).total) + "). Trocar pelo valor total " + moeda(v) + "?")) return;
+      if (r) {
+        const p: Partial<RomTat> = { modo: "total", valor_entregas: v, km: k, freteiro_id: f.id };
+        await salvarRom(r.id, p, uid);
+        toast?.("Romaneio " + n + " · " + moeda(v) + " lançado em " + f.apelido);
+      } else {
+        if (!confirm("O romaneio " + n + " não veio no relatório do Tático.\n\nLançar como romaneio manual de " + f.apelido + " (" + moeda(v) + ")?")) return;
+        const hojeIso = new Date().toISOString().slice(0, 10);
+        await criarManual(f, n, hojeIso.slice(0, 7) === mes ? hojeIso : mes + "-01", [{ tipo: "Entrega", cliente: "", km: k, valor: v }], uid);
+        toast?.("Romaneio manual " + n + " lançado em " + f.apelido);
+      }
+      setLn(""); setLv(""); setLk(""); setAbertos(s => new Set(s).add(String(f.id))); await rec(); nRef.current?.focus();
+    } catch (e: any) { toast?.(e.message); } finally { setSalv(false); }
+  };
+  const aprovarFreteiro = async (g: any) => {
+    const l = g.rs.filter((r: RomTat) => !r.conferido && !r.envio_chave && contaRom(r).total > 0);
+    if (!l.length) return;
+    const tot = l.reduce((s: number, r: RomTat) => s + contaRom(r).total, 0);
+    if (!confirm("Conferir e aprovar " + l.length + " romaneio(s) de " + g.nome + ": " + moeda(tot) + "?" + (g.assist ? "\n\nDepois envie para a quinzena da montagem." : "\n\nEntram no relatório para o financeiro de " + nomeMes(mes).toLowerCase() + "."))) return;
+    try { for (const r of l) { const p: Partial<RomTat> = r.mes < mes ? { conferido: true, mes } : { conferido: true }; await salvarRom(r.id, p, uid); patch(r.id, p); } toast?.(l.length + " romaneio(s) de " + g.nome + " aprovado(s) ✅"); }
+    catch (e: any) { toast?.(e.message); rec(); }
+  };
+
+  const totLanc = rom.filter(r => !r.conferido && contaRom(r).lancado).length;
   return <>
-    <div className="card" style={{ padding: 12, marginBottom: 12 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}><b>{conf} de {rom.length} romaneios conferidos · {grupos.length} entregadores</b>{rom.some(r => r.mes < mes) && <span style={{ color: "var(--tn-blue-i)" }}>📥 {rom.filter(r => r.mes < mes).length} de meses anteriores ainda a conferir (ao conferir, entram no fechamento de {nomeMes(mes).toLowerCase()})</span>}<span className="hint">faltam {rom.length - conf}</span></div>
-      <div style={{ height: 8, background: "var(--tn-grey)", borderRadius: 6, marginTop: 6 }}><div style={{ height: 8, width: (100 * conf / rom.length) + "%", background: "var(--ok, #1f8a4c)", borderRadius: 6 }} /></div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10, alignItems: "center" }}>
+    <div className="card" style={{ padding: 14, marginBottom: 14, display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+        <div style={{ flex: "1 1 520px", border: "2px solid var(--primary)", borderRadius: 12, padding: "10px 12px" }}>
+          <b>Lançar romaneio a romaneio (como na planilha)</b>
+          <div style={{ display: "flex", gap: 8, alignItems: "flex-end", marginTop: 8, flexWrap: "wrap" }}>
+            <div className="field" style={{ margin: 0, minWidth: 190 }}><label>Freteiro</label>
+              <select value={lf} onChange={e => { setLf(e.target.value); setTimeout(() => nRef.current?.focus(), 30); }}><option value="">— escolha —</option>{ativos.map(f => <option key={f.id} value={f.id}>{f.apelido}{ehAssist(f) ? " (quinzena)" : ""}</option>)}</select></div>
+            <div className="field" style={{ margin: 0, width: 130 }}><label>Nº do romaneio</label><input ref={nRef} value={ln} onChange={e => setLn(e.target.value.replace(/\D/g, ""))} onKeyDown={e => e.key === "Enter" && lancar()} inputMode="numeric" placeholder="106013" /></div>
+            <div className="field" style={{ margin: 0, width: 120 }}><label>Valor (R$)</label><input value={lv} onChange={e => setLv(e.target.value)} onKeyDown={e => e.key === "Enter" && lancar()} inputMode="decimal" placeholder="1.113,00" /></div>
+            <div className="field" style={{ margin: 0, width: 80 }}><label>Km (opc.)</label><input value={lk} onChange={e => setLk(e.target.value)} onKeyDown={e => e.key === "Enter" && lancar()} inputMode="decimal" /></div>
+            <button className="btn primary" disabled={salv} onClick={lancar}>＋ Lançar (Enter)</button>
+          </div>
+          <div className="hint" style={{ marginTop: 6 }}>Digite nº → Tab → valor → Enter. O valor vai direto no romaneio importado do Tático (com os clientes dele). Se o nº não veio do Tático, vira romaneio manual. Depois é só <b>✅ Aprovar freteiro</b>.</div>
+        </div>
+        <div style={{ flex: "1 1 280px", border: "2px dashed var(--line)", borderRadius: 12, padding: "10px 12px" }}>
+          <b>{conf} de {rom.length} romaneios conferidos · {grupos.length} freteiros</b>
+          <div style={{ height: 8, background: "var(--tn-grey)", borderRadius: 6, marginTop: 8 }}><div style={{ height: 8, width: (rom.length ? 100 * conf / rom.length : 0) + "%", background: "var(--ok, #1f8a4c)", borderRadius: 6 }} /></div>
+          <div className="hint" style={{ marginTop: 6 }}>{totLanc > 0 && <><b style={{ color: "var(--tn-amber-i)" }}>{totLanc} aguardando conferência</b> · </>}faltam {rom.length - conf}
+            {rom.some(r => r.mes < mes) && <div style={{ color: "var(--tn-blue-i)" }}>📥 {rom.filter(r => r.mes < mes).length} de meses anteriores ainda a conferir (ao conferir, entram em {nomeMes(mes).toLowerCase()})</div>}</div>
+          <div style={{ marginTop: 8 }}>{novoM === "topo" ? null : <button className="btn sm" onClick={() => setNovoM("topo")}>➕ Romaneio manual com clientes</button>}</div>
+        </div>
+      </div>
+      {novoM === "topo" && <FormManual fr={fr} mes={mes} uid={uid} toast={toast} fechar={() => setNovoM(null)} feito={rec} />}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <div className="subnav" style={{ margin: 0 }}>
           <button className={fSit === "todos" ? "on" : ""} onClick={() => setFSit("todos")}>Todos</button>
           <button className={fSit === "pend" ? "on" : ""} onClick={() => setFSit("pend")}>A conferir</button>
@@ -110,52 +180,48 @@ function ListaRomaneios({ mes, d, uid, toast, rec, aberto, setAberto, fSit, setF
         <div className="subnav" style={{ margin: 0 }}>
           <button className={fQuem === "todos" ? "on" : ""} onClick={() => setFQuem("todos")}>Todos os freteiros</button>
           <button className={fQuem === "entrega" ? "on" : ""} onClick={() => setFQuem("entrega")}>🚚 Entregadores (financeiro)</button>
-          <button className={fQuem === "montagem" ? "on" : ""} onClick={() => setFQuem("montagem")}>🛠🔧 Montadores e assistência</button>
+          <button className={fQuem === "montagem" ? "on" : ""} onClick={() => setFQuem("montagem")}>🛠🔧 Pagos na quinzena</button>
         </div>
         <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar nº do romaneio, venda ou cliente" style={{ flex: 1, minWidth: 200 }} />
         <button className="btn sm" onClick={() => setAbertos(new Set(grupos.map(g => g.k)))}>Abrir todos</button>
         <button className="btn sm" onClick={() => setAbertos(new Set())}>Fechar todos</button>
       </div>
-      <div style={{ marginTop: 8 }}>{novoM === "topo" ? <FormManual fr={fr} mes={mes} uid={uid} toast={toast} fechar={() => setNovoM(null)} feito={rec} />
-        : <button className="btn sm" onClick={() => setNovoM("topo")}>➕ Romaneio manual</button>}</div>
-      <div className="hint" style={{ marginTop: 6 }}>Digite direto na linha: <b>Km</b> e <b>valor das entregas</b> do romaneio (Enter vai para o próximo campo). Para lançar cliente por cliente, clique em <b>▸ clientes</b>.</div>
     </div>
+    {!rom.length && <div className="empty">Nenhum romaneio neste mês. Clique em <b>Importar relatório do Tático</b> e escolha o .csv (pode ser um por entregador ou o geral, com todos).</div>}
     {grupos.filter(g => fQuem === "todos" || (fQuem === "montagem" ? g.assist : !g.assist)).map(g => {
       const rs = g.rs.filter(filtra); if (!rs.length && (busca || fSit !== "todos")) return null;
-      const cs = g.rs.map(contaRom); const tot = cs.reduce((s, c) => s + c.total, 0), km = cs.reduce((s, c) => s + c.km, 0);
+      const cs = g.rs.map(contaRom); const tot = cs.reduce((s, c) => s + c.total, 0);
       const nConf = g.rs.filter(x => x.conferido).length; const ab = abertos.has(g.k) || !!busca;
-      return <div key={g.k} className="card" style={{ marginBottom: 10, padding: 0, overflow: "hidden" }}>
-        <button onClick={() => alterna(g.k)} style={{ width: "100%", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "10px 14px", background: nConf === g.rs.length ? "var(--tn-green)" : "var(--surface-2)", border: 0, cursor: "pointer", textAlign: "left" }}>
-          <b style={{ fontSize: 16, minWidth: 190 }}>{ab ? "▾" : "▸"} {g.nome}</b>
-          {g.assist && <span className="pill" style={{ background: "var(--tn-amber)", color: "#9A4A00", borderColor: "#E8A44A", fontWeight: 700 }}>{g.rot} · pago na quinzena da montagem</span>}
-          <span>{nConf}/{g.rs.length} conferidos</span>
-          <span className="hint">{g.rs.reduce((s, x) => s + x.itens.length, 0)} entregas</span>
-          <span className="hint">{fmtN(km)} km</span>
-          <b style={{ marginLeft: "auto" }}>{moeda(tot)}</b>
-        </button>
-        {g.assist && (() => {
-          const f = fr.find(x => String(x.id) === g.k); if (!f) return null;
-          const prontos = g.rs.filter(r => r.conferido && !r.envio_chave && contaRom(r).total > 0), enviados = g.rs.filter(r => r.envio_chave), faltam = g.rs.filter(r => !r.conferido && !r.envio_chave);
-          const vp = prontos.reduce((s, r) => s + contaRom(r).total, 0), ve = enviados.reduce((s, r) => s + contaRom(r).total, 0);
-          return <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", padding: "8px 14px", background: "var(--tn-amber)", borderTop: "1px solid #F1D9B5" }}>
-            <span>Na montagem: <b>{f.montador_nome || "⚠ sem nome (Freteiros e contas)"}</b></span>
-            {enviados.length > 0 && <span style={{ color: "var(--tn-green-i)" }}>✓ {enviados.length} já enviado(s) · {moeda(ve)}</span>}
-            {faltam.length > 0 && <span style={{ color: "var(--tn-amber-i)" }}>⚠ {faltam.length} a conferir</span>}
-            {faltam.filter(r => contaRom(r).total > 0).length > 0 && <button className="btn sm" style={{ marginLeft: "auto" }} onClick={async () => {
-              const l = faltam.filter(r => contaRom(r).total > 0);
-              if (!confirm(`Fechar (marcar como conferidos) ${l.length} romaneio(s) de ${f.apelido} com valor lançado?`)) return;
-              try { for (const r of l) { const p: Partial<RomTat> = r.mes < mes ? { conferido: true, mes } : { conferido: true }; await salvarRom(r.id, p, uid); patch(r.id, p); } toast?.(l.length + " romaneio(s) fechados — envie na aba 🛠 por quinzena"); } catch (e: any) { toast?.(e.message); rec(); }
-            }}>✓ Fechar romaneios com valor ({faltam.filter(r => contaRom(r).total > 0).length})</button>}
-            <button className="btn primary sm" style={faltam.filter(r => contaRom(r).total > 0).length ? undefined : { marginLeft: "auto" }} disabled={!prontos.length} onClick={() => setModal(<ModalEnvioAssist f={f} lista={g.rs} uid={uid} toast={toast} pronto={rec} />)}>📤 Enviar para aprovação de pagamento ({prontos.length} romaneio(s) · {moeda(vp)})</button>
-            <button className="btn sm ghost" onClick={irAssist}>ver quinzenas →</button>
-          </div>;
-        })()}
+      const sits = g.rs.map(situacao); const st = sits.includes("lancado") ? "lancado" : sits.every(s => s === "quinzena") ? "quinzena" : nConf === g.rs.length ? "conferido" : "vazio";
+      const paraAprovar = g.rs.filter(r => !r.conferido && !r.envio_chave && contaRom(r).total > 0);
+      const f = g.f;
+      const prontos = g.assist ? g.rs.filter(r => r.conferido && !r.envio_chave && contaRom(r).total > 0) : [];
+      const enviados = g.assist ? g.rs.filter(r => r.envio_chave) : [];
+      return <div key={g.k} className="card" style={{ padding: 0, marginBottom: 14, overflow: "hidden" }}>
+        <div className="ma-cab" style={{ flexWrap: "wrap", cursor: "pointer", background: st === "conferido" || st === "quinzena" ? "var(--tn-green)" : undefined }} onClick={() => alterna(g.k)}>
+          <span style={{ fontSize: 15, display: "flex", gap: 8, alignItems: "center", flex: 1, minWidth: 220 }}><b style={{ flex: "none", minWidth: 0 }}>{ab ? "▾" : "▸"} {g.nome}</b>
+            {g.assist && <span className="pill" style={{ background: "var(--tn-amber)", color: "#9A4A00", borderColor: "#E8A44A", fontWeight: 700, fontSize: 11 }}>{g.rot} · quinzena da montagem</span>}</span>
+          <Pill s={st} />
+          <span className="hint">{nConf}/{g.rs.length} conferidos · {g.rs.reduce((s, x) => s + x.itens.length, 0)} entregas</span>
+          <b style={{ fontSize: 17, flex: "none", minWidth: 0 }}>{moeda(tot)}</b>
+          <span style={{ display: "flex", gap: 8 }} onClick={e => e.stopPropagation()}>
+            {paraAprovar.length > 0 && <button className="btn sm primary" onClick={() => aprovarFreteiro(g)}>✅ Aprovar freteiro ({paraAprovar.length})</button>}
+          </span>
+        </div>
+        {g.assist && f && <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", padding: "8px 14px", background: "var(--tn-amber)", borderBottom: "1px solid #F1D9B5" }}>
+          <span>Na montagem: <b>{f.montador_nome || "⚠ sem nome (Freteiros e contas)"}</b></span>
+          {enviados.length > 0 && <span style={{ color: "var(--tn-green-i)" }}>✓ {enviados.length} já enviado(s) à quinzena · {moeda(enviados.reduce((s, r) => s + contaRom(r).total, 0))}</span>}
+          <button className="btn primary sm" style={{ marginLeft: "auto" }} disabled={!prontos.length} onClick={() => setModal(<ModalEnvioAssist f={f} lista={g.rs} uid={uid} toast={toast} pronto={rec} />)}>📤 Enviar para aprovação de pagamento da quinzena ({prontos.length} · {moeda(prontos.reduce((s, r) => s + contaRom(r).total, 0))})</button>
+          <button className="btn sm ghost" onClick={irAssist}>ver quinzenas →</button>
+        </div>}
         {ab && <div style={{ overflowX: "auto" }}><table className="ma-tab" style={{ width: "100%", fontSize: 13.5, margin: 0 }}>
-          <thead><tr><th>Romaneio</th><th>Data</th><th style={{ textAlign: "center" }}>Entregas</th><th>Avisos</th><th style={{ textAlign: "right" }}>Km</th><th style={{ textAlign: "right" }}>Entregas (R$)</th><th style={{ textAlign: "right" }}>Total</th><th style={{ textAlign: "right" }}>Total no papel</th><th style={{ textAlign: "center" }}>Conferido</th><th></th></tr></thead>
-          <tbody>{rs.map(x => <LinhaRom key={x.id} mes={mes} r={x} todos={rom} uid={uid} toast={toast} patch={patch} aberto={aberto === x.id} abrir={() => setAberto(aberto === x.id ? null : x.id)}
-            detalhe={aberto === x.id ? <Romaneio key={x.id} mes={mes} r={x} fr={fr} todos={rom} uid={uid} toast={toast} fechar={() => setAberto(null)} salvo={() => { rec(); setAberto(null); }} /> : null} />)}</tbody>
+          <thead><tr><th>Data</th><th>Romaneio</th><th style={{ textAlign: "center" }}>Entregas</th><th>Avisos</th><th style={{ textAlign: "right" }}>Km</th><th style={{ textAlign: "right" }}>Valor (R$)</th><th style={{ textAlign: "right" }}>Total</th><th>Lançado por</th><th>Situação</th><th></th></tr></thead>
+          <tbody>{rs.map(x => <LinhaRom key={x.id} mes={mes} r={x} todos={rom} uid={uid} toast={toast} patch={patch} quem={nomeUser((x as any).atualizado_por)} aberto={aberto === x.id} abrir={() => setAberto(aberto === x.id ? null : x.id)}
+            detalhe={aberto === x.id ? <Romaneio key={x.id} mes={mes} r={x} fr={fr} todos={rom} uid={uid} toast={toast} fechar={() => setAberto(null)} salvo={() => { rec(); setAberto(null); }} /> : null} />)}
+            <tr style={{ fontWeight: 800, borderTop: "2px solid var(--line)" }}><td></td><td colSpan={5}>Soma dos romaneios ({g.rs.length})</td><td style={{ textAlign: "right" }}>{moeda(tot)}</td><td colSpan={3}></td></tr>
+          </tbody>
         </table>
-          <div style={{ padding: "8px 12px" }}>{novoM === g.k ? <FormManual fr={fr} fixo={fr.find(f => String(f.id) === g.k)} mes={mes} uid={uid} toast={toast} fechar={() => setNovoM(null)} feito={rec} />
+          <div style={{ padding: "8px 12px" }}>{novoM === g.k ? <FormManual fr={fr} fixo={f || undefined} mes={mes} uid={uid} toast={toast} fechar={() => setNovoM(null)} feito={rec} />
             : !g.k.startsWith("sem:") && <button className="btn sm" onClick={() => setNovoM(g.k)}>➕ Romaneio manual de {g.nome}</button>}</div>
         </div>}
       </div>;
@@ -163,17 +229,19 @@ function ListaRomaneios({ mes, d, uid, toast, rec, aberto, setAberto, fSit, setF
   </>;
 }
 
-/** uma linha = um romaneio; km e valores digitados direto, grava ao sair do campo */
-function LinhaRom({ mes, r, todos, uid, toast, patch, aberto, abrir, detalhe }: { mes: string; r: RomTat; todos: RomTat[]; uid: string; toast: any; patch: (id: number, p: Partial<RomTat>) => void; aberto: boolean; abrir: () => void; detalhe: React.ReactNode }) {
+/** uma linha = um romaneio; km e valor digitados direto (grava ao sair do campo); ▸ clientes abre o romaneio com os clientes */
+function LinhaRom({ mes, r, todos, uid, toast, patch, quem, aberto, abrir, detalhe }: { mes: string; r: RomTat; todos: RomTat[]; uid: string; toast: any; patch: (id: number, p: Partial<RomTat>) => void; quem: string; aberto: boolean; abrir: () => void; detalhe: React.ReactNode }) {
   const c = contaRom(r); const av = avisosRom(r, todos);
   const porLinha = r.modo === "linhas" && r.itens.some(i => i.valor != null || i.km != null);
-  const [km, setKm] = useState(porLinha ? fmtN(c.km) : fmtN(r.km)); const [ent, setEnt] = useState(porLinha ? fmtN(c.ent) : fmtN(r.valor_entregas)); const [papel, setPapel] = useState(fmtN(r.total_papel));
-  useEffect(() => { if (porLinha) { setKm(fmtN(c.km)); setEnt(fmtN(c.ent)); } }, [porLinha, c.km, c.ent]);
+  const [km, setKm] = useState(porLinha ? fmtN(c.km) : fmtN(r.km)); const [ent, setEnt] = useState(porLinha ? fmtN(c.ent) : fmtN(r.valor_entregas));
+  useEffect(() => { if (porLinha) { setKm(fmtN(c.km)); setEnt(fmtN(c.ent)); } else { setKm(fmtN(r.km)); setEnt(fmtN(r.valor_entregas)); } }, [porLinha, c.km, c.ent, r.km, r.valor_entregas]);
   const gravar = async (p: Partial<RomTat>) => { patch(r.id, p); try { await salvarRom(r.id, p, uid); } catch (e: any) { toast?.(e.message); } };
+  const travado = r.conferido || !!r.envio_chave;
   const sair = () => {
-    const p: Partial<RomTat> = { total_papel: num(papel) };
-    if (!porLinha) { p.modo = "total"; p.km = num(km); p.valor_entregas = num(ent); }
-    if (p.total_papel === r.total_papel && (porLinha || (p.km === r.km && p.valor_entregas === r.valor_entregas && (r.modo === "total" || (p.km == null && p.valor_entregas == null))))) return;
+    if (porLinha || travado) return;
+    const p: Partial<RomTat> = { modo: "total", km: num(km), valor_entregas: num(ent) };
+    if (p.km === r.km && p.valor_entregas === r.valor_entregas && r.modo === "total") return;
+    if (r.modo !== "total" && p.km == null && p.valor_entregas == null) return;
     gravar(p);
   };
   const enter = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -182,19 +250,21 @@ function LinhaRom({ mes, r, todos, uid, toast, patch, aberto, abrir, detalhe }: 
     const n = todosInp[i + 1]; if (n) { n.focus(); n.select(); }
   };
   const inp = { width: 80, textAlign: "right" as const, padding: "3px 6px" };
-  const v = porLinha ? c : contaRom({ ...r, modo: "total", km: num(km), valor_entregas: num(ent), total_papel: num(papel) });
-  const bate = v.difPapel == null ? null : v.difPapel === 0;
+  const v = porLinha ? c : contaRom({ ...r, modo: "total", km: num(km), valor_entregas: num(ent) });
+  const s = situacao(r);
   return <>
-    <tr style={{ background: r.conferido ? "var(--tn-green)" : undefined }}>
-      <td><b>{numRom(r)}</b>{r.mes < mes && <div style={{ fontSize: 11.5, color: "var(--tn-blue-i)" }}>📥 de {r.mes.slice(5, 7)}/{r.mes.slice(0, 4)}</div>}</td><td>{br(r.data).slice(0, 5)}</td><td style={{ textAlign: "center" }}>{ehManual(r) ? r.itens.map(i => i.tipo).join(", ") : r.itens.length}</td>
-      <td style={{ fontSize: 12, color: "var(--tn-amber-i)", maxWidth: 240 }}>{av.join(" · ")}</td>
-      <td style={{ textAlign: "right" }}><input className="fx" style={inp} inputMode="decimal" value={km} disabled={porLinha} title={porLinha ? "Lançado cliente por cliente" : ""} onChange={e => setKm(e.target.value)} onBlur={sair} onKeyDown={enter} /></td>
-      <td style={{ textAlign: "right" }}><input className="fx" style={inp} inputMode="decimal" value={ent} disabled={porLinha} title={porLinha ? "Lançado cliente por cliente" : ""} onChange={e => setEnt(e.target.value)} onBlur={sair} onKeyDown={enter} /></td>
+    <tr style={{ background: s === "conferido" || s === "quinzena" ? "var(--tn-green)" : undefined }}>
+      <td>{br(r.data).slice(0, 5)}{r.mes < mes && <div style={{ fontSize: 11.5, color: "var(--tn-blue-i)" }}>📥 de {r.mes.slice(5, 7)}/{r.mes.slice(0, 4)}</div>}</td>
+      <td><b>{numRom(r)}</b></td>
+      <td style={{ textAlign: "center" }}>{ehManual(r) ? r.itens.map(i => i.tipo).join(", ") : r.itens.length}</td>
+      <td style={{ fontSize: 12, color: "var(--tn-amber-i)", maxWidth: 220 }}>{av.join(" · ")}</td>
+      <td style={{ textAlign: "right" }}><input className="fx" style={inp} inputMode="decimal" value={km} disabled={porLinha || travado} title={porLinha ? "Lançado cliente por cliente" : travado ? "Conferido — desfaça para mexer" : ""} onChange={e => setKm(e.target.value)} onBlur={sair} onKeyDown={enter} /></td>
+      <td style={{ textAlign: "right" }}><input className="fx" style={inp} inputMode="decimal" value={ent} disabled={porLinha || travado} title={porLinha ? "Lançado cliente por cliente" : travado ? "Conferido — desfaça para mexer" : ""} onChange={e => setEnt(e.target.value)} onBlur={sair} onKeyDown={enter} /></td>
       <td style={{ textAlign: "right" }}>{v.lancado && <><b>{moeda(v.total)}</b>{v.km > 0 && <div className="hint">{moeda(v.vKm)} de km</div>}</>}</td>
-      <td style={{ textAlign: "right" }}><input className="fx" style={{ ...inp, borderColor: bate == null ? undefined : bate ? "#1f8a4c" : "#c00" }} inputMode="decimal" value={papel} placeholder="opcional" onChange={e => setPapel(e.target.value)} onBlur={sair} onKeyDown={enter} />
-        {bate === false && <div style={{ color: "#c00", fontSize: 12 }}>dif. {moeda(v.difPapel || 0)}</div>}</td>
-      <td style={{ textAlign: "center" }}><input type="checkbox" style={{ width: 20, height: 20 }} checked={r.conferido} disabled={!!r.envio_chave} title={r.envio_chave ? "Já enviado para a montagem — desfaça o envio na aba 🛠 para mexer" : ""} onChange={e => gravar(e.target.checked && r.mes < mes ? { conferido: true, mes } : { conferido: e.target.checked })} />
-        {r.envio_chave && <div style={{ fontSize: 11, color: "var(--tn-green-i)" }}>✓ na montagem</div>}</td>
+      <td><small>{v.lancado ? quem : ""}</small></td>
+      <td><Pill s={s} />
+        {!r.envio_chave && s === "lancado" && <div><a href="#" style={{ fontSize: 12 }} onClick={e => { e.preventDefault(); gravar(r.mes < mes ? { conferido: true, mes } : { conferido: true }); }}>conferir</a></div>}
+        {!r.envio_chave && s === "conferido" && <div><a href="#" style={{ fontSize: 12, color: "var(--danger)" }} onClick={e => { e.preventDefault(); gravar({ conferido: false }); }}>desfazer</a></div>}</td>
       <td><button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={abrir}>{aberto ? "▾" : "▸"} clientes</button></td>
     </tr>
     {detalhe && <tr><td colSpan={10} style={{ padding: "0 6px 8px", background: "var(--tn-grey)" }}>{detalhe}</td></tr>}
