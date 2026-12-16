@@ -4,6 +4,7 @@ import { MtAvulsos } from "../comp/AvulsoNovo";
 import { MtMassa } from "./MontagemMassa";
 import { MtQuadro } from "./MontagemQuadro";
 import { SinoAvisos } from "../comp/Avisos";
+import AlertaMedidaCk from "../comp/AlertaMedidaCk";
 import { ChatFlutuante } from "../comp/Chat";
 import EncontrarVendas360 from "./EncontrarVendas360";
 import VendasConsultores from "./VendasConsultores";
@@ -212,6 +213,7 @@ export default function Shell() {
           </div>
           <main>
             <NotifPC />
+            <AlertaMedidaCk />
             {(atual === "nova" || atual === "novocli" || atual.startsWith("novopv")) && <Nova key={atual} escopo={atual === "novocli" ? "mkt" : atual.startsWith("novopv") ? "pv" : "cc"} pvFixo={atual === "novopv_mont" ? "montador" : atual.startsWith("novopv") ? "cliente" : undefined} />}
             {atual === "fila" && <Fila />}
             {atual === "acompmkt" && <AcompMkt />}

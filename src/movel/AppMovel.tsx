@@ -3,6 +3,7 @@
 // Os demais setores usam a versão completa (responsiva).
 import PainelGeral from "../telas/PainelGeral";
 import AgendaDono from "../telas/AgendaDono";
+import AlertaMedidaCk from "../comp/AlertaMedidaCk";
 import { BotaoChamado, gerenteAbreChamado } from "../comp/BotaoChamado";
 import { FotoAnexo } from "../comp/FotoAnexo";
 import Anuncios from "../telas/Anuncios";
@@ -227,6 +228,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
           {(R.me()?.nome || "?").replace(/^.*—\s*/, "").slice(0, 1).toUpperCase()}</button>}
       </header>
       <Simulando />
+      <div style={{ padding: "12px 16px 0", display: "flow-root" }} className="mv-alerta-ck"><AlertaMedidaCk /></div>
       <main className="mv-corpo" key={aba}>
         {perfil === "montador" ? <PedirNotif /> : aba === abas[0][0] && <ConviteNotif irEu={() => setAba("eu")} />}
         {perfil === "montador" && aba === "magenda" && <MontAgenda abrir={setOsAberta} />}

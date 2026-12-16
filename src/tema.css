@@ -342,3 +342,4 @@ main a:not(.btn):not([class]):not([style*="color"]),td a:not([class]):not([style
 .bt-ch i{font-style:normal;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center;font-size:22px;flex:none}.bt-ch span{flex:1;min-width:0}.bt-ch b{display:block;font-size:20px;letter-spacing:-.01em}.bt-ch small{font-size:14px;opacity:.92}
 .bt-ch em{font-style:normal;width:44px;height:44px;border-radius:50%;background:#fff;color:#00603A;display:grid;place-items:center;font-size:24px;font-weight:800;flex:none}
 .bt-ch .seg{align-self:flex-start;background:transparent;color:var(--primary);font-weight:700;font-size:15px;padding:6px 4px;min-height:40px;text-decoration:underline}
+.mv-alerta-ck:not(:has(.acm-f)){display:none!important}.mv-alerta-ck .acm-f{margin:0}
