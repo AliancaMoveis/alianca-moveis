@@ -1162,7 +1162,8 @@ export function criarRegras(state: Estado, currentUserId: string) {
     if (temAcesso("rh")) G.push({ g: "RH", ic: "🕐", itens: [["rh_funcionarios", "Funcionários"], ["rh_admissao", "Admissão por link"], ["rh_ponto", "Folha ponto"], ["rh_consulta_dia", "Consulta do dia"], ["rh_ferias", "Controle de férias"], ["rh_gestao", "Gestão (valores e folha)"]] });
     // Fretes: o escritório lança; o controle e a Gestão aprovam. Romaneio/rota ainda é simulação, só na Gestão
     if (temAcesso("fretes") || temAcesso("fretes_lancar")) G.push({ g: "Fretes", ic: "🚚", itens: [
-      ...(temAcesso("fretes") ? [["fretes_fech", "Fechamento de fretes (Tático)"]] : []), ["fretes_lanc", temAcesso("fretes") ? "Lançar e aprovar fretes" : "Lançar fretes"],
+      ...(temAcesso("fretes") ? [["fretes_fech", "Fechamento de fretes (Tático)"]] : []),
+      // "Lançar e aprovar fretes" saiu do menu (16/12): gravava numa tabela à parte e não entrava no Fechamento do Tático
       ...(mySetores().includes("gestao") ? [["fretes_gestao", "Gestão de fretes (simulação)"], ["fretes", "Romaneios (simulação)"]] : [])] });
     // Financeiro (Salete, Patrícia): pagamento dos montadores — relatório em PDF e controle das notas fiscais
     if (!mySetores().includes("gestao") && !temAcesso("montagem") && mySetores().includes("financeiro")) G.push({ g: "Financeiro", ic: "💰", itens: temAcesso("so_comissao_ck")
