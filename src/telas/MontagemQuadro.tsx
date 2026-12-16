@@ -215,9 +215,14 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
       const o = escolhidas[i];
       const hr = ajuste?.[o.id]?.hora || horas[i];
       setIndo(`${i + 1} de ${escolhidas.length} — ${o.cliente}`);
+      // montagem maior que o dia do montador (ex.: 30 h com 10 h/dia) ocupa os dias seguintes de trabalho dele
+      const hO = Number(ajuste?.[o.id]?.horas ?? o.horas ?? 0), capD = Number(m.horasDia || 10) || 10;
+      const trab: number[] = Array.isArray(m.dias) && m.dias.length ? m.dias : [1, 2, 3, 4, 5, 6];
+      const dias: string[] = [dia];
+      for (let k = 1; dias.length < Math.max(1, Math.ceil(hO / capD)) && k < 30; k++) { const d2 = soma(dia, k); if (trab.includes(new Date(d2 + "T12:00").getDay())) dias.push(d2); }
       try {
-        if (whats) await A.mtAgendarWhats(o.id, m.id, [dia], hr, "Agenda dos montadores");
-        else await A.mtAgendar(o.id, m.id, [dia], hr, false, "telefone", "Agenda dos montadores");
+        if (whats) await A.mtAgendarWhats(o.id, m.id, dias, hr, "Agenda dos montadores");
+        else await A.mtAgendar(o.id, m.id, dias, hr, false, "telefone", "Agenda dos montadores");
         ok++;
       } catch (e: any) { erros.push(o.cliente + ": " + e.message); }
     }
