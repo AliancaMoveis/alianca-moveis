@@ -1217,7 +1217,8 @@ export function MtCalendario() {
       est: xe?.estado || undefined, estHora: xe ? (xe.finalizado ? "finalizada " + hhmm(xe.finalizado) : "iniciada " + hhmm(xe.iniciado)) : "" });
   }));
 
-  const nomes = Array.from(new Set((exact || []).map((e: any) => e.montadorNome).filter(Boolean))).sort() as string[];
+  // todos os montadores ativos (mesmo sem nada na semana que está na tela) + quem aparece no calendário do Exact
+  const nomes = Array.from(new Set([...(todosMont || []).map((m: any) => m.nome), ...(exact || []).map((e: any) => e.montadorNome)].filter(Boolean))).sort((a: any, b: any) => String(a).localeCompare(String(b), "pt-BR")) as string[];
 
   // Remarca pelo mesmo caminho do agendamento (mt_agendar: confere linha, capacidade, dias de trabalho e bloqueios,
   // e grava no Exact). O.S. de vários dias: os dias seguidos a partir do novo dia, como o 360 sugere.
