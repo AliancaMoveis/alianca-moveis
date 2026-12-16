@@ -16,6 +16,12 @@ const pct = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 2 
 /** no Tático a venda do checklist às vezes fica com recebido 1, −59 ou vazio: isso não é valor */
 const temRevertido = (v: any) => n(v?.valor_recebido) > 1;
 
+/** comissão do vendedor da loja: 2% do revertido (regra do Bruno, 16/12/2026). O pagamento é calculado no Tático. */
+const PCT_VENDEDOR = 2;
+const comVend = (v: any) => temRevertido(v) && !/cancel|devol/i.test(v.situacao || "") ? Math.round(n(v.valor_recebido) * PCT_VENDEDOR) / 100 : 0;
+/** vendas cujo revertido conta na compra: a final substitui a inicial (é o mesmo dinheiro lançado de novo); o complemento soma */
+const queContam = (c: { ini: any; fim: any; compl: boolean }) => (c.fim && c.compl ? [c.ini, c.fim] : [c.fim && temRevertido(c.fim) ? c.fim : c.ini]).filter(temRevertido);
+
 /** a venda lançada no checklist é bem menor que a inicial: é um acréscimo, não o projeto refeito */
 const ehComplemento = (ini: any, fim: any) => !!fim && n(fim.valor_tabela) < n(ini.valor_tabela) * .4 && !ini.x?.checklist?.rec;
 
@@ -114,10 +120,13 @@ function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os
     : { k: "origem", ico: "🧲", nome: "Origem", estado: "vazio", resumo: "direto na loja", corpo: <p className="jr-nota">Esta compra não nasceu de um atendimento do 360: não há anúncio, consultor nem visita registrados.</p> });
 
   // ---------- venda inicial ----------
-  const vi = c.ini;
-  E.push({ k: "venda", ico: "💰", nome: "Venda inicial", estado: vi.situacao === "Efetivada" ? "ok" : "alerta", quando: vi.data, rot: fmtMoeda(n(vi.valor_tabela)), resumo: "nº " + vi.numero, corpo: <>
+  const vi = c.ini, contam = queContam(c);
+  contam.filter(comVend).forEach(v => C.push({ k: "vend" + v.numero, nome: "Comissão do vendedor", v: comVend(v), cor: "#1B7F79", obs: v.vendedor + " · " + pct(PCT_VENDEDOR) + " de " + fmtMoeda(n(v.valor_recebido)) + (c.fim ? (v === c.fim ? (c.compl ? " (complemento)" : " (venda final)") : " (venda inicial)") : "") }));
+  const lnVend = (v: any) => <Ln k="Comissão do vendedor">{comVend(v) ? contam.includes(v) ? <><b>{fmtMoeda(comVend(v))}</b>{" · " + pct(PCT_VENDEDOR) + " do revertido"}</> : fmtMoeda(comVend(v)) + " · não soma: vale a da venda final" : null}</Ln>;
+  const cVend = (v: any) => contam.includes(v) ? comVend(v) : 0;
+  E.push({ k: "venda", ico: "💰", nome: "Venda inicial", estado: vi.situacao === "Efetivada" ? "ok" : "alerta", quando: vi.data, custo: cVend(vi), rot: fmtMoeda(n(vi.valor_tabela)), resumo: "nº " + vi.numero, corpo: <>
     <Ln k="Vendedor">{vi.vendedor}</Ln><Ln k="Situação">{vi.situacao}</Ln><Ln k="Valor bruto">{fmtMoeda(n(vi.valor_tabela))}</Ln>
-    <Ln k="Revertido">{temRevertido(vi) ? fmtMoeda(n(vi.valor_recebido)) + (n(vi.valor_tabela) > n(vi.valor_recebido) ? " · desconto de " + pct((1 - n(vi.valor_recebido) / n(vi.valor_tabela)) * 100) : "") : null}</Ln></> });
+    <Ln k="Revertido">{temRevertido(vi) ? fmtMoeda(n(vi.valor_recebido)) + (n(vi.valor_tabela) > n(vi.valor_recebido) ? " · desconto de " + pct((1 - n(vi.valor_recebido) / n(vi.valor_tabela)) * 100) : "") : null}</Ln>{lnVend(vi)}</> });
 
   // ---------- medidas: uma por pessoa em cada venda (a mesma medida pode ter duas fichas) ----------
   const meds = vs.flatMap(v => { const m = arr(v.x?.medidas), vistos = new Set<string>();
@@ -149,9 +158,9 @@ function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os
     : { k: "checklist", ico: "✏️", nome: "Checklist", estado: "vazio", resumo: "não passou", corpo: <p className="jr-nota">Esta compra não passou pelo checklist do 360.</p> });
 
   // ---------- venda final ----------
-  if (c.fim) E.push({ k: "final", ico: "🏁", nome: c.compl ? "Complemento" : "Venda final", estado: c.fim.situacao === "Efetivada" ? "ok" : "alerta", quando: c.fim.data, rot: fmtMoeda(n(c.fim.valor_tabela)), resumo: "nº " + c.fim.numero, corpo: <>
-    <Ln k="Lançada por">{String(c.fim.x?.incluido_por || "").replace(/^checklist\./i, "checklist, ")}</Ln><Ln k="Situação">{c.fim.situacao}</Ln><Ln k="Valor bruto">{fmtMoeda(n(c.fim.valor_tabela))}</Ln>
-    <Ln k="Revertido">{temRevertido(c.fim) ? fmtMoeda(n(c.fim.valor_recebido)) : "sem valor no Tático"}</Ln></> });
+  if (c.fim) E.push({ k: "final", ico: "🏁", nome: c.compl ? "Complemento" : "Venda final", estado: c.fim.situacao === "Efetivada" ? "ok" : "alerta", quando: c.fim.data, custo: cVend(c.fim), rot: fmtMoeda(n(c.fim.valor_tabela)), resumo: "nº " + c.fim.numero, corpo: <>
+    <Ln k="Vendedor">{c.fim.vendedor}</Ln><Ln k="Lançada por">{String(c.fim.x?.incluido_por || "").replace(/^checklist\./i, "checklist, ")}</Ln><Ln k="Situação">{c.fim.situacao}</Ln><Ln k="Valor bruto">{fmtMoeda(n(c.fim.valor_tabela))}</Ln>
+    <Ln k="Revertido">{temRevertido(c.fim) ? fmtMoeda(n(c.fim.valor_recebido)) : "sem valor no Tático"}</Ln>{lnVend(c.fim)}</> });
 
   // ---------- entrega ----------
   const ent = junta(v => v.entrega), frete = vs.reduce((s, v) => s + n(v.x?.frete_tabela), 0);
@@ -193,8 +202,10 @@ function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os
 }
 
 function Topo({ c }: { c: Compra }) {
+  const contam = queContam(c);
   const V = ({ v, t }: { v: any; t: string }) => <div className="jr-vd"><span>{t}</span><b>nº {v.numero}</b><small>{dia(v.data)} · {v.vendedor}</small>
-    <div className="jr-vv"><div><i>Valor bruto</i><strong>{fmtMoeda(n(v.valor_tabela))}</strong></div><div><i>Revertido</i><strong>{temRevertido(v) ? fmtMoeda(n(v.valor_recebido)) : "sem valor"}</strong></div></div></div>;
+    <div className="jr-vv"><div><i>Valor bruto</i><strong>{fmtMoeda(n(v.valor_tabela))}</strong></div><div><i>Revertido</i><strong>{temRevertido(v) ? fmtMoeda(n(v.valor_recebido)) : "sem valor"}</strong></div>
+      {comVend(v) > 0 && <div><i>Comissão do vendedor{contam.includes(v) ? " (" + pct(PCT_VENDEDOR) + ")" : ", não soma"}</i><strong style={contam.includes(v) ? undefined : { opacity: .65 }}>{fmtMoeda(comVend(v))}</strong></div>}</div></div>;
   return <div className="jr-topo"><V v={c.ini} t={c.fim ? "Venda inicial" : "Venda"} />
     <div className="jr-meio"><em>✏️</em><b>{c.ck ? (c.ck.projetista || "Checklist") : "Sem checklist"}</b><small>{c.ck ? (c.ck.realizado ? "checklist em " + dia(c.ck.realizado) : c.ck.assinado ? "assinado em " + dia(c.ck.assinado) : c.ck.agendado ? "marcado para " + dia(c.ck.agendado) : "a agendar") : ""}</small></div>
     {c.fim ? <V v={c.fim} t={c.compl ? "Complemento lançado no checklist" : "Venda final"} /> : <div className="jr-vd vazio"><span>Venda final</span><b>Ainda não existe</b><small>{c.ck ? "Aparece quando o projetista lançar a venda do projeto final." : "Só existe quando a compra passa pelo checklist."}</small></div>}
@@ -219,9 +230,9 @@ function Economia({ c }: { c: Compra }) {
 }
 
 function Custos({ l, c }: { l: Custo[]; c: Compra }) {
-  const t = l.reduce((s, x) => s + x.v, 0), base = temRevertido(c.fim) && !c.compl ? c.fim : temRevertido(c.ini) ? c.ini : null;
+  const t = l.reduce((s, x) => s + x.v, 0), contam = queContam(c), base = contam.reduce((s, v) => s + n(v.valor_recebido), 0);
   return <div className="jr-q"><h3>O que esta compra consumiu</h3>
-    <div className="jr-tot"><b>{fmtMoeda(t)}</b>{base && t > 0 && <span>{pct(t / n(base.valor_recebido) * 100)} do revertido da venda {c.fim && base === c.fim ? "final" : "inicial"}</span>}</div>
+    <div className="jr-tot"><b>{fmtMoeda(t)}</b>{base > 0 && t > 0 && <span>{pct(t / base * 100)} do revertido {contam.length > 1 ? "da venda e do complemento" : "da venda " + (contam[0] === c.fim ? "final" : "inicial")}</span>}</div>
     {t > 0 ? <><div className="jr-pilha" aria-hidden="true">{l.map(x => <i key={x.k} style={{ flex: x.v, background: x.cor }} />)}</div>
       <ul className="jr-cst">{l.map(x => <li key={x.k}><i style={{ background: x.cor }} /><span>{x.nome}{x.obs && <small>{x.obs}</small>}</span><b>{fmtMoeda(x.v)}</b></li>)}</ul></> : <p className="jr-nota">Nenhum custo registrado até agora.</p>}
   </div>;
@@ -291,7 +302,7 @@ export function Jornada() {
         <p className="jr-nota">São do mesmo cliente e do mesmo período. As etapas e os custos delas já estão somados acima, mas o valor não é somado ao da venda inicial: muitas vezes é o mesmo dinheiro lançado de novo.</p>
         {outras.map(v => <div key={v.numero} className="jr-ov"><b>{v.numero}</b><span>{dia(v.data)} · {v.vendedor}</span><span>bruto {fmtMoeda(n(v.valor_tabela))}</span><span>revertido {temRevertido(v) ? fmtMoeda(n(v.valor_recebido)) : "—"}</span></div>)}</div>}
 
-      <p className="jr-rodape">Os valores são os que a loja tem em sistema. O custo de fábrica e a comissão do vendedor não existem em nenhum deles, então esta tela não calcula lucro nem margem.</p>
+      <p className="jr-rodape">Os valores são os que a loja tem em sistema. A comissão do vendedor é calculada aqui, {pct(PCT_VENDEDOR)} do revertido; quando há venda final, vale a da final, para não contar o mesmo dinheiro duas vezes. O custo de fábrica não existe em nenhum sistema, então esta tela não calcula lucro nem margem.</p>
     </>}
   </section>;
 }
