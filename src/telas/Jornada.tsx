@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
 import { fmtMoeda } from "../lib/regras";
+import JornadaProdutos from "../comp/JornadaProdutos";
 
 const dia = (s: any) => s ? new Date(String(s).length === 10 ? s + "T12:00" : s).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "";
 const diaH = (s: any) => s ? new Date(s).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
@@ -353,6 +354,7 @@ export function Jornada() {
         <b>{x.ini.numero}{x.fim ? " → " + x.fim.numero : ""}</b><small>{dia(x.ini.data)} · {x.ck ? "com checklist" : x.vendas.some(v => arr(v.x?.os).length) ? "com montagem" : "sem checklist"}</small></button>)}</div>}
 
       <Topo c={c} />
+      <JornadaProdutos vendas={[...(c.fim ? [{ numero: String(c.fim.numero), rotulo: c.compl ? "Complemento" : "Venda final" }] : []), { numero: String(c.ini.numero), rotulo: "Venda inicial" }, ...outras.map(v => ({ numero: String(v.numero), rotulo: "Outra venda" }))].slice(0, 8)} />
       <Estagio c={c} />
       {M.avisos.map(a => <p key={a} className="jr-aviso">⚠️ {a}</p>)}
       <div className="jr-duas"><Economia c={c} /><Custos l={M.custos} c={c} /></div>
