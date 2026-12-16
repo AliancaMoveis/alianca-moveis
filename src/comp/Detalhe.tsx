@@ -29,7 +29,7 @@ import { baixarFotosZip } from "./Overlays";
 import { BotaoWhats, msgWhatsCliente, separarTelefones } from "./Whats";
 import { SelVendedor, confirmarDisp, registrarIndisp } from "./SelVendedor";
 import { TratJuridico } from "../telas/Setores";
-import { cfgAgenda, CONF_CK, ConfirmaExcluir, ETAPA_CK, EditorAgenda, ModalNaoPodeVir, ModalNotas, ModalFinalizarCk, ModalResultado, ModalWhats, NotasCk, ck, cidadeCk, etapaCk, motivoCk } from "../telas/Checklist";
+import { cfgAgenda, CONF_CK, ConfirmaExcluir, ETAPA_CK, EditorAgenda, ModalNaoPodeVir, ModalNotas, ModalFinalizarCk, ModalResultado, ModalWhats, NotasCk, TempoFinalizado, ValoresCk, ck, cidadeCk, etapaCk, motivoCk } from "../telas/Checklist";
 import VerPromob3D from "./VerPromob3D";
 
 const Row = ({ k, children, style }: any) => <div className="detail-row" style={style}><span className="k">{k}</span><span className="v">{children}</span></div>;
@@ -1156,6 +1156,7 @@ function BlocoChecklist({ c }: any) {
     <div className="resp-box" style={{ borderColor: cor }}><h4>Checklist (revisão do projeto) <span className="badge" style={{ background: cor, color: "#fff", marginLeft: 6 }}>{nome}</span></h4>
       {["agendado", "realizado"].includes(e) && <button className="btn primary" style={{ width: "100%", margin: "4px 0 10px", fontWeight: 800 }}
         onClick={() => { fecharDetalhe(); irPara("projetista_ck", { abrirCk: c.id }); }}>🧑‍💻 Abrir a tela de trabalho do checklist</button>}
+      <ValoresCk c={c} />
       <RowSb k="Venda"><b>{c.pedido || "—"}</b></RowSb>
       <RowSb k="Cidade"><b>{cidadeCk(c) || "não encontrada na base de clientes"}</b></RowSb>
       <RowSb k="Medidas"><SeloMedidaVenda pedido={c.pedido} comLink />{!st.chamados.some((x: any) => x.tipo === "medidas" && x.pedido === c.pedido) && !(st.medidasCruz || {})[c.pedido] ? <span className="hint">sem medida registrada no 360</span> : null}</RowSb>
@@ -1171,6 +1172,7 @@ function BlocoChecklist({ c }: any) {
       {k.retornarEm && <RowSb k="Retornar em">{fmtDate(String(k.retornarEm).slice(0, 10))}</RowSb>}
       <RowSb k="Contatos">{k.contatos || 0}{k.ultimoContato ? " · último em " + fmtDT(k.ultimoContato) : ""}</RowSb>
       {R.podeChecklist() && e === "agendado" && c.status !== "concluida" && <EditorAgenda key={String(k.agendadoPara) + (k.projetista || "") + (k.duracaoMin || "")} c={c} />}
+      {R.podeChecklist() && e === "realizado" && <TempoFinalizado key={"t" + (k.duracaoMin || "")} c={c} />}
       {R.podeChecklist() && <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
         {c.status !== "concluida" && <button className="btn sm" style={{ background: "var(--wa)", color: "#fff", borderColor: "var(--wa)" }} onClick={() => setModal(<ModalWhats c={c} />)}>💬 WhatsApp</button>}
         {e === "agendado" && c.status !== "concluida" && (k.confirmacao === "confirmada"

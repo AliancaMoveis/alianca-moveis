@@ -1200,15 +1200,17 @@ export function ModalMover({ c, data, proj, dur }: { c: any; data: string; proj:
   const k = ck(c), cfg = cfgAgenda(st), durAnt = durCk(c, cfg);
   const [enc, setEnc] = useState(false); const [sal, setSal] = useState(false);
   const fechar = () => setModal(null);
-  const ag = conflitosProj(st, data, proj, c.id, dur).filter(o => !o.aguardando);
+  const feito = etapaCk(c) === "realizado";   // já finalizado: só o tempo muda, para abrir espaço a outro cliente
+  const ag = feito ? [] : conflitosProj(st, data, proj, c.id, dur).filter(o => !o.aguardando);
   const fim = (slot: string, m: number) => new Date(+parseData(slot.slice(0, 16)) + m * 6e4).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   const linha = (slot: string, p: string, m: number) => <><b>{dataLonga(slot)}</b> até {fim(slot, m)} ({fmtDur(m)}) · <b>{p || "sem projetista"}</b></>;
   async function ok() {
     if (ag.length && !enc) { toast("Marque “Confirmo o encaixe” ou escolha outro horário"); return; }
     setSal(true);
     try {
-      await A.checklistRegistrar(c.id, { acao: "mover", data, projetista: proj, duracaoMin: dur, encaixe: enc });
-      await recarregar(); fechar(); toast("Agenda alterada — altere também no sistema interno");
+      if (feito) await A.ckFinalizadoTempo(c.id, dur);
+      else await A.checklistRegistrar(c.id, { acao: "mover", data, projetista: proj, duracaoMin: dur, encaixe: enc });
+      await recarregar(); fechar(); toast(feito ? (dur < durAnt ? "Horário liberado — já pode colocar outro cliente" : "Agenda alterada") : "Agenda alterada — altere também no sistema interno");
     } catch (x: any) { toast(x.message); setSal(false); }
   }
   const mudouData = data !== String(k.agendadoPara || "").slice(0, 16);
@@ -1219,14 +1221,39 @@ export function ModalMover({ c, data, proj, dur }: { c: any; data: string; proj:
         <div><span style={{ color: "var(--ink-faint)" }}>Antes:</span> {linha(String(k.agendadoPara || "").slice(0, 16), k.projetista, durAnt)}</div>
         <div><span style={{ color: "var(--ink-faint)" }}>Depois:</span> {linha(data, proj, dur)}</div>
         {mudouData && <div className="hint" style={{ fontSize: 12.5 }}>A data mudou: a confirmação de presença volta para “a confirmar”.</div>}
+        {feito && <div className="hint" style={{ fontSize: 12.5 }}>✅ Checklist já finalizado: muda só o tempo na agenda do 360. O checklist continua concluído, e no Exact o horário fica como estava.</div>}
       </div>
-      <div className="grid" style={{ marginTop: 10 }}><AvisoEncaixe slot={data} proj={proj} excluirId={c.id} ok={enc} setOk={setEnc} durMin={dur} /></div>
+      {!feito && <div className="grid" style={{ marginTop: 10 }}><AvisoEncaixe slot={data} proj={proj} excluirId={c.id} ok={enc} setOk={setEnc} durMin={dur} /></div>}
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 14 }}>
         <button className="btn" onClick={fechar}>Cancelar</button>
-        <button className="btn primary" disabled={sal} onClick={ok}>OK, alterar</button>
+        <button className="btn primary" disabled={sal} onClick={ok}>{feito && dur < durAnt ? "Liberar horário" : "OK, alterar"}</button>
       </div>
     </Modal>
   );
+}
+/** cupom, revertido e tempo sugerido na ficha do cliente — sem precisar abrir a área de trabalho */
+export function ValoresCk({ c }: any) {
+  const [v, setV] = useState<any>(undefined);
+  useEffect(() => { let vivo = true; A.ckAgendaValores([c.id]).then(r => { if (vivo) setV((r || {})[c.id] || null); }).catch(() => { if (vivo) setV(null); }); return () => { vivo = false; }; }, [c.id]);
+  if (v === null) return null;
+  const q = (t: string, x: any) => <div style={{ flex: "1 1 130px", padding: "8px 12px", borderRadius: 10, background: "var(--surface-2)", border: "1px solid var(--line)" }}>
+    <div style={{ fontSize: 12, color: "var(--ink-soft)" }}>{t}</div><div style={{ fontSize: 17, fontWeight: 800, whiteSpace: "nowrap" }}>{x}</div></div>;
+  const rs = (n: any) => v === undefined ? "…" : n == null ? "—" : fmtBRL(Number(n));
+  return <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "0 0 10px" }}>
+    {q("Valor do cupom", rs(v?.cupom))}{q("Valor revertido", rs(v?.revertido))}{q("Tempo sugerido", v === undefined ? "…" : v?.sugerido ? fmtDur(v.sugerido) : "—")}</div>;
+}
+/** checklist já finalizado: ajusta na ficha o tempo que ele ocupa na agenda, para abrir espaço a outro cliente */
+export function TempoFinalizado({ c }: any) {
+  const { st, setModal } = useApp() as any;
+  const k = ck(c), atual = durCk(c, cfgAgenda(st)), [dur, setDur] = useState<number>(atual);
+  if (!k.agendadoPara) return null;
+  return <div style={{ marginTop: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface-2)" }}>
+    <div style={{ fontWeight: 700, fontSize: 13 }}>🔓 Terminou antes? Libere o horário</div>
+    <div className="hint" style={{ margin: "2px 0 8px" }}>Finalizado{k.realizadoEm ? " em " + fmtDateTime(k.realizadoEm) : ""}. Diminua o tempo na agenda para colocar outro cliente.</div>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+      <label style={{ fontSize: 12 }}>Tempo na agenda<br /><select value={dur} onChange={e => setDur(Number(e.target.value))} style={{ width: "auto" }}>{Array.from(new Set([30, ...DURACOES, atual])).sort((a, b) => a - b).map(m => <option key={m} value={m}>{fmtDur(m)}</option>)}</select></label>
+      <button className="btn primary sm" disabled={dur === atual} onClick={() => setModal(<ModalMover c={c} data={String(k.agendadoPara).slice(0, 16)} proj={k.projetista || ""} dur={dur} />)}>Salvar</button>
+    </div></div>;
 }
 /** edição rápida na ficha: projetista, dia/horário e duração */
 export function EditorAgenda({ c }: any) {
@@ -1698,6 +1725,15 @@ function CalendarioDia({ soLeitura, fonte }: { soLeitura?: boolean; fonte?: any[
     if (ofer && e === "aguardando" && k.proposta) return propostaDias(c, cfg).filter(x => x.slot.slice(0, 10) === dia).map(x => { const ini = minDe(x.slot); return { c, ini, fim: ini + x.dur, proj: k.propostaProjetista || "", tipo: "of", venc: diasDesde(k.ultimoContato) > cfg.seguraDias } as Ev; });
     return [];
   });
+  // cupom, revertido e tempo sugerido de quem está na tela (dá para esconder quando o cliente estiver junto)
+  const [comValor, setComValor] = useState(() => { try { return localStorage.getItem("a360-ck-valores") !== "0"; } catch { return true; } });
+  const [vals, setVals] = useState<Record<string, any>>({});
+  const idsDia = Array.from(new Set(evs.map(x => x.c.id as string))).sort().join(",");
+  useEffect(() => { if (!idsDia) return; let vivo = true; A.ckAgendaValores(idsDia.split(",")).then(v => { if (vivo) setVals(o => ({ ...o, ...(v || {}) })); }).catch(() => null); return () => { vivo = false; }; }, [idsDia]);
+  // tempo de trabalho marcado, somando todos os dias: a duração já é sem o almoço, mas há agendas gravadas
+  // "das 9 às 19" (10h) — nesse caso vale só o que cabe no expediente, descontado o almoço
+  const marcado = (c: any) => { const l = ["agendado", "realizado"].includes(etapaCk(c)) ? atendimentos(c, cfg) : propostaDias(c, cfg);
+    return l.reduce((t, a) => { const i = minDe(a.slot), cabe = H_FIM * 60 - i - Math.max(0, 15 * 60 - Math.max(i, 13 * 60)); return t + Math.min(a.dur, Math.max(60, cabe)); }, 0); };
   const H_INI = Math.max(7, Math.min(9, ...evs.map(x => Math.floor(x.ini / 60))));
   const hAlt = (h: number) => almocoH(h) ? PX_H * F_ALMOCO : PX_H;
   const yOf = (m: number) => { let y = 0; for (let h = H_INI; h < H_FIM; h++) { const a = h * 60; if (m <= a) break; y += hAlt(h) * Math.min(1, (m - a) / 60); } return y; };
@@ -1747,10 +1783,11 @@ function CalendarioDia({ soLeitura, fonte }: { soLeitura?: boolean; fonte?: any[
             style={{ width: 26, height: 24, borderRadius: 5, border: "none", cursor: "pointer", fontWeight: 800, color: "#fff", background: corProj(n), opacity: off ? .3 : 1 }}>{n[0]}</button>); })}
         {ocultos.length > 0 && <button className="btn ghost sm" onClick={() => setOcultos([])}>todos</button>}
         <label title="Amarelo tracejado = data oferecida, aguardando resposta do cliente · borda vermelha = encaixe" style={{ fontSize: 12, display: "flex", gap: 5, alignItems: "center", marginLeft: 6 }}><input type="checkbox" style={{ width: "auto" }} checked={ofer} onChange={e => setOfer(e.target.checked)} /><i style={{ width: 12, height: 10, borderRadius: 3, background: "#ffe8a3", border: "1.5px dashed #b8860b", display: "inline-block" }} />aguardando resposta</label>
+        {Object.keys(vals).length > 0 && <label title="Mostra o cupom, o revertido e o tempo sugerido. Desmarque quando o cliente estiver vendo a tela." style={{ fontSize: 12, display: "flex", gap: 5, alignItems: "center", marginLeft: 6 }}><input type="checkbox" style={{ width: "auto" }} checked={comValor} onChange={e => { setComValor(e.target.checked); try { localStorage.setItem("a360-ck-valores", e.target.checked ? "1" : "0"); } catch { /* */ } }} />valores</label>}
         <b style={{ fontSize: 16, marginLeft: "auto" }}>{d.toLocaleDateString("pt-BR")} - {DIAS[d.getDay()]}</b>
         <span className="pill">{evs.filter(x => x.tipo === "ag").length} agendado(s)</span>
         <button className="btn sm" style={{ background: "var(--danger)", color: "#fff", borderColor: "var(--danger)" }} onClick={() => setModal(<ModalBloqueio dia={dia} />)}>🚫 Fechar agenda</button>
-        <span className="pill" style={{ cursor: "help" }} title="Clique no cliente para abrir a ficha. Arraste o cliente para outro horário ou outra coluna para trocar o projetista; puxe a borda de baixo para aumentar ou diminuir o tempo. Toda alteração pede confirmação. Faixa hachurada estreita = almoço (13h às 15h). Clique na letra do projetista para esconder ou mostrar a coluna.">ⓘ como usar</span>
+        <span className="pill" style={{ cursor: "help" }} title="Clique no cliente para abrir a ficha. Arraste o cliente para outro horário ou outra coluna para trocar o projetista; puxe a borda de baixo para aumentar ou diminuir o tempo. Toda alteração pede confirmação. Quando o projetista finaliza antes da hora, use “Liberar” no bloco (ou puxe a borda) para abrir o horário a outro cliente. Faixa hachurada estreita = almoço (13h às 15h). Clique na letra do projetista para esconder ou mostrar a coluna.">ⓘ como usar</span>
       </div>
       {bloqueiosEm(st, "", +parseData(dia + "T00:00"), +parseData(dia + "T00:00") + 864e5).filter((b: any) => !b.projetista).map((b: any) =>
         <div key={"bt" + b.id} onClick={() => setModal(<ModalReabrir b={b} />)} style={{ cursor: "pointer", margin: "0 0 6px", padding: "6px 10px", borderRadius: 8, background: "var(--danger-bg)", border: "1.5px solid var(--danger)", color: "var(--danger)", fontWeight: 800, fontSize: 13 }}>
@@ -1778,20 +1815,35 @@ function CalendarioDia({ soLeitura, fonte }: { soLeitura?: boolean; fonte?: any[
                 const k = ck(x.c), p = k.planilha || {}, cor = n ? corProj(n) : "#6b7280";
                 if (estica && estica.id === x.c.id && (x.extra ?? -1) < 0) x = { ...x, fim: estica.fim };
                 const top = yOf(Math.max(x.ini, H_INI * 60)), alt = Math.max(24, yOf(Math.min(x.fim, H_FIM * 60)) - top - 3);
-                const compacto = alt < 84, mini = alt < 44;
+                const compacto = alt < (comValor ? 112 : 84), mini = alt < 44;
                 const w = 100 / (x.lanes || 1), conf = k.confirmacao;
+                const estreito = (x.lanes || 1) > 1;
+                const vl = comValor ? vals[x.c.id] : null, mc = vl?.sugerido ? marcado(x.c) : 0, feito = etapaCk(x.c) === "realizado", pouco = !feito && !!vl?.sugerido && mc < vl.sugerido;
+                // finalizou antes da hora: a partir de quando (meia hora cheia) o projetista está livre
+                const fimEm = feito && k.realizadoEm ? new Date(k.realizadoEm) : null, fimOk = !!fimEm && !isNaN(+fimEm) && isoDia(fimEm) === dia;
+                const livreDe = fimOk ? Math.max(x.ini + 30, Math.ceil((fimEm!.getHours() * 60 + fimEm!.getMinutes()) / 30) * 30) : 0;
+                const podeLiberar = !soLeitura && feito && fimOk && (x.extra ?? -1) < 0 && livreDe < x.fim;
+                const rs = (n: any) => n == null ? "—" : (compacto || estreito ? "" : "R$\u00a0") + Math.round(Number(n)).toLocaleString("pt-BR");
+                const dica = vl ? "\nCupom " + (vl.cupom == null ? "não informado" : fmtBRL(Number(vl.cupom))) + "\nRevertido " + (vl.revertido == null ? "não informado" : fmtBRL(Number(vl.revertido))) + (vl.sugerido ? "\nTempo sugerido " + fmtDur(vl.sugerido) + " · marcado " + fmtDur(mc) : "") : "";
                 return (
-                  <div key={x.c.id + ":" + (x.extra ?? -1)} onClick={() => abrirDaAgenda(x.c.id)} title={x.c.cliente + (x.tipo === "ag" && (x.extra ?? -1) < 0 ? " — arraste para outro horário ou projetista" : (x.extra ?? -1) >= 0 ? " — dia adicional (altere na ficha do cliente)" : "")}
-                    draggable={!soLeitura && x.tipo === "ag" && (x.extra ?? -1) < 0} onDragStart={e => { e.dataTransfer.setData("text/plain", x.c.id); e.dataTransfer.effectAllowed = "move"; pega.current = e.clientY - (e.currentTarget as HTMLElement).getBoundingClientRect().top; }}
+                  <div key={x.c.id + ":" + (x.extra ?? -1)} onClick={() => abrirDaAgenda(x.c.id)} title={x.c.cliente + (feito ? " — finalizado" + (fimOk ? " às " + hm(fimEm!.getHours() * 60 + fimEm!.getMinutes()) : "") : x.tipo === "ag" && (x.extra ?? -1) < 0 ? " — arraste para outro horário ou projetista" : (x.extra ?? -1) >= 0 ? " — dia adicional (altere na ficha do cliente)" : "") + dica}
+                    draggable={!soLeitura && !feito && x.tipo === "ag" && (x.extra ?? -1) < 0} onDragStart={e => { e.dataTransfer.setData("text/plain", x.c.id); e.dataTransfer.effectAllowed = "move"; pega.current = e.clientY - (e.currentTarget as HTMLElement).getBoundingClientRect().top; }}
                     style={{ position: "absolute", zIndex: 2, top: top + 1, height: alt, left: `calc(${(x.lane || 0) * w}% + 3px)`, width: `calc(${w}% - 6px)`, overflow: "hidden", cursor: "pointer",
                       borderRadius: 4, padding: "4px 6px", fontSize: 11.5, lineHeight: 1.3, color: x.tipo === "ag" ? "#fff" : x.venc ? "#7c2d12" : "#6b4a00",
                       background: x.tipo === "ag" ? cor : x.venc ? "repeating-linear-gradient(45deg,#ffedd5,#ffedd5 6px,#fed7aa 6px,#fed7aa 12px)" : "#ffe8a3", border: x.tipo === "ag" ? (k.encaixe ? "2.5px solid var(--danger)" : "none") : x.venc ? "2.5px dashed #9a3412" : `2px dashed ${cor}` }}>
-                    <div style={{ fontWeight: 800, fontSize: compacto ? 11.5 : 12.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{x.tipo === "of" ? (x.venc ? "⚠️ " : "⏳ ") : k.encaixe ? "⚠️ " : ""}{hm(x.ini)} - {hm(x.fim)}{(x.total || 1) > 1 ? ` · dia ${x.n}/${x.total}` : ""}{x.tipo === "ag" && compacto ? (conf === "confirmada" ? " ✅" : conf === "enviada" ? " 📨" : " ⏳") : ""}</div>
+                    <div style={{ fontWeight: 800, fontSize: compacto ? 11.5 : 12.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{x.tipo === "of" ? (x.venc ? "⚠️ " : "⏳ ") : k.encaixe ? "⚠️ " : ""}{hm(x.ini)} - {hm(x.fim)}{(x.total || 1) > 1 ? ` · dia ${x.n}/${x.total}` : ""}{x.tipo === "ag" && compacto ? (feito ? " ✅ feito" : conf === "confirmada" ? " ✅" : conf === "enviada" ? " 📨" : " ⏳") : ""}</div>
                     <div style={{ fontWeight: 700, textTransform: "uppercase", color: x.tipo === "ag" ? "#ffe9a8" : x.venc ? "#7c2d12" : "#3d2a00", whiteSpace: compacto ? "nowrap" : undefined, overflow: "hidden", textOverflow: "ellipsis", overflowWrap: "anywhere" }}>{x.c.cliente}</div>
-                    {!mini && (compacto ? <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{fmtTel(x.c.telefone) || "sem contato"} · {x.c.pedido}</div> : <>
+                    {podeLiberar && <button className="btn sm" style={{ display: "block", width: "100%", margin: "3px 0", padding: "3px 6px", fontSize: 11.5, whiteSpace: "normal", lineHeight: 1.25 }} title="O projetista já terminou: encurta este atendimento e abre o resto do horário para outro cliente"
+                      onClick={e => { e.stopPropagation(); setModal(<ModalMover c={x.c} data={String(k.agendadoPara).slice(0, 16)} proj={k.projetista || ""} dur={livreDe - x.ini} />); }}>🔓 Liberar das {hm(livreDe)}</button>}
+                    {!mini && (compacto ? <>
+                      {vl && <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Cup. <b>{rs(vl.cupom)}</b>{vl.sugerido ? <> · <b>{pouco ? "⚠️ " : ""}Sug. {fmtDur(vl.sugerido)}</b></> : null}</div>}
+                      <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{vl ? <>Rev. <b>{rs(vl.revertido)}</b> · </> : (fmtTel(x.c.telefone) || "sem contato") + " · "}{x.c.pedido}</div></> : <>
+                      {vl && <div style={{ margin: "2px 0", padding: "2px 0", borderTop: "1px solid", borderBottom: "1px solid", borderColor: x.tipo === "ag" ? "rgba(255,255,255,.35)" : "rgba(0,0,0,.2)" }}>
+                        <div>{estreito ? "Cup." : "Cupom"} <b>{rs(vl.cupom)}</b></div><div>{estreito ? "Rev." : "Revert."} <b>{rs(vl.revertido)}</b></div>
+                        <div>{estreito ? "Sug." : "Tempo sug."} <b>{vl.sugerido ? fmtDur(vl.sugerido) : "—"}</b>{pouco && <b> ⚠️ marcado {fmtDur(mc)}</b>}</div></div>}
                       <div>{fmtTel(x.c.telefone) || "sem contato"}</div>
                       <div>Venda {x.c.pedido}</div>
-                      {x.tipo === "ag" ? <div><b>Presença:</b> {conf === "confirmada" ? "Confirmada ✅" : conf === "enviada" ? "Aguardando" : "A confirmar"}</div>
+                      {feito ? <div><b>✅ Finalizado{fimOk ? " às " + hm(fimEm!.getHours() * 60 + fimEm!.getMinutes()) : ""}</b></div> : x.tipo === "ag" ? <div><b>Presença:</b> {conf === "confirmada" ? "Confirmada ✅" : conf === "enviada" ? "Aguardando" : "A confirmar"}</div>
                         : <div style={{ fontWeight: 700 }}>{x.venc ? "⚠️ Prazo vencido — liberar ou renovar" : "Aguardando resposta"}</div>}</>)}
                     {!soLeitura && x.tipo === "ag" && (x.extra ?? -1) < 0 && <div className="ck-estica" title="Arraste para aumentar ou diminuir o tempo" draggable={false} onDragStart={e => { e.preventDefault(); e.stopPropagation(); }}
                       onClick={e => e.stopPropagation()} onPointerDown={e => esticar(e, x.c, x.ini, x.fim)}><i />{estica && estica.id === x.c.id ? <b>até {hm(x.fim)} · {Math.round((x.fim - x.ini) / 6) / 10}h</b> : <span>⇕ puxe para estender</span>}</div>}

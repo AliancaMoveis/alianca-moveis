@@ -657,6 +657,9 @@ export const A = {
   },
   // área do projetista do checklist (agenda dele + termo de ciência a partir da listagem do Promob — sem valores)
   ckProjetistaEu: () => rpc<{ projetista: string | null; podeTodos: boolean; projetistas: string[] }>("ck_projetista_eu"),
+  /** encurta (ou estica) na agenda um checklist já finalizado — só o tempo; dia e projetista não mudam */
+  ckFinalizadoTempo: (id: string, dur: number) => rpc("ck_finalizado_tempo", { p_id: id, p_dur: dur }),
+  ckAgendaValores: (ids: string[]) => rpc<Record<string, { cupom: number | null; revertido: number | null; sugerido: number | null }>>("ck_agenda_valores", { p_ids: ids }),
   ckProjetistaAgenda: (proj: string | null, de: string, ate: string) => rpc<any[]>("ck_projetista_agenda", { p_proj: proj, p_de: de, p_ate: ate }),
   /** termo completo + histórico de UM checklist: a lista vem leve (sem eles) e isto completa
    *  a ficha quando o projetista abre o cliente. Sem isso a resposta da lista passava de 4 MB
