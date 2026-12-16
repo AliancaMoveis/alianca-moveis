@@ -143,7 +143,7 @@ export default function Shell() {
       <div className={"backdrop" + (mob ? " on" : "")} id="backdrop" onClick={() => setMob(false)}></div>
       <div className="app">
         <aside className={"side" + (mini ? " mini" : "") + (mob ? " abertoMob" : "")} id="side">
-          <div className="side-topo"><div className="mark">AM</div><div className="side-nome">Aliança Móveis<span>ALIANÇA 360</span></div></div>
+          <div className="side-topo"><img className="mark-img" src="/logo.png" alt="" /><div className="side-nome">ALIANÇA 360<span>Aliança Móveis</span></div></div>
           <div className="side-rolar" id="tabs">
             {G.map((gr: any) => {
               const aberto = abertos.has(gr.g);
@@ -153,12 +153,12 @@ export default function Shell() {
                   <div className="gcab" onClick={() => clicarGrupo(gr.g)}>
                     <span className="ic">{gr.ic}</span><span className="lbl">{gr.g}</span>
                     {soma > 0 && <span className={"dot grp" + (aberto ? "" : " cinza")} style={{ display: "inline-block" }}>{soma}</span>}
-                    <span className="seta">▶</span>
+                    <span className="seta" aria-hidden="true">›</span>
                   </div>
                   <div className="sub">
                     {gr.itens.map(([v, l]: string[]) => (
                       <div key={v} className={"it" + (v === atual ? " on" : "")} onClick={() => clicarItem(v, gr.g)}>
-                        <span className="pt"></span>{l}
+                        <span className="pt"></span><span className="it-l">{semIcone(l)}</span>
                         {temDot(v) && contagens[v] > 0 && <span className="dot" id={DOTS[v] || "dot_" + v} style={{ display: "inline-block" }}>{contagens[v]}</span>}
                       </div>
                     ))}
@@ -172,9 +172,9 @@ export default function Shell() {
             <div className="side-txt" style={{ flex: 1, minWidth: 0 }}>
               <div onClick={alternaPe} title={peAberto ? "Recolher" : "Expandir: meus dados, senha, sair"} style={{ cursor: "pointer", display: "flex", alignItems: "flex-start", gap: 6 }}>
                 <div style={{ flex: 1, minWidth: 0 }}><b id="sideNome">{u.nome}</b><span id="sideSetor">{R.setoresLabel(u)}</span></div>
-                <span style={{ fontSize: 12, opacity: .7, marginTop: 2 }}>{peAberto ? "▾" : "▴"}</span>
+                <span className={"pe-seta" + (peAberto ? " on" : "")}>›</span>
               </div>
-              {sim && !peAberto && <button onClick={voltar} disabled={trocando} style={{ ...estiloBtSide, color: "#f5d67a", borderColor: "rgba(245,214,122,.4)" }}>← Voltar para {sim.nome}</button>}
+              {sim && !peAberto && <button onClick={voltar} disabled={trocando} style={{ ...estiloBtSide, color: "#7A4E00", borderColor: "#EBC570" }}>← Voltar para {sim.nome}</button>}
               {peAberto && <>
               <button onClick={() => setModal(<MeusDados />)} style={estiloBtSide}>Meus dados{!u.nomeCompleto || !u.telefone ? " ⚠️" : ""}</button>
               <button onClick={() => setModal(<Configuracoes telas={G.flatMap((g: any) => g.itens.map(([v, l]: string[]) => [v, g.g + " · " + l] as [string, string]))} />)} style={estiloBtSide}>⚙ Configurações</button>
@@ -185,7 +185,7 @@ export default function Shell() {
                   {st.usuarios.filter(x => x.ativo && x.id !== R.currentUserId).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" })).map(x => <option key={x.id} value={x.id}>{x.nome} · {R.setoresLabel(x)}</option>)}
                 </select>
               )}
-              {sim && <button onClick={voltar} disabled={trocando} style={{ ...estiloBtSide, color: "#f5d67a", borderColor: "rgba(245,214,122,.4)" }}>← Voltar para {sim.nome}</button>}
+              {sim && <button onClick={voltar} disabled={trocando} style={{ ...estiloBtSide, color: "#7A4E00", borderColor: "#EBC570" }}>← Voltar para {sim.nome}</button>}
               <button id="btSair2" className="btSair" onClick={() => sair()} style={estiloBtSide}>← Sair</button>
               </>}
             </div>
@@ -194,11 +194,11 @@ export default function Shell() {
         <div className="main-col">
           <div className="barra-topo">
             <button className="hb" id="btMenu" title="Recolher menu" onClick={() => { if (window.innerWidth <= 900) setMob(m => !m); else setMini(m => !m); }}>☰</button>
-            <div className="trilha"><span id="trGrupo">{itemAtual ? itemAtual.g : "Pessoal"}</span><b id="trItem">{itemAtual ? itemAtual.l : "Dashboard"}</b></div>
+            <div className="trilha"><span id="trGrupo">{itemAtual ? itemAtual.g : "Pessoal"}</span><b id="trItem">{itemAtual ? semIcone(itemAtual.l) : "Dashboard"}</b></div>
             {sim && <div style={{ marginLeft: 16, fontSize: 12, background: "var(--warn-bg)", color: "var(--warn)", border: "1px solid var(--warn)", borderRadius: 8, padding: "4px 10px" }}>Modo de teste: você está como <b>{R.me()?.nome}</b> · <a href="#" onClick={e => { e.preventDefault(); voltar(); }} style={{ color: "inherit" }}>voltar para {sim.nome}</a></div>}
             <div style={{ marginLeft: "auto", fontSize: 12, color: "var(--ink-faint)", display: "flex", alignItems: "center", gap: 6 }}>
               <SinoAvisos />
-              <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#5fb87a", display: "inline-block", animation: "pulse2 2s infinite" }}></span>
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#00864E", display: "inline-block", animation: "pulse2 2s infinite" }}></span>
               ALIANÇA 360
             </div>
           </div>
@@ -304,4 +304,6 @@ export default function Shell() {
     </div>
   );
 }
-const estiloBtSide: React.CSSProperties = { marginTop: 8, width: "100%", background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.12)", color: "#9dabbf", padding: "6px 10px", borderRadius: 8, fontFamily: "inherit", fontSize: 11.5, cursor: "pointer", textAlign: "left" };
+const estiloBtSide: React.CSSProperties = {};
+/** menu sem enfeite: o ícone fica só no grupo */
+const semIcone = (l: string) => l.replace(/^[^\p{L}\d]+/u, "");

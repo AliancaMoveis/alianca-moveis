@@ -118,7 +118,7 @@ export default function PainelDono() {
         <div className="dn-bloco"><h3>Vendas por vendedor</h3>
           {porVend.length ? porVend.map(([nm, x]) => <div key={nm}><BarRow nm={nm} pct={x.v / mxV * 100} v={fmtMoeda(x.v)} cor="var(--st-concluida)" /><div className="dn-sub">{x.n} venda(s) · ticket {fmtMoeda(x.v / x.n)}</div></div>) : <div className="dn-vazio">Sem vendas no período.</div>}</div>
         <div className="dn-bloco"><h3>Por gerente que negociou</h3>
-          {porGer.length ? porGer.map(([nm, x]) => <div key={nm}><BarRow nm={nm} pct={x.v / mxG * 100} v={fmtMoeda(x.v)} cor="#27468f" /><div className="dn-sub">{x.n} venda(s)</div></div>) : <div className="dn-vazio">Sem vendas no período.</div>}</div>
+          {porGer.length ? porGer.map(([nm, x]) => <div key={nm}><BarRow nm={nm} pct={x.v / mxG * 100} v={fmtMoeda(x.v)} cor="#006A3E" /><div className="dn-sub">{x.n} venda(s)</div></div>) : <div className="dn-vazio">Sem vendas no período.</div>}</div>
       </div>
 
       <div className="dn-2">

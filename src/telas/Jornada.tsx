@@ -227,7 +227,7 @@ const CSS = `
 .jr-mini{display:flex;gap:3px} .jr-seta{color:var(--ink-faint)}
 .jr-p{font-style:normal;width:25px;height:25px;border-radius:50%;display:grid;place-items:center;font-size:13px;border:1px solid var(--line);background:var(--surface-2);opacity:.35}
 .jr-p.ok{opacity:1;background:#e3f3e8;border-color:#9fcfae}
-.jr-p.andando{opacity:1;background:#e7eefb;border-color:#9fb6de}
+.jr-p.andando{opacity:1;background:#E0F5E9;border-color:#BFE0CE}
 .jr-p.alerta{opacity:1;background:#fdecea;border-color:#e0a8a0}
 .jr-corpo{padding:4px 16px 18px;border-top:1px solid var(--line)}
 .jr-din{display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:var(--surface-2);border-radius:10px;padding:12px 15px;margin:14px 0 18px}
@@ -240,7 +240,7 @@ const CSS = `
 .jr-mk span{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:17px;border:2px solid var(--line);background:var(--surface-2)}
 .jr-mk u{flex:1;width:2px;background:var(--line);text-decoration:none;min-height:14px}
 .jr-et.ok .jr-mk span{border-color:#4ca96b;background:#e3f3e8}
-.jr-et.andando .jr-mk span{border-color:#4a7bd0;background:#e7eefb}
+.jr-et.andando .jr-mk span{border-color:#00864E;background:#E0F5E9}
 .jr-et.alerta .jr-mk span{border-color:#c75a4a;background:#fdecea}
 .jr-et.vazio .jr-mk span{opacity:.45;border-style:dashed}
 .jr-cd{flex:1;padding-bottom:16px;min-width:0}

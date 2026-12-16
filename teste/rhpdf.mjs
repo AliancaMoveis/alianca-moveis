@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-const b = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+const b = await chromium.launch();
 const p = await b.newPage({ acceptDownloads: true }); const erros = []; p.on("pageerror", e => erros.push(e.message));
 await p.goto("http://localhost:5199/mock.html?uid=00000000-0000-4000-a000-000000000007"); await p.waitForTimeout(2500);
 const dl = p.waitForEvent("download", { timeout: 15000 });

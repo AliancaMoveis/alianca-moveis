@@ -16,15 +16,15 @@ const hojeIso = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.ge
 const soma = (s: string, n: number) => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const br = (s: string) => s ? s.slice(8, 10) + "/" + s.slice(5, 7) : "";
 const DSEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-const COR: Record<string, string> = { projetado: "#7c3aed", pronta: "#059669", misto: "#2563eb" };
+const COR: Record<string, string> = { projetado: "#7c3aed", pronta: "#059669", misto: "#2F86CC" };
 const CLS: Record<string, string> = { projetado: "Projetado", pronta: "Linha pronta", misto: "Misto" };
-const AZUL = "#2563eb";
+const AZUL = "#2F86CC";
 const iniciais = (n: string) => String(n || "").split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join("").toUpperCase();
 const pn = (n: string) => String(n || "").split(" ")[0];
 
 function Check({ on }: { on: boolean }) {
   return <span style={{ width: 20, height: 20, borderRadius: 999, flex: "0 0 20px", display: "inline-flex", alignItems: "center", justifyContent: "center",
-    border: "2px solid " + (on ? AZUL : "#cbd5e1"), background: on ? AZUL : "#fff", color: "#fff", fontSize: 12, fontWeight: 900 }}>{on ? "✓" : ""}</span>;
+    border: "2px solid " + (on ? AZUL : "#BFE0CE"), background: on ? AZUL : "#fff", color: "#fff", fontSize: 12, fontWeight: 900 }}>{on ? "✓" : ""}</span>;
 }
 function Chip({ on, onClick, children, cor }: any) {
   return <button type="button" onClick={onClick} style={{ padding: "6px 12px", borderRadius: 999, cursor: "pointer", fontWeight: 700, fontSize: 13,
@@ -171,7 +171,7 @@ export function MtMassa() {
         Com WhatsApp, a data fica <b>reservada</b> e só vai para o montador quando o cliente confirmar.</p></div></div>
 
     {/* barra de resumo, sempre visível */}
-    <div style={{ position: "sticky", top: 0, zIndex: 5, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", background: "#0f172a", color: "#fff", borderRadius: 14, padding: "10px 14px", marginBottom: 14 }}>
+    <div style={{ position: "sticky", top: 0, zIndex: 5, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", background: "#0D2A1D", color: "#fff", borderRadius: 14, padding: "10px 14px", marginBottom: 14 }}>
       <span>🧾 <b>{sel.length}</b> O.S. · <b>{horasSel}</b> h</span>
       <span style={{ opacity: .5 }}>|</span>
       <span>🔧 <b>{mSel.length}</b> montador(es) · capacidade <b>{capSel}</b> h em {diasPeriodo} dia(s)</span>
@@ -207,13 +207,13 @@ export function MtMassa() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 8, maxHeight: 360, overflowY: "auto", paddingRight: 4 }}>
           {montsVis.map(m => { const on = mSel.includes(m.id);
             return <button type="button" key={m.id} onClick={() => setMSel(s => on ? s.filter(y => y !== m.id) : [...s, m.id])}
-              style={{ display: "flex", gap: 8, alignItems: "center", textAlign: "left", cursor: "pointer", padding: 8, borderRadius: 10, background: on ? "#eff6ff" : "#fff", border: "1.5px solid " + (on ? AZUL : "var(--line)") }}>
+              style={{ display: "flex", gap: 8, alignItems: "center", textAlign: "left", cursor: "pointer", padding: 8, borderRadius: 10, background: on ? "#E4F1FD" : "#fff", border: "1.5px solid " + (on ? AZUL : "var(--line)") }}>
               <span style={{ width: 34, height: 34, flex: "0 0 34px", borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: 13,
-                background: on ? AZUL : "#e2e8f0", color: on ? "#fff" : "#334155" }}>{on ? "✓" : iniciais(m.nome)}</span>
+                background: on ? AZUL : "#DFF1E7", color: on ? "#fff" : "#486356" }}>{on ? "✓" : iniciais(m.nome)}</span>
               <span style={{ minWidth: 0 }}>
                 <span style={{ display: "flex", gap: 4, alignItems: "center", fontWeight: 800, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.nome} <Nivel n={m.senioridade} curto /></span>
                 <span style={{ display: "block", fontSize: 11.5, color: "var(--ink-faint)" }}>{m.horasDia} h/dia · {m.monta === "projetado" ? "🪵 projetado" : m.monta === "pronta" ? "📦 linha pronta" : "os dois"}</span>
-                <span style={{ display: "block", fontSize: 11, color: (m.zonas || []).length ? "#1d4ed8" : "var(--ink-faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+                <span style={{ display: "block", fontSize: 11, color: (m.zonas || []).length ? "#155C9C" : "var(--ink-faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
                   title={(m.zonas || []).join("\n")}>📍 {(m.zonas || []).length ? zonasTxt(m) : "sem região no Exact"}</span>
               </span>
             </button>; })}
@@ -264,9 +264,9 @@ export function MtMassa() {
             const abaixo = m && !nivelOk(m, o);
             const foraReg = m && atendeRegiao(m, { cidade: o.cidade || x.cidade, bairro: o.bairro || x.bairro }) === 0;
             return <tr key={x.os} style={{ borderTop: "1px solid var(--line)", background: f === "ok" ? "#f0fdf4" : f ? "#fef2f2" : undefined }}>
-              <td style={{ padding: "7px 8px", fontWeight: 800, borderLeft: "4px solid " + (COR[x.classe] || "#94a3b8") }}>{x.cliente}</td>
+              <td style={{ padding: "7px 8px", fontWeight: 800, borderLeft: "4px solid " + (COR[x.classe] || "#6B8576") }}>{x.cliente}</td>
               <td className="hint">{o.externo || x.os}</td>
-              <td><span style={{ fontSize: 11.5, fontWeight: 800, padding: "2px 8px", borderRadius: 999, color: "#fff", background: COR[x.classe] || "#94a3b8" }}>{CLS[x.classe] || x.classe || "—"}</span></td>
+              <td><span style={{ fontSize: 11.5, fontWeight: 800, padding: "2px 8px", borderRadius: 999, color: "#fff", background: COR[x.classe] || "#6B8576" }}>{CLS[x.classe] || x.classe || "—"}</span></td>
               <td className="hint">{x.bairro}{o.cidade ? " · " + o.cidade : ""}</td>
               <td style={{ textAlign: "right" }}>{x.horas} h</td>
               <td style={{ textAlign: "right", fontWeight: 800, paddingRight: 12 }}>{fmtMoeda(o.valor || 0)}</td>
@@ -292,17 +292,17 @@ export function MtMassa() {
           <table style={{ borderCollapse: "separate", borderSpacing: 6, minWidth: "100%" }}>
             <thead><tr>
               <th style={{ textAlign: "left", fontSize: 12, color: "var(--ink-faint)" }}>Montador</th>
-              {quadro.dias.map(d => <th key={d} style={{ fontSize: 12, padding: "4px 6px", background: "#f1f5f9", borderRadius: 8, minWidth: 170 }}>{DSEM[new Date(d + "T12:00").getDay()]} <b>{br(d)}</b></th>)}
+              {quadro.dias.map(d => <th key={d} style={{ fontSize: 12, padding: "4px 6px", background: "#F1F8F4", borderRadius: 8, minWidth: 170 }}>{DSEM[new Date(d + "T12:00").getDay()]} <b>{br(d)}</b></th>)}
             </tr></thead>
             <tbody>{quadro.linhas.map(([mid, m]) => <tr key={mid}>
               <td style={{ verticalAlign: "top", fontWeight: 800, fontSize: 13, whiteSpace: "nowrap", paddingTop: 6 }}>
-                <span style={{ display: "inline-flex", width: 28, height: 28, borderRadius: 999, background: "#e2e8f0", alignItems: "center", justifyContent: "center", fontSize: 11, marginRight: 6 }}>{iniciais(m.nome)}</span>{pn(m.nome)}</td>
+                <span style={{ display: "inline-flex", width: 28, height: 28, borderRadius: 999, background: "#DFF1E7", alignItems: "center", justifyContent: "center", fontSize: 11, marginRight: 6 }}>{iniciais(m.nome)}</span>{pn(m.nome)}</td>
               {quadro.dias.map(d => { const l = m.cel[d] || []; const h = l.reduce((s, x) => s + Number(x.horas || 0), 0); const pct = Math.min(100, Math.round(h / (m.cap || 8) * 100));
-                return <td key={d} style={{ verticalAlign: "top", background: l.length ? "#fff" : "#f8fafc", border: "1px solid var(--line)", borderRadius: 10, padding: 6 }}>
-                  {l.length > 0 && <div style={{ height: 6, background: "#e2e8f0", borderRadius: 999, marginBottom: 6 }} title={h + " h de " + m.cap + " h"}>
+                return <td key={d} style={{ verticalAlign: "top", background: l.length ? "#fff" : "#F1F8F4", border: "1px solid var(--line)", borderRadius: 10, padding: 6 }}>
+                  {l.length > 0 && <div style={{ height: 6, background: "#DFF1E7", borderRadius: 999, marginBottom: 6 }} title={h + " h de " + m.cap + " h"}>
                     <div style={{ width: pct + "%", height: "100%", borderRadius: 999, background: pct >= 100 ? "#f59e0b" : "#16a34a" }} /></div>}
                   {l.map(x => { const f = feitos[x.os];
-                    return <div key={x.os} title={x.cliente + " · " + x.bairro + " · " + x.horas + " h"} style={{ fontSize: 12, padding: "4px 6px", marginBottom: 4, borderRadius: 7, background: f === "ok" ? "#dcfce7" : f ? "#fee2e2" : "#f8fafc", borderLeft: "4px solid " + (COR[x.classe] || "#94a3b8") }}>
+                    return <div key={x.os} title={x.cliente + " · " + x.bairro + " · " + x.horas + " h"} style={{ fontSize: 12, padding: "4px 6px", marginBottom: 4, borderRadius: 7, background: f === "ok" ? "#dcfce7" : f ? "#fee2e2" : "#F1F8F4", borderLeft: "4px solid " + (COR[x.classe] || "#6B8576") }}>
                       <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 200 }}><b>{x.hora}</b> {x.cliente}</div>
                       <div style={{ color: "var(--ink-faint)", fontSize: 11 }}>📍 {x.bairro} · {x.horas} h {f ? (f === "ok" ? "· ✓" : "· ✗ " + f) : ""}</div>
                     </div>; })}

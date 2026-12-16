@@ -40,7 +40,7 @@ export function useVoltar(fechar: () => void) {
 }
 
 export function TopoTela({ titulo, voltar, extra }: { titulo: any; voltar: () => void; extra?: any }) {
-  return <div style={{ position: "sticky", top: 0, background: "#15233f", color: "#fff", zIndex: 2,
+  return <div style={{ position: "sticky", top: 0, background: "#06402A", color: "#fff", zIndex: 2,
     padding: "calc(8px + env(safe-area-inset-top, 0px)) 10px 8px", display: "flex", alignItems: "center", gap: 8 }}>
     <button onClick={voltar} aria-label="Voltar"
       style={{ background: "rgba(255,255,255,.14)", border: 0, color: "#fff", fontSize: 16, fontWeight: 800, cursor: "pointer",

@@ -173,7 +173,7 @@ export function Conversa({ c, onFechar, onModelo, onJanela, ler, mandar, rodapeF
           </div>
         ))}
         {v?.parcial && !!v.mensagens.length && (
-          <div style={{ fontSize: 11, color: "#5F6670", textAlign: "center", padding: "2px 10px" }}>
+          <div style={{ fontSize: 11, color: "#486356", textAlign: "center", padding: "2px 10px" }}>
             {v.outrosPedidos > 0 && <>Esta é a conversa do telefone, então inclui {v.outrosPedidos === 1
               ? "mais um pedido deste mesmo número" : `mais ${v.outrosPedidos} pedidos deste mesmo número`}.<br /></>}
             Aqui aparece o que passou pelo 360. Mensagem digitada à mão dentro da Kommo não entra nesta lista.
@@ -199,14 +199,14 @@ export function Conversa({ c, onFechar, onModelo, onJanela, ler, mandar, rodapeF
               {enviando ? "Enviando…" : "Enviar"}
             </button>
           </div>
-          <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 7, fontSize: 12, color: "#5F6670", cursor: "pointer" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 7, fontSize: 12, color: "#486356", cursor: "pointer" }}>
             <input type="checkbox" checked={enterEnvia}
               onChange={e => { setEnterEnvia(e.target.checked); try { localStorage.setItem(ENTER_CHAVE, e.target.checked ? "1" : "0"); } catch { /* sem localStorage, vale só nesta sessão */ } }} />
             Enviar com Enter <span style={{ opacity: .75 }}>(Shift+Enter quebra linha)</span>
           </label>
         </div>
       ) : (
-        <div style={{ borderTop: "1px solid #E4E2DB", background: "#fff", padding: 10, fontSize: 12.5, color: "#5F6670" }}>
+        <div style={{ borderTop: "1px solid #E4E2DB", background: "#fff", padding: 10, fontSize: 12.5, color: "#486356" }}>
           {v?.janela?.ultimaDoCliente
             ? `O cliente não escreve desde ${hhmm(v.janela.ultimaDoCliente)}.`
             : "Este cliente ainda não respondeu nenhuma mensagem."}

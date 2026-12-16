@@ -24,7 +24,7 @@ const diaRot = (iso: string) => {
   return d.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
 };
 const fone = (s: string) => { const d = String(s || "").replace(/\D/g, ""); if (d.length >= 12 && d.startsWith("55")) { const x = d.slice(2); return `(${x.slice(0, 2)}) ${x.slice(2, x.length - 4)}-${x.slice(-4)}`; } return d || ""; };
-const CORES = ["#2f6fd6", "#8e44ad", "#0f8a8a", "#c2410c", "#1f9c7a", "#b8802a", "#d1478f", "#4b6bd6", "#7a5bb5", "#0e7490"];
+const CORES = ["#00864E", "#8e44ad", "#0f8a8a", "#c2410c", "#00864E", "#b8802a", "#d1478f", "#4b6bd6", "#7a5bb5", "#0e7490"];
 const cor = (s: string) => { let h = 0; for (const ch of s || "") h = (h * 31 + ch.charCodeAt(0)) >>> 0; return CORES[h % CORES.length]; };
 const nomeDe = (c: any) => c.nome || fone(c.telefone) || "Cliente " + String(c.chat_id || "").slice(0, 6);
 const horasDesde = (iso: string) => (Date.now() - new Date(iso).getTime()) / 36e5;
@@ -90,10 +90,10 @@ const CSS = `
 .lc-corpo{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}
 .lc-l1{display:flex;gap:6px;align-items:baseline} .lc-l1 b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px} .lc-l1 small{color:var(--ink-faint);font-size:11.5px}
 .lc-l2{display:flex;gap:6px;align-items:center} .lc-l2 span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-soft);font-size:13px}
-.lc-n{background:#1f9c7a;color:#fff;border-radius:99px;min-width:19px;height:19px;font-size:11.5px;font-weight:700;display:grid;place-items:center;padding:0 5px}
+.lc-n{background:#00864E;color:#fff;border-radius:99px;min-width:19px;height:19px;font-size:11.5px;font-weight:700;display:grid;place-items:center;padding:0 5px}
 .lc-tag{font-size:10.5px;color:var(--ink-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lc-vazio{padding:30px 16px;text-align:center;color:var(--ink-faint);font-size:13.5px}
-.lc-conv{display:flex;flex-direction:column;min-width:0;background:#efe9df}
+.lc-conv{display:flex;flex-direction:column;min-width:0;background:#EDF7F1}
 :root[data-tema="escuro"] .lc-conv,.escuro .lc-conv{background:#0d141a}
 .lc-cab{background:var(--surface);border-bottom:1px solid var(--line);padding:9px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .lc-cab .t{flex:1;min-width:140px} .lc-cab .t b{display:block;font-size:15px} .lc-cab .t small{color:var(--ink-faint);font-size:12px}
@@ -105,8 +105,8 @@ const CSS = `
 .lc-sys{align-self:center;background:#fff7d6;color:#6b5a00;font-size:12px;padding:3px 10px;border-radius:8px;margin:4px 0;text-align:center;max-width:80%}
 .lc-m{max-width:min(78%,560px);padding:8px 11px 5px;border-radius:10px;font-size:15.5px;line-height:1.35;box-shadow:0 1px 1px #0002;word-break:break-word;white-space:pre-wrap;position:relative}
 .lc-m.in{align-self:flex-start;background:#fff;color:#111;border-top-left-radius:2px}
-.lc-m.out{align-self:flex-end;background:#d9fdd3;color:#111;border-top-right-radius:2px}
-.lc-m.kommo{background:#eef0f2;font-size:12.5px;color:#555}
+.lc-m.out{align-self:flex-end;background:#D3F3DF;color:#111;border-top-right-radius:2px}
+.lc-m.kommo{background:#F1F8F4;font-size:12.5px;color:#555}
 .lc-m .au{display:block;font-size:11.5px;font-weight:700;color:#0f7a5c;margin-bottom:1px}
 .lc-m .h{display:block;text-align:right;font-size:10.5px;color:#667;margin-top:1px;white-space:nowrap}
 .lc-m .h.err{color:#c0392b;font-weight:700}
@@ -119,9 +119,9 @@ const CSS = `
 .lc-nota b{color:var(--ink)}
 .lc-comp textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:20px;padding:14px 18px;font:inherit;font-size:16px;line-height:1.35;background:var(--surface-2);color:var(--ink);max-height:220px;min-height:84px}
 .lc-ic{width:48px;height:48px;border-radius:50%;border:0;background:transparent;color:var(--ink-soft);font-size:19px;flex:none;cursor:pointer}
-.lc-ic:hover{background:var(--surface-2)} .lc-ic.env{background:#1f9c7a;color:#fff} .lc-ic.rec{background:#d6342c;color:#fff}
+.lc-ic:hover{background:var(--surface-2)} .lc-ic.env{background:#00864E;color:#fff} .lc-ic.rec{background:#d6342c;color:#fff}
 .lc-aviso{background:#fff3cd;color:#7a5b00;padding:9px 14px;font-size:13px;text-align:center;border-top:1px solid #ecd98a}
-.lc-aviso.ver{background:#e8f0fe;color:#1a3a7a;border-color:#c7d7f5}
+.lc-aviso.ver{background:#E4F1FD;color:#155C9C;border-color:#B5D6F2}
 .lc-ficha{border-left:1px solid var(--line);padding:14px;overflow:auto;background:var(--surface);font-size:13.5px}
 .lc-ficha h4{margin:14px 0 5px;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-faint)}
 .lc-ficha .nm{display:flex;gap:10px;align-items:center} .lc-ficha .nm b{font-size:16px}
@@ -604,7 +604,7 @@ export function PainelChat() {
         <div className="lcp-t"><b>{min(d.tempo_medio_min)}</b><span>Tempo médio de 1ª resposta</span></div>
       </div>
       {(d.por_dia || []).length > 1 && <div className="lcc-card"><h3>Mensagens por dia</h3>
-        <div className="lcp-barras">{d.por_dia.map((x: any) => <div key={x.dia} title={`${x.in} recebidas · ${x.out} enviadas`}><i style={{ height: x.in / max * 100 + "%", background: "#2f6fd6" }} /><i style={{ height: x.out / max * 100 + "%", background: "#1f9c7a" }} /><small>{String(x.dia).slice(8, 10)}/{String(x.dia).slice(5, 7)}</small></div>)}</div>
+        <div className="lcp-barras">{d.por_dia.map((x: any) => <div key={x.dia} title={`${x.in} recebidas · ${x.out} enviadas`}><i style={{ height: x.in / max * 100 + "%", background: "#00864E" }} /><i style={{ height: x.out / max * 100 + "%", background: "#00864E" }} /><small>{String(x.dia).slice(8, 10)}/{String(x.dia).slice(5, 7)}</small></div>)}</div>
         <small style={{ color: "var(--ink-faint)" }}>🟦 recebidas · 🟩 enviadas</small></div>}
       <h3 style={{ margin: "18px 0 6px" }}>Por atendente</h3>
       <table className="lcp-tab"><thead><tr><th>Atendente</th><th>Abertas</th><th>Sem resposta</th><th>Enviadas</th><th>Tempo médio</th></tr></thead>

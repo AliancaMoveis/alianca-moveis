@@ -1277,7 +1277,7 @@ export function ModalNaoPodeVir({ c }: any) {
     } catch (x: any) { toast(x.message); setSal(false); }
   }
   const opc = (v: "nova" | "lista", t: string, d: string) => (
-    <label style={{ flex: 1, minWidth: 200, display: "flex", gap: 8, alignItems: "flex-start", cursor: "pointer", padding: "10px 12px", borderRadius: 10, border: `2px solid ${modo === v ? "var(--brand, #2f6fd6)" : "var(--line)"}`, background: modo === v ? "var(--surface-2)" : undefined }}>
+    <label style={{ flex: 1, minWidth: 200, display: "flex", gap: 8, alignItems: "flex-start", cursor: "pointer", padding: "10px 12px", borderRadius: 10, border: `2px solid ${modo === v ? "var(--brand, #00864E)" : "var(--line)"}`, background: modo === v ? "var(--surface-2)" : undefined }}>
       <input type="radio" style={{ width: "auto", marginTop: 3 }} checked={modo === v} onChange={() => setModo(v)} /><span><b>{t}</b><br /><span className="hint">{d}</span></span></label>);
   return (
     <Modal titulo={"Cliente não pode vir · " + c.cliente} onFechar={fechar}>

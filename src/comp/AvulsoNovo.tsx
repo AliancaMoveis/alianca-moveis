@@ -93,12 +93,12 @@ export function AvulsoNovo({ inicial, fechar, pronto }: { inicial?: Inicial; fec
           {ini.endereco && <div className="hint" style={{ margin: "4px 0 8px" }}>📍 Endereço informado na solicitação: <b>{ini.endereco}</b></div>}
           {cads && <div style={{ display: "grid", gap: 6, marginBottom: 10 }}>
             <div className="hint">{cads.length ? "Confirme o endereço: escolha o cadastro com o endereço certo da visita." : "Nenhum cadastro no Exact com essa busca."}</div>
-            {cads.map(c => <label key={c.id} style={{ ...caixa, borderColor: escolha === c.id ? "var(--brand, #2563eb)" : "var(--line)", display: "flex", gap: 8 }}>
+            {cads.map(c => <label key={c.id} style={{ ...caixa, borderColor: escolha === c.id ? "var(--brand, #2F86CC)" : "var(--line)", display: "flex", gap: 8 }}>
               <input type="radio" checked={escolha === c.id} onChange={() => setEscolha(c.id)} />
               <div><b>{c.nome}</b> <small className="hint">{c.doc ? fmtDoc(c.doc) : ""}{c.tel1 ? " · " + c.tel1 : ""} · cadastro {c.id}</small>
                 <div>📍 {c.endereco || "sem endereço"}{c.bairro ? " — " + c.bairro : ""}{c.cidade ? ", " + c.cidade : ""}{c.cep ? " · CEP " + c.cep : ""}</div></div>
             </label>)}
-            <label style={{ ...caixa, borderColor: escolha === "importar" ? "var(--brand, #2563eb)" : "var(--line)", display: "flex", gap: 8 }}>
+            <label style={{ ...caixa, borderColor: escolha === "importar" ? "var(--brand, #2F86CC)" : "var(--line)", display: "flex", gap: 8 }}>
               <input type="radio" checked={escolha === "importar"} onChange={() => setEscolha("importar")} />
               <div><b>Nenhum serve — importar do Tático</b><div className="hint">Traz o cadastro atual do Tático pelo CPF/CNPJ {docImportar ? fmtDoc(docImportar) : "(busque pelo CPF)"} e usa o endereço de entrega de lá.</div></div>
             </label>
@@ -132,7 +132,7 @@ export function AvulsoDoChamado({ c }: { c: any }) {
   const carregar = () => A.mtAvulsoLista(String(c.id)).then(setLista).catch(() => setLista([]));
   useEffect(() => { carregar(); }, [c.id]);
   const ativos = (lista || []).filter(a => a.estado !== "erro");
-  return <div className="card" style={{ padding: 12, margin: "10px 0", borderLeft: "4px solid #1890ff" }}>
+  return <div className="card" style={{ padding: 12, margin: "10px 0", borderLeft: "4px solid #00864E" }}>
     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
       <b>🧾 Ticket avulso no Exact</b>
       {!ativos.length && <button className="btn primary sm" onClick={() => setNovo(true)}>➕ Criar ticket de {c.tipo === "vistoria" ? "vistoria" : "avulso"} e agendar</button>}

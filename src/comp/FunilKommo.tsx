@@ -27,7 +27,7 @@ const diasAtras = (n: number) => { const d = new Date(); d.setDate(d.getDate() -
 export const DESFECHO: [string, string, string, string][] = [
   // chave · rótulo · cor · o que fazer
   ["confirmou", "✅ Confirmaram o horário", "var(--st-concluida)", "já estão agendados, com presença confirmada"],
-  ["outra_data", "🔄 Pediram outra data", "#1d6fd1", "precisam de uma data nova — estão em “A agendar”"],
+  ["outra_data", "🔄 Pediram outra data", "#2F86CC", "precisam de uma data nova — estão em “A agendar”"],
   ["obra", "🚧 Responderam que estão em obra", "var(--st-tratativa)", "voltam para a fila com retorno em 30 dias"],
   ["outro", "💬 Escreveram outra coisa", "var(--warn)", "não apertaram botão: alguém precisa ler e responder"],
   ["semResposta", "📵 Não responderam", "var(--ink-faint)", "mensagem entregue e nenhuma resposta até agora"],

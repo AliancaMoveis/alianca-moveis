@@ -12,7 +12,7 @@ import { CORES_CLI, corCliente } from "../lib/corCliente";
 const DS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const MOTIVOS = [["Viagem", "✈️"], ["Consulta médica", "🏥"], ["Folga", "🌴"], ["Compromisso pessoal", "📌"], ["Outro", "📝"]];
-const CORES = ["#1f5ad6", "#c0428a", "#0f8a5f", "#d97706", "#7c3aed", "#0891b2", "#b91c1c", "#4d7c0f", "#9333ea", "#0e7490", "#be185d", "#a16207"];
+const CORES = ["#006A3E", "#c0428a", "#0f8a5f", "#d97706", "#7c3aed", "#0891b2", "#b91c1c", "#4d7c0f", "#9333ea", "#0e7490", "#be185d", "#a16207"];
 const p2 = (n: number) => String(n).padStart(2, "0");
 const iso = (d: Date) => d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
 const icone = (m: string) => (MOTIVOS.find(x => x[0] === m) || ["", "🔒"])[1];
@@ -128,7 +128,7 @@ export default function AgendaConsultores({ movel }: { movel?: boolean }) {
         <button type="button" className="ac-nav hoje" onClick={() => { const d = new Date(); setMes(new Date(d.getFullYear(), d.getMonth(), 1)); setSel(hoje); }}>Hoje</button>
         {geral && <select className="ac-quem" value={quem} onChange={e => setQuem(e.target.value)}><option value="todos">👥 Todos os consultores</option>{consultores.map((u: any) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select>}
       </div>
-      <div className="ac-leg">{Object.values(CORES_CLI).map(x => <span key={x.txt}><i style={{ background: x.cor }} />{x.txt}</span>)}<span><i style={{ background: "#5b6475" }} />🔒 Data fechada</span><span><i style={{ background: "#0e7490" }} />📌 Evento</span><span><i style={{ background: COR_MED }} />📐 Medida pós-venda</span></div>
+      <div className="ac-leg">{Object.values(CORES_CLI).map(x => <span key={x.txt}><i style={{ background: x.cor }} />{x.txt}</span>)}<span><i style={{ background: "#486356" }} />🔒 Data fechada</span><span><i style={{ background: "#0e7490" }} />📌 Evento</span><span><i style={{ background: COR_MED }} />📐 Medida pós-venda</span></div>
       <div className="ac-wrap">
         <div className="ac-cal">
           <div className="ac-g">{DS.map(d => <div key={d} className="ac-ds">{movel ? d[0].toUpperCase() : d}</div>)}

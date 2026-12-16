@@ -51,7 +51,7 @@ function AppLogado() {
     return () => { vivo = false; };
   }, [sessao?.user?.id]);
 
-  if (sessao === undefined) return null;
+  if (sessao === undefined) return <Login carregando />;
   if (recuperando && sessao) return <NovaSenha aoConcluir={() => setRecuperando(false)} />;
   if (!sessao) return <Login />;
   if (erro) return <Login aviso={"Não foi possível carregar o sistema: " + erro} />;

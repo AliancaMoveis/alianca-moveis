@@ -322,7 +322,7 @@ function MapaBolhas({ pts, rotulo, nota }: { pts: Bolha[]; rotulo: string; nota:
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap", className: escuro ? "an-tiles-escuro" : "" }).addTo(mapa);
     const mx = Math.max(...pts.map(p => p.n));
     pts.slice().sort((a, b) => b.n - a.n).forEach((p, i) => {
-      const m = L.circleMarker(p.c, { radius: 7 + Math.sqrt(p.n / mx) * 30, color: "#284b8f", weight: 2, fillColor: "#3b6fd8", fillOpacity: 0.35 }).addTo(mapa);
+      const m = L.circleMarker(p.c, { radius: 7 + Math.sqrt(p.n / mx) * 30, color: "#006A3E", weight: 2, fillColor: "#00864E", fillOpacity: 0.35 }).addTo(mapa);
       m.bindTooltip(`<b>${p.k}</b><br>${p.n} ${rotulo}${p.fat ? " · " + p.fat + " compraram" : ""}`, { permanent: i < 3, direction: "top", className: "an-map-tip" });
     });
     if (pts.length === 1) mapa.setView(pts[0].c, 13); else mapa.fitBounds(L.latLngBounds(pts.map(p => p.c)).pad(0.15));

@@ -484,7 +484,7 @@ function ListaMedidas({ aba }: { aba: string }) {
         {(amb || m.obsVenda) && <span className="md-obs" title={[amb, m.obsVenda].filter(Boolean).join(" — ")}>🧩 {[amb, m.obsVenda].filter(Boolean).join(" — ")}</span>}
         {/* observação para quem vai medir: a liberar (a Supervisão decide) ou liberada e ainda não lida */}
         {(() => { const o = obsMedida(c); return <>
-          {o.pendentes.length > 0 && <span className="md-obs" style={{ color: "#1d6fd1", fontWeight: 800 }} title={o.pendentes.map((x: any) => x.texto).join(" · ")}>📝 {o.pendentes.length} observação(ões) a liberar</span>}
+          {o.pendentes.length > 0 && <span className="md-obs" style={{ color: "#2F86CC", fontWeight: 800 }} title={o.pendentes.map((x: any) => x.texto).join(" · ")}>📝 {o.pendentes.length} observação(ões) a liberar</span>}
           {o.naoLidas.length > 0 && <span className="md-obs" style={{ color: "#b45309", fontWeight: 800 }} title={o.naoLidas.map((x: any) => x.texto).join(" · ")}>⚠️ observação não lida por quem mede</span>}</>; })()}</>; } },
     { k: "venda", t: "Venda", w: "84px", cel: (c: any) => { const out = irmas(c);
       return <>{c.pedido || <span className="md-vazio">—</span>}

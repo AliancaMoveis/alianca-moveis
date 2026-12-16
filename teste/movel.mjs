@@ -4,7 +4,7 @@ const BASE = "http://localhost:5199/mock.html";
 const U = n => `00000000-0000-4000-a000-${String(n).padStart(12, "0")}`;
 const perfis = (process.argv[2] || "7,22,18,6,13,11,15,10,20").split(",").map(Number);
 const out = process.argv[3] || "/tmp/claude-0/mv";
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+const browser = await chromium.launch();
 let falhas = 0;
 for (const n of perfis) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148" });

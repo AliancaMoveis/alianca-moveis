@@ -132,8 +132,8 @@ export function MtFila() {
     {<div className="chips" style={{ marginBottom: 10 }}>
       <span className="hint" style={{ alignSelf: "center" }}>📲 WhatsApp:</span>
       <button className="chip" style={{ color: "#15803d", fontWeight: 800, borderColor: "#86efac", background: "#f0fdf4" }} onClick={() => setRespostas(true)}>✅ Clientes que confirmaram</button>
-      <button className="chip" style={{ color: "#475569", fontWeight: 800, borderColor: "#cbd5e1", background: "#f8fafc" }} onClick={() => setSemMont(true)}>🚫 Não precisam da montagem{nSemMont ? <span className="n">{nSemMont}</span> : null}</button>
-      {([["etapa:aguardando", "📨 Data a confirmar", wres.aguardando, "#2563eb"], ["etapa:manual", "💬 Respondeu — atender", wres.manual, "#dc2626"], ["etapa:outra_data", "🔁 Pediu nova data", wres.outra_data, "#b45309"],
+      <button className="chip" style={{ color: "#486356", fontWeight: 800, borderColor: "#BFE0CE", background: "#F1F8F4" }} onClick={() => setSemMont(true)}>🚫 Não precisam da montagem{nSemMont ? <span className="n">{nSemMont}</span> : null}</button>
+      {([["etapa:aguardando", "📨 Data a confirmar", wres.aguardando, "#2F86CC"], ["etapa:manual", "💬 Respondeu — atender", wres.manual, "#dc2626"], ["etapa:outra_data", "🔁 Pediu nova data", wres.outra_data, "#b45309"],
          ["etapa:sem_resposta", "⏳ Sem resposta", wres.sem_resposta, "#b45309"], ["etapa:ligar", "📞 Ligar para o cliente", wres.ligar, "#dc2626"]] as [string, string, number, string][])
         .filter(x => Number(x[2]) > 0).map(([k, nome, n, c]) =>
         <button key={k} className={"chip" + (tipo === k ? " on" : "")} style={{ color: tipo === k ? undefined : c, fontWeight: 700 }} onClick={() => setTipo(tipo === k ? "" : k)}>{nome} <span className="n">{n}</span></button>)}
@@ -195,8 +195,8 @@ export function MtFila() {
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="nome">{o.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {o.externo || o.id}{o.venda ? " · venda " + o.venda : ""}</small>
-                {o.etapa && o.etapa !== "a_agendar" && <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 800, padding: "2px 8px", borderRadius: 999, background: ["manual", "ligar"].includes(o.etapa) ? "#fee2e2" : o.etapa === "aguardando" ? "#dbeafe" : "#fef3c7",
-                  color: ["manual", "ligar"].includes(o.etapa) ? "#b91c1c" : o.etapa === "aguardando" ? "#1d4ed8" : "#92400e" }}>{ETAPA[o.etapa] || o.etapa}{o.tentativas > 0 ? " · " + o.tentativas + "ª tent." : ""}{o.reservado_com ? " · " + o.reservado_com : ""}</span>}
+                {o.etapa && o.etapa !== "a_agendar" && <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 800, padding: "2px 8px", borderRadius: 999, background: ["manual", "ligar"].includes(o.etapa) ? "#fee2e2" : o.etapa === "aguardando" ? "#E4F1FD" : "#fef3c7",
+                  color: ["manual", "ligar"].includes(o.etapa) ? "#b91c1c" : o.etapa === "aguardando" ? "#155C9C" : "#92400e" }}>{ETAPA[o.etapa] || o.etapa}{o.tentativas > 0 ? " · " + o.tentativas + "ª tent." : ""}{o.reservado_com ? " · " + o.reservado_com : ""}</span>}
                 {o.kommo === "falhou" && o.etapa === "a_agendar" && <span style={{ marginLeft: 6, fontSize: 11.5, fontWeight: 800, color: "#b91c1c" }}>⚠️ WhatsApp não saiu: {o.kommo_erro}</span>}</div>
               {o.resposta && ["manual", "outra_data"].includes(o.etapa) && <div className="meta" style={{ color: "#b91c1c" }}>💬 “{String(o.resposta).slice(0, 140)}”</div>}
               <div className="meta">📍 {o.endereco || "sem endereço de entrega"}{o.conflito ? <b style={{ color: "#b45309" }}> · ⚠️ endereço do título diferente</b> : null}</div>
@@ -223,7 +223,7 @@ export function MtFila() {
 
 /* Clientes que não precisam da montagem: responderam pelo WhatsApp ou a agendadora marcou que o cliente já montou.
    Essas O.S. saem da fila (finalizadas no Exact); aqui é só para ver. */
-const MOT_SEM: Record<string, [string, string]> = { cliente_nao_precisa: ["📲 Respondeu no WhatsApp que não precisa", "#64748b"], cliente_montou: ["🔧 Cliente já montou (marcado pela agendadora)", "#b45309"] };
+const MOT_SEM: Record<string, [string, string]> = { cliente_nao_precisa: ["📲 Respondeu no WhatsApp que não precisa", "#486356"], cliente_montou: ["🔧 Cliente já montou (marcado pela agendadora)", "#b45309"] };
 function SemMontagem({ toast, fechar, abrir }: any) {
   const h = hoje();
   const menos = (n: number) => { const d = new Date(h + "T12:00"); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
@@ -252,7 +252,7 @@ function SemMontagem({ toast, fechar, abrir }: any) {
       </div>
       <div style={{ flex: 1, overflowY: "auto", padding: "8px 16px" }}>
         {l === null ? <div className="hint">Carregando…</div> : !vis.length ? <div className="empty">Nenhum cliente assim no período.</div>
-          : vis.map((x: any) => { const [n, c] = MOT_SEM[x.motivo] || [x.motivo, "#64748b"];
+          : vis.map((x: any) => { const [n, c] = MOT_SEM[x.motivo] || [x.motivo, "#486356"];
             return <div key={x.os} className="cli-row" style={{ borderLeft: "4px solid " + c, display: "block" }} onClick={() => abrir(x.os)}>
               <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
                 <span className="nome" style={{ flex: 1 }}>{x.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {x.externo || x.os}{x.venda ? " · venda " + x.venda : ""}</small></span>
@@ -269,7 +269,7 @@ function SemMontagem({ toast, fechar, abrir }: any) {
 }
 
 /* Acompanhamento: o que os clientes responderam ao WhatsApp de agendamento (só para ver — não muda nada). */
-const RESP: Record<string, [string, string]> = { confirmou: ["✅ Confirmou", "#15803d"], outra_data: ["🔁 Pediu outra data", "#b45309"], nao_precisa: ["🚫 Não precisa de montagem", "#64748b"], outro: ["💬 Escreveu outra coisa", "#dc2626"] };
+const RESP: Record<string, [string, string]> = { confirmou: ["✅ Confirmou", "#15803d"], outra_data: ["🔁 Pediu outra data", "#b45309"], nao_precisa: ["🚫 Não precisa de montagem", "#486356"], outro: ["💬 Escreveu outra coisa", "#dc2626"] };
 function RespostasWhats({ toast, fechar, abrir }: any) {
   const h = hoje();
   const menos = (n: number) => { const d = new Date(h + "T12:00"); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
@@ -299,7 +299,7 @@ function RespostasWhats({ toast, fechar, abrir }: any) {
       </div>
       <div style={{ flex: 1, overflowY: "auto", padding: "8px 16px" }}>
         {l === null ? <div className="hint">Carregando…</div> : !vis.length ? <div className="empty">Nenhuma resposta assim no período.</div>
-          : vis.map((x: any, i: number) => { const [n, c] = RESP[x.tipo] || [x.tipo, "#64748b"];
+          : vis.map((x: any, i: number) => { const [n, c] = RESP[x.tipo] || [x.tipo, "#486356"];
             const marcado = x.etapa === "agendado";
             return <div key={i} className="cli-row" style={{ borderLeft: "4px solid " + c, display: "block" }} onClick={() => abrir(x.os)}>
               <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
@@ -420,8 +420,8 @@ export function textoAgenda(g: any) {
 export function CaixaAgenda({ g }: { g: any }) {
   if (!g || !g.de) return null;
   const aguard = g.etapa === "aguardando";
-  return <div style={{ border: "2px solid " + (aguard ? "#2563eb" : "#15803d"), background: aguard ? "#eff6ff" : "#f0fdf4", borderRadius: 12, padding: "10px 14px", marginBottom: 12 }}>
-    <div style={{ fontSize: 12, fontWeight: 800, color: aguard ? "#1d4ed8" : "#15803d", textTransform: "uppercase", letterSpacing: .3 }}>
+  return <div style={{ border: "2px solid " + (aguard ? "#2F86CC" : "#15803d"), background: aguard ? "#E4F1FD" : "#f0fdf4", borderRadius: 12, padding: "10px 14px", marginBottom: 12 }}>
+    <div style={{ fontSize: 12, fontWeight: 800, color: aguard ? "#155C9C" : "#15803d", textTransform: "uppercase", letterSpacing: .3 }}>
       {aguard ? "⏳ Data oferecida — aguardando o cliente confirmar" : "📅 Montagem agendada"}{g.origem === "exact" ? " · direto no Exact" : ""}</div>
     <div style={{ fontSize: 19, fontWeight: 900, marginTop: 2 }}>🧰 {g.montador || "—"}</div>
     <div style={{ fontSize: 16, fontWeight: 800 }}>{textoAgenda(g)}</div>
@@ -782,7 +782,7 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
           {" "}No Exact cada O.S. vira um horário, uma depois da outra com 1 h entre elas (regra do Exact): {lst.map((x, i) => <b key={x.id}>{i ? " → " : ""}{hs[i]} O.S. {x.externo || x.id}</b>)}. O que não couber no dia vai para o dia seguinte escolhido.</div>;
       })()}
     </div>}
-    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10, padding: "8px 10px", borderRadius: 10, background: "#f8fafc", border: "1px solid var(--line)" }}>
+    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10, padding: "8px 10px", borderRadius: 10, background: "#F1F8F4", border: "1px solid var(--line)" }}>
       <b>⏱ Tempo desta montagem</b>
       <input type="number" min={0.5} step={0.5} value={hEdit} onChange={e => setHEdit(e.target.value)} style={{ maxWidth: 90 }} /> <span>h</span>
       <button className="btn sm primary" disabled={Number(hEdit) === Number(os.horas)} onClick={() => ajustarHoras(false)}>Ajustar</button>
@@ -855,7 +855,7 @@ function Disponiveis({ os, toast, mont, escolha, onPick }: any) {
     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
       <b>📅 Dias disponíveis</b>
       <span className="hint">{os.horas} h de montagem{Number(os.horas) > 10 ? " — vários dias seguidos com o mesmo montador" : ""} · só quem monta {CLASSE[os.classe] || "esta classe"}{os.nivel ? " e é " + NIVEL[Number(os.nivel)] + (Number(os.nivel) < 3 ? " ou acima" : "") : ""}</span>
-      {d && <span style={{ fontSize: 12, fontWeight: 800, color: (d.zonasCliente || []).length ? "#1d4ed8" : "#b45309" }}>
+      {d && <span style={{ fontSize: 12, fontWeight: 800, color: (d.zonasCliente || []).length ? "#155C9C" : "#b45309" }}>
         📍 {(d.zonasCliente || []).length ? "Região do cliente: " + d.zonasCliente.join(", ") + " — quem atende vem primeiro" : "Bairro/cidade do cliente fora das regiões do Exact"}</span>}
       <input type="date" value={de} onChange={e => setDe(e.target.value)} min={hoje()} title="a partir de" style={{ maxWidth: 150, marginLeft: "auto" }} />
       <input placeholder="filtrar montador ou região" value={q} onChange={e => setQ(e.target.value)} style={{ maxWidth: 200 }} />
@@ -875,7 +875,7 @@ function Disponiveis({ os, toast, mont, escolha, onPick }: any) {
                 const on = mont === m.id && escolha?.inicio === x.dia;
                 const reg = m.naRegiao == null ? null : Number(m.naRegiao);
                 return <button key={m.id} type="button" className={"chip" + (on ? " on" : "")} onClick={() => onPick(m)}
-                  style={!on && reg != null ? (reg > 0 ? { borderColor: "#2563eb", boxShadow: "inset 0 0 0 1px #2563eb" } : { opacity: .6, borderStyle: "dashed" }) : undefined}
+                  style={!on && reg != null ? (reg > 0 ? { borderColor: "#2F86CC", boxShadow: "inset 0 0 0 1px #2F86CC" } : { opacity: .6, borderStyle: "dashed" }) : undefined}
                   title={m.nome + " · " + (reg == null ? "sem região no Exact" : reg > 0 ? "atende a região do cliente" : "fora da região dele") + " · " + m.livre + " h livres neste dia" + (m.dias.length > 1 ? "\n" + faixa(m.dias) : "")}>
                   {reg != null && reg > 0 ? "📍 " : ""}{pn(m.nome)}<span style={{ display: "block", fontSize: 11, opacity: .8, fontWeight: 400 }}>{m.livre} h livres{m.dias.length > 1 ? " · " + m.dias.length + " dias" : ""}{reg === 0 ? " · fora" : ""}</span>
                 </button>;
@@ -1058,7 +1058,7 @@ export function MtMontadores() {
           <div style={{ flex: 1, minWidth: 220 }}>
             <div className="nome" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{m.nome} <Nivel n={m.senioridade} />{!m.senioridade && <span className="hint" style={{ fontSize: 11 }}>sem senioridade no Exact</span>}{m.telefone ? <small style={{ color: "var(--ink-faint)" }}> · {fmtTel(m.telefone)}</small> : null}</div>
             <div className="meta">⏱ {m.horasDia} h/dia · {(m.dias || []).map((d: number) => DIAS_SEM[d]).join(", ")}{!m.temCap ? " (padrão)" : ""} · {m.agendadas} marcada(s) no 360</div>
-            <div className="meta" style={{ marginTop: 4, color: (m.zonas || []).length ? "#1d4ed8" : "#b45309" }} title={(m.zonas || []).join("\n")}>
+            <div className="meta" style={{ marginTop: 4, color: (m.zonas || []).length ? "#155C9C" : "#b45309" }} title={(m.zonas || []).join("\n")}>
               📍 {(m.zonas || []).length ? zonasTxt(m) : "sem região no Exact — entra em qualquer região"}</div>
             {(m.bloqueios || []).length > 0 && <div className="meta">{m.bloqueios.map((b: any) => <span key={b.id} className="pill" style={{ marginRight: 6 }}>
               🚫 {fmtDate(b.de)}–{fmtDate(b.ate)} {b.motivo}
@@ -1101,7 +1101,7 @@ const hhmm = (iso: string) => iso ? new Date(iso).toLocaleTimeString("pt-BR", { 
 function corEv(e: EvCal) {
   if (e.semOS) return { bg: "#e5e7eb", fg: "#374151", borda: "#9ca3af" };
   if (e.tipo === "assistencia" || e.tipo === "avulsa" || e.manutencao) return { bg: AMARELO, fg: "#3b2f00", borda: "#a67c00" };
-  const c = COR[e.classe || ""] || "#64748b";
+  const c = COR[e.classe || ""] || "#486356";
   return { bg: c, fg: "#fff", borda: c };
 }
 
@@ -1231,7 +1231,7 @@ export function MtCalendario() {
     onDragLeave: () => setAlvo(a => a === dia + "|" + (montNome || "") ? "" : a),
     onDrop: (ev: React.DragEvent) => { ev.preventDefault(); const e = arrastando; setAlvo(""); setArrastando(null); if (e) remarcar(e, dia, montNome && montNome !== e.montador ? montNome : undefined); },
   });
-  const realce = (dia: string, montNome?: string) => alvo === dia + "|" + (montNome || "") ? { outline: "3px dashed #2563eb", outlineOffset: -3, background: "#eff6ff" } : {};
+  const realce = (dia: string, montNome?: string) => alvo === dia + "|" + (montNome || "") ? { outline: "3px dashed #2F86CC", outlineOffset: -3, background: "#E4F1FD" } : {};
   const bq = busca.trim().toLowerCase();
   const vis = evs.filter(e => (!mont || e.montador === mont) && (!bq || (e.cliente + " " + e.titulo + " " + (e.os || "") + " " + e.montador).toLowerCase().includes(bq))
     && (!cat || (cat === "assistencia" ? (e.tipo === "assistencia" || e.tipo === "avulsa" || e.manutencao) && !e.semOS
@@ -1323,10 +1323,10 @@ export function MtCalendario() {
         return <div style={{ marginBottom: 12 }}>
           <div className="hint" style={{ marginBottom: 6 }}>{dP === hojeIso ? "Hoje" : NOME_DIA[dataDe(dP).getDay()]} · {fmtDate(dP)}{mont ? " · " + mont : ""} — conta cada O.S. uma vez; atualiza sozinho a cada minuto</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {caixa(l.length - and - fin, "a realizar", "#64748b")}
+            {caixa(l.length - and - fin, "a realizar", "#486356")}
             {caixa(and, "🔧 em andamento", "#d97706")}
             {caixa(fin, "✅ finalizadas pelo montador", "#16a34a")}
-            {caixa(l.length, "no total do dia", "#2b5aa8")}
+            {caixa(l.length, "no total do dia", "#006A3E")}
           </div>
         </div>;
       })()}
@@ -1459,7 +1459,7 @@ export function MtBuscar() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="nome">{x.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {x.numero}{x.numero !== x.os ? " (" + x.os + ")" : ""}{x.venda ? " · venda " + x.venda : ""}</small></div>
             <div className="meta">
-              {x.agenda?.de ? <span style={{ color: x.agenda.etapa === "aguardando" ? "#1d4ed8" : "#15803d" }}>{x.agenda.etapa === "aguardando" ? "⏳ oferecido " : "📅 "}<b>{textoAgenda(x.agenda)}</b> · 🧰 <b>{x.agenda.montador || "—"}</b>{x.agenda.origem === "exact" ? " · (agendado no Exact)" : x.agendadoPor ? " · agendou " + x.agendadoPor : ""}</span>
+              {x.agenda?.de ? <span style={{ color: x.agenda.etapa === "aguardando" ? "#155C9C" : "#15803d" }}>{x.agenda.etapa === "aguardando" ? "⏳ oferecido " : "📅 "}<b>{textoAgenda(x.agenda)}</b> · 🧰 <b>{x.agenda.montador || "—"}</b>{x.agenda.origem === "exact" ? " · (agendado no Exact)" : x.agendadoPor ? " · agendou " + x.agendadoPor : ""}</span>
                 : x.dias?.length ? <>📅 <b>{faixa(x.dias)}</b>{x.hora ? " às " + String(x.hora).slice(11, 16) : ""} · 🧰 {x.montador || "—"}{x.agendadoPor ? " · agendou " + x.agendadoPor : ""}</> : "sem agendamento"}
               {x.iniciado && !x.concluido ? " · 🔧 iniciada " + fmtDateTime(x.iniciado) : ""}{x.concluido ? " · ✅ montador finalizou " + fmtDateTime(x.concluido) : ""}
             </div>
@@ -1921,7 +1921,7 @@ function WhatsPainel({ os, toast, mudou }: { os: number; toast: (m: string) => v
   const quando = (x: string) => x ? new Date(x).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
   const ok = (v: any, t: string) => <span style={{ display: "inline-flex", gap: 4, alignItems: "center", padding: "3px 10px", borderRadius: 999, fontWeight: 800, fontSize: 13,
     background: v ? "#dcfce7" : "#f3f4f6", color: v ? "#166534" : "#6b7280" }}>{v ? "✔" : "○"} {t}{v ? " · " + quando(v) : ""}</span>;
-  const cor = w.etapa === "agendado" ? "#16a34a" : w.etapa === "aguardando" ? "#2563eb" : ["manual", "ligar"].includes(w.etapa) ? "#dc2626" : "#b45309";
+  const cor = w.etapa === "agendado" ? "#16a34a" : w.etapa === "aguardando" ? "#2F86CC" : ["manual", "ligar"].includes(w.etapa) ? "#dc2626" : "#b45309";
   const atender = async (a: "confirmar" | "fila") => { try { await A.mtWhatsAtendido(os, a); toast(a === "confirmar" ? "Confirmado com o cliente ✓" : "Voltou para a fila"); carregar(); mudou(); } catch (e: any) { toast(e.message); } };
   return <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: "5px solid " + cor }}>
     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -1938,7 +1938,7 @@ function WhatsPainel({ os, toast, mudou }: { os: number; toast: (m: string) => v
     </div>
     <OfertasFeitas os={os} />
     {w.etapa === "aguardando" && w.prazo && <div className="hint" style={{ marginTop: 6 }}>Mensagem enviada {quando(w.enviado_em)} · se não responder até {quando(w.prazo)}, a data é liberada e o cliente é avisado.</div>}
-    {w.resposta && <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: "#f8fafc", border: "1px solid var(--line)" }}>💬 <b>Cliente:</b> “{w.resposta}” <span className="hint">{quando(w.resposta_em)}</span></div>}
+    {w.resposta && <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: "#F1F8F4", border: "1px solid var(--line)" }}>💬 <b>Cliente:</b> “{w.resposta}” <span className="hint">{quando(w.resposta_em)}</span></div>}
     {["manual", "ligar", "sem_resposta", "outra_data"].includes(w.etapa) && <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
       {w.etapa === "manual" && w.proposta && <button className="btn sm primary" onClick={() => atender("confirmar")}>✅ Combinei com o cliente — confirmar a data reservada</button>}
       <button className="btn sm" onClick={() => atender("fila")}>↩ Resolvido — voltar para a fila e agendar de novo</button>

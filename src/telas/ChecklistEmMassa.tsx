@@ -446,7 +446,7 @@ export default function ChecklistEmMassa() {
               const tv = tipoVenda(v.situacao);
               const ambs = ambientesCk(c);
               return <Fragment key={c.id}>
-                <tr style={marcado ? { background: "var(--pj-bg, #f6f8fc)" } : undefined}>
+                <tr style={marcado ? { background: "var(--pj-bg, #F1F8F4)" } : undefined}>
                 <td><input type="checkbox" checked={marcado} disabled={indo} onChange={() => marcar(c.id)} /></td>
                 <td><button type="button" onClick={() => abrirDetalhe(c.id)} title="Abrir a ficha do cliente"
                   style={{ background: "none", border: 0, padding: 0, font: "inherit", fontWeight: 700, color: "var(--primary)", cursor: "pointer", textAlign: "left" }}>{c.cliente}</button>
@@ -510,7 +510,7 @@ export default function ChecklistEmMassa() {
               </tr>
               {/* o painel de disponíveis abre LOGO ABAIXO da linha clicada */}
               {l && verLivres === c.id && <tr>
-                <td colSpan={8} style={{ background: "var(--pj-bg, #f6f8fc)", padding: "10px 14px" }}>
+                <td colSpan={8} style={{ background: "var(--pj-bg, #F1F8F4)", padding: "10px 14px" }}>
                   <EscolherHorario l={l} outras={linhas} onFechar={() => setVerLivres("")}
                     onEditar={(slot: string, pj: string) => setLinhas(ls => ls.map(x => x.c.id === c.id ? { ...x, slot, proj: pj, manual: true, encaixe: false, msg: "" } : x))}
                     onPick={(slot: string, pj: string) => {

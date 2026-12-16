@@ -192,7 +192,7 @@ export default function ChecklistCupons() {
                           ? <span className="badge" style={{ background: "#e3f5e9", color: "#14632f" }}>subiu · {l.onde} {l.como}</span>
                           : <>
                               <span className="badge" style={{ background: l.tem_anexo === false ? "#fde8e8" : "#fff3dc", color: l.tem_anexo === false ? "#9b1c1c" : "#8a5200" }}>{l.motivo}</span>
-                              {l.tem_medicao === false && <span className="badge" style={{ background: "#eef1f6", color: "#3b4a63", marginLeft: 4 }}>sem medição</span>}
+                              {l.tem_medicao === false && <span className="badge" style={{ background: "#F1F8F4", color: "#486356", marginLeft: 4 }}>sem medição</span>}
                             </>}
                         {l.dispensado && <div style={{ fontSize: 12, color: "var(--txt2)", marginTop: 3 }}>tirado da lista{l.dispensa_motivo ? ` — ${l.dispensa_motivo}` : ""}</div>}
                       </td>

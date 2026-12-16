@@ -31,12 +31,12 @@ function VerDocumento({ html, onFechar, autoPdf }: { html: string; onFechar: () 
     return () => { clearTimeout(t); URL.revokeObjectURL(u); };
   }, [html]);
   return <div style={{ position: "fixed", inset: 0, background: "rgba(16,20,26,.75)", zIndex: 9999, display: "flex", flexDirection: "column" }}>
-    <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "10px 12px", background: "#fff", borderBottom: "1px solid #e0e3e8" }}>
+    <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "10px 12px", background: "#fff", borderBottom: "1px solid #D5EADD" }}>
       <b style={{ fontSize: 15, marginRight: "auto" }}>Documento completo</b>
-      <button type="button" onClick={imprimir} style={{ padding: "9px 14px", fontWeight: 800, fontSize: 14, color: "#fff", background: "#284b8f", border: 0, borderRadius: 10 }}>🖨 Imprimir / salvar PDF</button>
-      <button type="button" onClick={onFechar} style={{ padding: "9px 14px", fontWeight: 800, fontSize: 14, color: "#284b8f", background: "#fff", border: "2px solid #284b8f", borderRadius: 10 }}>Fechar</button>
+      <button type="button" onClick={imprimir} style={{ padding: "9px 14px", fontWeight: 800, fontSize: 14, color: "#fff", background: "#006A3E", border: 0, borderRadius: 10 }}>🖨 Imprimir / salvar PDF</button>
+      <button type="button" onClick={onFechar} style={{ padding: "9px 14px", fontWeight: 800, fontSize: 14, color: "#006A3E", background: "#fff", border: "2px solid #006A3E", borderRadius: 10 }}>Fechar</button>
     </div>
-    {autoPdf && <div style={{ padding: "8px 12px", background: "#e9eff9", color: "#284b8f", fontSize: 13, fontWeight: 600 }}>Na janela que abrir, escolha <b>Salvar como PDF</b> (no iPhone, toque em Compartilhar › Salvar em Arquivos).</div>}
+    {autoPdf && <div style={{ padding: "8px 12px", background: "#E0F5E9", color: "#006A3E", fontSize: 13, fontWeight: 600 }}>Na janela que abrir, escolha <b>Salvar como PDF</b> (no iPhone, toque em Compartilhar › Salvar em Arquivos).</div>}
     {caiu
       ? <iframe ref={ref} srcDoc={html} title="Documento" onLoad={pronto} style={{ flex: 1, width: "100%", border: 0, background: "#fff" }} />
       : <iframe ref={ref} src={src} title="Documento" onLoad={pronto} style={{ flex: 1, width: "100%", border: 0, background: "#fff" }} />}
@@ -82,7 +82,7 @@ function BaixarContrato({ token }: { token: string }) {
     </div>
     {doc && <VerDocumento html={doc} autoPdf={pdf} onFechar={() => setDoc("")} />}
     {erro && <div style={{ color: "#9b1c1c", fontSize: 13, marginTop: 8 }}>{erro}</div>}
-    <div style={{ fontSize: 12.5, color: "#5a6270", marginTop: 8 }}>
+    <div style={{ fontSize: 12.5, color: "#486356", marginTop: 8 }}>
       <b>Baixar em PDF</b> abre a sua via e a caixa de salvar — escolha <b>Salvar como PDF</b> e o arquivo fica no celular, pronto para enviar por WhatsApp.
       <b> Ver na tela</b> abre o contrato completo com a sua assinatura.
       <div style={{ marginTop: 6 }}><a href="#" onClick={e => { e.preventDefault(); baixar(); }} style={{ color: COR.s }}>{indo === "b" ? "baixando…" : "ou baixar o arquivo original (.html)"}</a></div>
@@ -90,7 +90,7 @@ function BaixarContrato({ token }: { token: string }) {
   </div>;
 }
 
-const COR = { pri: "#284b8f", ok: "#2f7a3f", okbg: "#e6f4e9", s: "#5a6270", l: "#e0e3e8", r: "#9b1c1c", verde: "#0f5e3a" };
+const COR = { pri: "#006A3E", ok: "#2f7a3f", okbg: "#e6f4e9", s: "#486356", l: "#D5EADD", r: "#9b1c1c", verde: "#0f5e3a" };
 const PASSOS = ["Materiais", "Termo geral", "Imagens", "Assinatura"];
 const copia = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 
@@ -203,7 +203,7 @@ export default function Contrato() {
     } catch (e: any) { setMsg(e.message); } finally { setEnviando(false); }
   }
 
-  const casca = (filhos: any) => <div style={{ minHeight: "100vh", background: "#eef0f2", font: "15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif", color: "#1a1d21" }}>
+  const casca = (filhos: any) => <div style={{ minHeight: "100vh", background: "#F1F8F4", font: "15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif", color: "#0D2A1D" }}>
     <div style={{ background: COR.verde, color: "#fff", padding: "10px 16px", display: "flex", alignItems: "center", gap: 12, justifyContent: "center" }}>
       <img src={LOGO_URL.replace(/^https:\/\/[^/]+/, "")} alt="Aliança" style={{ height: 42 }} />
       <div><b style={{ letterSpacing: .5 }}>ALIANÇA MÓVEIS</b><div style={{ fontSize: 12.5, opacity: .85 }}>Checklist do projeto final · assinatura do cliente</div></div></div>
@@ -273,18 +273,18 @@ export default function Contrato() {
 
   const alteracoes = d.ambientes.flatMap((a, i) => termos[i] ? diferencasTermo(a.termo, termos[i]).map(x => a.nome + " — " + x) : []);
   return casca(<>
-    {tit && <div style={{ ...card, background: "#eef3ff", borderColor: "#c9d8f5" }}>
+    {tit && <div style={{ ...card, background: "#E0F5E9", borderColor: "#BFE0CE" }}>
       <b style={{ fontSize: 16, color: COR.pri }}>Você é o titular da compra</b>
       <div style={{ fontSize: 14, marginTop: 4 }}><b>{tit.representante}</b> fez o checklist com o projetista e conferiu os materiais, o termo geral e as imagens do projeto, representando você.</div>
       <div style={{ fontSize: 14, marginTop: 6 }}>Leia o que foi conferido, <b>autorize a representação</b> e assine. O contrato só vale com as duas assinaturas.</div></div>}
     <div style={card}>
       <b style={{ fontSize: 17 }}>{d.cliente}</b><div style={{ color: COR.s, fontSize: 13.5 }}>Venda {d.venda} · {d.ambientes.length} ambiente{d.ambientes.length === 1 ? "" : "s"} · projetista {d.projetista}</div>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>{d.ambientes.map((a, i) => <span key={i} style={{ background: "#e8ecf3", color: COR.pri, borderRadius: 999, padding: "3px 10px", fontSize: 13, fontWeight: 700 }}>{i + 1} · {a.nome}</span>)}</div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>{d.ambientes.map((a, i) => <span key={i} style={{ background: "#D5EADD", color: COR.pri, borderRadius: 999, padding: "3px 10px", fontSize: 13, fontWeight: 700 }}>{i + 1} · {a.nome}</span>)}</div>
       {(d.obs || d.naoInclusos.length > 0) && <div style={{ fontSize: 13, color: COR.s, marginTop: 8 }}>{d.naoInclusos.length > 0 && <div><b>Não inclusos:</b> {d.naoInclusos.join(", ")}</div>}{d.obs && <div><b>Observações:</b> {d.obs}</div>}</div>}
       <div style={{ display: "flex", gap: 4, marginTop: 12 }}>{PASSOS.map((p, i) => {
         const feitoP = [ok1, ok2, ok3, false][i];
         return <button key={p} type="button" disabled={!libera[i]} onClick={() => setPasso(i)} style={{ flex: 1, padding: "7px 2px", borderRadius: 9, border: "1.5px solid " + (passo === i ? COR.pri : feitoP ? "#9fc5a8" : COR.l),
-          background: passo === i ? COR.pri : feitoP ? COR.okbg : "#fff", color: passo === i ? "#fff" : libera[i] ? "#1a1d21" : "#9aa3b0", fontSize: 12, fontWeight: 700, cursor: libera[i] ? "pointer" : "default" }}>
+          background: passo === i ? COR.pri : feitoP ? COR.okbg : "#fff", color: passo === i ? "#fff" : libera[i] ? "#0D2A1D" : "#9aa3b0", fontSize: 12, fontWeight: 700, cursor: libera[i] ? "pointer" : "default" }}>
           {feitoP && passo !== i ? "✓ " : i + 1 + " · "}{p}</button>;
       })}</div>
       <button type="button" onClick={imprimir} style={{ marginTop: 10, background: "none", border: 0, color: COR.pri, fontWeight: 700, fontSize: 14, padding: 2, cursor: "pointer" }}>🖨 Ver o documento completo / imprimir</button>
@@ -314,8 +314,8 @@ export default function Contrato() {
         <h3 style={{ margin: "0 0 6px" }}>2 · Geral</h3>
         <p style={{ margin: 0, color: COR.s, fontSize: 14 }}>Leia cada item e marque <b>Sim</b>. ({geral.filter(Boolean).length} de {CONDICOES_CONTRATO.length})</p>
       </div>
-      <div style={card}>{CONDICOES_CONTRATO.map((t, i) => <div key={i} style={{ padding: "10px 0", borderBottom: i < CONDICOES_CONTRATO.length - 1 ? "1px solid #eef0f2" : 0 }}>
-        {i === INICIO_MONTAGEM && <div style={{ margin: "6px 0 12px", padding: "8px 12px", borderRadius: 10, background: "#eef3ff", border: "1.5px solid #c9d8f5" }}>
+      <div style={card}>{CONDICOES_CONTRATO.map((t, i) => <div key={i} style={{ padding: "10px 0", borderBottom: i < CONDICOES_CONTRATO.length - 1 ? "1px solid #F1F8F4" : 0 }}>
+        {i === INICIO_MONTAGEM && <div style={{ margin: "6px 0 12px", padding: "8px 12px", borderRadius: 10, background: "#E0F5E9", border: "1.5px solid #BFE0CE" }}>
           <b style={{ fontSize: 15.5, color: COR.pri }}>🔧 Montagem</b>
           <div style={{ fontSize: 13, color: COR.s }}>Como funciona a montagem do seu móvel.</div></div>}
         <div style={{ fontSize: 14.5 }}><b>{i + 1} - </b>{t}</div>
@@ -338,7 +338,7 @@ export default function Contrato() {
           <figcaption style={{ fontSize: 12, color: COR.s }}>{m.nome}</figcaption></figure>)}</div>
           : <div style={{ color: COR.s }}>Sem imagens anexadas para este ambiente.</div>}
         {(a.itens || []).length > 0 && <details style={{ marginTop: 10 }}><summary style={{ cursor: "pointer", fontWeight: 700, color: COR.pri }}>O que foi comprado ({a.itens!.length} itens)</summary>
-          <div style={{ fontSize: 13.5, marginTop: 6 }}>{a.itens!.map((x, j) => <div key={j} style={{ padding: "4px 0", borderBottom: "1px solid #eef0f2" }}>{x.qtd} · {x.descricao} <span style={{ color: COR.s }}>({x.medidas})</span></div>)}</div></details>}
+          <div style={{ fontSize: 13.5, marginTop: 6 }}>{a.itens!.map((x, j) => <div key={j} style={{ padding: "4px 0", borderBottom: "1px solid #F1F8F4" }}>{x.qtd} · {x.descricao} <span style={{ color: COR.s }}>({x.medidas})</span></div>)}</div></details>}
         {ciente(!!imgOk[i], v => setImgOk(m => m.map((x, j) => j === i ? v : x)), soLeitura ? `Imagens do ambiente ${a.nome} conferidas por ${tit!.representante}` : a.imagens.length ? `Vi todas as imagens acima e declaro que elas representam o projeto do ambiente ${a.nome} conforme eu solicitei` : `Estou ciente do projeto do ambiente ${a.nome}`, soLeitura)}
       </div>)}
       {botao(ok3 ? "Continuar → Assinatura" : "Confirme as imagens de cada ambiente", ok3, () => setPasso(3))}
@@ -387,7 +387,7 @@ export function Quadro({ onMudar }: { onMudar: (png: string) => void }) {
   useEffect(() => {
     const c = cv.current!; const r = c.getBoundingClientRect(); const k = window.devicePixelRatio || 1;
     c.width = Math.round(r.width * k); c.height = Math.round(r.height * k);
-    const g = c.getContext("2d")!; g.scale(k, k); g.lineWidth = 2.6; g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = "#0d1b3e";
+    const g = c.getContext("2d")!; g.scale(k, k); g.lineWidth = 2.6; g.lineCap = "round"; g.lineJoin = "round"; g.strokeStyle = "#06402A";
   }, []);
   const pos = (e: React.PointerEvent) => { const r = cv.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const ini = (e: React.PointerEvent) => { e.preventDefault(); cv.current!.setPointerCapture(e.pointerId); des.current = true; const [x, y] = pos(e); const g = cv.current!.getContext("2d")!; g.beginPath(); g.moveTo(x, y); };
@@ -397,7 +397,7 @@ export function Quadro({ onMudar }: { onMudar: (png: string) => void }) {
   return <div>
     <div style={{ position: "relative" }}>
       <canvas ref={cv} onPointerDown={ini} onPointerMove={mov} onPointerUp={fim} onPointerCancel={fim}
-        style={{ width: "100%", height: 190, border: "2px dashed #b9c2d0", borderRadius: 12, background: "#fbfcfe", touchAction: "none", display: "block" }} />
+        style={{ width: "100%", height: 190, border: "2px dashed #b9c2d0", borderRadius: 12, background: "#F1F8F4", touchAction: "none", display: "block" }} />
       {vazio && <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#9aa3b0", pointerEvents: "none" }}>Assine aqui com o dedo</div>}
       <div style={{ position: "absolute", left: 18, right: 18, bottom: 38, borderBottom: "1px solid #c8cfda", pointerEvents: "none" }} />
     </div>
@@ -448,7 +448,7 @@ export function Selfie({ valor, onMudar }: { valor: string; onMudar: (s: string)
       <img src={valor} alt="" style={{ width: 120, height: 150, objectFit: "cover", borderRadius: 10, border: "1px solid " + COR.l }} />
       <button type="button" onClick={abrirCamera} style={{ background: "none", border: "1px solid " + COR.l, borderRadius: 8, padding: "8px 12px", fontSize: 14 }}>📷 Tirar outra</button></div>
       : <button type="button" onClick={abrirCamera} disabled={proc}
-        style={{ width: "100%", padding: "14px", fontSize: 16, fontWeight: 700, color: COR.pri, background: "#e8f1ff", border: "1.5px solid #b8cdf0", borderRadius: 12 }}>{proc ? "Preparando a foto…" : "📷 Tirar selfie"}</button>}
+        style={{ width: "100%", padding: "14px", fontSize: 16, fontWeight: 700, color: COR.pri, background: "#E0F5E9", border: "1.5px solid #BFE0CE", borderRadius: 12 }}>{proc ? "Preparando a foto…" : "📷 Tirar selfie"}</button>}
     {!valor && mostrarGaleria && <button type="button" onClick={() => refGaleria.current?.click()} disabled={proc}
       style={{ width: "100%", marginTop: 8, padding: "12px", fontSize: 15, fontWeight: 600, color: COR.pri, background: "none", border: "1px solid " + COR.l, borderRadius: 12 }}>
       A câmera não abriu? Escolher uma foto do aparelho</button>}

@@ -12,7 +12,7 @@ import Nova from "../telas/Nova";
 const hhmm = (iso: string) => { const d = new Date(iso); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
 const quando = (iso: string) => { if (!iso) return ""; const d = new Date(iso), h = new Date(); if (d.toDateString() === h.toDateString()) return hhmm(iso); const o = new Date(); o.setDate(o.getDate() - 1); if (d.toDateString() === o.toDateString()) return "ontem"; return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }); };
 const diaRot = (iso: string) => { const d = new Date(iso), h = new Date(); if (d.toDateString() === h.toDateString()) return "Hoje"; const o = new Date(); o.setDate(o.getDate() - 1); if (d.toDateString() === o.toDateString()) return "Ontem"; return d.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" }); };
-const CORES = ["#2f6fd6", "#8e44ad", "#0f8a8a", "#c2410c", "#1f9c7a", "#b8802a", "#d1478f", "#4b6bd6", "#7a5bb5", "#0e7490"];
+const CORES = ["#00864E", "#8e44ad", "#0f8a8a", "#c2410c", "#1f9c7a", "#b8802a", "#d1478f", "#4b6bd6", "#7a5bb5", "#0e7490"];
 const cor = (s: string) => { let h = 0; for (const ch of s || "") h = (h * 31 + ch.charCodeAt(0)) >>> 0; return CORES[h % CORES.length]; };
 const ini = (n: string) => (n || "?").replace(/^(Consultora?|Vendedora?)\s+—\s+/, "").trim().charAt(0).toUpperCase();
 const ICO_SETOR: Record<string, string> = { checklist: "✓", callcenter: "☎", medidas: "📐", medidas_supervisao: "📐", marketing_operadora: "◎", marketing_supervisao: "◎", gestao: "▣", atendente_cliente: "🛒", consultor_externo: "🧭", suporte_consultores: "🧭", posvenda: "✚", montagem: "🔧", assistencia: "🛠", juridico: "⚖", gerente_loja: "🏬", prazo_fabrica: "🏭", supervisao: "☎", proprietario: "★" };
@@ -122,7 +122,7 @@ function ChatApp({ C, conv, setConv, cab }: any) {
     <div className="chat-lista">
       {lista.map((x: Conversa) => { const nm = x.nome || (x.outro_id ? R.nomeUser(x.outro_id) : "Conversa"); const set = x.tipo === "setor" || x.tipo === "contato_setor"; return (
         <button key={x.id} className={"chat-item" + (x.nao_lidas ? " nl" : "")} onClick={() => setConv(x.id)}>
-          <span className={"chat-av" + (x.outro_id && C.on.has(x.outro_id) ? " on" : "")} style={{ background: set ? "#5b6b8c" : cor(nm) }}>{set ? (ICO_SETOR[x.setor_id || ""] || "#") : ini(nm)}</span>
+          <span className={"chat-av" + (x.outro_id && C.on.has(x.outro_id) ? " on" : "")} style={{ background: set ? "#486356" : cor(nm) }}>{set ? (ICO_SETOR[x.setor_id || ""] || "#") : ini(nm)}</span>
           <span className="chat-it"><b>{set && x.tipo === "setor" ? "# " : ""}{nm}</b><small>{x.ultima_autor && x.ultima_autor === C.eu ? "Você: " : x.ultima_autor && x.tipo !== "privada" && R.getUser(x.ultima_autor) ? R.nomeUser(x.ultima_autor).split(" ")[0] + ": " : ""}{x.ultima_txt || (x.tipo === "setor" ? "Canal do setor — todos do setor participam" : "Sem mensagens")}</small></span>
           <span className="chat-q">{x.ultima_txt ? quando(x.ultima_em) : ""}{x.nao_lidas > 0 && <i>{x.nao_lidas}</i>}</span>
         </button>); })}
@@ -148,7 +148,7 @@ function NovaConversa({ voltar, abrir, cab }: any) {
         <span className="chat-av" style={{ background: cor(u.nome) }}>{ini(u.nome)}</span>
         <span className="chat-it"><b>{u.nome}</b><small>{(u.setores || []).map((s: string) => R.setorNome(s)).join(", ")}</small></span></button>)
         : setores.map((s: any) => { const meu = R.mySetores().includes(s.id); return <button key={s.id} className="chat-item" onClick={() => ir(chat.abrirSetor(s.id))}>
-          <span className="chat-av" style={{ background: "#5b6b8c" }}>{ICO_SETOR[s.id] || "#"}</span>
+          <span className="chat-av" style={{ background: "#486356" }}>{ICO_SETOR[s.id] || "#"}</span>
           <span className="chat-it"><b>{meu ? "# " : ""}{s.nome}</b><small>{meu ? "Canal do seu setor — todos do setor participam" : "Falar com o setor — quem estiver livre responde"}</small></span></button>; })}
     </div>
   </>;
@@ -240,7 +240,7 @@ function Conversa_({ c, id, voltar, cab, C }: { c?: Conversa; id: string; voltar
   let ultDia = "";
   return <>
     <div className="chat-cab"><button onClick={voltar} title="Voltar">‹</button>
-      <span className="chat-av pq" style={{ background: ehSetor ? "#5b6b8c" : cor(nome) }}>{ehSetor ? (ICO_SETOR[c?.setor_id || ""] || "#") : ini(nome)}</span>
+      <span className="chat-av pq" style={{ background: ehSetor ? "#486356" : cor(nome) }}>{ehSetor ? (ICO_SETOR[c?.setor_id || ""] || "#") : ini(nome)}</span>
       <span className="chat-tt"><b>{c?.tipo === "setor" ? "# " : ""}{nome}</b><small>{sub}</small></span>
       <button title="Abrir chamado a partir desta conversa" className="chat-ch" onClick={() => abrirChamado(msgs.filter(m => !m.apagado && m.texto).slice(-6).map(m => m.texto).join("\n"), "")}>📋 Chamado</button>{cab}</div>
     <div className="chat-msgs" ref={box} onClick={() => setMenu(0)}>

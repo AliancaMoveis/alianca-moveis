@@ -2,7 +2,7 @@
 export type Tema = "auto" | "claro" | "escuro";
 const ler = (k: string, p: string) => { try { return localStorage.getItem(k) || p; } catch { return p; } };
 const gravar = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ } };
-export const temaAtual = () => ler("a360-tema", "auto") as Tema;
+export const temaAtual = () => ler("a360-tema", "claro") as Tema;
 export const zoomAtual = () => Number(ler("a360-zoom", "1")) || 1;
 export const telaInicial = () => ler("a360-inicio", "");
 export function aplicarTema(t: Tema = temaAtual()) { const r = document.documentElement; if (t === "auto") delete r.dataset.theme; else r.dataset.theme = t === "escuro" ? "dark" : "light"; }

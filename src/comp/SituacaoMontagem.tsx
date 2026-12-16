@@ -35,7 +35,7 @@ function Galeria({ itens }: { itens: { url: string; nome?: string; mime?: string
       {vids.map((x, i) => <video key={"v" + i} src={x.url} controls preload="none" style={{ width: 200, height: 110, borderRadius: 8, background: "#000" }} />)}
     </div>
     {pdfs.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-      {pdfs.map((x, i) => <a key={i} href={x.url} target="_blank" rel="noreferrer" style={{ padding: "5px 10px", borderRadius: 8, border: "1px solid #2b5aa8", color: "#2b5aa8", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>📄 {x.nome || "PDF"}</a>)}
+      {pdfs.map((x, i) => <a key={i} href={x.url} target="_blank" rel="noreferrer" style={{ padding: "5px 10px", borderRadius: 8, border: "1px solid #006A3E", color: "#006A3E", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>📄 {x.nome || "PDF"}</a>)}
     </div>}
     {ver !== null && <FotoViewer fotos={imgs.map(x => ({ url: x.url, nome: x.nome }))} inicio={ver} onFechar={() => setVer(null)} />}
   </div>;
@@ -58,7 +58,7 @@ function MaisDaOS({ o }: { o: any }) {
       setFv({ erro: r?.erro, itens: [...(r?.imagens || []).map((x: any) => ({ url: x.url, nome: x.nome, mime: x.mime })), ...(r?.outros || []).filter((x: any) => x.mime === "application/pdf").map((x: any) => ({ url: x.url, nome: x.nome, mime: x.mime }))] }); }
   };
   const bt = (k: "laudo" | "montagem" | "venda", t: string) => <button type="button" onClick={() => abrir(k)} style={{ padding: "6px 12px", borderRadius: 999, fontWeight: 800, fontSize: 13, cursor: "pointer",
-    border: "1.5px solid #2b5aa8", background: aba === k ? "#2b5aa8" : "#fff", color: aba === k ? "#fff" : "#2b5aa8" }}>{t}</button>;
+    border: "1.5px solid #006A3E", background: aba === k ? "#006A3E" : "#fff", color: aba === k ? "#fff" : "#006A3E" }}>{t}</button>;
   const carregando = <div style={{ color: "#6b7280", fontSize: 13 }}>Buscando no Exact…</div>;
   return <div style={{ marginTop: 10 }}>
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -66,7 +66,7 @@ function MaisDaOS({ o }: { o: any }) {
       {bt("montagem", "📷 Fotos da montagem" + (o.anexos ? " (" + o.anexos + "+)" : ""))}
       {o.temVenda && bt("venda", "🖼 Fotos da venda / projeto")}
     </div>
-    {aba && <div style={{ marginTop: 8, padding: "8px 10px", border: "1px solid #e5e7eb", borderRadius: 10, background: "#fafbfc" }}>
+    {aba && <div style={{ marginTop: 8, padding: "8px 10px", border: "1px solid #e5e7eb", borderRadius: 10, background: "#F1F8F4" }}>
       {aba === "laudo" && (!laudo || laudo.carregando ? carregando : laudo.erro ? <div style={{ color: "#9b1c1c" }}>{laudo.erro}</div> : <div style={{ fontSize: 13.5 }}>
         {laudo.idAssistTec && <div><b>Assistência técnica nº {laudo.idAssistTec}</b>{laudo.motivo ? " · " + (MOTIVO[laudo.motivo] || laudo.motivo) : ""}</div>}
         {laudo.cancelamento && <div style={{ marginTop: 4 }}>📝 <b>Montador relatou:</b> {laudo.cancelamento}</div>}
@@ -108,7 +108,7 @@ const SIT: Record<string, { ic: string; cor: string; bg: string; t: string }> = 
   indisponivel: { ic: "🚫", cor: "#9a5b00", bg: "#fff3dc", t: "Pendente — cliente marcado como INDISPONÍVEL" },
   montada: { ic: "✅", cor: "#14632f", bg: "#e3f5e9", t: "Montagem JÁ REALIZADA (em análise / pagamento)" },
   finalizada: { ic: "✅", cor: "#14632f", bg: "#e3f5e9", t: "Montagem FINALIZADA" },
-  encerrada: { ic: "✅", cor: "#3b4a63", bg: "#eef1f6", t: "O.S. encerrada no quadro da montagem" },
+  encerrada: { ic: "✅", cor: "#486356", bg: "#F1F8F4", t: "O.S. encerrada no quadro da montagem" },
   peca: { ic: "🛠", cor: "#7a3e00", bg: "#ffe9d6", t: "AGUARDANDO PEÇA / ASSISTÊNCIA TÉCNICA" },
   rejeitada: { ic: "↩️", cor: "#9b1c1c", bg: "#fde8e8", t: "Montagem REJEITADA na análise — volta para agendar" },
 };
@@ -134,7 +134,7 @@ export function EntregaPendente({ c, compacto }: { c: any; compacto?: boolean })
     finally { setIndo(false); }
   };
   const passou = ag?.previsao && ag.previsao < hojeISO();
-  const cor = ag && !passou ? "#1d4ed8" : "#9a5b00", bg = ag && !passou ? "#e8f0fe" : "#fff3dc";
+  const cor = ag && !passou ? "#155C9C" : "#9a5b00", bg = ag && !passou ? "#E4F1FD" : "#fff3dc";
   return <div style={{ border: "2px solid " + cor, background: bg, color: cor, borderRadius: 12, padding: compacto ? "8px 10px" : "10px 14px", marginBottom: 8 }}>
     {ag && !ed ? <>
       <div style={{ fontSize: 17, fontWeight: 900 }}>📦 {passou ? "ENTREGA ERA PARA " + dataBR(ag.previsao) + " — AINDA SEM O.S." : "AGUARDANDO ENTREGA · prevista " + dataBR(ag.previsao)}</div>
@@ -199,7 +199,7 @@ export default function SituacaoMontagem({ pedido, telefone, compacto, abrirOS, 
       <div style={{ fontSize: 13, marginTop: 5, color: "#14532d" }}>
         A O.S. não aparece mais na fila da montagem porque já foi finalizada. Se o cliente está reclamando de algo, o caminho é abrir uma assistência.
       </div>
-    </>) : !l.length && tipo && tipo !== "montagem" ? box("#3b4a63", "#eef1f6", <>
+    </>) : !l.length && tipo && tipo !== "montagem" ? box("#486356", "#F1F8F4", <>
       <div style={{ fontSize: 16, fontWeight: 900 }}>🔧 Montagem antiga — não está no espelho do Exact no 360</div>
       <div style={{ fontSize: 13.5, marginTop: 4 }}>O 360 só enxerga as O.S. do Exact importadas a partir de out/2026{s.pedido ? " e o pedido " + s.pedido + " não tem O.S. nesse período" : ""}. Para {tipo === "retorno_montador" ? "o retorno do montador" : "este atendimento"} o pedido já foi entregue e montado — a montagem abre a O.S. de vistoria/assistência no Exact. Para ver o histórico completo, busque o cliente pelo CPF no Exact.</div>
     </>) : !l.length && chamado ? <EntregaPendente c={chamado} compacto={compacto} />
@@ -207,7 +207,7 @@ export default function SituacaoMontagem({ pedido, telefone, compacto, abrirOS, 
       <div style={{ fontSize: 17, fontWeight: 900 }}>⚠️ Entrega ainda NÃO CONFIRMADA — sem O.S. de montagem</div>
       <div style={{ fontSize: 13.5, marginTop: 4, color: "#5b1212" }}>Não existe O.S. de montagem para {s.pedido ? "o pedido " + s.pedido : "este cliente"}. A montagem só é agendada depois que a entrega é feita e a O.S. entra na montagem. Se o produto ainda não foi entregue, informe a <b>data prevista da entrega</b>.</div>
     </>) : null}
-    {!l.length && feita && (feita.ticketsAbertos || []).length ? box("#3b4a63", "#eef1f6", <>
+    {!l.length && feita && (feita.ticketsAbertos || []).length ? box("#486356", "#F1F8F4", <>
       <div style={{ fontSize: 15, fontWeight: 900 }}>🎫 Este cliente já tem ticket aberto</div>
       {(feita.ticketsAbertos || []).map((t: any) => <div key={t.id} style={{ fontSize: 14, marginTop: 4 }}>
         <b>{ROTULO[t.tipo] || t.tipo}</b> · {t.id} · aberto em {t.abertoEm} ({t.dias} dia{t.dias === 1 ? "" : "s"})
@@ -225,7 +225,7 @@ export default function SituacaoMontagem({ pedido, telefone, compacto, abrirOS, 
         {o.situacao === "pendente" && <div style={{ fontSize: 13.5, marginTop: 4 }}>Aguardando o setor de montagem agendar · {o.diasParado} dia(s) na fila.</div>}
         {o.situacao === "indisponivel" && o.motivoIndisp && <div style={{ fontSize: 13.5, marginTop: 4 }}>Motivo: {o.motivoIndisp}</div>}
         {abrirOS && <button type="button" onClick={e => { e.stopPropagation(); abrirOS(o.os); }} style={{ marginTop: 8, marginRight: 10, padding: "7px 14px", borderRadius: 10, border: 0, cursor: "pointer",
-          background: "#2b5aa8", color: "#fff", fontWeight: 800, fontSize: 14 }}>{o.situacao === "pendente" || o.situacao === "indisponivel" || o.situacao === "rejeitada" ? "📅 Agendar esta O.S." : "📋 Abrir a ficha da O.S."}</button>}
+          background: "#006A3E", color: "#fff", fontWeight: 800, fontSize: 14 }}>{o.situacao === "pendente" || o.situacao === "indisponivel" || o.situacao === "rejeitada" ? "📅 Agendar esta O.S." : "📋 Abrir a ficha da O.S."}</button>}
         <div style={{ fontSize: 12.5, fontWeight: 800, marginTop: 6, textDecoration: "underline", display: "inline-block" }}>{aberta[o.os] ? "▲ fechar" : "▼ ver produtos, laudo e fotos (" + (o.produtos || []).length + " produto" + ((o.produtos || []).length === 1 ? "" : "s") + ")"}</div>
         {aberta[o.os] && <div onClick={e => e.stopPropagation()} style={{ marginTop: 8, background: "#fff", color: "#1f2937", borderRadius: 10, padding: "8px 10px", cursor: "default" }}>
           <div style={{ fontWeight: 900, marginBottom: 4 }}>🧱 Produtos da O.S. {o.horas ? <span style={{ fontWeight: 400, color: "#6b7280" }}>· ⏱ {o.horas} h de montagem</span> : null}</div>

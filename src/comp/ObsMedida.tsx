@@ -81,10 +81,10 @@ export function ObsMedida({ c, compacto }: { c: any; compacto?: boolean }) {
     </div>}
 
     {/* esperando a Supervisão de Medidas liberar — quem mede ainda não vê */}
-    {o.pendentes.length > 0 && (sup || !souMedidor) && <div style={{ border: "1.5px dashed #1d6fd1", background: "rgba(29,111,209,.08)", borderRadius: 12, padding: "10px 12px", marginTop: 8 }}>
-      <div style={{ fontWeight: 900, color: "#1d6fd1", fontSize: 14 }}>📝 {o.pendentes.length === 1 ? "Observação aguardando liberação" : o.pendentes.length + " observações aguardando liberação"}
+    {o.pendentes.length > 0 && (sup || !souMedidor) && <div style={{ border: "1.5px dashed #2F86CC", background: "rgba(29,111,209,.08)", borderRadius: 12, padding: "10px 12px", marginTop: 8 }}>
+      <div style={{ fontWeight: 900, color: "#2F86CC", fontSize: 14 }}>📝 {o.pendentes.length === 1 ? "Observação aguardando liberação" : o.pendentes.length + " observações aguardando liberação"}
         <span style={{ fontWeight: 700, fontSize: 12 }}> · quem vai medir ainda não vê</span></div>
-      {o.pendentes.map(x => <Cartao key={x.i} o={x} cor="#1d6fd1" fundo="rgba(29,111,209,.07)">
+      {o.pendentes.map(x => <Cartao key={x.i} o={x} cor="#2F86CC" fundo="rgba(29,111,209,.07)">
         {sup ? <div style={{ display: "flex", gap: 6, marginTop: 7, flexWrap: "wrap" }}>
           <button type="button" className="btn primary sm" onClick={() => ex(() => A.medidaObsDecidir(c.id, x.i, true), "Liberada — quem vai medir já vê ✓")}>✅ Liberar para quem mede</button>
           <button type="button" className="btn sm" onClick={() => { const m = prompt("Recusar esta observação. Motivo (opcional):", ""); if (m === null) return; ex(() => A.medidaObsDecidir(c.id, x.i, false, m.trim()), "Observação recusada"); }}>🚫 Recusar</button>

@@ -111,7 +111,7 @@ export default function Detalhe({ id }: { id: string }) {
           <div><span className="tid">{c.id}</span>{" "}
             {presale ? <span style={{ marginLeft: 8 }}><ScBadge c={c} /></span> : <span className={"badge " + st_.cls} style={{ marginLeft: 8 }}>{st_.label}</span>}{" "}
             {!presale && c.tratativa?.aguardaEntrega?.previsao && c.status !== "concluida"
-              ? <span className="badge" style={{ marginLeft: 6, background: "#e8f0fe", color: "#1d4ed8", border: "1px solid #1d4ed8" }}>📦 AGUARDANDO ENTREGA · {String(c.tratativa.aguardaEntrega.previsao).slice(8, 10)}/{String(c.tratativa.aguardaEntrega.previsao).slice(5, 7)}</span>
+              ? <span className="badge" style={{ marginLeft: 6, background: "#E4F1FD", color: "#155C9C", border: "1px solid #155C9C" }}>📦 AGUARDANDO ENTREGA · {String(c.tratativa.aguardaEntrega.previsao).slice(8, 10)}/{String(c.tratativa.aguardaEntrega.previsao).slice(5, 7)}</span>
               : !presale && c.tratativa && c.tratativa.porGerencia && <span className="badge b-gerencia" style={{ marginLeft: 6 }}>🚨 SOLICITADO PELA GERÊNCIA · URGENTE</span>}
             {!presale && R.acompAtivo(c) && <span className="badge b-critico" style={{ marginLeft: 6 }}>🚨 {c.tratativa.acomp.status === "pendente" ? "Supervisão chamada" : "Em acompanhamento"}</span>}
             {presale && c.venda && <span style={{ marginLeft: 6 }}><SeloVenda c={c} /></span>}
@@ -1457,14 +1457,14 @@ function DevolverMedida({ c }: { c: any }) {
   const { executar: ex, toast } = useApp() as any;
   const [sel, setSel] = useState<string[]>([]); const [outro, setOutro] = useState(""); const [mot, setMot] = useState("");
   const itens = [...sel, ...(outro.trim() ? [outro.trim()] : [])];
-  return <div className="resp-box" style={{ marginTop: 12, borderColor: "#1d6fd1" }}><h4>↩️ Devolver — o que está faltando nas medidas</h4>
+  return <div className="resp-box" style={{ marginTop: 12, borderColor: "#2F86CC" }}><h4>↩️ Devolver — o que está faltando nas medidas</h4>
     <div style={{ fontSize: 12, color: "var(--ink-soft)", marginBottom: 8 }}>Volta para quem mediu como <b>🔵 Confirmação de medida</b>, com esta lista para ele completar.</div>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: "2px 12px" }}>
       {FALTANDO_PADRAO.map(t => <label key={t} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, cursor: "pointer" }}>
         <input type="checkbox" style={{ width: "auto" }} checked={sel.includes(t)} onChange={e => setSel(x => e.target.checked ? [...x, t] : x.filter(y => y !== t))} /> {t}</label>)}</div>
     <div className="inline-2" style={{ marginTop: 8 }}><div className="field"><input value={outro} onChange={e => setOutro(e.target.value)} placeholder="Outro item que está faltando (opcional)" /></div>
       <div className="field"><input value={mot} onChange={e => setMot(e.target.value)} placeholder="Observação para quem vai medir (opcional)" /></div></div>
-    <button className="btn sm" style={{ marginTop: 6, background: "#1d6fd1", color: "#fff", borderColor: "#1d6fd1" }} onClick={() => {
+    <button className="btn sm" style={{ marginTop: 6, background: "#2F86CC", color: "#fff", borderColor: "#2F86CC" }} onClick={() => {
       if (!itens.length && mot.trim().length < 3) { toast("Marque o que está faltando ou escreva a observação"); return; }
       ex(() => A.medidaDevolver(c.id, itens, mot.trim()), "Medida devolvida com a lista do que falta"); }}>↩️ Devolver ({itens.length} item{itens.length === 1 ? "" : "s"})</button>
   </div>;

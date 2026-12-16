@@ -156,6 +156,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   if (R.oculto("so_anuncios")) { abas.length = 0; abas.push(["anuncios", "Anúncios", "📣"], ["eu", "Eu", "👤"]); }
   const [aba, setAba] = useState(abas[0][0]);
   const [fCli, setFCli] = useState(""); // filtro com que a aba Clientes abre (vindo dos quadros do "Hoje")
+  const [menuAb, setMenuAb] = useState(false);
   const [nPorta, setNPorta] = useState(0); // tocar de novo em "＋ Porta" reabre o formulário
   const [aberto, setAberto] = useState<string | null>(null);
   const [osAberta, setOsAberta] = useState<number | null>(null);
@@ -167,11 +168,22 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   const urg = perfil === "vendedor" ? pendUrgentes(R) : 0;
   const apv = perfil === "gestor" && R.ehGestao() ? R.pendenciasGestao().total - R.pendenciasGestao().promissorias.length + (R.state.reembolsos || []).filter((r: any) => r.status === "pendente").length : 0;
   const pend = perfil === "vendedor" ? R.state.chamados.filter((c: any) => c.atendenteId === R.currentUserId && (R.parecerCobrado(c) || R.semParecer(c))).length : 0;
+  // barra de baixo: no máximo 5 posições, com a ação principal no meio; o que não couber fica no Menu
+  const CENTRO: Partial<Record<Perfil, string[]>> = { consultor: ["novo"], marketing: ["novo"], vendedor: ["produto", "urgente"], gerente: ["chamar"], posvenda: ["pvnova"], gestor: ["acao", "distribuir"], montador: ["magenda"], medidor: ["medidas"], dono: ["status"], juridico: ["jur"] };
+  const ORDEM: Partial<Record<Perfil, string[]>> = { consultor: ["hoje", "clientes", "cagenda", "painel"], vendedor: ["hoje", "clientes", "loja", "painel"], marketing: ["hoje", "chat", "clientes", "ganhos"], montador: ["mpainel", "massist", "mfin", "mhist"], gerente: ["hoje", "loja", "clientes"], dono: ["geral", "resumo", "loja", "atend_vend", "anuncios"], gestor: ["geral", "resumo", "equipe", "loja"], medidor: ["hoje", "painel", "fin", "eu"] };
+  const centro = abas.length >= 4 ? (CENTRO[perfil] || []).find(k => abas.some(x => x[0] === k)) || "" : "";
+  const lados = [...(ORDEM[perfil] || []).map(k => abas.find(x => x[0] === k)).filter(Boolean) as [string, string, string][], ...abas.filter(x => !(ORDEM[perfil] || []).includes(x[0]))].filter(x => x[0] !== centro);
+  const cabem = (abas.length <= 5 ? 5 : 4) - (centro ? 1 : 0);
+  const barra = lados.slice(0, cabem);
+  if (centro) barra.splice(Math.min(2, barra.length), 0, abas.find(x => x[0] === centro)!);
+  const resto = lados.slice(cabem);
+  const avisos = (k: string) => k === "clientes" ? pend : k === "urgente" ? urg : k === "acao" ? apv : 0;
+  const botao = ([k, l, ic]: [string, string, string], meio = false) => <button key={k} className={(aba === k ? "on" : "") + (meio ? " centro" : "")} onClick={() => { setMenuAb(false); setAba(k); window.scrollTo(0, 0); if (k === "porta") setNPorta(n => n + 1); }}><span className="ic">{ic}</span>{l}{avisos(k) > 0 && <i className="mv-dot">{avisos(k)}</i>}</button>;
   return (
     <div className="mv">
       <header className="mv-top">
         <img src="/logo.png" alt="" className="mv-logo" />
-        <div className="mv-tit"><b>{papel} · Aliança Móveis</b><span>{u?.nome ? primeiro(u.nome) : ""}</span></div>
+        <div className="mv-tit"><b>{u?.nome ? "Olá, " + primeiro(u.nome) : "Aliança Móveis"}</b><span>{papel}</span></div>
         <ChatMovel />
         <SinoAvisos claro />
       </header>
@@ -229,8 +241,10 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
       </main>
       {perfil === "gestor" && podeRegistrar && aba === "resumo" && <button className="mv-fab" onClick={() => setAba("novo")}>＋ Cliente</button>}
       <nav className="mv-tabs">
-        {abas.map(([k, l, ic]) => <button key={k} className={(aba === k ? "on" : "") + (k === "porta" ? " tab-porta" : "")} onClick={() => { setAba(k); if (k === "porta") setNPorta(n => n + 1); }}><span className={"ic" + (k === "novo" ? " mais" : "")}>{ic}</span>{l}{k === "clientes" && pend > 0 && <i className="mv-dot">{pend}</i>}{k === "urgente" && urg > 0 && <i className="mv-dot">{urg}</i>}{k === "acao" && apv > 0 && <i className="mv-dot">{apv}</i>}</button>)}
+        {barra.map(x => botao(x, x[0] === centro))}
+        {resto.length > 0 && <button className={menuAb || resto.some(x => x[0] === aba) ? "on" : ""} aria-expanded={menuAb} onClick={() => setMenuAb(v => !v)}><span className="ic">☰</span>Menu{resto.some(x => avisos(x[0]) > 0) && <i className="mv-dot">{resto.reduce((t, x) => t + avisos(x[0]), 0)}</i>}</button>}
       </nav>
+      {menuAb && <div className="mv-menu" onClick={() => setMenuAb(false)}><div role="dialog" aria-label="Menu" onClick={e => e.stopPropagation()}><h3>Menu<button aria-label="Fechar" onClick={() => setMenuAb(false)}>✕</button></h3><div className="mv-menu-g">{[...barra, ...resto].map(x => botao(x))}</div></div></div>}
       {aberto && <Folha id={aberto} fechar={() => setAberto(null)} perfil={perfil} />}
       {osAberta !== null && <FichaMontador os={osAberta} fechar={() => setOsAberta(null)} mudou={() => window.dispatchEvent(new Event("mt-execucao"))} />}
       {detalheId && <Detalhe id={detalheId} />}
@@ -849,7 +863,7 @@ function StatusGeral({ abrir }: any) {
     <div className="mv-stg">{finais.map(k => { const l = doMes(porSt[k]); return l.length ? <Bloco key={k} l={STATUS_CLIENTE[k]} n={l.length} cor={/vendido/.test(k) ? "#0f8a5f" : "#c0392b"} on={() => setSel({ t: STATUS_CLIENTE[k] + " (mês)", l })} /> : null; })}</div>
     <div className="mv-sec">☎ Call center e pós-venda</div>
     <div className="mv-stg">
-      {ccSt.map(([k, l]) => <Bloco key={k} l={(STATUS as any)[k]?.label || k} n={l.length} cor="#1f5ad6" on={() => setSel({ t: (STATUS as any)[k]?.label || k, l, cc: true })} />)}
+      {ccSt.map(([k, l]) => <Bloco key={k} l={(STATUS as any)[k]?.label || k} n={l.length} cor="#006A3E" on={() => setSel({ t: (STATUS as any)[k]?.label || k, l, cc: true })} />)}
       <Bloco l="Atrasados / críticos" n={ccAtras.length} cor="#c0392b" on={() => setSel({ t: "Atrasados / críticos", l: ccAtras, cc: true })} />
     </div>
   </>;

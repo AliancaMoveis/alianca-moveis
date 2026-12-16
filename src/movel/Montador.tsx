@@ -23,7 +23,7 @@ const card: any = { background: "var(--surface)", color: "var(--ink)", border: "
 const suave: any = { fontSize: 13, color: "var(--ink-soft)" };
 const bt = (cor: string, cheio = true): any => ({ minHeight: 44, borderRadius: 12, border: cheio ? 0 : "2px solid " + cor, background: cheio ? cor : "transparent",
   color: cheio ? "#fff" : cor, fontSize: 15, fontWeight: 800, cursor: "pointer", textDecoration: "none", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "0 14px", flex: 1 });
-const AZ = "#2b5aa8", VD = "#1F6B3E";
+const AZ = "#006A3E", VD = "#1F6B3E";
 const hojeIso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const dataBR = (d: string) => d ? String(d).slice(8, 10) + "/" + String(d).slice(5, 7) : "";
 const hora = (t: string) => t ? String(t).slice(11, 16) : "";
@@ -392,7 +392,7 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
         </div>
         <PedirAssistencia os={os} produtos={d.produtos || []} />
       </>}
-      <button onClick={voltar} style={{ ...bt("#15233f", true), width: "100%", marginTop: 8, marginBottom: "calc(16px + env(safe-area-inset-bottom, 0px))", fontWeight: 800 }}>‹ Voltar para a agenda</button>
+      <button onClick={voltar} style={{ ...bt("#06402A", true), width: "100%", marginTop: 8, marginBottom: "calc(16px + env(safe-area-inset-bottom, 0px))", fontWeight: 800 }}>‹ Voltar para a agenda</button>
     </div>
     {foto !== null && <FotoViewer fotos={fotos.map((f: any) => ({ url: f.url, nome: f.nome }))} inicio={foto} onFechar={() => setFoto(null)} />}
     {ver3d && <VisualizadorPromob os={os} onFechar={() => setVer3d(false)} />}

@@ -207,7 +207,7 @@ const CSS = `
 .pmb .lista{list-style:none;margin:0;padding:0}.pmb .lista button{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #e3e3e3;padding:8px 0;cursor:pointer;display:grid;color:#111}
 .pmb .lista small{color:#5d5d5d;font-size:13px}
 .pmb .med{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:1px solid #e3e3e3;padding:6px 0;font-size:14px}.pmb .med b{font-size:20px;color:#e4002b;white-space:nowrap}
-.pmb .lnk{background:none;border:0;color:#0b5cff;cursor:pointer;font-weight:600;min-height:40px}
+.pmb .lnk{background:none;border:0;color:#00864E;cursor:pointer;font-weight:600;min-height:40px}
 .pmb .img{position:absolute;inset:0;background:#000c;display:grid;place-items:center;z-index:5;cursor:zoom-out}.pmb .img img{max-width:95%;max-height:90%}
 @media(max-width:820px){.pmb .corpo{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(300px,1fr) auto}.pmb aside{width:auto;border-left:0;border-top:2px solid #111;max-height:42vh}}
 `;

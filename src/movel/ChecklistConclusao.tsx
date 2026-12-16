@@ -60,7 +60,7 @@ async function gerarDocumento(info: any, r: any): Promise<Blob> {
     g.strokeRect(M, y, W - 2 * M, 36);
     const ruim = it.r !== "na" && it.r !== ITENS_CONCLUSAO[i].bom;
     g.font = "17px Arial"; g.fillStyle = ruim ? "#b42318" : "#111"; g.fillText(it.p, M + 10, y + 24); g.fillStyle = "#111";
-    ["sim", "nao", "na"].forEach((k, j) => { g.strokeRect(cx[j] + 34, y + 8, 20, 20); if (it.r === k) { g.font = "bold 22px Arial"; g.fillStyle = ruim ? "#b42318" : "#1a56db"; g.fillText("✕", cx[j] + 36, y + 26); g.fillStyle = "#111"; } });
+    ["sim", "nao", "na"].forEach((k, j) => { g.strokeRect(cx[j] + 34, y + 8, 20, 20); if (it.r === k) { g.font = "bold 22px Arial"; g.fillStyle = ruim ? "#b42318" : "#2F86CC"; g.fillText("✕", cx[j] + 36, y + 26); g.fillStyle = "#111"; } });
     y += 36;
   });
   y = faixa("ASSISTÊNCIA / FINALIZAÇÃO", y + 16);
@@ -167,7 +167,7 @@ export function ChecklistConclusao({ info, montador, gps, fechar, salvo }: { inf
           <b>Montador</b><div style={{ fontSize: 13, margin: "4px 0 8px" }}>{DECL_MONT}</div>
           <Quadro onMudar={setAssinM} />
         </div>
-        <button style={{ ...btn("#284b8f"), width: "100%", minHeight: 58, opacity: falta1 ? .5 : 1 }} onClick={() => { if (falta1) { toast(falta1); return; } setEtapa(2); window.scrollTo(0, 0); }}>
+        <button style={{ ...btn("#006A3E"), width: "100%", minHeight: 58, opacity: falta1 ? .5 : 1 }} onClick={() => { if (falta1) { toast(falta1); return; } setEtapa(2); window.scrollTo(0, 0); }}>
           Passar o celular para o cliente →</button>
         {falta1 && <div style={{ textAlign: "center", color: "var(--ink-soft)", fontSize: 13, marginTop: 6 }}>{falta1}</div>}
       </> : <div style={{ color: "#111" }}>

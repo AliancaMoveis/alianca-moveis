@@ -18,7 +18,7 @@ import SituacaoMontagem from "../comp/SituacaoMontagem";
 import FotoTatico from "../comp/FotoTatico";
 
 const ETAPA: Record<string, { l: string; cor: string }> = {
-  a_contatar: { l: "a contatar", cor: "#2b5aa8" },
+  a_contatar: { l: "a contatar", cor: "#006A3E" },
   tentando: { l: "tentando contato", cor: "#b45309" },
   aguardando: { l: "mensagem enviada · aguardando", cor: "#7a5bb5" },
   concluido: { l: "concluído", cor: "#1f9c7a" },
@@ -119,7 +119,7 @@ function Fila({ concluidos, abrir }: { concluidos: boolean; abrir: (n: string[])
           <table className="ng-tab"><thead><tr><th>Cliente</th><th>Venda</th><th>Vendido em</th><th>Vendedor</th><th>Situação</th><th>Histórico</th><th>Checklist</th><th>Etapa</th></tr></thead>
             <tbody>{grupos.map(g => { const x = g[0]; return <tr key={x.numero} style={{ cursor: "pointer" }} onClick={() => abrir(g.map(y => y.numero))}>
               <td><b>{x.cliente}</b><div className="hint" style={{ margin: 0 }}>{x.telefone || "sem telefone"}</div></td>
-              <td>{g.map(y => y.numero).join(" + ")}{g.length > 1 && <div><span className="pill" style={{ background: "#2b5aa81a", color: "#2b5aa8", fontWeight: 700 }}>{g.length} vendas do mesmo cliente</span></div>}</td>
+              <td>{g.map(y => y.numero).join(" + ")}{g.length > 1 && <div><span className="pill" style={{ background: "#2b5aa81a", color: "#006A3E", fontWeight: 700 }}>{g.length} vendas do mesmo cliente</span></div>}</td>
               <td>{fmtDateTime(x.incluida_em)}</td>
               <td>{[...new Set(g.map(y => y.vendedor || "—"))].join(" · ")}</td>
               <td><span className="hint" style={{ margin: 0 }}>{x.situacao}</span></td>
@@ -201,7 +201,7 @@ function Ficha({ numeros, voltar }: { numeros: string[]; voltar: () => void }) {
       <div className="view-head"><div><h2>⚡ {v.cliente}</h2>
         <p>Venda <b>{v.numero}</b> · {fmtDateTime(v.incluida_em)} · vendedor <b>{v.vendedor || "—"}</b> · {v.situacao}{R.ehGestao() && v.valor ? " · " + fmtMoeda(v.valor) : ""}
           {outras.map(o => <span key={o.numero}><br />+ venda <b>{o.numero}</b> · {fmtDateTime(o.incluida_em)} · vendedor <b>{o.vendedor || "—"}</b> · {o.situacao}{R.ehGestao() && o.valor ? " · " + fmtMoeda(o.valor) : ""}</span>)}
-          {outras.length > 0 && <><br /><span className="pill" style={{ background: "#2b5aa81a", color: "#2b5aa8", fontWeight: 700 }}>{numeros.length} vendas do mesmo cliente — um contato e um checklist para todas</span></>}</p></div>
+          {outras.length > 0 && <><br /><span className="pill" style={{ background: "#2b5aa81a", color: "#006A3E", fontWeight: 700 }}>{numeros.length} vendas do mesmo cliente — um contato e um checklist para todas</span></>}</p></div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}><Etapa e={v.etapa} /><button className="btn ghost sm" onClick={voltar}>← Voltar para a lista</button></div></div>
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.35fr) minmax(0,1fr)", gap: 14, alignItems: "start" }} className="pvr-grid">
@@ -550,7 +550,7 @@ function ProdutoCard({ pr, f, fechado, mudar, remover, setFicha, variasVendas = 
   }
   const copiar = async () => { try { await navigator.clipboard.writeText(mensagemProduto(pr, f)); toast("Mensagem do produto copiada."); } catch { toast("Não consegui copiar."); } };
   const tem = Object.values(v).some(x => x === "div");
-  return <div className="card" style={{ padding: "10px 14px", marginBottom: 8, borderLeft: "4px solid " + (tem ? "#b91c1c" : itens.every(([k]) => v[k]) ? "#1f9c7a" : "#2b5aa8") }}>
+  return <div className="card" style={{ padding: "10px 14px", marginBottom: 8, borderLeft: "4px solid " + (tem ? "#b91c1c" : itens.every(([k]) => v[k]) ? "#1f9c7a" : "#006A3E") }}>
     <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
       {fotosExact.length > 0 ? <div style={{ display: "grid", gap: 2, justifyItems: "center" }}><FotosExact ids={fotosExact.slice(0, 1)} /><span style={{ fontSize: 10.5, color: "#1f9c7a", fontWeight: 700 }}>📷 foto do Tático</span></div>
         : f?.foto_url ? <a href={f.foto_url} target="_blank" rel="noreferrer"><img src={f.foto_url} alt="" style={{ width: 96, height: 96, objectFit: "contain", borderRadius: 8, border: "1px solid #ddd", background: "#fff" }} /></a>
@@ -558,7 +558,7 @@ function ProdutoCard({ pr, f, fechado, mudar, remover, setFicha, variasVendas = 
         : <div style={{ width: 96, height: 96, borderRadius: 8, border: "1px dashed #ccc", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#999", textAlign: "center" }}>sem foto</div>}
       <div style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
         <b>{pr.nome}</b> <span className="hint" style={{ margin: 0 }}>· {String(pr.codigo).startsWith("nome:") ? "fora do cadastro" : pr.codigo}</span>
-        {pr.exact && <span className="pill" style={{ marginLeft: 6, background: "#2b5aa81a", color: "#2b5aa8", fontWeight: 700 }}>da venda no Exact</span>}
+        {pr.exact && <span className="pill" style={{ marginLeft: 6, background: "#2b5aa81a", color: "#006A3E", fontWeight: 700 }}>da venda no Exact</span>}
         {variasVendas && pr.venda && <span className="pill" style={{ marginLeft: 6, fontWeight: 700 }}>venda {pr.venda}</span>}
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 3 }}>
           <span>Qtd</span><input type="number" min={1} value={pr.qtd || 1} disabled={fechado} onChange={e => mudar(x => ({ ...x, qtd: Number(e.target.value) || 1 }))} style={{ width: 60 }} />

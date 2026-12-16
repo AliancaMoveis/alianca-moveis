@@ -1,5 +1,6 @@
 import ReactDOM from "react-dom/client";
 import "../src/estilo.css";
+import "../src/tema.css";
 import { AppProvider } from "../src/estado";
 import Raiz from "../src/movel/Raiz";
 import { Overlays } from "../src/comp/Overlays";

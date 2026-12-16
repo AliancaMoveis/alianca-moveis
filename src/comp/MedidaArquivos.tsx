@@ -120,7 +120,7 @@ export function Anteriores({ c }: { c: any }) {
       {ant.slice().reverse().map((x, i) => <div key={i} style={{ fontSize: 13.5, padding: "6px 0", borderTop: i ? "1px solid rgba(128,140,160,.25)" : 0 }}>
         <div style={{ opacity: .75, fontSize: 12 }}>{x.realizadaEm ? "Enviada " + fmtDateTime(x.realizadaEm) : "Enviada"}{x.devolvidaEm ? " · devolvida " + fmtDateTime(x.devolvidaEm) : ""}{x.fotos ? " · " + x.fotos + " foto(s)" : ""}</div>
         {x.medidas && <div><b>Medidas:</b> {x.medidas}</div>}{x.obs && <div><b>Obs.:</b> {x.obs}</div>}
-        {x.faltando && <div style={{ color: "#1d6fd1" }}><b>Faltou:</b> {x.faltando}</div>}</div>)}</div>}
+        {x.faltando && <div style={{ color: "#2F86CC" }}><b>Faltou:</b> {x.faltando}</div>}</div>)}</div>}
     {(m.medidas || m.obs) && !ant.length && <div style={caixa}><div style={titulo}>📝 Medidas enviadas</div>{m.medidas && <div><b>Medidas:</b> {m.medidas}</div>}{m.obs && <div><b>Obs.:</b> {m.obs}</div>}</div>}
 
     <div style={caixa}><div style={{ ...titulo, display: "flex", alignItems: "center", gap: 8 }}>📷 Fotos desta medida <span style={{ fontWeight: 600, fontSize: 12, opacity: .75 }}>· {minhas.length}{m.fotosExact ? " · " + m.fotosExact + " da medição no Exact" : ""}</span>

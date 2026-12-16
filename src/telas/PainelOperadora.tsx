@@ -12,7 +12,7 @@ const pc = (a: number, b: number) => b ? Math.round(a / b * 100) : 0;
 
 // grupos de situação do cliente, na ordem do caminho
 const GRUPOS: [string, string, string[], string][] = [
-  ["consultor", "Com o consultor", ["aguardando_consultor", "direcionado_consultor", "visita_realizada"], "#5b7fc7"],
+  ["consultor", "Com o consultor", ["aguardando_consultor", "direcionado_consultor", "visita_realizada"], "#2F86CC"],
   ["agendado", "Agendado na loja", ["agendado_loja"], "#7a5cc2"],
   ["atendimento", "Em atendimento na loja", ["com_vendedor", "orcamento", "sem_resposta", "reagendado"], "#d4a020"],
   ["vendido", "Vendido", ["vendido", "vendido_promissoria", "vendido_revisao"], "#2f8f5b"],
@@ -102,7 +102,7 @@ export default function PainelOperadora({ de, ate }: { de: string; ate: string }
               <small>{d.slice(8)}<br />{DIAS[parseData(d + "T12:00").getDay()]}</small>
             </div>); })}
         </div>
-        <div className="po-leg h"><div><i style={{ background: "#c0428a" }}></i><span>Direto na loja</span></div><div><i style={{ background: "#5b7fc7" }}></i><span>Consultor externo</span></div><div><i className="linha"></i><span>Meta do dia</span></div></div>
+        <div className="po-leg h"><div><i style={{ background: "#c0428a" }}></i><span>Direto na loja</span></div><div><i style={{ background: "#2F86CC" }}></i><span>Consultor externo</span></div><div><i className="linha"></i><span>Meta do dia</span></div></div>
       </div>
 
       <div className="po-grid">

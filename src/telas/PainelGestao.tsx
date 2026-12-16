@@ -116,7 +116,7 @@ export default function PainelGestao({ de, ate }: { de: string; ate: string }) {
       </div>
 
       <div className="panel-grid">
-        <div className="panel"><h3>Vendas por gerente que negociou</h3><Barras l={rGer} cor="#27468f" /></div>
+        <div className="panel"><h3>Vendas por gerente que negociou</h3><Barras l={rGer} cor="#006A3E" /></div>
         <div className="panel"><h3>Vendas por vendedor</h3><Barras l={rVend} cor="var(--st-concluida)" /></div>
       </div>
       <div className="panel-grid">

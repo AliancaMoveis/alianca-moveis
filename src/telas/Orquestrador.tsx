@@ -17,7 +17,7 @@ export type Tarefa = { id: number; agente_id: string; titulo: string; pedido: st
 type Msg = { id: number; agente_id: string; papel: "user" | "assistant"; texto: string; usuario_nome: string | null; criado_em: string };
 
 const STATUS: Record<string, [string, string]> = {
-  pendente: ["Na fila", "#8b94a3"], trabalhando: ["Trabalhando", "#2f6fdb"], revisao: ["Com o Revisor", "#9b59b6"],
+  pendente: ["Na fila", "#6B8576"], trabalhando: ["Trabalhando", "#00864E"], revisao: ["Com o Revisor", "#9b59b6"],
   aguardando_aprovacao: ["Aguardando o Lucas", "#d98a00"], aprovada: ["Aprovada", "#1f9d6b"], rejeitada: ["Rejeitada", "#c0392b"],
   concluida: ["Concluída", "#1f9d6b"], erro: ["Erro", "#c0392b"],
 };
@@ -32,7 +32,7 @@ export async function api(body: any) {
   return j;
 }
 
-export function Pill({ s }: { s: string }) { const [t, c] = STATUS[s] || [s, "#8b94a3"]; return <span className="oq-pill" style={{ color: c, borderColor: c }}>{t}</span>; }
+export function Pill({ s }: { s: string }) { const [t, c] = STATUS[s] || [s, "#6B8576"]; return <span className="oq-pill" style={{ color: c, borderColor: c }}>{t}</span>; }
 
 export default function Orquestrador() {
   const { toast } = useApp() as any;

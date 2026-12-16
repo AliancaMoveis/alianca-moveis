@@ -25,7 +25,7 @@ const NAO_INCLUSOS_OPCOES = [...NAO_INCLUSOS_PADRAO, "Torneiras e metais", "Vidr
 const SUGESTOES_AMB = ["Cozinha", "Banheiro", "Lavanderia", "Lavabo", "Dormitório casal", "Dormitório solteiro", "Closet", "Sala / Home", "Escritório", "Área gourmet", "Churrasqueira", "Garagem", "Área de serviço"];
 const MEDIDA_CURTA: Record<string, string> = { liberada: "Aprovada", realizada: "Em análise", validar: "Em análise", agendada: "Aguardando medição", pendente: "Pendente", em_obra: "Em obra" };
 const ICONE_AMB = (n: string) => { const s = semAcento(n); return /cozinh|gourmet/.test(s) ? "🍳" : /lavand|servic/.test(s) ? "🧺" : /banh|lavabo/.test(s) ? "🚿" : /dormit|quarto|closet/.test(s) ? "🛏" : /sala|home|tv|painel/.test(s) ? "🛋" : /escrit/.test(s) ? "💼" : /churras|adega/.test(s) ? "🔥" : /garag/.test(s) ? "🚗" : "📦"; };
-const COR_AMB = [["#e8f1ff", "#284b8f"], ["#fde9ef", "#a3214f"], ["#e6f4e9", "#2f6f3c"], ["#fff1dc", "#8a5d00"], ["#efe9fb", "#5b3c99"], ["#eef1f6", "#5a6270"]];
+const COR_AMB = [["#E0F5E9", "#006A3E"], ["#fde9ef", "#a3214f"], ["#e6f4e9", "#2f6f3c"], ["#fff1dc", "#8a5d00"], ["#efe9fb", "#5b3c99"], ["#F1F8F4", "#486356"]];
 
 const isoDe = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const somaDias = (iso: string, n: number) => { const d = parseData(iso + "T12:00"); d.setDate(d.getDate() + n); return isoDe(d); };
@@ -134,7 +134,7 @@ export const CSS = `
 .pj .pjinfo{flex:1;min-width:0}.pj .pjl1{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.pj .pjl1>b{font-size:15.5px;margin-right:2px}.pj .pjtag{border:1px solid var(--pj-l);border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700}.pj .pjtag.loc{background:#1f5f8b;color:#fff;border-color:transparent}
 .pj .pjl2{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--pj-f);font-size:12.5px;margin:5px 0}.pj .pjl2 b{color:var(--pj-s);font-weight:600}.pj .pjl3{display:flex;flex-wrap:wrap;gap:4px}
 .pj .pjacts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}@media (max-width:700px){.pj .pjrow{flex-wrap:wrap}.pj .pjacts{width:100%;justify-content:flex-start}}
-.pj{--pj-pri:var(--primary,#284b8f);--pj-soft:var(--primary-soft,#eaf0fb);--pj-ok:#3f8f4f;--pj-okbg:#e6f4e9;--pj-w:#8a5d00;--pj-wbg:#faf1df;--pj-l:var(--line,#e0e3e8);--pj-l2:var(--line-soft,#eceef1);--pj-s:var(--ink-soft,#5a6270);--pj-f:var(--ink-faint,#8b94a3);--pj-bg:var(--surface,#fff);--pj-bg2:var(--surface-2,#f7f8f9)}
+.pj{--pj-pri:var(--primary,#006A3E);--pj-soft:var(--primary-soft,#E0F5E9);--pj-ok:#3f8f4f;--pj-okbg:#e6f4e9;--pj-w:#8a5d00;--pj-wbg:#faf1df;--pj-l:var(--line,#D5EADD);--pj-l2:var(--line-soft,#D5EADD);--pj-s:var(--ink-soft,#486356);--pj-f:var(--ink-faint,#6B8576);--pj-bg:var(--surface,#fff);--pj-bg2:var(--surface-2,#f7f8f9)}
 .pj .pjtop{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}.pj .pjtop h2{font-size:20px;margin:0}.pj .pjtop .sub{color:var(--pj-s)}
 .pj .pjchip{background:var(--pj-bg);border:1px solid var(--pj-l);border-radius:999px;padding:5px 12px;font-weight:600;font-size:12.5px;white-space:nowrap}
 .pj .pjchip.b{background:var(--pj-soft);color:var(--pj-pri);border-color:transparent}.pj .pjchip.g{background:var(--pj-okbg);color:var(--pj-ok);border-color:transparent}.pj .pjchip.w{background:var(--pj-wbg);color:var(--pj-w);border-color:transparent}
@@ -153,24 +153,24 @@ export const CSS = `
 .pj .pjit .pjh{display:flex;justify-content:space-between;font-weight:800}.pj .pjit .pjh span{color:var(--pj-pri)}.pj .pjit.res .pjh span{color:var(--pj-w)}
 .pj .pjit .pjn{font-weight:700;margin:2px 0}.pj .pjit .m{color:var(--pj-s);font-size:12px}
 .pj .pjpill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;margin-top:5px;margin-right:4px}
-.pj .p-ok{background:var(--pj-okbg);color:var(--pj-ok)}.pj .p-w{background:var(--pj-wbg);color:var(--pj-w)}.pj .p-b{background:var(--pj-soft);color:var(--pj-pri)}.pj .p-g{background:#eef1f6;color:#3b4558}.pj .p-r{background:#fdecec;color:#b42318}
+.pj .p-ok{background:var(--pj-okbg);color:var(--pj-ok)}.pj .p-w{background:var(--pj-wbg);color:var(--pj-w)}.pj .p-b{background:var(--pj-soft);color:var(--pj-pri)}.pj .p-g{background:#F1F8F4;color:#486356}.pj .p-r{background:#fdecec;color:#b42318}
 .pj .ficha{display:flex;flex-direction:column;overflow:hidden;min-width:0}
 .pj .fh{padding:16px 20px;border-bottom:1px solid var(--pj-l2);display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
 .pj .fh h3{margin:0 0 4px;font-size:19px}.pj .fh .pjmeta{color:var(--pj-s);font-size:12.5px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 18px}
 @media (max-width:700px){.pj .fh .pjmeta{grid-template-columns:1fr}}
-.pj .fh .pjmeta b{color:var(--ink,#1a1d21)}
+.pj .fh .pjmeta b{color:var(--ink,#0D2A1D)}
 .pj .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:300px;margin-left:auto}.pj .acts .selo{white-space:normal;text-align:center}
 .pj .selo{background:var(--pj-soft);color:var(--pj-pri);border-radius:8px;padding:7px 12px;font-weight:700;font-size:12.5px;white-space:nowrap}
 .pj .tabs{display:flex;gap:4px;padding:10px 20px 0;border-bottom:1px solid var(--pj-l2);overflow-x:auto}
 .pj .tab{padding:9px 14px;border-radius:8px 8px 0 0;font-weight:700;color:var(--pj-s);cursor:pointer;border:0;background:none;white-space:nowrap;border-bottom:3px solid transparent}.pj .tab.on{color:var(--pj-pri);border-bottom-color:var(--pj-pri)}
-.pj .tab .c{background:#eef1f6;color:#3b4558;border-radius:999px;padding:0 7px;font-size:11px;margin-left:5px}
+.pj .tab .c{background:#F1F8F4;color:#486356;border-radius:999px;padding:0 7px;font-size:11px;margin-left:5px}
 .pj .body{padding:16px 20px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px}
 .pj .sec{font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--pj-s);margin:2px 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pj .sec .src{font-weight:700;text-transform:none;letter-spacing:0;font-size:11px;padding:1px 8px;border-radius:999px}
 .pj .files{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:18px}
 .pj .pjf{border:1px solid var(--pj-l);border-radius:10px;overflow:hidden;background:var(--pj-bg);cursor:pointer}.pj .pjf:hover{border-color:var(--pj-pri)}
 .pj .th{height:104px;display:flex;align-items:center;justify-content:center;font-size:30px;color:#fff;position:relative;background:linear-gradient(135deg,#c9b79c,#8d7a5f);overflow:hidden}
-.pj .th img{width:100%;height:100%;object-fit:cover}.pj .th.pdf{background:#fff3f2;color:#c23b3b}.pj .th.promob{background:#eef3ff;color:#284b8f}.pj .th.outro{background:#eef1f6;color:#3b4558}
+.pj .th img{width:100%;height:100%;object-fit:cover}.pj .th.pdf{background:#fff3f2;color:#c23b3b}.pj .th.promob{background:#E0F5E9;color:#006A3E}.pj .th.outro{background:#F1F8F4;color:#486356}
 .pj .th .pjtag{position:absolute;top:6px;left:6px;background:rgba(0,0,0,.55);color:#fff;font-size:10px;font-weight:800;border-radius:5px;padding:1px 6px}
 .pj .pjf .pjfi{padding:7px 9px;font-size:12px}.pj .pjf .pjfi b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pj .pjf .pjfi span{color:var(--pj-f);font-size:11px}.pj .pjf .pjfi .a{float:right;color:var(--pj-pri);font-weight:800;font-size:11px}
 .pj .pjmini{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-bottom:8px}.pj .pjmini .th{height:68px;border-radius:8px;font-size:18px;cursor:pointer}
@@ -178,22 +178,22 @@ export const CSS = `
 .pj .box{border:1px solid var(--pj-l);border-radius:12px;padding:12px 14px;margin-bottom:12px;background:var(--pj-bg)}.pj .box h4{margin:0 0 8px;font-size:13px}
 .pj .ck label{display:flex;gap:8px;align-items:center;padding:4px 0;font-size:12.5px}
 .pj .ck i{width:16px;height:16px;border-radius:4px;border:2px solid var(--pj-ok);display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;color:#fff;background:var(--pj-ok);flex:none}.pj .ck i.no{background:var(--pj-bg);border-color:var(--pj-l)}
-.pj .drop{border:2px dashed #b9c6e2;border-radius:12px;padding:14px;text-align:center;color:var(--pj-pri);font-weight:700;background:var(--pj-soft);font-size:12.5px;cursor:pointer}.pj .drop.over{border-color:var(--pj-pri);background:#dbe6fb}
-.pj .pjhist{font-size:12px;color:var(--pj-s)}.pj .pjhist div{padding:4px 0;border-bottom:1px solid var(--pj-l2)}.pj .pjhist b{color:var(--ink,#1a1d21)}
+.pj .drop{border:2px dashed #BFE0CE;border-radius:12px;padding:14px;text-align:center;color:var(--pj-pri);font-weight:700;background:var(--pj-soft);font-size:12.5px;cursor:pointer}.pj .drop.over{border-color:var(--pj-pri);background:#E0F5E9}
+.pj .pjhist{font-size:12px;color:var(--pj-s)}.pj .pjhist div{padding:4px 0;border-bottom:1px solid var(--pj-l2)}.pj .pjhist b{color:var(--ink,#0D2A1D)}
 .pj .steps5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:14px}.pj .body>div{min-width:0}
 @media (max-width:800px){.pj .steps5{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pj .stp{border:1px solid var(--pj-l);border-radius:10px;padding:7px 6px;font-weight:700;font-size:11.5px;line-height:1.25;min-width:0;flex-direction:column;justify-content:center;text-align:center!important;gap:4px!important;color:var(--pj-s);background:var(--pj-bg);display:flex;gap:8px;align-items:center;cursor:pointer;text-align:left}
-.pj .stp span{width:22px;height:22px;border-radius:50%;background:#eef1f6;color:#3b4558;display:inline-flex;align-items:center;justify-content:center;font-weight:900;flex:none}
+.pj .stp span{width:22px;height:22px;border-radius:50%;background:#F1F8F4;color:#486356;display:inline-flex;align-items:center;justify-content:center;font-weight:900;flex:none}
 .pj .stp.done{background:var(--pj-okbg);color:var(--pj-ok);border-color:transparent}.pj .stp.done span{background:var(--pj-ok);color:#fff}
 .pj .stp.on{background:var(--pj-soft);color:var(--pj-pri);border-color:var(--pj-pri)}.pj .stp.on span{background:var(--pj-pri);color:#fff}
 .pj .alert{background:var(--pj-wbg);border:1px solid #f0d9a6;color:#6b4a00;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:12px}
 .pj .inp{display:flex;align-items:center;gap:10px;border:2px solid var(--pj-pri);border-radius:10px;padding:5px 6px 5px 12px;background:var(--pj-bg);margin-bottom:8px}.pj .inp input{flex:1;border:0;outline:0;background:none;padding:4px 0;font-size:13.5px;min-width:0}
 .pj .pjchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.pj .pjchips .lbl{font-size:11.5px;color:var(--pj-s);margin-right:2px}
-.pj .cp{border:1px solid var(--pj-l);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;background:var(--pj-bg);color:#3b4558;cursor:pointer}.pj .cp.used{background:var(--pj-okbg);color:var(--pj-ok);border-color:transparent}
+.pj .cp{border:1px solid var(--pj-l);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;background:var(--pj-bg);color:#486356;cursor:pointer}.pj .cp.used{background:var(--pj-okbg);color:var(--pj-ok);border-color:transparent}
 .pj .amblist{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:800px){.pj .amblist{grid-template-columns:1fr}}
 .pj .am{border:1px solid var(--pj-l);border-radius:10px;padding:9px 11px;background:var(--pj-bg)}.pj .am.drag{opacity:.4}.pj .am.alvo{border-color:var(--pj-pri);box-shadow:0 0 0 2px var(--pj-soft)}
 .pj .am .pjh{display:flex;align-items:center;gap:8px;font-weight:800}.pj .am .pjh .pjx{margin-left:auto;color:var(--pj-f);font-weight:600;font-size:13px;cursor:pointer;border:0;background:none}
-.pj .am .in{border:1px solid #c9d3e6;border-radius:6px;padding:3px 8px;font-weight:700;flex:1;background:transparent;color:inherit;min-width:0}
+.pj .am .in{border:1px solid #BFE0CE;border-radius:6px;padding:3px 8px;font-weight:700;flex:1;background:transparent;color:inherit;min-width:0}
 .pj .am .m2{color:var(--pj-s);font-size:11.5px;margin-top:5px}.pj .lk{color:var(--pj-pri);font-weight:700;cursor:pointer;border:0;background:none;padding:0;font-size:inherit}
 .pj .orig{font-size:10.5px;font-weight:800;border-radius:999px;padding:1px 7px;font-style:normal;cursor:grab}
 .pj .pjab{border:1px solid var(--pj-l);border-radius:10px;padding:10px 12px;margin-bottom:12px;background:var(--pj-bg)}.pj .pjab.am-w{border-left:4px solid #c98a12}.pj .pjab.am-ok{border-left:4px solid var(--pj-ok)}
@@ -202,7 +202,7 @@ export const CSS = `
 .pj .lbl2{font-size:11px;color:var(--pj-f);text-transform:uppercase;letter-spacing:.4px;font-weight:800;margin-bottom:4px}
 .pj .mat{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:10px}
 .pj .pjrow{display:flex;align-items:center;gap:8px;border:1px solid var(--pj-l);border-radius:9px;padding:5px 10px;background:var(--pj-bg);font-size:12.5px;margin-bottom:5px}.pj .pjrow b{flex:1;font-weight:600}.pj .pjrow.on{border-color:#5fa070;background:rgba(47,122,63,.14)}.pj .pjrow.no{border-color:#c98a12;background:rgba(201,138,18,.14)}
-.pj .yn{display:flex;border:1px solid var(--pj-l);border-radius:7px;overflow:hidden}.pj .yn button{border:0;font-size:11px;font-weight:800;padding:3px 9px;color:var(--pj-f);background:var(--pj-bg);cursor:pointer}.pj .yn button.y{background:var(--pj-ok);color:#fff}.pj .yn button.pjn{background:#e9ecf1;color:#3b4558}
+.pj .yn{display:flex;border:1px solid var(--pj-l);border-radius:7px;overflow:hidden}.pj .yn button{border:0;font-size:11px;font-weight:800;padding:3px 9px;color:var(--pj-f);background:var(--pj-bg);cursor:pointer}.pj .yn button.y{background:var(--pj-ok);color:#fff}.pj .yn button.pjn{background:#D5EADD;color:#486356}
 .pj .obsw{background:var(--pj-wbg);color:#6b4a00;border-radius:8px;padding:6px 8px;font-size:12px;margin-top:6px}
 .pj .imp{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border:1px solid var(--pj-l);border-radius:10px;padding:10px 12px;flex-wrap:wrap}.pj .imp b{display:block}.pj .imp>div>span{color:var(--pj-f);font-size:11.5px}
 .pj .inc{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:12px;color:var(--pj-ok);font-weight:600}
@@ -489,7 +489,7 @@ function LinhaCliente({ e, hj, segura, todos, onAbrir }: { e: any; hj: string; s
   const ambs = (t.ambientes || []).map((a: any) => a.nome).filter(Boolean);
   const tel = sanitizeWhats(c.telefone || c.telefone2 || "");
   const rot = d === hj ? "HOJE" : d === somaDias(hj, 1) ? "AMANHÃ" : d === somaDias(hj, -1) ? "ONTEM" : DIAS[parseData(d + "T12:00").getDay()].slice(0, 3).toUpperCase();
-  const cor = e.reserva ? "#c98a12" : feito(c) ? "#3f8f4f" : d < hj ? "#b42318" : d === hj ? "#3f8f4f" : "var(--primary,#284b8f)";
+  const cor = e.reserva ? "#c98a12" : feito(c) ? "#3f8f4f" : d < hj ? "#b42318" : d === hj ? "#3f8f4f" : "var(--primary,#006A3E)";
   const lib = e.reserva && c.ultimoContato ? (() => { const x = new Date(c.ultimoContato); x.setDate(x.getDate() + segura); return x; })() : null;
   return <div className={"pjrow" + (e.reserva ? " res" : "")} style={{ ["--cor" as any]: cor }}>
     <div className="pjdata" style={{ background: cor }}><small>{rot}</small><b>{ddmm(d)}</b><span>{hm(e.slot)}</span></div>
@@ -506,7 +506,7 @@ function LinhaCliente({ e, hj, segura, todos, onAbrir }: { e: any; hj: string; s
       </div>
     </div>
     <div className="pjacts">
-      <button className="btn sm" style={{ background: "var(--primary,#284b8f)", color: "#fff", borderColor: "var(--primary,#284b8f)" }} onClick={onAbrir}>{e.reserva ? "👁 Ver" : feito(c) ? "📂 Abrir" : "📋 Fazer checklist"}</button>
+      <button className="btn sm" style={{ background: "var(--primary,#006A3E)", color: "#fff", borderColor: "var(--primary,#006A3E)" }} onClick={onAbrir}>{e.reserva ? "👁 Ver" : feito(c) ? "📂 Abrir" : "📋 Fazer checklist"}</button>
       {/* o projetista não tem o WhatsApp do checklist no aparelho dele: abrir wa.me mandaria
           do número pessoal. Aqui ele conversa pelo número da loja, com a janela de 24h à vista. */}
       {tel && <BotaoConversa360 c={c} rotulo="💬 WhatsApp" />}
@@ -556,9 +556,9 @@ export function DadosVenda({ d, carregando, erro, c }: { d: any; carregando: boo
     <style>{`.pj .pjv-card{display:block;border:1px solid var(--pj-l);border-radius:12px;padding:12px 14px;margin-bottom:14px;background:var(--pj-bg,#fff)}.pj .pjv-card h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:var(--pj-s)}
 .pj .pjv-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 18px}@media (max-width:900px){.pj .pjv-grid{grid-template-columns:1fr}}
 .pj .pjv-l{display:flex;flex-direction:column;font-size:12.5px}.pj .pjv-l span{color:var(--pj-f);font-size:11.5px}.pj .pjv-l b{font-weight:600}
-.pj .pjv-teto{border-radius:12px;padding:14px 16px;background:linear-gradient(135deg,#1f3a7a,#284b8f);color:#fff;margin-bottom:14px}.pj .pjv-teto small{opacity:.85;font-weight:700;letter-spacing:.5px;text-transform:uppercase;font-size:11px}.pj .pjv-teto b{display:block;font-size:28px;margin:2px 0}.pj .pjv-teto div{font-size:12.5px;opacity:.92}.pj .pjv-teto .pjv-neg{margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.25);font-size:13.5px;opacity:1}.pj .pjv-teto .pjv-neg b{display:inline;font-size:15px;margin:0}
+.pj .pjv-teto{border-radius:12px;padding:14px 16px;background:linear-gradient(135deg,#06402A,#006A3E);color:#fff;margin-bottom:14px}.pj .pjv-teto small{opacity:.85;font-weight:700;letter-spacing:.5px;text-transform:uppercase;font-size:11px}.pj .pjv-teto b{display:block;font-size:28px;margin:2px 0}.pj .pjv-teto div{font-size:12.5px;opacity:.92}.pj .pjv-teto .pjv-neg{margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.25);font-size:13.5px;opacity:1}.pj .pjv-teto .pjv-neg b{display:inline;font-size:15px;margin:0}
 .pj .pjv-tab{width:100%;border-collapse:collapse;font-size:13px}.pj .pjv-tab th{text-align:left;font-size:11.5px;color:var(--pj-s);background:var(--pj-l2);padding:7px 8px}.pj .pjv-tab td{padding:7px 8px;border-top:1px solid var(--pj-l2)}.pj .pjv-tab .n{text-align:right;white-space:nowrap}.pj .pjv-tab tfoot td{font-weight:800;border-top:2px solid var(--pj-l)}
-.pj .pjv-tag{font-size:10.5px;font-weight:800;border-radius:999px;padding:1px 7px;margin-left:6px}.pj .pjv-tag.cp{background:#e8f1ff;color:#284b8f}.pj .pjv-tag.lp{background:#fff1dc;color:#8a5d00}`}</style>
+.pj .pjv-tag{font-size:10.5px;font-weight:800;border-radius:999px;padding:1px 7px;margin-left:6px}.pj .pjv-tag.cp{background:#E0F5E9;color:#006A3E}.pj .pjv-tag.lp{background:#fff1dc;color:#8a5d00}`}</style>
     <div>
       <div className="pjv-card"><h4>👤 Cliente</h4><div className="pjv-grid">
         {linha("Nome", cl.nome || c.cliente)}{linha("CPF / CNPJ", fmtDoc(cl.cpf || c.clienteDoc))}{linha("Telefone", [cl.telefone, cl.telefone2].filter(Boolean).map(fmtTel).join(" / ") || "—")}
@@ -610,7 +610,7 @@ function AgendaGeral({ eu }: { eu: string | null }) {
   const projs: string[] = d ? [...(d.projetistas || [])].sort((a: string, b: string) => (a === eu ? -1 : b === eu ? 1 : 0)) : [];
   const evs: any[] = d?.eventos || [], bls: any[] = d?.bloqueios || [];
   const dl = (() => { const x = parseData(dia + "T12:00"); return cap(DIAS[x.getDay()]) + ", " + x.toLocaleDateString("pt-BR"); })();
-  const cor = (t: string) => t === "res" ? { background: "#ffe8a3", color: "#6b4a00", border: "1.5px dashed #c98a12" } : t === "feito" ? { background: "#e6f4e9", color: "#2f6f3c", border: "1px solid #9fc5a8" } : { background: "var(--primary,#284b8f)", color: "#fff", border: "0" };
+  const cor = (t: string) => t === "res" ? { background: "#ffe8a3", color: "#6b4a00", border: "1.5px dashed #c98a12" } : t === "feito" ? { background: "#e6f4e9", color: "#2f6f3c", border: "1px solid #9fc5a8" } : { background: "var(--primary,#006A3E)", color: "#fff", border: "0" };
   return <div>
     <div className="pjtop">
       <span className="nav"><button onClick={() => setDia(somaDias(dia, -1))} title="Dia anterior">◀</button>
@@ -627,13 +627,13 @@ function AgendaGeral({ eu }: { eu: string | null }) {
     <div className="cardx" style={{ overflowX: "auto", padding: 10 }}>
       <div style={{ display: "grid", gridTemplateColumns: `52px repeat(${projs.length}, minmax(130px, 1fr))`, minWidth: 52 + projs.length * 130 }}>
         <div />
-        {projs.map(p => <div key={p} style={{ textAlign: "center", fontWeight: 800, padding: "6px 4px", borderBottom: "2px solid var(--pj-l)", color: p === eu ? "var(--primary,#284b8f)" : undefined }}>{p}{p === eu ? " (eu)" : ""}</div>)}
+        {projs.map(p => <div key={p} style={{ textAlign: "center", fontWeight: 800, padding: "6px 4px", borderBottom: "2px solid var(--pj-l)", color: p === eu ? "var(--primary,#006A3E)" : undefined }}>{p}{p === eu ? " (eu)" : ""}</div>)}
         <div style={{ position: "relative", height: (H1 - H0) * PX }}>
           {Array.from({ length: H1 - H0 + 1 }, (_, i) => <div key={i} style={{ position: "absolute", top: i * PX - 7, right: 6, fontSize: 11, color: "var(--pj-f)" }}>{String(H0 + i).padStart(2, "0")}:00</div>)}
         </div>
         {projs.map(p => <div key={p} style={{ position: "relative", height: (H1 - H0) * PX, borderLeft: "1px solid var(--pj-l2)", background: `repeating-linear-gradient(to bottom, transparent 0, transparent ${PX - 1}px, var(--pj-l2) ${PX - 1}px, var(--pj-l2) ${PX}px)` }}>
           {bls.filter(b => b.proj === p || !b.proj).map((b, i) => { const ini = b.inicio.slice(0, 10) < dia ? H0 * 60 : min(b.inicio), fim = b.fim.slice(0, 10) > dia ? H1 * 60 : min(b.fim);
-            return <div key={"b" + i} title={b.motivo} style={{ position: "absolute", left: 2, right: 2, top: top(ini), height: Math.max(18, top(fim) - top(ini)), borderRadius: 6, background: "repeating-linear-gradient(45deg,#eceef1,#eceef1 6px,#e0e3e8 6px,#e0e3e8 12px)", color: "#5a6270", fontSize: 11.5, fontWeight: 700, padding: "3px 6px", overflow: "hidden" }}>🔒 {b.motivo || "Bloqueado"}</div>; })}
+            return <div key={"b" + i} title={b.motivo} style={{ position: "absolute", left: 2, right: 2, top: top(ini), height: Math.max(18, top(fim) - top(ini)), borderRadius: 6, background: "repeating-linear-gradient(45deg,#D5EADD,#D5EADD 6px,#D5EADD 6px,#D5EADD 12px)", color: "#486356", fontSize: 11.5, fontWeight: 700, padding: "3px 6px", overflow: "hidden" }}>🔒 {b.motivo || "Bloqueado"}</div>; })}
           {evs.filter(e => e.proj === p).map((e, i) => { const ini = min(e.inicio), fim = ini + (Number(e.dur) || 120);
             return <div key={i} title={e.cliente + " · venda " + e.pedido} style={{ position: "absolute", left: 3, right: 3, top: top(ini) + 1, height: Math.max(22, top(fim) - top(ini) - 2), borderRadius: 7, padding: "4px 7px", fontSize: 11.5, lineHeight: 1.25, overflow: "hidden", ...cor(e.tipo) }}>
               <b>{e.inicio.slice(11, 16)}</b> {e.tipo === "res" ? "⏳ reserva" : e.tipo === "feito" ? "✅" : ""}{e.encaixe ? " ⚠️ encaixe" : ""}<br /><b>{e.cliente}</b><br />Venda {e.pedido}{e.total > 1 ? " · dia " + e.n + "/" + e.total : ""}{[e.bairro, e.cidade].filter(Boolean).length ? <><br />{[cap(e.bairro), cap(e.cidade)].filter(Boolean).join(", ")}</> : null}
@@ -988,7 +988,7 @@ function Miniatura({ a, c, onClick, style }: { a: any; c: any; onClick?: () => v
   const tag = a.tipo === "img" ? (a.nome.split(".").pop() || "IMG").toUpperCase().slice(0, 4) : a.tipo === "pdf" ? "PDF" : a.tipo === "promob" ? "PROMOB" : (a.nome.split(".").pop() || "").toUpperCase().slice(0, 6);
   return <div className={"th " + (a.tipo === "img" ? "" : a.tipo)} onClick={onClick} style={style}>
     {a.tipo === "img" && src ? <img src={src} alt="" loading="lazy" /> : <>{a.tipo === "img" ? "🖼️" : a.tipo === "pdf" ? (/or[cç]amento/i.test(a.nome) ? "💲" : "📄") : a.tipo === "promob" ? "📦" : "📎"}</>}
-    {tag && <span className="pjtag" style={a.tipo === "pdf" ? { background: "#c23b3b" } : a.tipo === "promob" ? { background: "#284b8f" } : undefined}>{tag}</span>}
+    {tag && <span className="pjtag" style={a.tipo === "pdf" ? { background: "#c23b3b" } : a.tipo === "promob" ? { background: "#006A3E" } : undefined}>{tag}</span>}
   </div>;
 }
 /** referência do .promob para o visualizador 3D (função promob-ler) */
@@ -1026,7 +1026,7 @@ export function Visualizar({ a, c, lista, onFechar }: { a: any; c: any; lista?: 
   return <div onMouseDown={e => { if (e.target === e.currentTarget) onFechar(); }}
     style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(15,20,30,.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: "2vh 2vw" }}>
     <div style={{ background: "var(--card,#fff)", borderRadius: 14, width: "96vw", height: "94vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 10px 40px rgba(0,0,0,.35)" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", borderBottom: "1px solid var(--line,#e0e3e8)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", borderBottom: "1px solid var(--line,#D5EADD)" }}>
         <b style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.nome}</b>
         {u && <a className="btn sm" href={u} target="_blank" rel="noopener" download={a.nome}>⬇ Baixar / abrir em outra aba</a>}
         <button className="btn sm" onClick={onFechar}>✕ Fechar</button>
@@ -1232,7 +1232,7 @@ function ImagensProjeto({ c, ambs, setAmbs, imgs, setImgs, arqs, toast }: any) {
           toast(novos.length + " arquivo(s) anexado(s)" + (auto.size ? " · " + (novos.length - sobrou) + " já vinculado(s) pelo nome" : "") + (sobrou ? " — marque o ambiente de " + sobrou : ""));
         }
       }} />
-    {imgs.length > 0 && <div style={{ marginTop: 8 }}>{imgs.map((x: Img, i: number) => <div key={chave(x) + i} style={{ display: "flex", gap: 10, alignItems: "center", padding: "6px 0", borderTop: i ? "1px solid #eef0f2" : 0, flexWrap: "wrap" }}>
+    {imgs.length > 0 && <div style={{ marginTop: 8 }}>{imgs.map((x: Img, i: number) => <div key={chave(x) + i} style={{ display: "flex", gap: 10, alignItems: "center", padding: "6px 0", borderTop: i ? "1px solid #F1F8F4" : 0, flexWrap: "wrap" }}>
       <Miniatura a={comUrl(x)} c={c} style={{ width: 54, height: 54, flex: "none" }} onClick={() => setModal(<Visualizar a={comUrl(x)} c={c} onFechar={() => setModal(null)} />)} />
       <div style={{ flex: 1, minWidth: 180 }}><b style={{ fontSize: 13 }}>{x.nome}</b>
         <div className="pjchips" style={{ marginTop: 3 }}>{ambs.map((a: Amb) => { const on = noAmb(a, x); return <button key={a._k} type="button" className={"cp" + (on ? " used" : "")} onClick={() => alternar(a, x)}>{on ? "✓ " : "＋ "}{a.nome || "—"}</button>; })}</div>
@@ -1473,11 +1473,11 @@ function EnviarLinkWhats({ c, texto, telPadrao, assunto, toast }: { c: any; text
       toast("Não enviou — o motivo está abaixo do campo");
     } finally { setIndo(false); }
   };
-  return <div style={{ marginTop: 10, padding: "9px 11px", border: "1.5px solid var(--line,#e0e3e8)", borderRadius: 10 }}>
+  return <div style={{ marginTop: 10, padding: "9px 11px", border: "1.5px solid var(--line,#D5EADD)", borderRadius: 10 }}>
     <div className="lbl2">Enviar o link por WhatsApp</div>
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 5 }}>
       <input value={num} onChange={e => setNum(e.target.value)} inputMode="tel" placeholder="WhatsApp de quem vai assinar"
-        style={{ flex: "1 1 190px", minWidth: 0, padding: "8px 10px", fontSize: 14, borderRadius: 8, border: "1.5px solid var(--line,#e0e3e8)" }} />
+        style={{ flex: "1 1 190px", minWidth: 0, padding: "8px 10px", fontSize: 14, borderRadius: 8, border: "1.5px solid var(--line,#D5EADD)" }} />
       <button className="btn sm" style={{ background: "var(--wa,#1fa855)", color: "#fff", borderColor: "var(--wa,#1fa855)" }}
         disabled={indo || !limpo} onClick={enviar}>{indo ? "Enviando…" : feito ? "💬 Enviar de novo" : "💬 Enviar pelo checklist"}</button>
     </div>
@@ -1609,7 +1609,7 @@ function Etapa3({ c, t0, ambs, proj, imgsProj = [], naoInc, obs, ferragens, arqs
   }
   const tel = sanitizeWhats(c.telefone || c.telefone2 || "");
   /** quais ambientes entram neste contrato — dá para fechar um e deixar o resto para depois */
-  const escolhaAmbientes = <div style={{ marginTop: 10, padding: "9px 12px", borderRadius: 10, background: "#f6f7f9", border: "1.5px solid var(--line,#e0e3e8)" }}>
+  const escolhaAmbientes = <div style={{ marginTop: 10, padding: "9px 12px", borderRadius: 10, background: "#f6f7f9", border: "1.5px solid var(--line,#D5EADD)" }}>
     <b style={{ fontSize: 13.5 }}>Quais ambientes entram neste contrato?</b>
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
       <button className={"btn sm" + (!ambSel ? " primary" : "")} onClick={() => setAmbSel(null)}>Todos ({nomesAmb.length})</button>
@@ -1618,7 +1618,7 @@ function Etapa3({ c, t0, ambs, proj, imgsProj = [], naoInc, obs, ferragens, arqs
     {ambSel && <>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>{nomesAmb.map(n =>
         <label key={n} style={{ display: "inline-flex", gap: 6, alignItems: "center", padding: "6px 10px", borderRadius: 8, cursor: "pointer", fontSize: 13.5, fontWeight: 700,
-          background: entra(n) ? "#e6f4e9" : "#fff", border: "1.5px solid " + (entra(n) ? "#9fc5a8" : "var(--line,#e0e3e8)") }}>
+          background: entra(n) ? "#e6f4e9" : "#fff", border: "1.5px solid " + (entra(n) ? "#9fc5a8" : "var(--line,#D5EADD)") }}>
           <input type="checkbox" checked={entra(n)} onChange={e => setAmbSel(v => e.target.checked ? [...(v || []), n] : (v || []).filter(x => x !== n))} />{n}</label>)}</div>
       <div className="hint" style={{ marginTop: 6 }}>
         {ambsDoContrato.length ? <>Este contrato vai com <b>{ambsDoContrato.length} de {nomesAmb.length}</b> ambiente(s): {ambsDoContrato.map(a => a.nome.trim()).join(", ")}.
@@ -1627,7 +1627,7 @@ function Etapa3({ c, t0, ambs, proj, imgsProj = [], naoInc, obs, ferragens, arqs
     </>}
   </div>;
   /** quem está no checklist nem sempre é quem comprou: aí ele assina como representante e o titular assina depois */
-  const perguntaTitular = <div style={{ marginTop: 10, padding: "9px 12px", borderRadius: 10, background: "#f6f7f9", border: "1.5px solid var(--line,#e0e3e8)" }}>
+  const perguntaTitular = <div style={{ marginTop: 10, padding: "9px 12px", borderRadius: 10, background: "#f6f7f9", border: "1.5px solid var(--line,#D5EADD)" }}>
     <b style={{ fontSize: 13.5 }}>Quem está aqui para assinar é o titular da compra ({cap(c.cliente)})?</b>
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
       <button className={"btn sm" + (quem === "titular" ? " primary" : "")} onClick={() => { setQuem("titular"); setReprNome(""); setReprTel(""); }}>Sim, é o titular</button>
@@ -1635,9 +1635,9 @@ function Etapa3({ c, t0, ambs, proj, imgsProj = [], naoInc, obs, ferragens, arqs
     </div>
     {quem === "representante" && <div style={{ marginTop: 8, display: "grid", gap: 6 }}>
       <input value={reprNome} onChange={e => setReprNome(e.target.value)} placeholder="Nome completo de quem está aqui para assinar"
-        style={{ width: "100%", boxSizing: "border-box", padding: "9px 10px", fontSize: 14, borderRadius: 8, border: "1.5px solid var(--line,#e0e3e8)" }} />
+        style={{ width: "100%", boxSizing: "border-box", padding: "9px 10px", fontSize: 14, borderRadius: 8, border: "1.5px solid var(--line,#D5EADD)" }} />
       <input value={reprTel} onChange={e => setReprTel(e.target.value)} placeholder="Telefone de quem está aqui (WhatsApp)" inputMode="tel"
-        style={{ width: "100%", boxSizing: "border-box", padding: "9px 10px", fontSize: 14, borderRadius: 8, border: "1.5px solid var(--line,#e0e3e8)" }} />
+        style={{ width: "100%", boxSizing: "border-box", padding: "9px 10px", fontSize: 14, borderRadius: 8, border: "1.5px solid var(--line,#D5EADD)" }} />
       <div className="hint">Essa pessoa assina como <b>representante</b> de {cap(c.cliente)}. No fim da assinatura dela abre um botão de WhatsApp com o link já endereçado ao titular{tel ? " (" + (c.telefone || c.telefone2) + ")" : ""}. O contrato fica pronto com as duas assinaturas.</div>
     </div>}
   </div>;
@@ -1662,8 +1662,8 @@ function Etapa3({ c, t0, ambs, proj, imgsProj = [], naoInc, obs, ferragens, arqs
           <button className="btn primary sm" style={{ marginTop: 10 }} disabled={!liberado || !!montando || !!ocupado} onClick={gerarLink}>{montando === "link" ? "Montando o contrato…" : "📲 Gerar o link do contrato novo"}</button>
         </div>
       </div>}
-    </> : ct?.status === "aguardando_titular" ? <div className="imp" style={{ alignItems: "flex-start", flexWrap: "wrap", background: "#eef3ff", borderColor: "#c9d8f5" }}>
-      {linkTitular && <img src={qrDataUrl(linkTitular, 240)} alt="QR Code para o titular" style={{ width: 200, height: 200, border: "1px solid var(--line,#e0e3e8)", borderRadius: 10, background: "#fff" }} />}
+    </> : ct?.status === "aguardando_titular" ? <div className="imp" style={{ alignItems: "flex-start", flexWrap: "wrap", background: "#E0F5E9", borderColor: "#BFE0CE" }}>
+      {linkTitular && <img src={qrDataUrl(linkTitular, 240)} alt="QR Code para o titular" style={{ width: 200, height: 200, border: "1px solid var(--line,#D5EADD)", borderRadius: 10, background: "#fff" }} />}
       <div style={{ flex: 1, minWidth: 240 }}>
         <b style={{ fontSize: 15 }}>✍️ Conferência assinada por {ct.nome} (representante)</b>
         <span>Falta a assinatura de <b>{cap(c.cliente)}</b>, titular da compra. O contrato só fica pronto com as duas.</span>
@@ -1694,9 +1694,9 @@ function Etapa3({ c, t0, ambs, proj, imgsProj = [], naoInc, obs, ferragens, arqs
         </div>}
       </div>
     </div> : ct?.status === "pendente" && link ? <div className="imp" style={{ alignItems: "flex-start", flexWrap: "wrap" }}>
-      {ct.representante && <div style={{ flexBasis: "100%", background: "#eef3ff", border: "1.5px solid #c9d8f5", borderRadius: 10, padding: "8px 12px", marginBottom: 8, fontSize: 13.5 }}>
+      {ct.representante && <div style={{ flexBasis: "100%", background: "#E0F5E9", border: "1.5px solid #BFE0CE", borderRadius: 10, padding: "8px 12px", marginBottom: 8, fontSize: 13.5 }}>
         👤 <b>{ct.representante}</b> assina como <b>representante</b> de <b>{cap(c.cliente)}</b> (titular da compra). Ao assinar, abre o WhatsApp com o link para o titular.</div>}
-      <img src={qrDataUrl(link, 240)} alt="QR Code do contrato" style={{ width: 220, height: 220, border: "1px solid var(--line,#e0e3e8)", borderRadius: 10, background: "#fff" }} />
+      <img src={qrDataUrl(link, 240)} alt="QR Code do contrato" style={{ width: 220, height: 220, border: "1px solid var(--line,#D5EADD)", borderRadius: 10, background: "#fff" }} />
       <div style={{ flex: 1, minWidth: 240 }}>
         <b style={{ fontSize: 15 }}>📲 Peça ao cliente para ler o QR Code com a câmera do celular</b>
         <span>No celular ele lê o contrato, marca a ciência de cada item, assina com o dedo e tira uma selfie. Esta tela muda sozinha quando ele terminar.</span>

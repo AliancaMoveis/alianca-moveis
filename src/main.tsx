@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./estilo.css";
+import "./tema.css";
 import App from "./App";
 import ProtecaoTela from "./comp/ProtecaoTela";
 
@@ -37,7 +38,7 @@ if (import.meta.env.PROD) {
     const b = document.createElement("button");
     b.id = "aviso-versao"; b.type = "button";
     b.textContent = "🔄 Nova versão do 360 — clique para atualizar";
-    b.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:99999;padding:10px 16px;border-radius:10px;border:0;background:#1f5ad6;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer";
+    b.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:99999;padding:10px 16px;border-radius:10px;border:0;background:#006A3E;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer";
     b.onclick = () => location.reload();
     document.body.appendChild(b);
   };

@@ -192,7 +192,7 @@ export default function PainelGeral({ movel }: { movel?: boolean }) {
           <div className="pg-panel"><h3>📈 Vendas por dia <small>— barras: {P.nome} · linha: período anterior</small></h3>
             <svg viewBox={`0 0 ${W} ${Hh + 18}`} width="100%" role="img" aria-label="Vendas por dia">
               {c.serie.map((s, i) => { const xx = 6 + i * (W - 12) / c.serie.length; const hh = s.a / mx * (Hh - 10); const dom = parseData(s.d + "T12:00").getDay() === 0;
-                return <g key={s.d}><rect x={xx} y={Hh - hh} width={bw} height={Math.max(hh, 0)} rx="2" fill={dom ? "#93b4f7" : "#2563eb"}><title>{s.d.slice(8, 10) + "/" + s.d.slice(5, 7) + ": " + fmtMoeda(s.a) + " (antes " + fmtMoeda(s.b) + ")"}</title></rect>
+                return <g key={s.d}><rect x={xx} y={Hh - hh} width={bw} height={Math.max(hh, 0)} rx="2" fill={dom ? "#9FD4B7" : "#00864E"}><title>{s.d.slice(8, 10) + "/" + s.d.slice(5, 7) + ": " + fmtMoeda(s.a) + " (antes " + fmtMoeda(s.b) + ")"}</title></rect>
                   {(i === 0 || i === c.serie.length - 1 || i % 7 === 0) && <text x={xx} y={Hh + 14} fontSize="10" fill="var(--ink-faint)">{s.d.slice(8, 10)}</text>}</g>; })}
               <polyline fill="none" stroke="#f59e0b" strokeWidth="2" points={c.serie.map((s, i) => (6 + i * (W - 12) / c.serie.length + bw / 2) + "," + (Hh - s.b / mx * (Hh - 10))).join(" ")} />
               <line x1="0" y1={Hh} x2={W} y2={Hh} stroke="var(--line)" />
@@ -228,8 +228,8 @@ export default function PainelGeral({ movel }: { movel?: boolean }) {
         <Sec ic="📣" t="Marketing e anúncios" />
         <div className="pg-grid">
           <Card big hl t="Contatos gerados" v={n0(aT.c)} d={<Var a={aT.c} b={aA.c} />} ir="anuncios">
-            <div className="pg-bar"><span style={{ width: (aT.c ? aMeta.c / aT.c * 100 : 0) + "%", background: "#1877f2" }} /><span style={{ width: (aT.c ? aGoo.c / aT.c * 100 : 0) + "%", background: "#ea4335" }} /></div>
-            <div className="pg-split"><i style={{ color: "#1877f2" }}>Meta {n0(aMeta.c)}</i><i style={{ color: "#ea4335" }}>Google {n0(aGoo.c)}</i></div>
+            <div className="pg-bar"><span style={{ width: (aT.c ? aMeta.c / aT.c * 100 : 0) + "%", background: "#2F86CC" }} /><span style={{ width: (aT.c ? aGoo.c / aT.c * 100 : 0) + "%", background: "#EBA21C" }} /></div>
+            <div className="pg-split"><i style={{ color: "#2F86CC" }}>Meta {n0(aMeta.c)}</i><i style={{ color: "#EBA21C" }}>Google {n0(aGoo.c)}</i></div>
           </Card>
           <div className={"pg-card" + (ver ? "" : " oculto")}>
             <div className="pg-t" style={{ display: "flex", alignItems: "center", gap: 8 }}>Valor investido
@@ -297,11 +297,11 @@ const CSS = `
 .pg{--pg-line:var(--line);--pg-pri:var(--primary);color:var(--ink);max-width:1280px;margin:0 auto}
 .pg-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px}
 .pg h1{font-size:22px;margin:0}.pg-sub{color:var(--ink-soft);font-size:13px}
-.pg-seg{display:flex;background:var(--surface);border:1px solid var(--pg-line);border-radius:10px;overflow:hidden;flex-wrap:wrap}
-.pg-seg b{padding:8px 12px;font-size:13px;font-weight:500;color:var(--ink-soft);cursor:pointer}.pg-seg b.on{background:var(--pg-pri);color:var(--primary-ink)}
-.pg-sec{margin:18px 0 8px;display:flex;align-items:baseline;gap:8px}.pg-sec h2{font-size:15px;margin:0;text-transform:uppercase;letter-spacing:.04em;color:var(--pg-pri)}.pg-sec span{font-size:12px;color:var(--ink-faint)}
+.pg-seg{display:flex;gap:4px;background:rgba(255,255,255,.55);border-radius:22px;padding:4px;flex-wrap:wrap}
+.pg-seg b{padding:8px 12px;font-size:13px;font-weight:500;color:var(--ink-soft);cursor:pointer;border-radius:99px;min-height:36px;display:inline-flex;align-items:center}.pg-seg b.on{background:var(--verde);color:var(--primary-ink)}
+.pg-sec{margin:18px 0 8px;display:flex;align-items:baseline;gap:8px}.pg-sec h2{font-size:17px;margin:0;font-weight:700;color:var(--ink)}.pg-sec span{font-size:12px;color:var(--ink-faint)}
 .pg-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
-.pg-card{background:var(--surface);border:1px solid var(--pg-line);border-radius:12px;padding:14px;position:relative}
+.pg-card{background:var(--vidro);border:1px solid var(--vidro-b);box-shadow:var(--shadow);min-width:0;border-radius:20px;padding:14px;position:relative}
 .pg-card:hover{box-shadow:0 4px 14px rgba(20,40,80,.08)}.pg-card.big{grid-column:span 2}.pg-card.hl{border-left:4px solid var(--pg-pri)}
 .pg-t{font-size:12.5px;color:var(--ink-soft)}.pg-v{font-size:28px;font-weight:700;margin:4px 0 2px;letter-spacing:-.02em}.pg-v small{font-size:15px;font-weight:600;color:var(--ink-soft)}
 .pg-d{font-size:12px;display:block}.pg-d.up{color:var(--st-concluida)}.pg-d.down{color:var(--danger)}.pg-d.neu{color:var(--ink-faint)}
@@ -309,9 +309,9 @@ const CSS = `
 .pg-split{display:flex;gap:8px;margin-top:8px;font-size:12.5px;flex-wrap:wrap}.pg-split i{font-style:normal;padding:3px 9px;border-radius:20px;background:var(--surface-2)}
 .pg-bar{height:8px;border-radius:6px;background:var(--surface-2);display:flex;overflow:hidden;margin-top:8px}.pg-bar span{display:block;height:100%}
 .pg-live{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:6px;box-shadow:0 0 0 3px rgba(34,197,94,.2)}
-.pg-funil{display:flex;gap:6px;flex-wrap:wrap}.pg-fs{flex:1;min-width:130px;background:var(--surface);border:1px solid var(--pg-line);border-radius:12px;padding:12px;text-align:center;position:relative;overflow:hidden}
+.pg-funil{display:flex;gap:6px;flex-wrap:wrap}.pg-fs{flex:1;min-width:130px;background:var(--vidro);border:1px solid var(--vidro-b);border-radius:20px;padding:12px;text-align:center;position:relative;overflow:hidden}
 .pg-fs .pg-v{font-size:24px}.pg-p{font-size:12px;color:var(--pg-pri);font-weight:600;margin-top:4px}.pg-bg{position:absolute;left:0;bottom:0;height:4px;background:var(--pg-pri)}
-.pg-row2{display:grid;grid-template-columns:2fr 1fr;gap:10px;margin-top:10px}.pg-panel{background:var(--surface);border:1px solid var(--pg-line);border-radius:12px;padding:14px}
+.pg-row2{display:grid;grid-template-columns:2fr 1fr;gap:10px;margin-top:10px}.pg-panel{min-width:0;overflow-x:auto;background:var(--vidro);border:1px solid var(--vidro-b);box-shadow:var(--shadow);border-radius:20px;padding:14px}
 .pg-panel h3{margin:0 0 8px;font-size:14px}.pg-panel h3 small{font-weight:400;color:var(--ink-faint);font-size:12px}
 .pg-tab{width:100%;border-collapse:collapse;font-size:13px}.pg-tab td{padding:6px 4px;border-bottom:1px solid var(--pg-line)}.pg-tab td:last-child{text-align:right;font-weight:600;white-space:nowrap}.pg-tab small{color:var(--ink-faint)}
 .pg-olho{border:1px solid var(--pg-line);background:var(--surface-2);color:var(--pg-pri);border-radius:8px;padding:3px 6px;cursor:pointer;display:inline-flex}

@@ -7,7 +7,7 @@ const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const diaLocal = (v: any) => { const x = parseData(v); return isNaN(+x) ? "" : isoLocal(x); };
 const pc = (a: number, b: number) => b ? Math.round(a / b * 100) : 0;
 const GRUPOS: [string, string, string[], string][] = [
-  ["visitar", "A visitar", ["aguardando_consultor", "direcionado_consultor"], "#5b7fc7"],
+  ["visitar", "A visitar", ["aguardando_consultor", "direcionado_consultor"], "#2F86CC"],
   ["visitado", "Visitado — falta agendar loja", ["visita_realizada"], "#2a9bb0"],
   ["agendado", "Agendado na loja", ["agendado_loja"], "#7a5cc2"],
   ["atendimento", "Em atendimento na loja", ["com_vendedor", "orcamento", "sem_resposta", "reagendado", "em_obras", "standby", "em_analise"], "#d4a020"],
@@ -55,7 +55,7 @@ export default function PainelConsultorVisual({ de, ate }: { de: string; ate: st
   return (
     <div className="po">
       <div className="po-cards">
-        <Card ic="📍" n={F.realizadas} l="Visitas realizadas" sub={<><b>{F.total}</b> clientes direcionados · <b>{F.pendentes}</b> a realizar</>} cor="#5b7fc7" />
+        <Card ic="📍" n={F.realizadas} l="Visitas realizadas" sub={<><b>{F.total}</b> clientes direcionados · <b>{F.pendentes}</b> a realizar</>} cor="#2F86CC" />
         <Card ic="🏬" n={F.vieram} l="Vieram à loja" sub={<>{F.agendadas} agendados · presença {pc(F.vieram, F.vieram + F.faltaram)}%</>} cor="#d4a020" />
         <Card ic="🤝" n={F.vendas} l="Vendas" sub={<>{pc(F.vendas, F.realizadas)}% das visitas viraram venda</>} cor="#2f8f5b" />
         <Card ic="💰" n={fmtMoeda(ex.total)} l="Valor a receber" sub={<>{ex.qtdVisitas} visita(s) × {fmtMoeda(cfg.pagamentoVisita)} + comissão {pct}%{ex.auxilio ? " + auxílio" : ""}</>} cor="#2d6a4f" />
@@ -75,7 +75,7 @@ export default function PainelConsultorVisual({ de, ate }: { de: string; ate: st
         <div className="panel">
           <h3>Da visita à venda <span className="hint">· {fmtDate(de)} a {fmtDate(ate)}</span></h3>
           <div className="po-funil">
-            {[["Clientes direcionados", F.total, "#5b7fc7"], ["Visitas realizadas", F.realizadas, "#2a9bb0"], ["Agendados na loja", F.agendadas, "#7a5cc2"], ["Vieram à loja", F.vieram, "#d4a020"], ["Compraram", F.vendas, "#2f8f5b"]].map(([l, n, cor]: any, i, arr: any) => (
+            {[["Clientes direcionados", F.total, "#2F86CC"], ["Visitas realizadas", F.realizadas, "#2a9bb0"], ["Agendados na loja", F.agendadas, "#7a5cc2"], ["Vieram à loja", F.vieram, "#d4a020"], ["Compraram", F.vendas, "#2f8f5b"]].map(([l, n, cor]: any, i, arr: any) => (
               <div key={l} className="po-etapa">
                 <div className="po-barra" style={{ width: Math.max(8, pc(n, F.total)) + "%", background: cor }}><b>{n}</b></div>
                 <span>{l}{i > 0 && arr[i - 1][1] ? <small> · {pc(n, arr[i - 1][1])}% da etapa anterior</small> : null}</span>
@@ -104,14 +104,14 @@ export default function PainelConsultorVisual({ de, ate }: { de: string; ate: st
           {dias.map(d => { const v = porDia[d] || { r: 0, p: 0 }, n = v.r + v.p; return (
             <div key={d} className={"po-dia" + (d === hoje ? " hoje" : "")} title={`${fmtDate(d)}: ${v.r} realizada(s), ${v.p} a realizar`}>
               <div className="po-col">
-                <div className="po-seg e" style={{ height: (v.p / maxDia * 100) + "%", background: "#b9c7e6" }}></div>
+                <div className="po-seg e" style={{ height: (v.p / maxDia * 100) + "%", background: "#BFE0CE" }}></div>
                 <div className="po-seg m" style={{ height: (v.r / maxDia * 100) + "%", background: "#2a9bb0" }}></div>
               </div>
               <b>{n || ""}</b>
               <small>{d.slice(8)}<br />{DIAS[parseData(d + "T12:00").getDay()]}</small>
             </div>); })}
         </div>
-        <div className="po-leg h"><div><i style={{ background: "#2a9bb0" }}></i><span>Realizadas</span></div><div><i style={{ background: "#b9c7e6" }}></i><span>A realizar</span></div></div>
+        <div className="po-leg h"><div><i style={{ background: "#2a9bb0" }}></i><span>Realizadas</span></div><div><i style={{ background: "#BFE0CE" }}></i><span>A realizar</span></div></div>
       </div>
 
       <div className="po-grid">

@@ -10,9 +10,9 @@ import { createPortal } from "react-dom";
 import { A } from "../lib/acoes";
 import { fmtMoeda } from "../lib/regras";
 
-export const COR_OS: Record<string, string> = { projetado: "#7c3aed", pronta: "#059669", misto: "#2563eb" };
+export const COR_OS: Record<string, string> = { projetado: "#7c3aed", pronta: "#059669", misto: "#2F86CC" };
 export const CLS_OS: Record<string, string> = { projetado: "Projetado", pronta: "Linha pronta", misto: "Misto" };
-const AZUL = "#2563eb";
+const AZUL = "#2F86CC";
 const DSEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 export const brDia = (s: string) => s ? DSEM[new Date(s + "T12:00").getDay()] + " " + s.slice(8, 10) + "/" + s.slice(5, 7) : "";
 const norm = (s: any) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
@@ -31,11 +31,11 @@ export const zonasTxt = (m: any) => (m?.zonas || []).map((z: string) => z.replac
 // senioridade (Exact › Montadores): 1 Sênior, 2 Pleno, 3 Júnior. A O.S. exige um nível (o menor dos produtos;
 // projetado e misto = Sênior) e o montador só pega se o nível dele for igual ou maior.
 export const NIVEL: Record<number, string> = { 1: "Sênior", 2: "Pleno", 3: "Júnior" };
-export const NIVEL_COR: Record<number, string> = { 1: "#7c3aed", 2: "#2563eb", 3: "#059669" };
+export const NIVEL_COR: Record<number, string> = { 1: "#7c3aed", 2: "#2F86CC", 3: "#059669" };
 export const nivelOk = (m: any, o: any) => !m?.senioridade || !o?.nivel || Number(m.senioridade) <= Number(o.nivel);
 export function Nivel({ n, curto }: { n: any; curto?: boolean }) {
   const v = Number(n); if (!v) return null;
-  return <span title={"Senioridade: " + NIVEL[v]} style={{ fontSize: 10.5, fontWeight: 800, padding: "1px 6px", borderRadius: 999, color: "#fff", background: NIVEL_COR[v] || "#64748b", whiteSpace: "nowrap" }}>
+  return <span title={"Senioridade: " + NIVEL[v]} style={{ fontSize: 10.5, fontWeight: 800, padding: "1px 6px", borderRadius: 999, color: "#fff", background: NIVEL_COR[v] || "#486356", whiteSpace: "nowrap" }}>
     {curto ? NIVEL[v]?.[0] : (v === 1 ? "⭐ " : "") + NIVEL[v]}</span>;
 }
 export const DURACOES: [string, string][] = [["", "Qualquer duração"], ["2", "⏱ até 2 h"], ["4", "⏱ até 4 h"], ["8", "⏱ até 8 h"], ["10", "⏱ até 10 h"], ["+10", "⏱ mais de 10 h"]];
@@ -104,7 +104,7 @@ export function FiltrosOS({ f, compacto }: { f: ReturnType<typeof useFiltrosOS>;
 
 function Check({ on }: { on: boolean }) {
   return <span style={{ width: 22, height: 22, borderRadius: 999, flex: "0 0 22px", display: "inline-flex", alignItems: "center", justifyContent: "center",
-    border: "2px solid " + (on ? AZUL : "#cbd5e1"), background: on ? AZUL : "#fff", color: "#fff", fontSize: 12, fontWeight: 900 }}>{on ? "✓" : ""}</span>;
+    border: "2px solid " + (on ? AZUL : "#BFE0CE"), background: on ? AZUL : "#fff", color: "#fff", fontSize: 12, fontWeight: 900 }}>{on ? "✓" : ""}</span>;
 }
 
 /** cartões por bairro. Bolinha = marcar; nome = abrir a ficha da O.S. */
@@ -134,17 +134,17 @@ export function ListaPorBairro({ lista, sel, onToggle, onBairro, onAbrir, altura
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 8 }}>
           {l.map(o => { const on = sel.includes(o.id); const d = Number(o.idade) || 0;
-            return <div key={o.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "8px 10px", borderRadius: 10, background: on ? "#eff6ff" : "#fff",
-              border: "1.5px solid " + (on ? AZUL : "var(--line)"), borderLeft: "5px solid " + (COR_OS[o.classe] || "#94a3b8") }}>
+            return <div key={o.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "8px 10px", borderRadius: 10, background: on ? "#E4F1FD" : "#fff",
+              border: "1.5px solid " + (on ? AZUL : "var(--line)"), borderLeft: "5px solid " + (COR_OS[o.classe] || "#6B8576") }}>
               {marcar && <button type="button" onClick={() => onToggle(o)} title="marcar para agendar" style={{ background: "none", border: "none", cursor: "pointer", padding: 0, marginTop: 1 }}><Check on={on} /></button>}
               <span style={{ minWidth: 0, flex: 1 }}>
                 <button type="button" onClick={() => onAbrir(o)} title="abrir a O.S. (produtos, endereço, valores, mensagem)"
-                  style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 800, fontSize: 13.5, color: "#1d4ed8",
-                    textDecoration: "underline", textDecorationColor: "#bfdbfe", textUnderlineOffset: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{o.cliente}</button>
+                  style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 800, fontSize: 13.5, color: "#155C9C",
+                    textDecoration: "underline", textDecorationColor: "#B5D6F2", textUnderlineOffset: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{o.cliente}</button>
                 <span style={{ display: "block", fontSize: 12, color: "var(--ink-faint)" }}>O.S. {o.externo || o.id} · {CLS_OS[o.classe] || o.classe || "—"} · {fmtMoeda(o.valor || 0)}</span>
                 {o.oque && <span title={o.oque} style={{ fontSize: 12, color: "#92400e", fontWeight: 700, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" } as any}>🔧 {o.oque}</span>}
                 <span style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: "#f1f5f9" }}>⏱ {o.horas} h</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: "#F1F8F4" }}>⏱ {o.horas} h</span>
                   {(porCliente[chaveCliente(o)] || 0) > 1 && <span title="este cliente tem mais O.S. nesta lista — dá para agendar tudo na mesma visita" style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: "#ffedd5", color: "#c2410c" }}>🔗 {porCliente[chaveCliente(o)]} O.S. do cliente</span>}
                   {Number(o.nivel) === 1 && <span title="pede montador Sênior" style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: "#ede9fe", color: "#6d28d9" }}>⭐ Sênior</span>}
                   <span style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: d >= 90 ? "#fee2e2" : d >= 30 ? "#fef3c7" : "#dcfce7", color: d >= 90 ? "#b91c1c" : d >= 30 ? "#92400e" : "#166534" }}>{d} d parada</span>
@@ -233,13 +233,13 @@ export function ConfirmarAgendamentos({ linhas, podeWhats, fechar, confirmar, oc
       </div>
       <div style={{ marginTop: 12, maxHeight: "60vh", overflowY: "auto" }}>
         {grupos.map(([k, l]) => <div key={k} style={{ marginBottom: 12, border: "1px solid var(--line)", borderRadius: 12, overflow: "hidden" }}>
-          <div style={{ background: "#f1f5f9", padding: "8px 12px", fontWeight: 900 }}>🔧 {l[0].montador} · {brDia(l[0].dia)}
+          <div style={{ background: "#F1F8F4", padding: "8px 12px", fontWeight: 900 }}>🔧 {l[0].montador} · {brDia(l[0].dia)}
             <span className="hint" style={{ fontWeight: 600 }}> · {l.reduce((s: number, x: any) => s + x.horasNovo, 0)} h de montagem · termina ~{hhmm(min(l[l.length - 1].hora) + Math.round(l[l.length - 1].horasNovo * 60))}</span></div>
           {l.map((x: any) => { const mH = Math.abs(x.horasNovo - Number(x.horas || 0)) > 0.001;
             return <div key={x.os} style={{ display: "flex", gap: 12, alignItems: "center", padding: "8px 12px", borderTop: "1px solid var(--line-soft)", flexWrap: "wrap" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 118 }}>
               <input type="time" value={x.hora} onChange={e => setFixo(f => ({ ...f, [x.os]: e.target.value }))} title="horário de chegada"
-                style={{ fontSize: 17, fontWeight: 900, padding: "2px 6px", maxWidth: 118, borderColor: fixo[x.os] ? "#2563eb" : undefined }} />
+                style={{ fontSize: 17, fontWeight: 900, padding: "2px 6px", maxWidth: 118, borderColor: fixo[x.os] ? "#2F86CC" : undefined }} />
               <span className="hint" style={{ fontSize: 11 }}>{periodo(x.hora)}{fixo[x.os] ? <> · <a href="#" onClick={e => { e.preventDefault(); setFixo(f => { const r = { ...f }; delete r[x.os]; return r; }); }}>automático</a></> : ""}</span>
             </div>
             <label style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 92 }}>

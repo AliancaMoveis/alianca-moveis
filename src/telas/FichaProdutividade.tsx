@@ -9,25 +9,25 @@ const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const LOTE = /(planilha|importado da|saiu do checklist|importa[çc][ãa]o)/i;
 // o que a pessoa fez (ordem importa: o primeiro que casar)
 const TIPOS: [string, RegExp, string][] = [
-  ["Definiu vendedor", /^vendedor definido/i, "#284b8f"],
+  ["Definiu vendedor", /^vendedor definido/i, "#006A3E"],
   ["Cobrou parecer do vendedor", /^parecer cobrado/i, "#c98a12"],
   ["Confirmou vinda / presença", /(confirmou a vinda|confirmou presença|confirmação de presença)/i, "#3f8f4f"],
   ["Trocou vendedor", /(vendedor alterado|troca.*vendedor|vendedor trocado)/i, "#7c3aed"],
   ["Reagendou", /(reagendamento|reagendad|remarcad)/i, "#2f8fa8"],
   ["Vendedor fora da disponibilidade", /fora da disponibilidade/i, "#c23b3b"],
-  ["Abriu solicitação", /^solicitação aberta/i, "#284b8f"],
+  ["Abriu solicitação", /^solicitação aberta/i, "#006A3E"],
   ["Finalizou atendimento", /^✓ atendimento finalizado/i, "#3f8f4f"],
   ["WhatsApp / mensagem enviada", /(whatsapp enviado|mensagem .*enviad)/i, "#1fa855"],
   ["Agendou checklist", /checklist agendado/i, "#2f8fa8"],
   ["Liberou da agenda", /liberado da agenda/i, "#c98a12"],
-  ["Cadastrou cliente", /(cliente cadastrado|novo cliente|cadastro do cliente)/i, "#284b8f"],
+  ["Cadastrou cliente", /(cliente cadastrado|novo cliente|cadastro do cliente)/i, "#006A3E"],
   ["Agendou vinda à loja", /vinda à loja agendada/i, "#2f8fa8"],
   ["Visita", /(visita marcada como realizada|visita realizada)/i, "#3f8f4f"],
   ["Contato com o cliente", /contato com o cliente/i, "#2f8fa8"],
-  ["Atualizou a tratativa", /tratativa atualizada/i, "#5a6270"],
+  ["Atualizou a tratativa", /tratativa atualizada/i, "#486356"],
   ["Venda", /venda .*(registrada|atualizada)/i, "#3f8f4f"],
-  ["Mudou status do cliente", /(status do cliente|status →)/i, "#5a6270"],
-  ["Anexo", /(anexo|link anexado)/i, "#5a6270"],
+  ["Mudou status do cliente", /(status do cliente|status →)/i, "#486356"],
+  ["Anexo", /(anexo|link anexado)/i, "#486356"],
 ];
 const tipoDe = (t: string) => { for (const [l, re] of TIPOS) if (re.test(t || "")) return l; return "Outras ações"; };
 const hhmm = (min: number) => String(Math.floor(min / 60)).padStart(2, "0") + ":" + String(Math.round(min % 60)).padStart(2, "0");
@@ -88,7 +88,7 @@ export default function FichaProdutividade({ uid, de0, ate0, voltar }: { uid: st
   // o que fez
   const cont: Record<string, number> = {}; N.evs.forEach(e => (cont[e.tipo] = (cont[e.tipo] || 0) + 1));
   const tipos = Object.entries(cont).sort((a, b) => b[1] - a[1]); const mxT = Math.max(1, ...tipos.map(t => t[1]));
-  const corT = (l: string) => (TIPOS.find(t => t[0] === l) || ["", /./, "#8b94a3"])[2];
+  const corT = (l: string) => (TIPOS.find(t => t[0] === l) || ["", /./, "#6B8576"])[2];
   // resultado do trabalho conforme o setor
   const res: { n: string; l: string; cls?: string; title?: string }[] = [];
   if (ss.includes("suporte_consultores")) {

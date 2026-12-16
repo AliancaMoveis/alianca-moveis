@@ -15,10 +15,10 @@ export default class ProtecaoTela extends React.Component<{ children: React.Reac
   componentWillUnmount() { clearTimeout(this.timer); }
   render() {
     if (!this.state.erro) return this.props.children;
-    return <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, font: "16px system-ui,sans-serif", color: "#1B1F23", background: "#F6F5F1", padding: 24, textAlign: "center" }}>
+    return <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, font: "16px system-ui,sans-serif", color: "#0D2A1D", background: "#F6F5F1", padding: 24, textAlign: "center" }}>
       <b style={{ fontSize: 20 }}>Algo não carregou direito</b>
       <span>Vamos recarregar a tela em instantes. Se não voltar, clique no botão.</span>
-      {this.state.msg && <code style={{ maxWidth: 720, fontSize: 12, color: "#5F6670", wordBreak: "break-word" }}>Detalhe técnico: {this.state.msg}</code>}
+      {this.state.msg && <code style={{ maxWidth: 720, fontSize: 12, color: "#486356", wordBreak: "break-word" }}>Detalhe técnico: {this.state.msg}</code>}
       <button onClick={() => location.reload()} style={{ padding: "10px 18px", borderRadius: 10, border: 0, background: "#0F6E5C", color: "#fff", font: "600 15px system-ui,sans-serif", cursor: "pointer" }}>Recarregar agora</button>
     </div>;
   }

@@ -15,7 +15,7 @@ const soma = (s: string, n: number) => { const d = new Date(s + "T12:00"); d.set
 const hojeIso = () => iso(new Date());
 const br = (s: string) => s.slice(8, 10) + "/" + s.slice(5, 7);
 const DSEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-const COR: Record<string, string> = { projetado: "#7c3aed", pronta: "#059669", misto: "#2563eb" };
+const COR: Record<string, string> = { projetado: "#7c3aed", pronta: "#059669", misto: "#2F86CC" };
 const CLS: Record<string, string> = { projetado: "Projetado", pronta: "Linha pronta", misto: "Misto" };
 const MONTA: Record<string, string> = { projetado: "🪵 projetado", pronta: "📦 linha pronta", ambos: "os dois" };
 const pn = (n: string) => String(n || "").split(" ")[0];
@@ -84,7 +84,7 @@ export function MtQuadro() {
         Clique num dia com horário livre para ver os clientes da fila que servem para ele e agendar dali — vai para a agenda dele e para o Exact.</p></div></div>
 
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-      {[[semNadaAmanha, "sem montagem amanhã", "#dc2626"], [vazios, "dias vazios na semana", "#ea580c"], [Math.round(horasLivres), "horas livres na semana", "#2563eb"], [linhas.length, "montadores na lista", "#475569"]].map(([n, t, c]: any) =>
+      {[[semNadaAmanha, "sem montagem amanhã", "#dc2626"], [vazios, "dias vazios na semana", "#ea580c"], [Math.round(horasLivres), "horas livres na semana", "#2F86CC"], [linhas.length, "montadores na lista", "#486356"]].map(([n, t, c]: any) =>
         <div key={t} style={{ flex: "1 1 160px", borderRadius: 12, padding: "10px 14px", background: c + "12", border: "1px solid " + c + "55" }}>
           <div style={{ fontSize: 26, fontWeight: 900, color: c, lineHeight: 1.1 }}>{livre === null ? "…" : n}</div><div style={{ fontSize: 12.5, fontWeight: 700 }}>{t}</div></div>)}
     </div>
@@ -104,15 +104,15 @@ export function MtQuadro() {
     {livre === null ? <div className="empty">Montando o quadro…</div> : <div style={{ overflowX: "auto", border: "1px solid var(--line)", borderRadius: 12, background: "#fff" }}>
       <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 1000, fontSize: 12.5 }}>
         <thead><tr>
-          <th style={{ position: "sticky", left: 0, background: "#f8fafc", zIndex: 2, textAlign: "left", padding: "8px 10px", minWidth: 190, borderBottom: "1px solid var(--line)" }}>Montador</th>
-          {dias.map(d => <th key={d} style={{ padding: "8px 6px", background: d === hojeIso() ? "#ecfdf5" : "#f8fafc", borderBottom: "1px solid var(--line)", borderLeft: "1px solid var(--line-soft)", minWidth: 120 }}>
+          <th style={{ position: "sticky", left: 0, background: "#F1F8F4", zIndex: 2, textAlign: "left", padding: "8px 10px", minWidth: 190, borderBottom: "1px solid var(--line)" }}>Montador</th>
+          {dias.map(d => <th key={d} style={{ padding: "8px 6px", background: d === hojeIso() ? "#ecfdf5" : "#F1F8F4", borderBottom: "1px solid var(--line)", borderLeft: "1px solid var(--line-soft)", minWidth: 120 }}>
             {DSEM[new Date(d + "T12:00").getDay()]} <b>{br(d)}</b>{d === hojeIso() ? " · hoje" : ""}</th>)}
         </tr></thead>
         <tbody>{linhas.map(({ m, cap, cels, diasVazios }) => <tr key={m.id}>
           <td style={{ position: "sticky", left: 0, background: "#fff", zIndex: 1, padding: "6px 10px", borderTop: "1px solid var(--line-soft)", verticalAlign: "top" }}>
             <div style={{ fontWeight: 800, display: "flex", gap: 5, alignItems: "center" }}>{m.nome} <Nivel n={m.senioridade} /></div>
             <div className="hint" style={{ fontSize: 11 }}>{MONTA[m.monta] || "os dois"} · {cap} h/dia</div>
-            {(m.zonas || []).length > 0 ? <div style={{ fontSize: 11, color: "#1d4ed8", maxWidth: 220 }} title={(m.zonas || []).join("\n")}>📍 {zonasTxt(m)}</div>
+            {(m.zonas || []).length > 0 ? <div style={{ fontSize: 11, color: "#155C9C", maxWidth: 220 }} title={(m.zonas || []).join("\n")}>📍 {zonasTxt(m)}</div>
               : <div className="hint" style={{ fontSize: 11 }}>📍 sem região no Exact</div>}
             {diasVazios > 0 && <div style={{ fontSize: 11, fontWeight: 800, color: "#dc2626" }}>{diasVazios} dia(s) sem montagem</div>}
           </td>
@@ -120,17 +120,17 @@ export function MtQuadro() {
             const passado = c.dia < hojeIso();
             const vazio = c.trabalha && !c.bloq && c.livre >= cap;
             const pode = !passado && c.trabalha && !c.bloq && c.livre >= 0.5;
-            const bg = !c.trabalha ? "repeating-linear-gradient(45deg,#f1f5f9,#f1f5f9 6px,#e2e8f0 6px,#e2e8f0 12px)" : c.bloq ? "#f1f5f9"
+            const bg = !c.trabalha ? "repeating-linear-gradient(45deg,#F1F8F4,#F1F8F4 6px,#DFF1E7 6px,#DFF1E7 12px)" : c.bloq ? "#F1F8F4"
               : vazio ? (passado ? "#fef2f2" : "#fee2e2") : c.livre >= 0.5 ? "#fffbeb" : "#f0fdf4";
             return <td key={c.dia} onClick={() => pode && setCel({ m, dia: c.dia, livre: c.livre })} title={pode ? "Clique para agendar para " + m.nome : ""}
               style={{ verticalAlign: "top", padding: 5, borderTop: "1px solid var(--line-soft)", borderLeft: "1px solid var(--line-soft)", background: bg, cursor: pode ? "pointer" : "default", opacity: passado ? .55 : 1 }}>
               {!c.trabalha ? <div className="hint" style={{ fontSize: 11 }}>folga</div>
                 : c.bloq ? <div className="hint" style={{ fontSize: 11 }}>🚫 bloqueado</div>
                 : <>
-                  <div style={{ height: 5, borderRadius: 999, background: "#e2e8f0", marginBottom: 4 }}>
+                  <div style={{ height: 5, borderRadius: 999, background: "#DFF1E7", marginBottom: 4 }}>
                     <div style={{ height: "100%", width: Math.min(100, Math.round((cap - c.livre) / cap * 100)) + "%", borderRadius: 999, background: c.livre <= 0 ? "#16a34a" : "#f59e0b" }} /></div>
                   {c.itens.map((x, i) => <div key={i} style={{ fontSize: 11.5, padding: "2px 5px", marginBottom: 2, borderRadius: 5, background: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 150,
-                    ...(x.etapa === "aguardando" ? { border: "1.5px dashed " + (COR[x.classe || ""] || "#94a3b8"), color: COR[x.classe || ""] || "#475569" } : { borderLeft: "3px solid " + (COR[x.classe || ""] || "#94a3b8") }) }}
+                    ...(x.etapa === "aguardando" ? { border: "1.5px dashed " + (COR[x.classe || ""] || "#6B8576"), color: COR[x.classe || ""] || "#486356" } : { borderLeft: "3px solid " + (COR[x.classe || ""] || "#6B8576") }) }}
                     title={x.etapa === "aguardando" ? "⏳ aguardando o cliente confirmar pelo WhatsApp — " + x.cliente : x.cliente}>{x.etapa === "aguardando" ? "⏳ " : ""}{String(x.cliente).split(" - ")[0]}</div>)}
                   {vazio ? <div style={{ fontWeight: 900, color: "#dc2626", fontSize: 12 }}>SEM MONTAGEM{!passado && <div style={{ fontWeight: 700, fontSize: 11 }}>＋ agendar ({c.livre} h)</div>}</div>
                     : c.livre >= 0.5 ? <div style={{ fontSize: 11, fontWeight: 800, color: "#b45309" }}>{c.livre} h livres{!passado && " · ＋"}</div>
@@ -234,7 +234,7 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 18, fontWeight: 900, display: "flex", gap: 8, alignItems: "center" }}>Agendar para {m.nome} <Nivel n={m.senioridade} /></div>
             <div className="hint">{DSEM[new Date(dia + "T12:00").getDay()]} {br(dia)} · <b>{livre} h livres</b> · monta {MONTA[m.monta] || "os dois"}</div>
-            <div style={{ fontSize: 12.5, marginTop: 4, color: temRegiao ? "#1d4ed8" : "#b45309", fontWeight: 700 }}>
+            <div style={{ fontSize: 12.5, marginTop: 4, color: temRegiao ? "#155C9C" : "#b45309", fontWeight: 700 }}>
               {temRegiao ? "📍 Atende: " + zonasTxt(m) : "📍 Sem região cadastrada no Exact (Regiões › Zonas) — mostrando todos os clientes"}</div>
             {itensDia.length > 0 && <div className="hint">Já tem nesse dia: {itensDia.map((x: any) => (x.ini && x.ini !== "00:00" ? x.ini + "–" + x.fim + " " : "") + String(x.cliente).split(" - ")[0]).join(", ")}</div>}
           </div>
@@ -246,7 +246,7 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
       <div style={{ flex: 1, overflowY: "auto", padding: "8px 16px" }}>
         {f.carregando ? <div className="hint">Buscando a fila…</div> : !lista.length ? <div className="empty">Nenhum cliente da fila cabe em {livre} h para {pn(m.nome)} com esses filtros.</div>
           : <>
-            {temRegiao && <div style={{ fontWeight: 900, fontSize: 15, color: "#1d4ed8", margin: "6px 0" }}>📍 Na região de {pn(m.nome)} · {naRegiao.length}</div>}
+            {temRegiao && <div style={{ fontWeight: 900, fontSize: 15, color: "#155C9C", margin: "6px 0" }}>📍 Na região de {pn(m.nome)} · {naRegiao.length}</div>}
             {naRegiao.length ? <ListaPorBairro lista={naRegiao} sel={sel} onToggle={toggle} onAbrir={(o: any) => setFicha(o.id)} alturaMax="none" />
               : <div className="hint" style={{ marginBottom: 10 }}>Nenhum cliente da região dele cabe nesse dia com esses filtros.</div>}
             {foraRegiao.length > 0 && <div style={{ marginTop: 14, paddingTop: 10, borderTop: "2px dashed var(--line)" }}>
@@ -272,7 +272,7 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
         </div>)}
         {grupoCliente && podeWhats && <div className="hint" style={{ marginBottom: 6 }}>Com mais de uma O.S. do mesmo cliente, agende por <b>telefone</b> — pelo WhatsApp o cliente receberia uma mensagem por O.S.</div>}
         {escolhidas.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-          {escolhidas.map((o, i) => <span key={o.id} style={{ fontSize: 12.5, padding: "3px 9px", borderRadius: 999, background: "#eff6ff", border: "1px solid #bfdbfe" }}>
+          {escolhidas.map((o, i) => <span key={o.id} style={{ fontSize: 12.5, padding: "3px 9px", borderRadius: 999, background: "#E4F1FD", border: "1px solid #B5D6F2" }}>
             <b>{horas[i]}</b> {pn(o.cliente)} · {o.horas} h</span>)}
         </div>}
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>

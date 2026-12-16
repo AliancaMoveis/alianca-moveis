@@ -33,7 +33,7 @@ export type TipoCliente = "pre" | "pos" | "confirmacao";
 export const TIPO_CLIENTE: Record<TipoCliente, { ic: string; t: string; s: string; cor: string; bg: string }> = {
   pre: { ic: "🟢", t: "VISITA DE VENDA", s: "pré-venda · você vai vender · gera comissão", cor: "#1f7a3a", bg: "rgba(47,122,63,.12)" },
   pos: { ic: "🟣", t: "MEDIDA PÓS-VENDA", s: "o cliente já comprou · só medir · não é venda · sem comissão", cor: "#7c3aed", bg: "rgba(124,58,237,.12)" },
-  confirmacao: { ic: "🔵", t: "CONFIRMAÇÃO DE MEDIDA", s: "cliente que você já visitou ou medida devolvida · confirme e complete", cor: "#1d6fd1", bg: "rgba(29,111,209,.12)" },
+  confirmacao: { ic: "🔵", t: "CONFIRMAÇÃO DE MEDIDA", s: "cliente que você já visitou ou medida devolvida · confirme e complete", cor: "#2F86CC", bg: "rgba(29,111,209,.12)" },
 };
 const tel8 = (x: any) => String(x || "").replace(/\D/g, "").slice(-8);
 /** medida: confirmação (foi feita, não foi aprovada e voltou — no 360 ou pelo Exact) ou pós-venda; a Gestão / Medidas pode trocar */
@@ -246,7 +246,7 @@ export function FolhaMedida({ c, Contato, Anexar }: any) {
     {conf ? <>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 6, margin: "6px 0 8px" }}>{([["falta", "⚠️", "O que falta"], ["anteriores", "📷", "Fotos e medidas anteriores"]] as const).map(([k, ic, l]) =>
         <button key={k} type="button" onClick={() => setAba(k)} style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3, padding: "9px 4px", minHeight: 64, borderRadius: 12, font: "inherit", fontSize: 12.5, fontWeight: 800, lineHeight: 1.15, textAlign: "center", cursor: "pointer",
-          border: "1.5px solid " + (aba === k ? "#1d6fd1" : "var(--line)"), background: aba === k ? "#1d6fd1" : "var(--surface)", color: aba === k ? "#fff" : "var(--ink)" }}>
+          border: "1.5px solid " + (aba === k ? "#2F86CC" : "var(--line)"), background: aba === k ? "#2F86CC" : "var(--surface)", color: aba === k ? "#fff" : "var(--ink)" }}>
           <span style={{ fontSize: 20 }}>{ic}</span>{l}</button>)}</div>
       {aba === "falta" && ((m.faltando || []).length > 0 ? <Faltando c={c} pode={souEu || R.ehSupMedidas()} />
         : <div className="mv-dica" style={{ margin: "6px 0 10px" }}>{m.refazer || m.motivoNovaExact || "Você já visitou este cliente antes da venda. Confira as fotos e medidas anteriores e confirme as medidas."}</div>)}
@@ -304,11 +304,11 @@ function Faltando({ c, pode }: { c: any; pode: boolean }) {
   const m = (c.tratativa && c.tratativa.medida) || {};
   const f: any[] = m.faltando || [];
   const ok = f.filter(x => x.ok).length;
-  return <div style={{ border: "2px solid #1d6fd1", background: "rgba(29,111,209,.10)", borderRadius: 12, padding: "10px 12px", margin: "8px 0 12px" }}>
-    <div style={{ fontWeight: 900, color: "#1d6fd1", fontSize: 15 }}>⚠️ O QUE ESTÁ FALTANDO <span style={{ fontWeight: 700, fontSize: 12.5 }}>· {ok} de {f.length} resolvido{f.length === 1 ? "" : "s"}</span></div>
+  return <div style={{ border: "2px solid #2F86CC", background: "rgba(29,111,209,.10)", borderRadius: 12, padding: "10px 12px", margin: "8px 0 12px" }}>
+    <div style={{ fontWeight: 900, color: "#2F86CC", fontSize: 15 }}>⚠️ O QUE ESTÁ FALTANDO <span style={{ fontWeight: 700, fontSize: 12.5 }}>· {ok} de {f.length} resolvido{f.length === 1 ? "" : "s"}</span></div>
     {m.devolvidaEm && <div style={{ fontSize: 12, opacity: .85, margin: "2px 0 6px" }}>Devolvida {m.devolvidaPor ? "por " + m.devolvidaPor + " " : ""}em {fmtDateTime(m.devolvidaEm)}{m.devolucoes > 1 ? " · " + m.devolucoes + "ª devolução" : ""}</div>}
     {f.map((x, i) => <label key={i} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 0", borderTop: i ? "1px solid rgba(29,111,209,.25)" : 0, cursor: pode ? "pointer" : "default" }}>
-      <input type="checkbox" checked={!!x.ok} disabled={!pode} onChange={e => ex(() => A.medidaFaltandoMarcar(c.id, i, e.target.checked), e.target.checked ? "Marcado como resolvido" : "Desmarcado")} style={{ width: 22, height: 22, flex: "none", accentColor: "#1d6fd1" }} />
+      <input type="checkbox" checked={!!x.ok} disabled={!pode} onChange={e => ex(() => A.medidaFaltandoMarcar(c.id, i, e.target.checked), e.target.checked ? "Marcado como resolvido" : "Desmarcado")} style={{ width: 22, height: 22, flex: "none", accentColor: "#2F86CC" }} />
       <span style={{ fontSize: 14.5, fontWeight: 600, textDecoration: x.ok ? "line-through" : "none", opacity: x.ok ? .65 : 1 }}>{x.t}</span></label>)}
     {m.faltandoObs && <div style={{ fontSize: 13.5, marginTop: 6 }}><b>Observação:</b> {m.faltandoObs}</div>}
     <div style={{ fontSize: 12, marginTop: 6, opacity: .85 }}>Anexe as fotos do que faltava e envie a medida de novo.</div>
@@ -349,7 +349,7 @@ export function Reembolsos({ de, ate }: { de?: string; ate?: string }) {
   const cor = (s: string) => s === "aprovado" ? "var(--st-concluida)" : s === "recusado" ? "var(--danger)" : "var(--warn)";
   return <>
     <div className="mv-sec">Reembolsos {meus.length ? <i>{meus.length}</i> : null}</div>
-    {!abrir ? <button className="mv-principal" style={{ background: "#27468f" }} onClick={() => setAbrir(true)}>＋ Pedir reembolso (pedágio, estacionamento…)</button>
+    {!abrir ? <button className="mv-principal" style={{ background: "#006A3E" }} onClick={() => setAbrir(true)}>＋ Pedir reembolso (pedágio, estacionamento…)</button>
       : <div className="mv-bloco">
         <div className="mv-bloco-t">Pedir reembolso</div>
         <div className="mv-2">{Object.entries(TIPO_REEMBOLSO).map(([k, l]) => <button key={k} className={"mv-op" + (tipo === k ? " on" : "")} onClick={() => setTipo(k)}>{l}</button>)}</div>
