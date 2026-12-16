@@ -1,7 +1,8 @@
-// 🧭 ORQUESTRADOR — a equipe de agentes de IA dos anúncios.
+// ORQUESTRADOR — a equipe de agentes de IA dos anúncios.
 // O Lucas dá a direção (diretrizes e conversa com o Diretor); o Diretor distribui o trabalho; cada agente entrega;
 // peças passam pelo Revisor e chegam aqui para o Lucas aprovar. Nada vai para o Meta/Google sem a aprovação dele.
 // Dados: tabelas orq_* (só quem vê anúncios). Trabalho dos agentes: /api/orquestrador (chave do Claude fica no servidor).
+import { IcAg } from "../comp/IcA";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
@@ -97,9 +98,9 @@ export default function Orquestrador() {
           <small>Último planejamento: {cfg.ultimo_plano ? cfg.ultimo_plano.split("-").reverse().join("/") : "ainda não"} · último passo: {quando(cfg.ultimo_passo)}</small></div>
       </div>
       <div className="oq-botoes">
-        <button className="btn primary" disabled={rodando} onClick={() => rodar("passo")}>{rodando ? "Trabalhando…" : "▶ Rodar agora"}</button>
-        <button className="btn ghost" disabled={rodando} onClick={() => rodar("replanejar")}>↻ Replanejar o dia</button>
-        <button className="btn ghost" onClick={() => ligar(!cfg.ativo)}>{cfg.ativo ? "⏸ Pausar" : "⏵ Ligar"}</button>
+        <button className="btn primary" disabled={rodando} onClick={() => rodar("passo")}>{rodando ? "Trabalhando…" : "Rodar agora"}</button>
+        <button className="btn ghost" disabled={rodando} onClick={() => rodar("replanejar")}>Replanejar o dia</button>
+        <button className="btn ghost" onClick={() => ligar(!cfg.ativo)}>{cfg.ativo ? "Pausar" : "Ligar"}</button>
       </div>
     </div>
 
@@ -111,7 +112,7 @@ export default function Orquestrador() {
     </div>
 
     <Orientacoes />
-    <details className="oq-camp" open><summary>💰 Campanhas e verbas</summary><Campanhas /></details>
+    <details className="oq-camp" open><summary>Campanhas e verbas</summary><Campanhas /></details>
 
     <div className="oq-cols">
       <div className="oq-esq">
@@ -120,8 +121,8 @@ export default function Orquestrador() {
           {agentes.map(a => { const ts = porAgente[a.id] || []; const nf = ts.filter(t => ["pendente", "trabalhando"].includes(t.status)).length;
             const st = ts.some(t => t.status === "trabalhando") ? "trabalhando" : nf ? "na fila" : "parado";
             return <button key={a.id} className={"oq-ag" + (sel === a.id ? " sel" : "") + (a.id === "diretor" ? " dir" : "")} onClick={() => setSel(a.id)}>
-              <span className="oq-em">{a.emoji}</span>
-              <span className="oq-agt"><b>{a.nome}</b><small>{a.papel}</small><i className={"oq-st " + st.replace(" ", "")}>{st === "trabalhando" ? "● trabalhando" : st === "na fila" ? `● ${nf} na fila` : "○ parado"}</i>
+              <span className="oq-em"><IcAg id={a.id} s={22} /></span>
+              <span className="oq-agt"><b>{a.nome}</b><small>{a.papel}</small><i className={"oq-st " + st.replace(" ", "")}>{st === "trabalhando" ? "Trabalhando" : st === "na fila" ? `${nf} na fila` : "Parado"}</i>
                 {a.ultima_acao && <em>{a.ultima_acao.slice(0, 90)} · {quando(a.ultima_em)}</em>}</span>
             </button>; })}
         </div>
@@ -129,7 +130,7 @@ export default function Orquestrador() {
         <h3>Diretrizes do Lucas</h3>
         <div className="oq-dirs">
           {!diretrizes.length && <div className="dn-vazio">Nenhuma diretriz ainda. Escreva a direção da equipe (foco, verba, meta, campanhas com data) — ou fale com o Diretor.</div>}
-          {diretrizes.map(d => <div key={d.id} className="oq-dir"><span>{d.texto}</span><small>{d.criado_por_nome} · {quando(d.criado_em)}</small><button title="Desativar" onClick={() => tirarDir(d.id)}>✕</button></div>)}
+          {diretrizes.map(d => <div key={d.id} className="oq-dir"><span>{d.texto}</span><small>{d.criado_por_nome} · {quando(d.criado_em)}</small><button title="Desativar" onClick={() => tirarDir(d.id)}>Remover</button></div>)}
           <div className="oq-novadir"><textarea rows={2} placeholder="Ex.: Dezembro: foco em cozinhas planejadas em Curitiba e São José; custo por conversa até R$ 25; campanha de Natal até 24/12." value={novaDir} onChange={e => setNovaDir(e.target.value)} />
             <button className="btn primary" onClick={salvarDir} disabled={!novaDir.trim()}>Gravar diretriz</button></div>
         </div>
@@ -150,7 +151,7 @@ export default function Orquestrador() {
         </>}
 
         {ag && <div className="oq-painel">
-          <div className="oq-ph"><span className="oq-em">{ag.emoji}</span><div><b>{ag.nome}</b><small>{ag.missao}</small></div></div>
+          <div className="oq-ph"><span className="oq-em"><IcAg id={ag.id} s={22} /></span><div><b>{ag.nome}</b><small>{ag.missao}</small></div></div>
           <Conversa agente={ag} aoFim={carregar} />
           <div className="oq-trabs">
             <div className="oq-trabs-h"><b>Trabalhos de {ag.nome.split(" (")[0]}</b>
@@ -176,26 +177,26 @@ export function CartaoTarefa({ t, ag, aberta, abrir, decidir, aoFim }: { t: Tare
   const copiar = () => { try { navigator.clipboard.writeText(t.resultado || ""); } catch { /* */ } };
   return <div className={"oq-t" + (aberta ? " ab" : "")}>
     <button className="oq-th" onClick={abrir}>
-      <span>{ag?.emoji || "•"} <b>#{t.id} {t.titulo}</b>{t.plataforma && <small> · {t.plataforma === "ambas" ? "Meta e Google" : t.plataforma === "meta" ? "Meta" : "Google"}</small>}</span>
+      <span><b>#{t.id} {t.titulo}</b>{t.plataforma && <small> · {t.plataforma === "ambas" ? "Meta e Google" : t.plataforma === "meta" ? "Meta" : "Google"}</small>}</span>
       <span><Pill s={t.status} /> <small>{quando(t.atualizado_em)}</small></span>
     </button>
     {aberta && <div className="oq-tb">
       <details><summary>Pedido ({t.origem === "lucas" ? "do Lucas" : t.origem === "diretor" ? "do Diretor" : "de outro agente"})</summary><pre>{t.pedido}</pre></details>
       {arqs.length > 0 && <div className="oq-arqs">{arqs.map(a => <CartaoArquivo key={a.id} a={a} url={a.path ? urlsA[a.path] : undefined} aoMudar={lerArqs} compacto />)}</div>}
       {t.resultado ? <pre className="oq-res">{t.resultado}</pre> : <div className="dn-vazio">Ainda sem entrega.</div>}
-      {t.publicacao && <div className={"oq-pub " + (t.publicacao.ok ? "bom" : "ruim")}>{t.publicacao.ok ? "📤 Criada pausada no Meta" : "⚠ Publicação " + t.publicacao.status + ": " + (t.publicacao.erro || "")} · {t.publicacao.por}{t.publicacao.gerenciador && <> · <a href={t.publicacao.gerenciador} target="_blank" rel="noreferrer">abrir no Gerenciador</a></>}</div>}
+      {t.publicacao && <div className={"oq-pub " + (t.publicacao.ok ? "bom" : "ruim")}>{t.publicacao.ok ? "Criada pausada no Meta" : "Publicação " + t.publicacao.status + ": " + (t.publicacao.erro || "")} · {t.publicacao.por}{t.publicacao.gerenciador && <> · <a href={t.publicacao.gerenciador} target="_blank" rel="noreferrer">abrir no Gerenciador</a></>}</div>}
       {pub && <PublicarMeta tarefa={t} pecas={arqs.filter(a => a.tipo === "imagem" && a.path && a.status !== "reprovado" && a.status !== "gerando")} urls={urlsA} fechar={() => setPub(false)} aoFim={() => aoFim?.()} />}
       {t.obs_decisao && <div className="oq-obs">Obs. de {t.decidido_por_nome}: {t.obs_decisao}</div>}
       <div className="oq-acoes">
         {t.resultado && <button className="btn ghost" onClick={copiar}>Copiar</button>}
         {t.status === "aguardando_aprovacao" && <>
-          <button className="btn primary" onClick={() => decidir(t.id, "aprovada")}>✔ Aprovar</button>
+          <button className="btn primary" onClick={() => decidir(t.id, "aprovada")}>Aprovar</button>
           <input placeholder="O que mudar? (volta para o agente refazer)" value={obs} onChange={e => setObs(e.target.value)} />
-          <button className="btn ghost" onClick={() => decidir(t.id, "rejeitada", obs)}>✕ Rejeitar</button>
+          <button className="btn ghost" onClick={() => decidir(t.id, "rejeitada", obs)}>Rejeitar</button>
         </>}
-        {t.status === "aprovada" && <button className="btn primary" onClick={() => setPub(true)}>📤 Publicar no Meta (pausada)</button>}
-        {t.status === "aprovada" && <button className="btn ghost" onClick={() => decidir(t.id, "concluida")}>✔ Já subi / feito</button>}
-        {t.status === "erro" && <button className="btn ghost" onClick={() => decidir(t.id, "pendente")}>↻ Tentar de novo</button>}
+        {t.status === "aprovada" && <button className="btn primary" onClick={() => setPub(true)}>Publicar no Meta (pausada)</button>}
+        {t.status === "aprovada" && <button className="btn ghost" onClick={() => decidir(t.id, "concluida")}>Já subi / feito</button>}
+        {t.status === "erro" && <button className="btn ghost" onClick={() => decidir(t.id, "pendente")}>Tentar de novo</button>}
       </div>
     </div>}
   </div>;
@@ -217,7 +218,7 @@ export function Conversa({ agente, aoFim }: { agente: Agente; aoFim: () => void 
     setTexto(""); setPensando(true);
     setMsgs(v => [...v, { id: -Date.now(), agente_id: agente.id, papel: "user", texto: m, usuario_nome: "você", criado_em: new Date().toISOString() }]);
     try { await api({ acao: "chat", agente: agente.id, mensagem: m }); }
-    catch (e: any) { setMsgs(v => [...v, { id: -Date.now(), agente_id: agente.id, papel: "assistant", texto: "⚠ " + e.message, usuario_nome: null, criado_em: new Date().toISOString() }]); }
+    catch (e: any) { setMsgs(v => [...v, { id: -Date.now(), agente_id: agente.id, papel: "assistant", texto: "" + e.message, usuario_nome: null, criado_em: new Date().toISOString() }]); }
     setPensando(false); await ler(); aoFim();
   }
   const sugest = agente.id === "diretor"
@@ -228,7 +229,7 @@ export function Conversa({ agente, aoFim }: { agente: Agente; aoFim: () => void 
       {!msgs.length && <div className="oq-vazio">Fale com {agente.nome.split(" (")[0]}. {agente.id === "diretor" ? "Dê a direção: ele grava como diretriz e distribui o trabalho para a equipe." : "Pergunte como está o trabalho ou peça uma explicação."}
         <div className="oq-sug">{sugest.map(s => <button key={s} className="chip" onClick={() => setTexto(s)}>{s}</button>)}</div></div>}
       {msgs.map(m => <div key={m.id} className={m.papel === "user" ? "oq-u" : "oq-ia"}>{m.papel === "user" && m.usuario_nome && <small>{m.usuario_nome}</small>}<div>{m.texto}</div></div>)}
-      {pensando && <div className="oq-ia"><div className="oq-pens">{agente.emoji} pensando…</div></div>}
+      {pensando && <div className="oq-ia"><div className="oq-pens">Pensando…</div></div>}
       <div ref={fim} />
     </div>
     <div className="oq-env">

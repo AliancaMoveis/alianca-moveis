@@ -1,7 +1,8 @@
-// 🛰️ SALA DE OPERAÇÃO — a mesma equipe do Orquestrador, mostrada ao vivo e de forma visual.
+// SALA DE OPERAÇÃO — a mesma equipe do Orquestrador, mostrada ao vivo e de forma visual.
 // Mapa da operação (quem passa trabalho para quem, com o fluxo andando), a "daily" dos agentes (quem está falando/trabalhando),
 // dependências reais entre tarefas (orq_tarefas.depende_de + revisão), próximos passos com previsão pelo relógio da rotina,
 // e conversa com cada agente. Tudo lido das tabelas orq_* (as mesmas da tela de lista).
+import { IcA, IcAg } from "../comp/IcA";
 import { useEffect, useMemo, useState } from "react";
 import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
@@ -62,7 +63,7 @@ export default function OrquestradorVisual() {
   async function darOrdem() {
     const m = ordem.trim(); if (!m) return; setEnviando(true); setResposta("");
     try { const r = await api({ acao: "chat", agente: "diretor", mensagem: m }); setResposta(r.texto || "Ordem recebida."); setOrdem(""); carregar(); }
-    catch (e: any) { setResposta("⚠ " + e.message); }
+    catch (e: any) { setResposta("Atenção: " + e.message); }
     setEnviando(false);
   }
   const { testes } = useTestes();
@@ -165,14 +166,14 @@ export default function OrquestradorVisual() {
     if (id === "lucas" || id === "aprovacao") {
       const n = id === "aprovacao" ? aguardando.length : 0;
       return <g className={"sl-no lucas" + (n ? " alerta" : "")} transform={`translate(${x},${y})`} onClick={() => setSel(id)}>
-        <circle r={id === "lucas" ? 30 : 34} className="sl-anel" /><text className="sl-em" y={7}>{id === "lucas" ? "👤" : "🛂"}</text>
+        <circle r={id === "lucas" ? 30 : 34} className="sl-anel" /><g className="sl-em" transform="translate(-12,-12)"><IcA n={id === "lucas" ? "lucas" : "aprovacao"} s={24} /></g>
         {n > 0 && <g transform="translate(24,-24)"><circle r={12} className="sl-bdg al" /><text className="sl-bdgt" y={4}>{n}</text></g>}
         <text className="sl-nm" y={id === "lucas" ? 48 : 54}>{id === "lucas" ? "Você · Lucas" : "Sua aprovação"}</text>
         <text className="sl-sub" y={id === "lucas" ? 63 : 69}>{id === "lucas" ? "dá a direção" : n ? `${n} esperando você` : "nada pendente"}</text>
       </g>;
     }
     if (id === "meta" || id === "google") {
-      return <g className="sl-no plat" transform={`translate(${x},${y})`}><rect x={-46} y={-20} width={92} height={40} rx={10} className="sl-plat" /><text className="sl-pt" y={5}>{id === "meta" ? "Ⓜ Meta" : "Ⓖ Google"}</text></g>;
+      return <g className="sl-no plat" transform={`translate(${x},${y})`}><rect x={-46} y={-20} width={92} height={40} rx={10} className="sl-plat" /><text className="sl-pt" y={5}>{id === "meta" ? "Meta" : "Google"}</text></g>;
     }
     if (!a) return null;
     const st = estadoAg(id), n = contagem(id), t = atual(id), r = id === "diretor" ? 42 : 32;
@@ -181,17 +182,17 @@ export default function OrquestradorVisual() {
       {st === "trabalhando" && <circle r={r + 12} className="sl-onda d2" />}
       <circle r={r} className="sl-anel" />
       <circle r={r - 6} className="sl-nucleo" />
-      <text className="sl-em" y={id === "diretor" ? 10 : 8} style={{ fontSize: id === "diretor" ? 30 : 24 }}>{a.emoji}</text>
+      <g className="sl-em" transform={`translate(${id === "diretor" ? -15 : -12},${id === "diretor" ? -15 : -12})`}><IcAg id={id} s={id === "diretor" ? 30 : 24} /></g>
       {n > 0 && <g transform={`translate(${r - 6},${-r + 6})`}><circle r={11} className="sl-bdg" /><text className="sl-bdgt" y={4}>{n}</text></g>}
       <text className="sl-nm" y={r + 18}>{a.nome.split(" (")[0]}</text>
-      <text className="sl-sub" y={r + 33}>{st === "trabalhando" ? "▶ " + (t?.titulo || "").slice(0, 26) : st === "fila" ? `${n} na fila` : st === "bloqueado" ? "⛓ esperando dependência" : "livre"}</text>
+      <text className="sl-sub" y={r + 33}>{st === "trabalhando" ? (t?.titulo || "").slice(0, 26) : st === "fila" ? `${n} na fila` : st === "bloqueado" ? "esperando dependência" : "livre"}</text>
     </g>;
   };
 
   return <div className="sala">
     <div className="sala-grid" />
     <div className="sala-hud">
-      <div className="sala-tit"><span className={"sala-live" + (cfg.ativo ? " on" : "")}>{cfg.ativo ? "● AO VIVO" : "❚❚ PAUSADA"}</span><b>SALA DE OPERAÇÃO</b><small>Orquestrador de anúncios · Aliança Móveis</small></div>
+      <div className="sala-tit"><span className={"sala-live" + (cfg.ativo ? " on" : "")}>{cfg.ativo ? "AO VIVO" : "PAUSADA"}</span><b>SALA DE OPERAÇÃO</b><small>Orquestrador de anúncios · Aliança Móveis</small></div>
       <div className="sala-kpis">
         <div><small>em execução</small><b className="c1">{passos.exec.length}</b></div>
         <div><small>prontas</small><b className="c2">{passos.prontas.length}</b></div>
@@ -202,16 +203,16 @@ export default function OrquestradorVisual() {
         <div><small>próximo ciclo</small><b className="mono">{cfg.ativo ? mm : "—"}</b></div>
         <div><small>agora</small><b className="mono">{agora.toLocaleTimeString("pt-BR")}</b></div>
       </div>
-      <button className="sala-btn" disabled={rodando} onClick={rodar}>{rodando ? "◌ PROCESSANDO…" : "▶ RODAR AGORA"}</button>
+      <button className="sala-btn" disabled={rodando} onClick={rodar}>{rodando ? "Processando…" : "Rodar agora"}</button>
     </div>
 
     <Renderizador aoTerminar={() => { lerGerados(); carregar(); }} />
     <div className="sala-ordem">
       <div className="sala-sec">DÊ UMA ORDEM PARA O DIRETOR</div>
-      <div className="sl-ord"><span className="sl-ordav">🧭</span>
+      <div className="sl-ord"><span className="sl-ordav"><IcA n="diretor" s={24} /></span>
         <textarea rows={2} value={ordem} placeholder="Ex.: Quero 3 artes de cozinha planejada para stories com a condição de Natal, e veja se alguma campanha está cara demais." onChange={e => setOrdem(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); darOrdem(); } }} />
-        <button className="sala-btn" disabled={enviando || !ordem.trim()} onClick={darOrdem}>{enviando ? "◌ O DIRETOR ESTÁ PLANEJANDO…" : "➤ ENVIAR ORDEM"}</button></div>
-      {resposta && <div className="sl-resp"><b>🧭 Diretor:</b> {resposta}<button onClick={() => setResposta("")}>✕</button></div>}
+        <button className="sala-btn" disabled={enviando || !ordem.trim()} onClick={darOrdem}>{enviando ? "O Diretor está planejando…" : "Enviar ordem"}</button></div>
+      {resposta && <div className="sl-resp"><b>Diretor:</b> {resposta}<button onClick={() => setResposta("")}><IcA n="fechar" s={16} /></button></div>}
       <div className="sl-passos">{[
         ["1", "Você dá a ordem", "aqui em cima", 0],
         ["2", "Diretor distribui", "cria as tarefas e as dependências", passos.prontas.length + passos.bloq.length],
@@ -225,8 +226,8 @@ export default function OrquestradorVisual() {
     <div className="sala-aprov">
       <div className="sala-sec">PARA VOCÊ APROVAR</div>
       <div className="sl-ap">
-        {aguardando.map(t => <button key={t.id} className="sl-apc" onClick={() => setSel("aprovacao")}><span>{ag(t.agente_id)?.emoji} #{t.id}</span><b>{t.titulo}</b><small>{ag(t.agente_id)?.nome.split(" (")[0]} · revisado</small></button>)}
-        {gerados.filter(g => g.status === "pronto" && g.tipo === "imagem").slice(0, 12).map(g => <button key={"g" + g.id} className="sl-apc img" onClick={() => setSel("aprovacao")}>{g.path && urlsG[g.path] ? <img src={urlsG[g.path]} alt="" /> : <span>🖼️</span>}<small>arte #{g.id}{g.tarefa_id ? " · tarefa #" + g.tarefa_id : ""}</small></button>)}
+        {aguardando.map(t => <button key={t.id} className="sl-apc" onClick={() => setSel("aprovacao")}><span>#{t.id}</span><b>{t.titulo}</b><small>{ag(t.agente_id)?.nome.split(" (")[0]} · revisado</small></button>)}
+        {gerados.filter(g => g.status === "pronto" && g.tipo === "imagem").slice(0, 12).map(g => <button key={"g" + g.id} className="sl-apc img" onClick={() => setSel("aprovacao")}>{g.path && urlsG[g.path] ? <img src={urlsG[g.path]} alt="" /> : <span><IcA n="imagem" s={22} /></span>}<small>arte #{g.id}{g.tarefa_id ? " · tarefa #" + g.tarefa_id : ""}</small></button>)}
         {gerados.filter(g => g.status === "gerando").map(g => <div key={"x" + g.id} className="sl-apc ger"><span className="gl-spin" /><small>criando arte #{g.id}</small></div>)}
         {!aguardando.length && !gerados.some(g => g.status === "pronto" || g.status === "gerando") && <div className="sl-vz">Nada esperando você. Dê uma ordem ao Diretor acima.</div>}
       </div>
@@ -237,7 +238,7 @@ export default function OrquestradorVisual() {
     <div className="sala-mapa">
       <svg viewBox="0 0 1100 450" preserveAspectRatio="xMidYMid meet">
         <defs>
-          <linearGradient id="slg" x1="0" x2="1"><stop offset="0" stopColor="#22d3ee" /><stop offset="1" stopColor="#a78bfa" /></linearGradient>
+          <linearGradient id="slg" x1="0" x2="1"><stop offset="0" stopColor="#00864E" /><stop offset="1" stopColor="#F0AE2B" /></linearGradient>
           <filter id="slglow"><feGaussianBlur stdDeviation="3.5" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
         </defs>
         {COLUNAS.map(([x, t]) => <text key={t} x={x} y={22} className="sl-col">{t}</text>)}
@@ -258,36 +259,36 @@ export default function OrquestradorVisual() {
       <div className="sala-tiles">
         {agentes.map(a => { const st = estadoAg(a.id), t = atual(a.id);
           return <button key={a.id} className={"sl-tile " + st + (sel === a.id ? " sel" : "")} onClick={() => setSel(a.id)}>
-            <span className="sl-tav">{a.emoji}</span>
+            <span className="sl-tav"><IcAg id={a.id} s={24} /></span>
             {st === "trabalhando" && <span className="sl-eq"><i /><i /><i /><i /></span>}
             <b>{a.nome.split(" (")[0]}</b>
             <small>{st === "trabalhando" ? t?.titulo : st === "fila" ? "próximo: " + (t?.titulo || "") : st === "bloqueado" ? "esperando outra tarefa terminar" : a.ultima_acao || "livre"}</small>
           </button>; })}
       </div>
       <div className="sala-cap">
-        {feed[0] ? <><span className="sl-capq">{feed[0].emoji} {feed[0].quem}</span><span className="sl-capt" key={feed[0].txt}>{feed[0].txt}</span></> : <span className="sl-capt">A equipe ainda não começou. Clique em RODAR AGORA.</span>}
+        {feed[0] ? <><span className="sl-capq">{feed[0].quem}</span><span className="sl-capt" key={feed[0].txt}>{feed[0].txt}</span></> : <span className="sl-capt">A equipe ainda não começou. Clique em RODAR AGORA.</span>}
       </div>
     </div>
 
     <div className="sala-verba">
       <div className="sala-sec">VERBA · CAMPANHAS · TESTES</div>
       {testes.filter(t => t.status === "rodando").map(t => { const pct = Math.min(100, Number(t.gasto) / Number(t.verba_total) * 100); const ads: any[] = t.anuncios || [];
-        return <div key={t.id} className="sl-teste"><div className="sl-tt"><b>🧪 {t.nome}</b><span className="mono">R$ {Math.round(Number(t.gasto))} / {Math.round(Number(t.verba_total))} · {Math.round(Number(t.conversas))} conversas</span></div>
+        return <div key={t.id} className="sl-teste"><div className="sl-tt"><b>{t.nome}</b><span className="mono">R$ {Math.round(Number(t.gasto))} / {Math.round(Number(t.verba_total))} · {Math.round(Number(t.conversas))} conversas</span></div>
           <div className="sl-tb"><i style={{ width: pct + "%" }} /></div>
-          <div className="sl-tads">{ads.map((a: any) => <span key={a.id} className={"sl-tad " + (a.status === "ACTIVE" ? "on" : "off")} style={{ flex: Math.max(1, a.gasto) }} title={`${a.nome}: R$ ${a.gasto?.toFixed?.(2)} · ${a.conversas} conv.`}>{a.status === "ACTIVE" ? "▶" : "⏸"} {String(a.nome).slice(0, 18)}</span>)}</div>
-          {(t.log || []).slice(-1).map((l: any, i: number) => <small key={i} className="sl-tlog">🤖 {l.txt}</small>)}</div>; })}
-      {gerados.some(g => g.status === "gerando") && <div className="sl-gerando">{gerados.filter(g => g.status === "gerando").map(g => <span key={g.id}>◌ {g.tipo === "video" ? "🎬" : g.tipo === "audio" ? "🎙️" : "🖼️"} {g.agente_id || "manual"} gerando #{g.id}</span>)}</div>}
+          <div className="sl-tads">{ads.map((a: any) => <span key={a.id} className={"sl-tad " + (a.status === "ACTIVE" ? "on" : "off")} style={{ flex: Math.max(1, a.gasto) }} title={`${a.nome}: R$ ${a.gasto?.toFixed?.(2)} · ${a.conversas} conv.`}>{a.status === "ACTIVE" ? "Ativo · " : "Pausado · "}{String(a.nome).slice(0, 18)}</span>)}</div>
+          {(t.log || []).slice(-1).map((l: any, i: number) => <small key={i} className="sl-tlog">{l.txt}</small>)}</div>; })}
+      {gerados.some(g => g.status === "gerando") && <div className="sl-gerando">{gerados.filter(g => g.status === "gerando").map(g => <span key={g.id}><IcA n={g.tipo === "video" ? "video" : g.tipo === "audio" ? "mic" : "imagem"} s={14} /> {g.agente_id || "manual"} gerando #{g.id}</span>)}</div>}
       <details className="sl-camp"><summary>Ver todas as campanhas e iniciar testes</summary><Campanhas escuro /></details>
     </div>
 
     <div className="sala-baixo">
       <div className="sala-box">
         <div className="sala-sec">PRÓXIMOS PASSOS</div>
-        {passos.exec.map(t => <div key={t.id} className="sl-passo exec" onClick={() => setSel(t.agente_id)}><span className="sl-pt">AGORA</span><span>{ag(t.agente_id)?.emoji} <b>{ag(t.agente_id)?.nome.split(" (")[0]}</b> · #{t.id} {t.titulo}</span></div>)}
-        {passos.prontas.map((t, i) => <div key={t.id} className="sl-passo" onClick={() => setSel(t.agente_id)}><span className="sl-pt">≈ {previsao(i + passos.exec.length)}</span><span>{ag(t.agente_id)?.emoji} <b>{ag(t.agente_id)?.nome.split(" (")[0]}</b> · #{t.id} {t.titulo}</span></div>)}
-        {passos.bloq.map(t => <div key={t.id} className="sl-passo bloq" onClick={() => setSel(t.agente_id)}><span className="sl-pt">⛓ ESPERA</span><span>{ag(t.agente_id)?.emoji} <b>{ag(t.agente_id)?.nome.split(" (")[0]}</b> · #{t.id} {t.titulo} <em>depois de {bloqueiosDe(t).map(d => "#" + d.id).join(", ")}</em></span></div>)}
-        {aguardando.map(t => <div key={t.id} className="sl-passo voce" onClick={() => setSel("aprovacao")}><span className="sl-pt">VOCÊ</span><span>🛂 aprovar #{t.id} {t.titulo}</span></div>)}
-        {aprovadasMidia.map(t => <div key={t.id} className="sl-passo voce" onClick={() => setSel("midia")}><span className="sl-pt">VOCÊ</span><span>📡 subir no Meta/Google: #{t.id} {t.titulo}</span></div>)}
+        {passos.exec.map(t => <div key={t.id} className="sl-passo exec" onClick={() => setSel(t.agente_id)}><span className="sl-pt">AGORA</span><span><b>{ag(t.agente_id)?.nome.split(" (")[0]}</b> · #{t.id} {t.titulo}</span></div>)}
+        {passos.prontas.map((t, i) => <div key={t.id} className="sl-passo" onClick={() => setSel(t.agente_id)}><span className="sl-pt">≈ {previsao(i + passos.exec.length)}</span><span><b>{ag(t.agente_id)?.nome.split(" (")[0]}</b> · #{t.id} {t.titulo}</span></div>)}
+        {passos.bloq.map(t => <div key={t.id} className="sl-passo bloq" onClick={() => setSel(t.agente_id)}><span className="sl-pt">ESPERA</span><span><b>{ag(t.agente_id)?.nome.split(" (")[0]}</b> · #{t.id} {t.titulo} <em>depois de {bloqueiosDe(t).map(d => "#" + d.id).join(", ")}</em></span></div>)}
+        {aguardando.map(t => <div key={t.id} className="sl-passo voce" onClick={() => setSel("aprovacao")}><span className="sl-pt">VOCÊ</span><span>aprovar #{t.id} {t.titulo}</span></div>)}
+        {aprovadasMidia.map(t => <div key={t.id} className="sl-passo voce" onClick={() => setSel("midia")}><span className="sl-pt">VOCÊ</span><span>subir no Meta/Google: #{t.id} {t.titulo}</span></div>)}
         {!passos.exec.length && !passos.prontas.length && !passos.bloq.length && !aguardando.length && <div className="sl-vz">Fila vazia. O Diretor planeja de novo no primeiro ciclo de amanhã — ou dê uma direção na conversa com ele.</div>}
       </div>
 
@@ -296,28 +297,28 @@ export default function OrquestradorVisual() {
         {cadeias.map((c, i) => <div key={i} className="sl-cad">
           {c.map((t, k) => { const st = FEITO.includes(t.status) ? "ok" : t.status === "trabalhando" ? "run" : t.status === "aguardando_aprovacao" ? "voce" : t.status === "pendente" && bloqueiosDe(t).length ? "bloq" : t.status === "erro" ? "err" : "fila";
             return <span key={t.id} className="sl-elo-w">{k > 0 && <span className="sl-seta">→</span>}
-              <span className={"sl-elo " + st} title={t.titulo} onClick={() => setSel(t.agente_id)}>{ag(t.agente_id)?.emoji} #{t.id}<small>{st === "ok" ? "feito" : st === "run" ? "rodando" : st === "voce" ? "com você" : st === "bloq" ? "bloqueada" : st === "err" ? "erro" : "na fila"}</small></span></span>; })}
+              <span className={"sl-elo " + st} title={t.titulo} onClick={() => setSel(t.agente_id)}>#{t.id}<small>{st === "ok" ? "feito" : st === "run" ? "rodando" : st === "voce" ? "com você" : st === "bloq" ? "bloqueada" : st === "err" ? "erro" : "na fila"}</small></span></span>; })}
         </div>)}
         {!cadeias.length && <div className="sl-vz">Nenhuma cadeia ativa. Quando uma tarefa depende de outra (ex.: plano depois da análise, revisão depois da peça), ela aparece aqui.</div>}
       </div>
 
       <div className="sala-box">
         <div className="sala-sec">TRANSCRIÇÃO</div>
-        {feed.map((f, i) => <div key={i} className="sl-feed"><small>{quando(f.em)}</small><span>{f.emoji} <b>{f.quem}</b> {f.txt}</span></div>)}
-        {ciclos.slice(0, 2).map(c => <div key={"c" + c.id} className={"sl-feed sis" + (c.erro ? " err" : "")}><small>{quando(c.em)}</small><span>⚙ {c.tipo === "plano" ? "Diretor planejou o dia" : c.erro ? "Falha: " + c.erro.slice(0, 120) : (c.resumo || "").split("\n")[0].slice(0, 120)}</span></div>)}
+        {feed.map((f, i) => <div key={i} className="sl-feed"><small>{quando(f.em)}</small><span><b>{f.quem}</b> {f.txt}</span></div>)}
+        {ciclos.slice(0, 2).map(c => <div key={"c" + c.id} className={"sl-feed sis" + (c.erro ? " err" : "")}><small>{quando(c.em)}</small><span>{c.tipo === "plano" ? "Diretor planejou o dia" : c.erro ? "Falha: " + c.erro.slice(0, 120) : (c.resumo || "").split("\n")[0].slice(0, 120)}</span></div>)}
       </div>
     </div>
 
     {sel && <div className="sala-gaveta">
-      <button className="sala-x" onClick={() => setSel(null)}>✕</button>
+      <button className="sala-x" onClick={() => setSel(null)}><IcA n="fechar" s={18} /></button>
       {selAg ? <>
-        <div className="sl-gh"><span className="sl-tav g">{selAg.emoji}</span><div><b>{selAg.nome}</b><small>{selAg.missao}</small></div></div>
+        <div className="sl-gh"><span className="sl-tav g"><IcAg id={selAg.id} s={24} /></span><div><b>{selAg.nome}</b><small>{selAg.missao}</small></div></div>
         <div className="sl-gt">
           {tarefas.filter(t => t.agente_id === selAg.id).slice(0, 8).map(t => <CartaoTarefa key={t.id} t={t} ag={selAg} aberta={aberta === t.id} abrir={() => setAberta(aberta === t.id ? null : t.id)} decidir={decidir} aoFim={carregar} />)}
         </div>
         <Conversa agente={selAg} aoFim={carregar} />
       </> : sel === "aprovacao" || sel === "lucas" ? <>
-        <div className="sl-gh"><span className="sl-tav g">🛂</span><div><b>Suas decisões</b><small>Peças revisadas e programações esperando o seu OK. Nada vai para o Meta/Google sem você.</small></div></div>
+        <div className="sl-gh"><span className="sl-tav g"><IcA n="aprovacao" s={24} /></span><div><b>Suas decisões</b><small>Peças revisadas e programações esperando o seu OK. Nada vai para o Meta/Google sem você.</small></div></div>
         <div className="sl-gt">
           <GaleriaAprovar />
           {[...aguardando, ...aprovadasMidia].map(t => <CartaoTarefa key={t.id} t={t} ag={ag(t.agente_id)} aberta={aberta === t.id} abrir={() => setAberta(aberta === t.id ? null : t.id)} decidir={decidir} aoFim={carregar} />)}

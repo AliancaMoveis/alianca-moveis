@@ -1,12 +1,13 @@
-// 💡 Orientações da equipe: o que o Analista, o Estrategista e o Diretor recomendam — com botão de ação.
+// Orientações da equipe: o que o Analista, o Estrategista e o Diretor recomendam — com botão de ação.
 // Pausar/ligar/mudar orçamento executam no Meta (com confirmação). Ideias e testes viram tarefa para o Diretor.
+import { IcA } from "./IcA";
 import { useEffect, useState } from "react";
 import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
 import { quando } from "../telas/Orquestrador";
 
-const ICONE: Record<string, string> = { pausar: "⏸", ativar: "▶", orcamento: "💰", testar: "🧪", criar: "✨", alerta: "⚠", ideia: "💡" };
-const QUEM: Record<string, string> = { analista: "📊 Analista", estrategista: "♟️ Estrategista", diretor: "🧭 Diretor", midia: "📡 Gestor de mídia" };
+const ICONE: Record<string, string> = { pausar: "pausa", ativar: "play", orcamento: "verba", testar: "teste", criar: "estrela", alerta: "alerta", ideia: "estrela" };
+const QUEM: Record<string, string> = { analista: "Analista", estrategista: "Estrategista", diretor: "Diretor", midia: "Gestor de mídia" };
 const R$ = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 async function plat(acao: string, body: any) {
@@ -54,15 +55,15 @@ export default function Orientacoes({ escuro, max = 8 }: { escuro?: boolean; max
   async function ignorar(r: any) { const m = prompt("Por que ignorar? (opcional — ajuda a equipe a acertar mais)") ?? null; if (m === null) return; await sb.rpc("orq_recomendacao_decidir", { p_id: r.id, p_status: "ignorada", p_resposta: m || null }); ler(); }
 
   return <div className={"orz" + (escuro ? " escuro" : "")}>
-    <div className="orz-h"><b>💡 Orientações da equipe</b>{novas.length > 0 && <span className="orz-n">{novas.length} nova(s)</span>}
+    <div className="orz-h"><b>Orientações da equipe</b>{novas.length > 0 && <span className="orz-n">{novas.length} nova(s)</span>}
       <span className="orz-f">{(["novas", "todas"] as const).map(f => <button key={f} className={"chip" + (ver === f ? " on" : "")} onClick={() => setVer(f)}>{f === "novas" ? "Para decidir" : "Histórico"}</button>)}</span></div>
     {!mostra.length && <div className="orz-vz">{ver === "novas" ? "Nenhuma orientação esperando você. Quando o Analista ou o Estrategista acharem algo (campanha cara, verba mal distribuída, ideia de teste), aparece aqui com botão de ação." : "Sem histórico ainda."}</div>}
     <div className="orz-l">{mostra.map(r => <div key={r.id} className={"orz-c " + r.prioridade + " " + r.status}>
-      <div className="orz-ic">{ICONE[r.tipo] || "•"}</div>
+      <div className="orz-ic"><IcA n={ICONE[r.tipo] || "estrela"} s={18} /></div>
       <div className="orz-tx"><b>{r.titulo}</b>{r.campanha_nome && <small className="orz-camp">{r.campanha_nome}</small>}<p>{r.motivo}</p>
         <small>{QUEM[r.agente_id] || r.agente_id} · {quando(r.criado_em)}{r.prioridade === "alta" ? " · prioridade alta" : ""}{r.status !== "nova" ? ` · ${r.status}${r.resposta ? ": " + r.resposta : ""}` : ""}</small></div>
       {r.status === "nova" && <div className="orz-ac">
-        <button className="btn primary" disabled={env === r.id} onClick={() => agir(r)}>{r.tipo === "pausar" ? "⏸ Pausar campanha" : r.tipo === "ativar" ? "▶ Ligar campanha" : r.tipo === "orcamento" ? `💰 Mudar orçamento${r.valor ? " p/ " + R$(Number(r.valor)) : ""}` : "✔ Aceitar (vira tarefa)"}</button>
+        <button className="btn primary" disabled={env === r.id} onClick={() => agir(r)}>{r.tipo === "pausar" ? "Pausar campanha" : r.tipo === "ativar" ? "Ligar campanha" : r.tipo === "orcamento" ? `Mudar orçamento${r.valor ? " p/ " + R$(Number(r.valor)) : ""}` : "Aceitar (vira tarefa)"}</button>
         <button className="btn ghost" onClick={() => ignorar(r)}>Ignorar</button></div>}
     </div>)}</div>
   </div>;

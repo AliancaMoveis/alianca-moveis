@@ -10,13 +10,13 @@ import Galeria from "../telas/Galeria";
 import TreinamentoAnuncios from "../telas/TreinamentoAnuncios";
 
 // 📣 Anúncios no app: as mesmas telas da versão completa, escolhidas por abas no topo
-const SUB_ANUN: [string, string][] = [["numeros", "📊 Números"], ["orq", "🧭 Orquestrador"], ["sala", "🛰️ Sala"], ["galeria", "🗂️ Galeria"], ["treino", "🎓 Treinamento"]];
+const SUB_ANUN: [string, string][] = [["numeros", "Números"], ["orq", "Orquestrador"], ["sala", "Sala"], ["galeria", "Galeria"], ["treino", "Treinamento"]];
 function AnunciosMovel() {
   const [sub, setSub] = useState<string>(() => { try { return localStorage.getItem("a360-mv-anun") || "numeros"; } catch { return "numeros"; } });
   const ir = (k: string) => { setSub(k); try { localStorage.setItem("a360-mv-anun", k); } catch { /* */ } window.scrollTo(0, 0); };
-  return <div className="mv-anun">
+  return <div className="mv-anun anx">
     <div className="mv-anun-sub">{SUB_ANUN.map(([k, l]) => <button key={k} className={"chip" + (sub === k ? " on" : "")} onClick={() => ir(k)}>{l}</button>)}</div>
-    {sub === "numeros" && <><div className="mv-sec">📣 Anúncios</div><Anuncios movel /></>}
+    {sub === "numeros" && <><div className="mv-sec">Anúncios</div><Anuncios movel /></>}
     {sub === "orq" && <PainelOrquestrador />}
     {sub === "sala" && <OrquestradorVisual />}
     {sub === "galeria" && <Galeria />}
