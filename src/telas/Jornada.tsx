@@ -96,7 +96,7 @@ function PecaValor({ o, pode, salvo }: { o: any; pode: boolean; salvo: (os: numb
     {pode && <button className="jr-link" onClick={abrir}>{o.peca ? "alterar" : "lançar valor"}</button>}</>;
 }
 
-function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os: number, p: any) => void): { etapas: Et[]; custos: Custo[]; avisos: string[] } {
+function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os: number, p: any) => void, an: any): { etapas: Et[]; custos: Custo[]; avisos: string[] } {
   const vs = c.vendas, valMed = n(d.valor_medida), avisos: string[] = [];
   const E: Et[] = [], C: Custo[] = [];
   const junta = (f: (v: any) => any) => vs.flatMap(v => arr(f(v)));
@@ -119,6 +119,14 @@ function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os
       <Ln k="Campanha">{o.campanha ? "anúncio " + o.campanha : null}</Ln></> }
     : { k: "origem", ico: "🧲", nome: "Origem", estado: "vazio", resumo: "direto na loja", corpo: <p className="jr-nota">Esta compra não nasceu de um atendimento do 360: não há anúncio, consultor nem visita registrados.</p> });
 
+  // ---------- anúncio ----------
+  if (an) { const v = n(an.custo);
+    if (v) C.push({ k: "anuncio", nome: "Anúncio", v, cor: "#E0671B", obs: "estimado: média por conversa " + (an.da_campanha ? "da campanha" : "da Meta") + " em " + dia(an.em) });
+    E.push({ k: "anuncio", ico: "📣", nome: "Anúncio", estado: "ok", quando: an.em, custo: v, resumo: "WhatsApp do marketing", corpo: <>
+      <Ln k="Chamou em">{diaH(an.em)}</Ln><Ln k="Campanha">{an.campanha || (an.campanha_id ? "nº " + an.campanha_id + " na Meta" : "não identificada")}</Ln>
+      <Ln k="Custo estimado">{v ? <b>{fmtMoeda(v)}</b> : "sem gasto registrado nesse dia"}</Ln>
+      <p className="jr-nota">{v ? "É o gasto do dia dividido pelas conversas do dia. A Meta não informa o custo por pessoa." : "O gasto dos anúncios no 360 começa em setembro de 2026."}</p></> }); }
+
   // ---------- venda inicial ----------
   const vi = c.ini, contam = queContam(c);
   contam.filter(comVend).forEach(v => C.push({ k: "vend" + v.numero, nome: "Comissão do vendedor", v: comVend(v), cor: "#1B7F79", obs: v.vendedor + " · " + pct(PCT_VENDEDOR) + " de " + fmtMoeda(n(v.valor_recebido)) + (c.fim ? (v === c.fim ? (c.compl ? " (complemento)" : " (venda final)") : " (venda inicial)") : "") }));
@@ -135,7 +143,11 @@ function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os
   const pagas = meds.filter(m => m.quem && m.realizada && m.etapa !== "cancelada");
   const cMed = pagas.length * valMed;
   if (cMed) C.push({ k: "medida", nome: "Medida", v: cMed, cor: "#7B35B8", obs: pagas.map(m => m.quem).join(", ") });
-  E.push(meds.length ? { k: "medida", ico: "📐", nome: "Medidas", estado: meds.some(m => m.etapa === "liberada") ? "ok" : pagas.length ? "andando" : "vazio", quando: (pagas[0] || meds[0]).realizada || meds[0].criado, custo: cMed, resumo: pagas[0]?.quem || "ninguém mediu pelo 360",
+  const pelaVisita = !pagas.length && visita && !!nomeCons;   // quem visitou mediu: os R$ 40 já estão em "Visita do consultor"
+  E.push(pelaVisita ? { k: "medida", ico: "📐", nome: "Medidas", estado: "ok", quando: o?.visita || meds[0]?.criado, resumo: nomeCons, rot: "na visita", corpo: <>
+      <Ln k="Quem mediu"><b>{nomeCons}</b> · consultor externo, na visita</Ln><Ln k="Custo">{fmtMoeda(valMed) + " · já somado em “Visita do consultor”"}</Ln>
+      {meds.length > 0 && <Ln k="Ficha de medida">{meds.map(m => ETAPA_MED[m.etapa] || m.etapa).join(", ")}</Ln>}</> }
+    : meds.length ? { k: "medida", ico: "📐", nome: "Medidas", estado: meds.some(m => m.etapa === "liberada") ? "ok" : pagas.length ? "andando" : "vazio", quando: (pagas[0] || meds[0]).realizada || meds[0].criado, custo: cMed, resumo: pagas[0]?.quem || "ninguém mediu pelo 360",
     corpo: meds.map(m => <div key={m.chamado} className="jr-bloco">
       <Ln k="Quem mediu">{m.quem ? <><b>{m.quem}</b>{m.papel === "medidor" ? " · medidor" : m.papel === "consultor" ? " · consultor externo" : ""}</> : "não foi medidor nem consultor pelo 360"}</Ln>
       <Ln k="Custo">{pagas.includes(m) ? <><b>{fmtMoeda(valMed)}</b>{m.fora_do_pagamento ? " · medida de antes do 360 pagar, fora do extrato do 360" : ""}</> : "sem custo"}</Ln>
@@ -187,7 +199,7 @@ function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os
   E.push(ass.length ? { k: "assist", ico: "🧩", nome: "Assistência", estado: "alerta", quando: ass[0].criado, custo: cAss + cPeca, resumo: ass.length + (ass.length > 1 ? " assistências" : " assistência"),
     corpo: ass.map((x: any) => <div key={x.os} className="jr-bloco"><Ln k={x.titulo.replace(" (Assist. Téc.)", "")}>{x.montador || "sem montador"}{" · aberta em " + dia(x.criado)}</Ln>
       <Ln k="Situação">{x.saiu || OS_FEITA.test(x.status || "") ? "resolvida" : /PARTS/.test(x.status || "") ? "esperando a peça" : "em aberto"}</Ln>
-      <Ln k="Paga ao montador"><b>{fmtMoeda(n(x.valor))}</b></Ln><Ln k="Valor da peça"><PecaValor o={x} pode={!!d.pode_lancar_peca} salvo={salvo} /></Ln>
+      <Ln k="Nº no Tático">{x.assist_tec ? "assistência " + x.assist_tec : null}</Ln><Ln k="Paga ao montador"><b>{fmtMoeda(n(x.valor))}</b></Ln><Ln k="Valor da peça"><PecaValor o={x} pode={!!d.pode_lancar_peca} salvo={salvo} /></Ln>
       {arr(x.pedidos).map((p, i) => <Ln key={i} k="Pedido">{[p.peca, p.motivo].filter((t: any) => t && !/^\.+$/.test(t.trim())).join(" · ")}</Ln>)}
       <Ln k="Responsável">{x.classe || <span className="jr-falta">ainda não classificada</span>}<button className="jr-link" onClick={() => abrirAssist(x.os)}>abrir</button></Ln></div>) }
     : { k: "assist", ico: "✅", nome: "Assistência", estado: mont.length && !prev.length ? "ok" : "vazio", resumo: "nenhuma", corpo: <p className="jr-nota">Nenhuma assistência até agora{mont.length && !prev.length ? "" : ": ainda não foi montado"}.</p> });
@@ -199,6 +211,57 @@ function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os
     <Ln k={p.categoria || "Ocorrência"}>{dia(p.quando)}</Ln><Ln k="O que houve">{p.ocorrido}</Ln><Ln k="Responsável">{p.responsabilidade}</Ln><Ln k="Custo">{n(p.custo) ? fmtMoeda(n(p.custo)) + (p.custo_desc ? " · " + p.custo_desc : "") : "não lançado"}</Ln></div>) });
   if (av.length) E.push({ k: "nps", ico: "⭐", nome: "Avaliação", estado: "ok", quando: av[0].quando, resumo: "nota " + (av[0].nps ?? "—"), corpo: av.map((a: any, i: number) => <Ln key={i} k={"Nota " + (a.nps ?? "—")}>{a.comentario || "sem comentário"}</Ln>) });
   return { etapas: E, custos: C, avisos };
+}
+
+/** em que pé está a compra. A O.S. de montagem só nasce depois da entrega, então ela prova que entregou.
+ *  Compra e fábrica aparecem juntas: nenhum dado que chega ao 360 diz se o pedido já foi comprado. */
+type Passo = { k: string; ico: string; nome: string };
+function estagio(c: Compra): { passos: Passo[]; atual: string; titulo: string; texto: string; tom: "ok" | "andando" | "alerta" | "vazio"; fim: boolean } {
+  const junta = (f: (v: any) => any) => c.vendas.flatMap(v => arr(f(v)));
+  const os = junta(v => v.x?.os).filter((x: any) => !/CANCEL/.test(x.status || "")), ent = junta(v => v.entrega), ck = c.ck;
+  const mont = os.filter((x: any) => !x.assist), ass = os.filter((x: any) => x.assist);
+  const feita = (x: any) => !!x.saiu || OS_FEITA.test(x.status || "");
+  const agendar = mont.filter((x: any) => !feita(x) && /PENDING_SCHEDULE/.test(x.status || "")), marcada = mont.filter((x: any) => !feita(x) && /PENDING$/.test(x.status || ""));
+  const presa = mont.filter((x: any) => !feita(x) && !agendar.includes(x) && !marcada.includes(x)), assAb = ass.filter((x: any) => !feita(x));
+  const prontas = mont.filter(feita).length, parte = mont.length > 1 ? prontas + " de " + mont.length + " O.S. já montadas. " : "";
+  const temAss = ass.length > 0 || presa.length > 0, comCk = !!ck || junta(v => v.x?.medidas).length > 0;
+  const passos: Passo[] = [{ k: "venda", ico: "💰", nome: "Venda" }, ...(comCk ? [{ k: "ck", ico: "✏️", nome: "Medida e checklist" }] : []), { k: "fabrica", ico: "🏭", nome: "Compra e fábrica" }, { k: "entrega", ico: "🚚", nome: "Entrega" },
+    { k: "agendar", ico: "📅", nome: "Agendar montagem" }, { k: "marcada", ico: "🔧", nome: "Montagem marcada" }, 
+    ...(presa.length ? [{ k: "assist", ico: "🧩", nome: "Assistência" }, { k: "fim", ico: "🏁", nome: "Montado" }] : [{ k: "fim", ico: "🏁", nome: "Montado" }, ...(temAss ? [{ k: "assist", ico: "🧩", nome: "Assistência" }] : [])])];
+  const R = (atual: string, titulo: string, texto: string, tom: "ok" | "andando" | "alerta" | "vazio" = "andando", fim = false) => ({ passos, atual, titulo, texto, tom, fim });
+  const ult = c.fim || c.ini, dias = Math.max(0, Math.floor((Date.now() - ms(ult)) / DIA)), ha = dias === 0 ? "hoje" : dias === 1 ? "há 1 dia" : "há " + dias + " dias";
+
+  if (/cancel|devol/i.test(ult.situacao || "")) return R("venda", "Venda cancelada", "A venda nº " + ult.numero + " está como “" + ult.situacao + "” no Tático.", "alerta");
+  if (presa.length) return R("assist", "Montagem parada, com a assistência", parte + (presa.some((x: any) => /PARTS/.test(x.status || "")) ? "Esperando peça para terminar." : presa.some((x: any) => /REJECT/.test(x.status || "")) ? "A montagem foi recusada na conferência e precisa voltar." : "O montador passou para a assistência técnica."), "alerta");
+  if (agendar.length) return R("agendar", "Aguardando agendar a montagem", parte + "A O.S. foi aberta em " + dia(agendar[0].criado) + " e ainda não tem dia.");
+  if (marcada.length) { const d = marcada.map((x: any) => x.dia).filter(Boolean).sort()[0], passou = d && new Date(d).getTime() < Date.now() - DIA;
+    return R("marcada", passou ? "Montagem passou do dia e não foi finalizada" : "Aguardando a montagem marcada", parte + (d ? (passou ? "Estava marcada para " : "Marcada para ") + dia(d) : "Já tem montador, sem dia na agenda") + (marcada[0].montador ? " com " + marcada[0].montador : "") + ".", passou ? "alerta" : "andando"); }
+  if (assAb.length) return R("assist", mont.length ? "Finalizado, mas gerou assistência" : "Em assistência", assAb.length + (assAb.length > 1 ? " assistências em aberto" : " assistência em aberto") + (assAb.some((x: any) => /PARTS/.test(x.status || "")) ? ", esperando peça." : "."), "alerta");
+  if (mont.length) return temAss ? R("assist", "Finalizado. Teve assistência, já resolvida", "Montagem pronta e " + ass.length + (ass.length > 1 ? " assistências resolvidas." : " assistência resolvida."), "ok", true) : R("fim", "Finalizado", "Montagem pronta, sem assistência.", "ok", true);
+  if (ass.length) return R("assist", "Assistência resolvida", "A O.S. da montagem original não está no 360.", "ok", true);
+  if (ent.some((x: any) => x.quando)) return R("agendar", "Entregue, aguardando a montagem", "Entregue em " + dia(ent.find((x: any) => x.quando).quando) + ". A O.S. de montagem ainda não foi aberta.");
+  if (ent.length) return R("entrega", "Na entrega", "Já está em romaneio, ainda sem a confirmação de entregue.");
+  const feitoCk = ck && (ck.etapa === "realizado" || ck.finalizado || ck.assinado || c.fim);
+  if (ck && !feitoCk && ck.etapa !== "desistiu") return R("ck", ck.etapa === "agendado" ? "Aguardando o checklist" : ck.etapa === "em_obras" ? "Parado: cliente em obra" : "Aguardando marcar o checklist",
+    ck.etapa === "agendado" ? "Marcado para " + diaH(ck.agendado) + (ck.projetista ? " com " + ck.projetista : "") + "." : "Só depois do checklist o projeto vai para a compra.");
+  if (ck && feitoCk && !c.fim) return R("ck", "Checklist feito, falta a venda final", "O projetista ainda não lançou a venda do projeto final.");
+  if (/aprova/i.test(ult.situacao || "")) return R("venda", "Aguardando aprovação da venda", "A venda nº " + ult.numero + " está como “" + ult.situacao + "” no Tático " + ha + ".");
+  if (dias > 90) return R("", "Sem registro de entrega", "A venda é de " + dias + " dias atrás e o 360 não tem entrega nem O.S. dela. Pode já ter sido entregue antes de o 360 registrar, ou não levar montagem.", "vazio");
+  return R("fabrica", "Na compra ou na fábrica", "A venda nº " + ult.numero + " foi lançada " + ha + " e ainda não tem entrega registrada. O 360 ainda não recebe a informação que separa “aguardando compra” de “fábrica”.");
+}
+
+function Estagio({ c }: { c: Compra }) {
+  const e = estagio(c), at = e.passos.findIndex(p => p.k === e.atual);
+  return <div className={"jr-est t-" + e.tom}>
+    <div className="jr-est-t"><small>Onde está agora</small><b>{e.titulo}</b><p>{e.texto}</p></div>
+    <ol>{e.passos.map((p, i) => { const st = at < 0 ? "" : i < at || (e.fim && i === at) ? "feito" : i === at ? "atual" : "";
+      return <li key={p.k} className={st} aria-current={i === at ? "step" : undefined}><i>{p.ico}</i><span>{p.nome}</span></li>; })}</ol></div>;
+}
+
+/** a conversa do WhatsApp do marketing que trouxe esta compra: a última até o dia da venda, em até 180 dias */
+function anuncioDa(c: Compra, l: any[]) {
+  const ate = Math.min(...c.vendas.map(ms)) + DIA;
+  return l.filter(x => { const t = new Date(x.em).getTime(); return t <= ate && t >= ate - 181 * DIA; }).sort((a, b) => Number(!!b.campanha_id) - Number(!!a.campanha_id) || new Date(b.em).getTime() - new Date(a.em).getTime())[0] || null;
 }
 
 function Topo({ c }: { c: Compra }) {
@@ -240,14 +303,16 @@ function Custos({ l, c }: { l: Custo[]; c: Compra }) {
 
 export function Jornada() {
   const { toast, irPara } = useApp() as any;
+  const [leads, setLeads] = useState<any[]>([]);
   const [q, setQ] = useState(""), [d, setD] = useState<any>(null), [indo, setIndo] = useState(false), [sel, setSel] = useState(0);
   const compras = useMemo(() => d?.achou ? juntarCompras(arr(d.vendas)) : [], [d]);
 
   async function buscar(e?: any) {
     e?.preventDefault?.();
     if (!q.trim()) return;
-    setIndo(true); setD(null);
-    const { data, error } = await sb.rpc("jornada_compra", { p_busca: q.trim() });
+    setIndo(true); setD(null); setLeads([]);
+    const [{ data, error }, a] = await Promise.all([sb.rpc("jornada_compra", { p_busca: q.trim() }), sb.rpc("jornada_anuncio", { p_busca: q.trim() })]);
+    setLeads(arr(a.data));
     setIndo(false);
     if (error) return toast(error.message);
     setD(data);
@@ -261,7 +326,7 @@ export function Jornada() {
   const salvo = (os: number, p: any) => setD((x: any) => ({ ...x, vendas: x.vendas.map((v: any) => ({ ...v, x: { ...v.x, os: v.x?.os?.map((o: any) => o.os === os ? { ...o, peca: p } : o) || null } })) }));
 
   const c = compras[sel];
-  const M = c ? montar(c, d, os => irPara("mt_motivo", { os }), salvo) : null;
+  const M = c ? montar(c, d, os => irPara("mt_motivo", { os }), salvo, anuncioDa(c, leads)) : null;
   const outras = c ? c.vendas.filter(v => v !== c.ini && v !== c.fim) : [];
 
   return <section className="view active">
@@ -288,6 +353,7 @@ export function Jornada() {
         <b>{x.ini.numero}{x.fim ? " → " + x.fim.numero : ""}</b><small>{dia(x.ini.data)} · {x.ck ? "com checklist" : x.vendas.some(v => arr(v.x?.os).length) ? "com montagem" : "sem checklist"}</small></button>)}</div>}
 
       <Topo c={c} />
+      <Estagio c={c} />
       {M.avisos.map(a => <p key={a} className="jr-aviso">⚠️ {a}</p>)}
       <div className="jr-duas"><Economia c={c} /><Custos l={M.custos} c={c} /></div>
 
@@ -310,6 +376,15 @@ export function Jornada() {
 const CSS = `
 .jr-busca{display:flex;gap:8px;margin:12px 0 18px;flex-wrap:wrap}
 .jr-busca input{flex:1;min-width:240px;padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px}
+.jr-est{background:var(--vidro);border:1px solid var(--vidro-b);border-radius:22px;box-shadow:var(--shadow);padding:16px 20px;margin:0 0 14px;--t:var(--primary)}
+.jr-est.t-alerta{--t:var(--danger)}.jr-est.t-andando{--t:var(--warn)}.jr-est.t-vazio{--t:var(--ink-soft)}
+.jr-est-t small{font-size:13px;color:var(--ink-soft)}.jr-est-t b{display:block;font-size:21px;letter-spacing:-.02em;color:var(--t)}.jr-est-t p{margin:2px 0 0;font-size:14px;line-height:1.45}
+.jr-est ol{list-style:none;display:flex;margin:11px 0 0;padding:5px 0 0;overflow-x:auto}
+.jr-est li{flex:1 0 92px;display:flex;flex-direction:column;align-items:center;gap:6px;position:relative;text-align:center;font-size:12.5px;color:var(--ink-soft)}
+.jr-est li::before{content:"";position:absolute;top:17px;left:-50%;width:100%;height:3px;background:var(--line)}.jr-est li:first-child::before{display:none}
+.jr-est li i{font-style:normal;position:relative;z-index:1;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--surface);border:2px solid var(--line);font-size:16px}
+.jr-est li.feito::before,.jr-est li.atual::before{background:var(--primary)}.jr-est li.feito i{background:var(--primary);border-color:var(--primary);color:#fff}.jr-est li.feito i *{color:#fff!important}.jr-est li.feito{color:var(--ink)}
+.jr-est li.atual i{border:3px solid var(--t);color:var(--t);box-shadow:0 0 0 4px color-mix(in srgb,var(--t) 18%,transparent)}.jr-est li.atual{color:var(--ink);font-weight:800}
 .jr-cli{display:flex;gap:13px;align-items:center;margin-bottom:14px}
 .jr-av{width:50px;height:50px;border-radius:50%;background:var(--verde);color:#fff;display:grid;place-items:center;font-size:22px;font-weight:800;flex:none}
 .jr-cli b{font-size:18px}.jr-cli small{display:block;color:var(--ink-soft);font-size:13px}
