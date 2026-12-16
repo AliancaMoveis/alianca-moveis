@@ -346,7 +346,10 @@ function AgendaChecklist({ Sec, Card }: { movel?: boolean; irPara: (k: string) =
   useEffect(() => { if (MOCK) return; sb.rpc("ck_painel_agenda").then(({ data, error }) => error ? setErro(error.message) : setD(data)); }, []);
   if (erro) return null;
   if (!d) return <div className="pg-panel" style={{ margin: "10px 0" }}><h3>📋 Agenda do checklist</h3><div className="pg-d neu">Carregando…</div></div>;
-  const aAg = (Object.entries(d.a_agendar || {}) as [string, number][]).sort((a, b) => b[1] - a[1]); const totA = aAg.reduce((s, x) => s + x[1], 0);
+  // "a agendar" de verdade: quem ainda não recebeu a mensagem ou não respondeu. Quem está em obra é outro número (não está pendente da loja).
+  const tudo = Object.entries(d.a_agendar || {}) as [string, number][];
+  const emObra = (d.a_agendar || {}).em_obras || 0;
+  const aAg = tudo.filter(([k]) => k !== "em_obras").sort((a, b) => b[1] - a[1]); const totA = aAg.reduce((s, x) => s + x[1], 0);
   const meses: { mes: string; n: number }[] = d.agendados_mes || []; const totM = meses.reduce((s, x) => s + x.n, 0);
   const dias: { d: string; n: number }[] = d.agendados_dia || [];
   const ddmm = (s: string) => s ? s.slice(8, 10) + "/" + s.slice(5, 7) : "";
@@ -362,6 +365,7 @@ function AgendaChecklist({ Sec, Card }: { movel?: boolean; irPara: (k: string) =
     <div className="pg-grid">
       <Card big hl t="Agendados de hoje em diante" v={n0(totM)} d={<span className="pg-d neu">{meses.map(m => nomeM(m.mes) + ": " + m.n).join(" · ") || "nenhum"}</span>} ir="ck_agendados" />
       <Card t="A agendar" v={n0(totA)} d={<span className="pg-d neu">{aAg.slice(0, 3).map(([k, n]) => (ETAPA_CK[k] || k) + ": " + n).join(" · ")}</span>} ir="ck_agendar" />
+      <Card t="Em obra" v={n0(emObra)} d={<span className="pg-d neu">aguardam a obra terminar — não contam como pendentes</span>} ir="ck_aguardando" />
       <Card t="Semana mais cheia" v={n0(maior.n)} d={<span className="pg-d neu">semana de {maior.l}{ultimo ? " · agenda vai até " + ddmm(ultimo) : ""}</span>} ir="ck_agendados" />
     </div>
     <div className="pg-row2">
@@ -370,8 +374,8 @@ function AgendaChecklist({ Sec, Card }: { movel?: boolean; irPara: (k: string) =
       </div>
       <div className="pg-panel"><h3>📅 Agendados por mês</h3>
         <Barras d={meses.map(m => ({ l: nomeM(m.mes), n: m.n }))} />
-        <h3 style={{ marginTop: 14 }}>⏳ A agendar <small>— {totA} clientes</small></h3>
-        <Barras d={aAg.map(([k, n]) => ({ l: ETAPA_CK[k] || k, n, cor: k === "em_obras" ? "#EBA21C" : undefined }))} />
+        <h3 style={{ marginTop: 14 }}>⏳ A agendar <small>— {totA} clientes sem data (não enviados ou sem resposta) · em obra à parte: {emObra}</small></h3>
+        <Barras d={aAg.map(([k, n]) => ({ l: ETAPA_CK[k] || k, n }))} />
       </div>
     </div>
   </>;
