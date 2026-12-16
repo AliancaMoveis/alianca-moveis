@@ -1,4 +1,4 @@
-// Dashboard da GESTÃO (operação): faixa "Precisa de você agora" + abas Call center / Agendamentos / Consultores / Vendas.
+// Dashboard da GESTÃO (operação): cartões por área + abas Call center / Agendamentos / Consultores / Vendas.
 // Cada número importante vem com a comparação ao período anterior de mesmo tamanho.
 import { useEffect, useState } from "react";
 import { sb } from "../lib/supabase";
@@ -129,10 +129,6 @@ export default function PainelBruno({ de, ate }: { de: string; ate: string }) {
   const Tab = ({ k, l, n }: any) => <button className={aba === k ? "on" : ""} onClick={() => setAba(k)}>{l}{n ? <i>{n}</i> : null}</button>;
   return (
     <div className="pb">
-      <div className={"pb-faixa" + (G.alertas.length ? "" : " ok")}>
-        <b>{G.alertas.length ? "Precisa de você agora" : "✓ Nada urgente agora"}</b>
-        <div className="pb-alertas">{G.alertas.map(x => <button key={x.l} className={"pb-al " + x.cls} onClick={() => irPara(x.ir)}><span>{x.ic}</span><b>{x.n}</b>{x.l}</button>)}</div>
-      </div>
       <div className="pg-grid">
         {G.cartoes.filter(x => !(x.k === "cons" && R.oculto("consultores"))).map(x => <Geral key={x.k} {...x} />)}
       </div>
