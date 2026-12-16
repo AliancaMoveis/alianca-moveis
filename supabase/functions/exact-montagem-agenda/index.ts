@@ -118,6 +118,17 @@ Deno.serve(async (req: Request) => {
       return json({ ok: r.ok, agendas: (Array.isArray(d) ? d : []).map((x: any) => ({ id: x.id, title: x.title, color: x.color })) });
     }
 
+    // Montador novo no 360 que ainda não tem nada no calendário do Exact: liga pelo cadastro de usuários do Exact
+    // (login igual ao do 360, ou nome igual). Só id, nome, login e ativo saem daqui — nada de senha.
+    if (b.acao === "amarrar_usuarios") {
+      const r = await fetch(API + "/users", { headers: { Authorization: "Bearer " + token } });
+      let d: any = await r.json(); if (d && !Array.isArray(d) && "data" in d) d = d.data;
+      const lista = (Array.isArray(d) ? d : []).map((u: any) => ({ id: u.id, nome: u.fullName ?? null, login: u.email ?? null, ativo: u.active !== false }));
+      const { data, error } = await sb.rpc("mt_amarrar_por_usuarios", { p_usuarios: lista });
+      if (error) return json({ ok: false, erro: error.message });
+      return json({ ok: true, lidos: lista.length, resultado: data });
+    }
+
     if (b.acao === "sonda") {
       const rota = String(b.rota || "");
       if (!PERMITIDA.test(rota)) return json({ erro: "rota não permitida" }, 400);
