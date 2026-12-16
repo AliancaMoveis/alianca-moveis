@@ -226,6 +226,31 @@ async function salvarVinculo(chamado_id: string, v: Record<string, unknown>) {
   });
 }
 
+/**
+ * Os modelos aprovados começam com "Olá, {{contact.first_name}}!". Quando o contato da Kommo está
+ * SEM nome (comum em quem chegou pelo WhatsApp e nunca foi cadastrado), a Kommo põe no lugar o
+ * nome de EXEMPLO do modelo — "Bruno" — e o cliente recebe "Olá, Bruno!" (16/12: Josias, venda 1330716).
+ * Antes de disparar, o contato sem nome (ou com nome que é só telefone / "Lead #…") recebe o nome
+ * do cliente do 360 no PRIMEIRO NOME (que é o que o modelo usa); o nome completo do contato só é trocado se estiver vazio.
+ */
+const tituloNome = (s: string) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim().replace(/(^|\s)\S/g, (x) => x.toUpperCase());
+async function nomeNoContato(contato_id: number | null | undefined, cliente: string) {
+  try {
+    if (!contato_id || !String(cliente || "").trim()) return;
+    const { st, d } = await kommo(`/api/v4/contacts/${contato_id}`);
+    if (st !== 200 || !d) return;
+    const atual = String(d.name || "").trim(), primeiro = String(d.first_name || "").trim();
+    const vazio = (x: string) => !x || /^[\d\s()+\-.]+$/.test(x) || /^(lead|contato|cliente)\s*#?\s*\d*$/i.test(x);
+    if (!vazio(primeiro)) return;
+    // o modelo usa o PRIMEIRO NOME do contato; vazio, a Kommo põe o exemplo ("Bruno"). Preenche com o
+    // cliente do 360. O nome completo do contato só é trocado quando também está vazio.
+    const nome = tituloNome(cliente), p = nome.split(" ");
+    const corpo: Record<string, string> = { first_name: p[0], last_name: p.slice(1).join(" ") };
+    if (vazio(atual)) corpo.name = nome;
+    await kommo(`/api/v4/contacts/${contato_id}`, { method: "PATCH", body: JSON.stringify(corpo) });
+  } catch { /* nome é melhoria: não derruba o envio */ }
+}
+
 /** Garante que o cliente tem lead no funil do checklist e devolve os ids. */
 async function garantirLead(it: any) {
   const s = await situacao(String(it.telefone || ""));
@@ -259,6 +284,14 @@ Deno.serve(async (req) => {
     }
 
     if (acao === "localizar") return json(await situacao(String(b.telefone || "")));
+
+    // nomes: preenche o primeiro nome dos contatos que estão sem (lista {contato_id, cliente}) — correção em lote
+    if (acao === "nomes") {
+      const l: any[] = Array.isArray(b.itens) ? b.itens.slice(0, 300) : [];
+      let n = 0;
+      for (const x of l) { await nomeNoContato(Number(x.contato_id), String(x.cliente || "")); n++; }
+      return json({ ok: true, vistos: n });
+    }
 
     // mover a etapa do lead na Kommo junto com a etapa do 360. Até aqui só o webhook das
     // respostas movia o funil; quando a atendente mudava a etapa na mão, a Kommo ficava para
@@ -299,6 +332,7 @@ Deno.serve(async (req) => {
         await registrarEvento({ chamado_id: it.id, tipo: "falhou", modelo: b.modelo === "nova_data" ? "retorno" : "primeiro", por: String(b.atendente || ""), erro: g.motivo });
         return json({ ok: false, erro: g.motivo }, 200);
       }
+      await nomeNoContato(g.contato_id, String(it.cliente || ""));
 
       const campos = [
         { field_id: CF_ATENDENTE, values: [{ value: String(b.atendente || "") }] },
@@ -373,6 +407,7 @@ Deno.serve(async (req) => {
         await registrarEvento({ chamado_id: it.id, tipo: "falhou", modelo: String(b.assunto || "documento"), por: String(b.por || ""), erro: g.motivo });
         return json({ ok: false, erro: g.motivo }, 200);
       }
+      await nomeNoContato(g.contato_id, String(it.cliente || ""));
 
       const up = await kommo(`/api/v4/leads/${g.lead_id}`, {
         method: "PATCH",
@@ -415,6 +450,7 @@ Deno.serve(async (req) => {
         await registrarEvento({ chamado_id: it.id, tipo: "falhou", modelo: "liberacao", por: String(b.por || ""), erro: g.motivo });
         return json({ ok: false, erro: g.motivo }, 200);
       }
+      await nomeNoContato(g.contato_id, String(it.cliente || ""));
       // o modelo usa o nº do pedido; o atendente entra para a conversa ficar com cara de gente
       const up = await kommo(`/api/v4/leads/${g.lead_id}`, {
         method: "PATCH",
@@ -454,6 +490,7 @@ Deno.serve(async (req) => {
         await registrarEvento({ chamado_id: it.id, tipo: "falhou", modelo: "agenda_liberada", por: String(b.por || ""), erro: g.motivo });
         return json({ ok: false, erro: g.motivo }, 200);
       }
+      await nomeNoContato(g.contato_id, String(it.cliente || ""));
       const up = await kommo(`/api/v4/leads/${g.lead_id}`, {
         method: "PATCH",
         body: JSON.stringify({ custom_fields_values: [
