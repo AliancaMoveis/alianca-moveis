@@ -611,6 +611,11 @@ button.dv-kpi{cursor:pointer}
 /* ================= App de celular ================= */
 .mv{min-height:100dvh;display:flex;flex-direction:column;background:var(--bg);padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
 .mv-top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;background:#06402A;color:#fff}
+/* atalho da conta no topo do app: um toque abre o "Eu", onde fica a troca de senha.
+   Existe porque em alguns perfis (o vendedor) o "Eu" não cabe na barra de baixo. */
+.mv-eu-atalho{flex:0 0 auto;width:34px;height:34px;border-radius:50%;border:1.5px solid rgba(255,255,255,.55);
+  background:rgba(255,255,255,.14);color:#fff;font:700 15px/1 inherit;display:grid;place-items:center;cursor:pointer;padding:0}
+.mv-eu-atalho:active{background:rgba(255,255,255,.3)}
 .mv-logo{height:30px;width:auto;background:#fff;border-radius:7px;padding:3px 6px}
 .mv-tit{display:flex;flex-direction:column;line-height:1.2}
 .mv-tit b{font-size:15px}

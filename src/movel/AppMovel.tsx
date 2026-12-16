@@ -220,6 +220,9 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
         <div className="mv-tit"><b>{["hoje", "resumo", "magenda", "pv", "jur", "geral"].includes(aba) ? "Aliança Móveis" : (abas.find(x => x[0] === aba) || ["", "Aliança Móveis"])[1]}</b><span>{papel}</span></div>
         <ChatMovel />
         <SinoAvisos claro />
+        {abas.some(x => x[0] === "eu") && <button className="mv-eu-atalho" aria-label="Minha conta"
+          title="Minha conta · alterar senha" onClick={() => { setMenuAb(false); setAba("eu"); window.scrollTo(0, 0); }}>
+          {(R.me()?.nome || "?").replace(/^.*—\s*/, "").slice(0, 1).toUpperCase()}</button>}
       </header>
       <Simulando />
       <main className="mv-corpo" key={aba}>
@@ -927,14 +930,14 @@ function Eu({ perfil, completa, irTime, irVend }: any) {
     <Notificacoes />
     <TrocarUsuario />
     <div className="mv-perfil"><div className="av">{(u?.nome || "?").replace(/^.*—\s*/, "").slice(0, 1)}</div><div><b>{u?.nome}</b><span>{R.setoresLabel(u)}</span></div></div>
+    <div className="mv-sec">Minha conta</div>
+    <button className="mv-linha" onClick={() => setModal(<AlterarSenha />)}><b>🔑 Alterar minha senha</b><span>Troque a senha inicial por uma só sua</span></button>
+    <button className="mv-linha" onClick={() => setModal(<MeusDados />)} style={!u?.nomeCompleto || !u?.telefone ? { borderLeftColor: "var(--warn)" } : undefined}><b>👤 Meus dados</b><span>{u?.nomeCompleto && u?.telefone ? u.nomeCompleto + " · " + fmtTel(u.telefone) : "Preencha seu nome completo e telefone"}</span></button>
+    <button className="mv-linha" onClick={() => setModal(<Configuracoes telas={[]} />)}><b>⚙ Configurações</b><span>Tema claro ou escuro, tamanho do texto e notificações</span></button>
     {irTime && <><div className="mv-sec">Marketing</div><button className="mv-linha" onClick={irTime}><b>🎯 Metas e pagamento do time de marketing</b><span>Meta do dia, bônus, produtividade e aprovação</span></button></>}
     {irVend && <><div className="mv-sec">Vendedores</div><button className="mv-linha" onClick={irVend}><b>👔 Controle dos vendedores</b><span>Horário que atende, almoço, folga da semana, domingos e férias</span></button></>}
     <div className="mv-sec">Aplicativo</div>
     <Instalar />
-    <div className="mv-sec">Minha conta</div>
-    <button className="mv-linha" onClick={() => setModal(<MeusDados />)} style={!u?.nomeCompleto || !u?.telefone ? { borderLeftColor: "var(--warn)" } : undefined}><b>👤 Meus dados</b><span>{u?.nomeCompleto && u?.telefone ? u.nomeCompleto + " · " + fmtTel(u.telefone) : "Preencha seu nome completo e telefone"}</span></button>
-    <button className="mv-linha" onClick={() => setModal(<Configuracoes telas={[]} />)}><b>⚙ Configurações</b><span>Tema claro ou escuro, tamanho do texto e notificações</span></button>
-    <button className="mv-linha" onClick={() => setModal(<AlterarSenha />)}><b>🔑 Alterar minha senha</b><span>Troque a senha inicial por uma só sua</span></button>
     {perfil !== "montador" && <button className="mv-linha" onClick={completa}><b>Abrir versão completa</b><span>Todas as telas do sistema (melhor no computador)</span></button>}
     <button className="mv-linha" onClick={() => sair()} style={{ borderLeftColor: "var(--danger)" }}><b>Sair</b><span>Encerrar a sessão neste aparelho</span></button>
   </>;
