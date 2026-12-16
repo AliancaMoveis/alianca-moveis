@@ -20,6 +20,7 @@ import Presenca from "./Presenca";
 import Anuncios from "./Anuncios";
 import Orquestrador from "./Orquestrador";
 import OrquestradorVisual from "./OrquestradorVisual";
+import PainelOrquestrador from "./PainelOrquestrador";
 import Galeria from "./Galeria";
 import TreinamentoAnuncios from "./TreinamentoAnuncios";
 import Qualidade from "./Qualidade";
@@ -274,7 +275,8 @@ export default function Shell() {
             {atual === "galeria_anuncios" && R.veAnuncios() && <section className="view active"><div className="view-head"><div><h2>🗂️ Galeria</h2><p>Logos, arquivos (fotos reais), peças geradas pela IA e as vozes autorizadas. Daqui saem as peças dos anúncios.</p></div></div><Galeria /></section>}
             {atual === "treino_anuncios" && R.veAnuncios() && <section className="view active"><div className="view-head"><div><h2>🎓 Treinamento</h2><p>Como funciona cada agente, cada etapa e cada ação da operação de anúncios — e os ajustes de cada agente.</p></div></div><TreinamentoAnuncios /></section>}
             {atual === "orquestrador_visual" && R.veAnuncios() && <section className="view active"><OrquestradorVisual /></section>}
-            {atual === "orquestrador" && R.veAnuncios() && <section className="view active"><div className="view-head"><div><h2>🧭 Orquestrador</h2><p>A equipe de agentes de IA dos anúncios. Você dá a direção, o Diretor distribui o trabalho, e as peças chegam aqui revisadas para você aprovar. Nada vai para o Meta/Google sem a sua aprovação.</p></div></div><Orquestrador /></section>}
+            {atual === "orquestrador" && R.veAnuncios() && <section className="view active"><PainelOrquestrador /></section>}
+            {atual === "orquestrador_lista" && R.veAnuncios() && <section className="view active"><div className="view-head"><div><h2>📋 Lista do Orquestrador</h2><p>A equipe de agentes de IA dos anúncios. Você dá a direção, o Diretor distribui o trabalho, e as peças chegam aqui revisadas para você aprovar. Nada vai para o Meta/Google sem a sua aprovação.</p></div></div><Orquestrador /></section>}
             {atual === "ce_realizadas" && <VisitasRealizadas />}
             {atual === "ce_vendas" && (R.ehGestao() || R.mySetores().includes("marketing_supervisao")) && <VendasConsultores />}
             {atual === "montagem_pag" && <MontagemPagamento />}

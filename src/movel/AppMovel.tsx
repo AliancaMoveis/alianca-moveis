@@ -4,7 +4,7 @@
 import PainelGeral from "../telas/PainelGeral";
 import { FotoAnexo } from "../comp/FotoAnexo";
 import Anuncios from "../telas/Anuncios";
-import Orquestrador from "../telas/Orquestrador";
+import PainelOrquestrador from "../telas/PainelOrquestrador";
 import OrquestradorVisual from "../telas/OrquestradorVisual";
 import Galeria from "../telas/Galeria";
 import TreinamentoAnuncios from "../telas/TreinamentoAnuncios";
@@ -17,7 +17,7 @@ function AnunciosMovel() {
   return <div className="mv-anun">
     <div className="mv-anun-sub">{SUB_ANUN.map(([k, l]) => <button key={k} className={"chip" + (sub === k ? " on" : "")} onClick={() => ir(k)}>{l}</button>)}</div>
     {sub === "numeros" && <><div className="mv-sec">📣 Anúncios</div><Anuncios movel /></>}
-    {sub === "orq" && <Orquestrador />}
+    {sub === "orq" && <PainelOrquestrador />}
     {sub === "sala" && <OrquestradorVisual />}
     {sub === "galeria" && <Galeria />}
     {sub === "treino" && <TreinamentoAnuncios />}
