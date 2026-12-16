@@ -38,6 +38,22 @@ export const TIPO_CLIENTE: Record<TipoCliente, { ic: string; t: string; s: strin
 };
 const tel8 = (x: any) => String(x || "").replace(/\D/g, "").slice(-8);
 /** medida: confirmação (foi feita, não foi aprovada e voltou — no 360 ou pelo Exact) ou pós-venda; a Gestão / Medidas pode trocar */
+// índices por lista de chamados (recalcula só quando a lista muda): antes cada linha varria TODOS os chamados — a tela de Medidas travava
+const cacheVis = new WeakMap<any[], Map<string, string[]>>();
+function visitasPorConsultorTel(ch: any[]) {
+  let m = cacheVis.get(ch); if (m) return m; m = new Map();
+  for (const v of ch) if (v.tipo === "visita_consultor" && v.consultorId) { const k = v.consultorId + "|" + tel8(v.telefone); const l = m.get(k); if (l) l.push(String(v.criadoEm || "")); else m.set(k, [String(v.criadoEm || "")]); }
+  cacheVis.set(ch, m); return m;
+}
+const cacheCk = new WeakMap<any[], Map<string, string[]>>();
+function checklistsPorVenda(ch: any[]) {
+  let m = cacheCk.get(ch); if (m) return m; m = new Map();
+  for (const k of ch) if (k.tipo === "checklist" && ["agendado", "realizado"].includes(((k.tratativa || {}).checklist || {}).etapa)) {
+    const p = String(k.pedido || "").trim(); const d = String(k.tratativa.checklist.agendadoPara || ""); if (!p || !d) continue;
+    const l = m.get(p); if (l) l.push(d); else m.set(p, [d]); }
+  for (const l of m.values()) l.sort();
+  cacheCk.set(ch, m); return m;
+}
 export function tipoMedida(c: any, _st?: any): "pos" | "confirmacao" {
   const m = (c.tratativa && c.tratativa.medida) || {};
   if (m.tipoVisita === "pos") return "pos";
@@ -48,7 +64,8 @@ export function tipoMedida(c: any, _st?: any): "pos" | "confirmacao" {
   if (m.consultorVisita && m.consultorVisita === c.medidorId) return "confirmacao";
   const t = tel8(c.telefone);
   if (t.length < 8 || !c.medidorId || !_st) return "pos";
-  return (_st.chamados || []).some((v: any) => v.tipo === "visita_consultor" && v.consultorId === c.medidorId && tel8(v.telefone) === t && String(v.criadoEm || "") < String(c.criadoEm || "9")) ? "confirmacao" : "pos";
+  const ds = visitasPorConsultorTel(_st.chamados || []).get(c.medidorId + "|" + t) || [];
+  return ds.some(d => d < String(c.criadoEm || "9")) ? "confirmacao" : "pos";
 }
 /** Separa uma lista de clientes de campo nos 3 tipos. É a MESMA conta no painel, na aba Clientes e no Hoje:
  *  o número de "visita de venda" e de "pós-venda" nunca pode divergir de tela para tela.
@@ -94,8 +111,7 @@ export const rotPrazo = (pz: Prazo) => ROT_FONTE[pz.fonte];
 export function prazoMedida(st: any, c: any): Prazo | null {
   const m = (c.tratativa && c.tratativa.medida) || {};
   const p = String(c.pedido || "").trim();
-  const ds = !p ? [] : (st.chamados || []).filter((k: any) => k.tipo === "checklist" && String(k.pedido || "").trim() === p && ["agendado", "realizado"].includes(((k.tratativa || {}).checklist || {}).etapa))
-    .map((k: any) => String(k.tratativa.checklist.agendadoPara || "")).filter(Boolean).sort();
+  const ds = !p ? [] : [...(checklistsPorVenda(st.chamados || []).get(p) || [])];
   const ex = String(m.dataChecklistExact || "").slice(0, 16);
   if (!ds.length && ex) ds.push(ex);
   const ck = ds[0] || "";

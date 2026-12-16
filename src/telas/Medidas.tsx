@@ -3,7 +3,7 @@
 // O resultado fica gravado por nº de venda e aparece nos clientes do Checklist.
 import { Ticket } from "../comp/Ticket";
 import { Selo360, visitados360, Galeria360, achar360 } from "../comp/Visita360";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { lerXlsx } from "../lib/planilha";
@@ -390,7 +390,10 @@ function ListaMedidas({ aba }: { aba: string }) {
     && !(c.tratativa || {}).ordemMedida && R.podeVer(c)).length;
   // aprovar direto da lista (quando a análise foi feita em outro sistema)
   const aprovar = (c: any) => { if (!confirm("Aprovar a medida de " + c.cliente + " (venda " + (c.pedido || "—") + ") como medida oficial?")) return; ex(() => A.medidaLiberar(c.id, "Aprovada pela lista"), "Medida aprovada — medida oficial"); };
-  const [q, setQ] = useState("");
+  const [q0, setQ] = useState("");
+  const q = useDeferredValue(q0);   // digita sem travar: a lista filtra logo depois
+  const [mostrar, setMostrar] = useState(150);
+  useEffect(() => { setMostrar(150); }, [aba, q]);
   // filtros da Supervisão: quem mede, data da medição e data do checklist
   const [fQuem, setFQuem] = useState(""); const [dDe, setDDe] = useState(""); const [dAte, setDAte] = useState(""); const [cDe, setCDe] = useState(""); const [cAte, setCAte] = useState("");
   // medida antes da venda (Pendentes / Medidas do 360), tipo e atraso (Aguardando medição), e as repetidas do 360
@@ -458,7 +461,7 @@ function ListaMedidas({ aba }: { aba: string }) {
   const ckOuExact = (c: any) => diaCk(c) || String(c.tratativa?.medida?.dataChecklistExact || "").slice(0, 16);
   const ord = (c: any) => { if (aba === "minhasfeitas") return "9"; const pz = prazoMedida(st, c);
     return pz ? "0" + pz.limite + String(c.dataMedida || "9") : ckOuExact(c) ? "0" + ckOuExact(c) + String(c.dataMedida || "9") : "1" + String(c.dataVenda || "9") + String(c.criadoEm || ""); };
-  lista = lista.slice().sort((a: any, b: any) => ord(a).localeCompare(ord(b)));
+  lista = lista.map((c: any) => [ord(c), c] as [string, any]).sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]);
   const em3 = (iso: string) => { if (!iso) return false; const lim = new Date(); lim.setDate(lim.getDate() + 3); return iso.slice(0, 10) <= lim.toISOString().slice(0, 10); };
   // cobrar a medida: apita no celular de quem vai medir
   const cobrar = (c: any) => {
@@ -556,7 +559,7 @@ function ListaMedidas({ aba }: { aba: string }) {
         {aba === "pendentes" && podeSup && <button className="btn sm primary" onClick={() => setModal(<ModalCriarMedida />)}>➕ Criar medida</button>}
         {aba === "pendentes" && podeSup && nSolic > 0 && <button className="btn sm" onClick={() => irPara("md_callcenter")}>📞 {nSolic} solicitação(ões) do call center a encaminhar</button>}
         {aba !== "minhas" && aba !== "minhasfeitas" && R.ehSupMedidas() && <ImportarExact />}
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar nome, venda, telefone ou quem mede" style={{ marginLeft: "auto", maxWidth: 320 }} />
+        <input value={q0} onChange={e => setQ(e.target.value)} placeholder="Buscar nome, venda, telefone ou quem mede" style={{ marginLeft: "auto", maxWidth: 320 }} />
       </div>
       {aba !== "minhas" && aba !== "minhasfeitas" && <div className="md-filtros" style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap", margin: "0 0 12px" }}>
         <div className="field" style={{ margin: 0 }}><label>Quem mede</label><select value={fQuem} onChange={e => setFQuem(e.target.value)} style={{ minWidth: 190 }}><option value="">Todos</option>{opQuem.map((x: any) => <option key={x} value={x}>{x}</option>)}</select></div>
@@ -594,7 +597,7 @@ function ListaMedidas({ aba }: { aba: string }) {
       {!lista.length ? <div className="card" style={{ padding: 20, textAlign: "center", color: "var(--ink-faint)" }}>Nenhum cliente aqui.</div> :
         <div className="card md-tab" style={{ padding: 0 }}>
           <div className="md-h" style={{ gridTemplateColumns: gt }}>{cols.map(k => <div key={k.k} className={"md-cel" + (k.dir ? " dir" : "")}>{k.t}</div>)}</div>
-          {lista.map((c: any) => {
+          {lista.slice(0, mostrar).map((c: any) => {
             const dck = diaCk(c), alerta = aba !== "aprovados" && dck && em3(dck);
             // tem foto para conferir: da própria medida ou da visita do consultor antes da venda
             const temFoto = (aba === "analise" || aba === "no360") && ((c.anexos || []).some((x: any) => x.tipo === "img") || antesDaVenda(R, st, c).fotos > 0);
@@ -603,6 +606,7 @@ function ListaMedidas({ aba }: { aba: string }) {
               {cols.map(k => <div key={k.k} className={"md-cel" + (k.dir ? " dir" : "")}><i className="md-lb">{k.t}</i>{k.cel(c)}</div>)}
             </div>;
           })}
+          {lista.length > mostrar && <div style={{ padding: 12, textAlign: "center" }}><button className="btn ghost" onClick={e => { e.stopPropagation(); setMostrar(n => n + 300); }}>Mostrar mais ({lista.length - mostrar} restantes)</button></div>}
         </div>}
     </section>
   );
@@ -783,12 +787,14 @@ function Resultados() {
 
 /** situação da medida de uma venda (para o checklist): medida oficial aprovada, em análise, agendada, pendente ou em obra */
 /** onde estão as medidas: anexadas no 360, nas fotos da visita do consultor, ou (aprovada sem anexo) no outro sistema */
+const cachePorId = new WeakMap<any[], Map<string, any>>();
+const porId = (ch: any[]) => { let m = cachePorId.get(ch); if (!m) { m = new Map(ch.map((x: any) => [x.id, x])); cachePorId.set(ch, m); } return m; };
 export function ondeMedida(R: any, st: any, c: any): { k: "no360" | "visita" | "exact" | "fora" | ""; txt: string; n: number } {
   if (!c) return { k: "", txt: "", n: 0 };
   const n = (c.anexos || []).length;
   if (n) return { k: "no360", txt: "📎 Medidas no 360 (" + n + " anexo" + (n > 1 ? "s" : "") + ")", n };
   const m = c.tratativa?.medida || {};
-  const vis = [m.visita360 && st.chamados.find((x: any) => x.id === m.visita360), ...achar360(R, st, c)].filter(Boolean);
+  const vis = [m.visita360 && porId(st.chamados).get(m.visita360), ...achar360(R, st, c)].filter(Boolean);
   const nv = vis.reduce((s: number, v: any) => s + (v.anexos || []).length, 0);
   if (nv) return { k: "visita", txt: "📷 Fotos da visita do consultor (" + nv + ")", n: nv };
   // com a integração do Exact, a medição de lá traz as fotos: o sincronismo marca exactAnexos e as fotos
@@ -812,13 +818,15 @@ export function antesDaVenda(R: any, st: any, c: any): { visitado: boolean; foto
  *   2. existe outra medida da mesma venda com origem do 360 (consultor, Minha Visita, pós-venda)
  *   3. o mesmo cliente já foi visitado por um consultor (telefone, CPF ou nome)
  *  As duas primeiras são pelo nº da VENDA — não erram. Endereço fica de fora de propósito. */
+const cacheMedPed = new WeakMap<any[], Map<string, any[]>>();
+const medidasPorPedido = (ch: any[]) => { let m = cacheMedPed.get(ch); if (!m) { m = new Map(); for (const x of ch) if (x.tipo === "medidas" && x.pedido) { const l = m.get(x.pedido); if (l) l.push(x); else m.set(x.pedido, [x]); } cacheMedPed.set(ch, m); } return m; };
 export function jaMedidoAntes(R: any, st: any, c: any): { id: string; txt: string; quem: string } | null {
   if (!c || c.tipo !== "medidas") return null;
   if (!["pendente", "agendada"].includes(R.etapaMedida(c))) return null;
-  const acha = (id: string) => st.chamados.find((x: any) => x.id === id);
+  const acha = (id: string) => porId(st.chamados).get(id);
   const m = c.tratativa?.medida || {};
   if (m.ja360 && acha(m.ja360)) return { id: m.ja360, txt: "já existe medida do 360 nesta venda", quem: "" };
-  const irma = st.chamados.find((o: any) => o.tipo === "medidas" && o.id !== c.id && o.pedido && o.pedido === c.pedido
+  const irma = (c.pedido ? medidasPorPedido(st.chamados).get(c.pedido) || [] : []).find((o: any) => o.id !== c.id
     && ["consultor_360", "minha_visita", "360"].includes(String(o.tratativa?.medida?.origem || ""))
     && String(o.tratativa?.medida?.etapa || "") !== "cancelada");
   if (irma) return { id: irma.id, txt: "já existe medida do 360 nesta venda", quem: irma.medidorId ? R.nomeUser(irma.medidorId) : irma.tratativa?.medida?.consultorNome || "" };
@@ -830,8 +838,12 @@ export function jaMedidoAntes(R: any, st: any, c: any): { id: string; txt: strin
   return null;
 }
 /** a mesma venda já tem outra medida aprovada (medida oficial) — esta aqui virou trabalho repetido */
+const cacheLib = new WeakMap<any[], Map<string, string[]>>();
 export function jaAprovadaNaVenda(R: any, st: any, c: any): boolean {
-  return !!c.pedido && st.chamados.some((o: any) => o.tipo === "medidas" && o.id !== c.id && o.pedido === c.pedido && R.etapaMedida(o) === "liberada");
+  if (!c.pedido) return false;
+  let m = cacheLib.get(st.chamados);
+  if (!m) { m = new Map(); for (const o of st.chamados) if (o.tipo === "medidas" && o.pedido && R.etapaMedida(o) === "liberada") { const l = m.get(o.pedido); if (l) l.push(o.id); else m.set(o.pedido, [o.id]); } cacheLib.set(st.chamados, m); }
+  return (m.get(c.pedido) || []).some(id => id !== c.id);
 }
 /** quem mediu: consultor (antes da venda), medidor (depois da venda), pós-venda ou aprovada fora do 360 */
 export function origemMedida(R: any, c: any): { cls: string; txt: string; quem: string } {
@@ -844,7 +856,7 @@ export function origemMedida(R: any, c: any): { cls: string; txt: string; quem: 
 }
 export function medidaDaVenda(st: any, pedido: string) {
   if (!pedido) return null;
-  const l = st.chamados.filter((c: any) => c.tipo === "medidas" && c.pedido === pedido);
+  const l = medidasPorPedido(st.chamados).get(pedido) || [];
   return l.find((c: any) => c.tratativa?.medida?.etapa === "liberada") || l.find((c: any) => c.status !== "concluida") || l[0] || null;
 }
 export function SeloMedidaVenda({ pedido, peq, comLink }: { pedido: string; peq?: boolean; comLink?: boolean }) {
