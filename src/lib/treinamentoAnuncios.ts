@@ -33,6 +33,11 @@ Dica: quanto mais específica a direção (produto, região, público, verba, pr
 `O que faz: compara o período com o anterior, aponta as melhores e piores campanhas por custo por conversa, quedas e picos, e dá 2 a 3 recomendações.
 Entrega: diagnóstico com números e período. Não inventa número: se o Reportei ainda não trouxe o dia, ele avisa.
 Para melhorar: peça recortes ("compare Meta x Google por região", "olhe só as campanhas de projetados").` },
+  { id: "espiao", icone: "🕵️", titulo: "Espião", texto:
+`O que faz: pesquisa na internet o que acontece no mercado de móveis (concorrentes, ofertas, formatos, reclamações, tendências).
+Como mandar: no Orquestrador ou na Sala de operação, escreva em "Espião do mercado" e clique em Mandar espionar. Leva de 1 a 3 minutos. O Diretor também pode passar uma missão para ele.
+Entrega: o que está funcionando, o que não está, o que a Aliança pode fazer e as fontes. As missões ficam guardadas.
+Limite: só enxerga o que é público. Ele não sabe quanto o concorrente gasta nem o resultado dos anúncios dele.` },
   { id: "estrategista", icone: "♟️", titulo: "Estrategista", texto:
 `O que faz: transforma diretriz + análise em plano — manter, pausar, escalar, testar; quanto de verba para Meta e Google; públicos e regiões.
 Entrega: plano com verba sugerida e motivo. Vai para a aprovação do Lucas.

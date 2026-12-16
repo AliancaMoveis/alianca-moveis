@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useCicloFechado } from "../comp/Fechamento";
 import { useApp } from "../estado";
 import { PainelConsultor, PainelLoja, PainelVendedor } from "./DashLoja";
+import { BotaoChamado, gerenteAbreChamado } from "../comp/BotaoChamado";
 import ConsultaProduto from "./ConsultaProduto";
 import PainelOperadora from "./PainelOperadora";
 import PainelConsultorVisual from "./PainelConsultorVisual";
@@ -101,6 +102,7 @@ export default function Dashboard() {
 
   const cabecalho = <>
       <div className="view-head"><div><h2>Dashboard</h2><p id="dashSub">{sub}</p></div></div>
+      {gerenteAbreChamado(R) && <BotaoChamado abrir={() => irPara("nova")} acompanhar={() => irPara("fila")} />}
       {/* TI e cadastro de produtos (Alexandre): atalho para a consulta/cadastro de produto, no computador e no celular */}
       {R.mySetores().includes("produtos") && !R.ehGestao() && <button type="button" className="mv-btn-produto" style={{ maxWidth: 520 }} onClick={() => irPara("consulta_produto")}><span>🏷</span><b>Consulta e cadastro de produto</b><small>ler o código de barras · estoque · tirar/liberar venda · mostruário · importar planilha</small></button>}
       <div className="card" style={{ padding: "14px 18px", marginBottom: 16 }}>

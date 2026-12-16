@@ -190,7 +190,7 @@ export default function PainelGeral({ movel }: { movel?: boolean }) {
 
         {movel && <>
           <Heroi des="grafico" rot={"Vendido · " + P.nome} t={fmtMoeda(c.tot)} s={c.totA ? (c.tot >= c.totA ? Math.round((c.tot - c.totA) / c.totA * 100) + "% acima" : Math.round((c.totA - c.tot) / c.totA * 100) + "% abaixo") + " · " + P.cmp : "Sem base para comparar"} on={() => irPara("financeiro")} />
-          <Numeros itens={[{ n: c.emAtd.length, l: "em atendimento", ic: "💬", on: () => irPara("presenca") }, { n: c.lojaHoje.filter((x: any) => !R.ehPorta(x)).length, l: "agendados hoje", ic: "📅", tom: "ouro", on: () => irPara("agenda") }, { n: Math.max(0, c.vendHoje.length - c.atendendo.size), l: "vendedores livres", ic: "👥", tom: "azul" }]} />
+          <Numeros itens={[{ n: c.emAtd.length, l: "em atendimento", ic: "💬", on: () => irPara("presenca") }, { n: c.lojaHoje.filter((x: any) => !R.ehPorta(x)).length, l: "agendados hoje", ic: "📅", tom: "ouro", on: () => irPara(R.ehProprietario() ? "agenda_dono" : "agenda") }, { n: Math.max(0, c.vendHoje.length - c.atendendo.size), l: "vendedores livres", ic: "👥", tom: "azul" }]} />
           {c.serie.length > 1 && <Quadro t="Vendas por dia" s="últimos 7 do período, em mil reais"><Colunas d={c.serie.slice(-7).map(x => ({ l: x.d.slice(8, 10) + "/" + x.d.slice(5, 7), n: x.a }))} fmt={n => (n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: n && n < 10000 ? 1 : 0 })} /></Quadro>}
           <Quadro t="De onde veio a venda" s={P.nome}><Divisao fmt={fmtMoeda} d={[{ l: "Loja", n: c.origem.loja, cor: "#00864E" }, { l: "Marketing", n: c.origem.mkt, cor: "#EBA21C" }, { l: "Consultores", n: c.origem.ext, cor: "#2F86CC" }]} /></Quadro>
         </>}
@@ -237,7 +237,7 @@ export default function PainelGeral({ movel }: { movel?: boolean }) {
         <div className="pg-grid">
           <Card hl t={<><i className="pg-live" />Clientes sendo atendidos agora</>} v={n0(c.emAtd.length)} d={<span className="pg-d neu">{c.esperando.length} esperando · {c.atendendo.size} vendedor(es) atendendo</span>} ir="presenca" />
           <Card t="Vendedores na loja hoje" v={<>{c.vendHoje.length} <small>/ {c.vend.length}</small></>} d={<span className="pg-d neu">{c.atendendo.size} atendendo · {Math.max(0, c.vendHoje.length - c.atendendo.size)} livres · {c.vendFolga.length} de folga{c.vendFerias.length ? " · " + c.vendFerias.length + " de férias" : ""}</span>} ir="agenda_vendedores" />
-          <Card t="Agendados hoje na loja" v={n0(c.lojaHoje.filter((x: any) => !R.ehPorta(x)).length)} d={<span className="pg-d neu">{c.chegaram.length} chegaram · {c.faltaram.length} faltaram</span>} ir="agenda" />
+          <Card t="Agendados hoje na loja" v={n0(c.lojaHoje.filter((x: any) => !R.ehPorta(x)).length)} d={<span className="pg-d neu">{c.chegaram.length} chegaram · {c.faltaram.length} faltaram</span>} ir={R.ehProprietario() ? "agenda_dono" : "agenda"} />
           <Card t="Atendimentos no período" v={n0(c.atdPer.length)} d={<span className="pg-d neu">{c.atdVenda.length} viraram venda ({c.atdPer.length ? Math.round(c.atdVenda.length / c.atdPer.length * 100) : 0}%)</span>} />
           {c.durMed != null && <Card t="Tempo médio de atendimento" v={Math.floor(c.durMed / 60) + "h " + String(Math.round(c.durMed % 60)).padStart(2, "0")} />}
           <Card t="Clientes porta (sem agendar)" v={n0(c.porta.length)} d={<span className="pg-d neu">{c.portaV.length} compraram ({c.porta.length ? Math.round(c.portaV.length / c.porta.length * 100) : 0}%)</span>} ir="presenca" />

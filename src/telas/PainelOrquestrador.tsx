@@ -1,6 +1,7 @@
 // PAINEL DO ORQUESTRADOR — o controle completo da equipe de agentes dos anúncios, num visual moderno (vidro claro, padrão Aliança).
 // Tudo vem das tabelas orq_* (as mesmas das outras telas) e atualiza sozinho. Uma tela só: menu à esquerda, painel que preenche a janela.
 // Abas: Visão geral, Equipe, Tarefas, Aprovações, Verba e testes, Galeria, Atividade, Ajustes.
+import Espiao from "../comp/Espiao";
 import { IcA, IcAg } from "../comp/IcA";
 import { useEffect, useMemo, useState } from "react";
 import { sb } from "../lib/supabase";
@@ -13,11 +14,11 @@ import { useUrls, CartaoArquivo } from "./Galeria";
 
 type No = { x: number; y: number; w: number; h: number };
 const NOS: Record<string, No> = {
-  lucas: { x: 40, y: 36, w: 190, h: 60 }, diretor: { x: 395, y: 16, w: 320, h: 108 },
+  lucas: { x: 40, y: 36, w: 190, h: 60 }, diretor: { x: 395, y: 16, w: 320, h: 108 }, espiao: { x: 880, y: 20, w: 190, h: 100 },
   analista: { x: 40, y: 196, w: 190, h: 100 }, estrategista: { x: 250, y: 196, w: 190, h: 100 }, copy: { x: 460, y: 196, w: 190, h: 100 }, imagem: { x: 670, y: 196, w: 190, h: 100 }, video: { x: 880, y: 196, w: 190, h: 100 },
   revisor: { x: 460, y: 366, w: 190, h: 100 }, aprovacao: { x: 670, y: 366, w: 190, h: 100 }, midia: { x: 880, y: 366, w: 190, h: 100 },
 };
-const NOME: Record<string, string> = { lucas: "Você", diretor: "Diretor", analista: "Analista", estrategista: "Estrategista", copy: "Copywriter", imagem: "Designer", video: "Vídeo", revisor: "Revisor", aprovacao: "Sua aprovação", midia: "Mídia" };
+const NOME: Record<string, string> = { lucas: "Você", diretor: "Diretor", espiao: "Espião", analista: "Analista", estrategista: "Estrategista", copy: "Copywriter", imagem: "Designer", video: "Vídeo", revisor: "Revisor", aprovacao: "Sua aprovação", midia: "Mídia" };
 const CRIATIVOS = ["copy", "imagem", "video"];
 const ATIVO = ["pendente", "trabalhando", "revisao"];
 const FEITO = ["concluida", "aprovada"];
@@ -110,7 +111,8 @@ export default function PainelOrquestrador() {
   const revisandoDe = (orig: string) => tarefas.some(t => t.agente_id === "revisor" && ATIVO.includes(t.status) && t.pai_id && porId[t.pai_id]?.agente_id === orig);
   const arestas: { de: string; para: string; tipo: "v" | "h"; rot?: string; ativo: boolean }[] = [
     { de: "lucas", para: "diretor", tipo: "h", rot: "Sua ordem", ativo: true },
-    { de: "diretor", para: "analista", tipo: "v", rot: "Pesquisa", ativo: temAtivo("analista") },
+    { de: "diretor", para: "espiao", tipo: "h", rot: "Mercado", ativo: temAtivo("espiao") },
+    { de: "diretor", para: "analista", tipo: "v", rot: "Números", ativo: temAtivo("analista") },
     { de: "diretor", para: "estrategista", tipo: "v", rot: "Estratégia", ativo: temAtivo("estrategista") },
     { de: "diretor", para: "copy", tipo: "v", rot: "Textos", ativo: temAtivo("copy") },
     { de: "diretor", para: "imagem", tipo: "v", rot: "Artes", ativo: temAtivo("imagem") },
@@ -286,6 +288,7 @@ export default function PainelOrquestrador() {
       <button className="po-bt" disabled={enviando || !ordem.trim()} onClick={darOrdem}>{enviando ? "Planejando…" : "Enviar ordem"}</button>
     </div>
     {resposta && <div className="po-resp"><b>Diretor:</b> {resposta}<button onClick={() => setResposta("")}><IcA n="fechar" s={16} /></button></div>}
+    <Espiao aoFim={carregar} />
       <div className="po-pn rede"><div className="po-ph"><h3>Fluxo da equipe</h3><small>Trabalho passando entre os agentes, ao vivo. Clique para abrir.</small></div><Rede /></div>
     <div className="po-lin t3">
       <div className="po-pn saude">

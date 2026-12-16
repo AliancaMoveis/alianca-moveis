@@ -2,6 +2,7 @@
 // Mapa da operação (quem passa trabalho para quem, com o fluxo andando), a "daily" dos agentes (quem está falando/trabalhando),
 // dependências reais entre tarefas (orq_tarefas.depende_de + revisão), próximos passos com previsão pelo relógio da rotina,
 // e conversa com cada agente. Tudo lido das tabelas orq_* (as mesmas da tela de lista).
+import Espiao from "../comp/Espiao";
 import { IcA, IcAg } from "../comp/IcA";
 import { useEffect, useMemo, useState } from "react";
 import { sb } from "../lib/supabase";
@@ -14,7 +15,7 @@ import { useUrls, CartaoArquivo } from "./Galeria";
 
 // posições no mapa (viewBox 1100 x 440)
 const POS: Record<string, [number, number]> = {
-  lucas: [95, 70], diretor: [105, 240], analista: [295, 130], estrategista: [295, 340],
+  lucas: [95, 70], diretor: [105, 215], espiao: [105, 365], analista: [295, 130], estrategista: [295, 340],
   copy: [490, 90], imagem: [490, 225], video: [490, 360], revisor: [670, 225], aprovacao: [845, 225], midia: [845, 370], meta: [1010, 320], google: [1010, 405],
 };
 const COLUNAS: [number, string][] = [[105, "COMANDO"], [295, "INTELIGÊNCIA"], [490, "CRIAÇÃO"], [670, "QUALIDADE"], [845, "APROVAÇÃO · MÍDIA"], [1010, "PLATAFORMAS"]];
@@ -104,6 +105,7 @@ export default function OrquestradorVisual() {
   const revisandoDe = (orig: string) => tarefas.some(t => t.agente_id === "revisor" && ATIVO.includes(t.status) && t.pai_id && porId[t.pai_id]?.agente_id === orig);
   const arestas: { de: string; para: string; ativo: boolean; tipo?: "dep" }[] = [
     { de: "lucas", para: "diretor", ativo: true },
+    { de: "diretor", para: "espiao", ativo: temAtivo("espiao") },
     ...["analista", "estrategista", "copy", "imagem", "video"].map(x => ({ de: "diretor", para: x, ativo: temAtivo(x) })),
     { de: "analista", para: "estrategista", ativo: tarefas.some(t => t.agente_id === "estrategista" && ATIVO.includes(t.status) && (t.depende_de || []).some(d => porId[d]?.agente_id === "analista")), tipo: "dep" },
     ...CRIATIVOS.map(x => ({ de: "estrategista", para: x, ativo: tarefas.some(t => t.agente_id === x && ATIVO.includes(t.status) && (t.depende_de || []).some(d => porId[d]?.agente_id === "estrategista")), tipo: "dep" as const })),
@@ -222,6 +224,8 @@ export default function OrquestradorVisual() {
         ["6", "Publica e testa", "Meta pausado → verba de teste", testes.filter(t => t.status === "rodando").length],
       ].map(([n, t, d, q]) => <div key={n as string} className={"sl-passo-e" + ((q as number) > 0 ? " on" : "")}><i>{n}</i><b>{t}</b><small>{d}</small>{(q as number) > 0 && <em>{q}</em>}</div>)}</div>
     </div>
+
+    <Espiao aoFim={carregar} />
 
     <div className="sala-aprov">
       <div className="sala-sec">PARA VOCÊ APROVAR</div>

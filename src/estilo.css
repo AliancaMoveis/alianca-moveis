@@ -1756,7 +1756,7 @@ i.ex,.ap-origem.externo{background:#2F86CC}
 :root[data-theme="dark"] .md-exact{background:#2a2236;border-color:#4a3a60}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .md-exact{background:#2a2236;border-color:#4a3a60}}
 /* visualizador de fotos */
-.fv{position:fixed;inset:0;z-index:1000;background:rgba(10,12,16,.96);display:flex;flex-direction:column;color:#fff;touch-action:none;user-select:none}
+.fv{position:fixed;inset:0;z-index:1300;background:rgba(10,12,16,.96);display:flex;flex-direction:column;color:#fff;touch-action:none;user-select:none}
 .fv-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;touch-action:auto;
   padding:calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 10px calc(14px + env(safe-area-inset-left))}
 .fv-voltar{flex:none;order:-1;background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:10px;height:40px;padding:0 14px;

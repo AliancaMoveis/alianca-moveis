@@ -16,6 +16,7 @@ import RhFuncionarios from "./RhFuncionarios";
 import RhGestao from "./RhGestao";
 import RhFerias from "./RhFerias";
 import PainelGeral from "./PainelGeral";
+import AgendaDono from "./AgendaDono";
 import RhConsultaDia from "./RhConsultaDia";
 import Presenca from "./Presenca";
 import Anuncios from "./Anuncios";
@@ -221,6 +222,7 @@ export default function Shell() {
             {atual === "pendencias" && <Pendencias />}
             {atual === "aprovacoes" && <Aprovacoes />}
             {atual === "agenda" && <Agenda />}
+            {atual === "agenda_dono" && (R.ehProprietario() || R.ehGestao()) && <AgendaDono />}
             {atual === "vendedores" && <Pessoas key="v" qual="vendedores" />}
             {atual === "ctl_vendedores" && <ControleVendedores />}
             {atual === "vend_exact" && <VendedoresExact />}

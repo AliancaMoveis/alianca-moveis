@@ -2,6 +2,8 @@
 // Consultor externo e vendedor: telas simples, com as ações do dia a um toque. Gestão/Supervisões: resumo visual.
 // Os demais setores usam a versão completa (responsiva).
 import PainelGeral from "../telas/PainelGeral";
+import AgendaDono from "../telas/AgendaDono";
+import { BotaoChamado, gerenteAbreChamado } from "../comp/BotaoChamado";
 import { FotoAnexo } from "../comp/FotoAnexo";
 import Anuncios from "../telas/Anuncios";
 import PainelOrquestrador from "../telas/PainelOrquestrador";
@@ -159,7 +161,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   const gerAnuncios = R.mySetores().includes("anuncios") && !R.ehGestao() && !R.ehProprietario();
   const abas: [string, string, string][] = perfil === "montador" ? [["magenda", "Agenda", "📅"], ["mpainel", "Painel", "📊"], ["mfin", "Financeiro", "💰"], ["mhist", "Histórico", "🧾"], ["massist", "Assist.", "🛠"], ["msup", "Conversas", "💬"], ["eu", "Eu", "👤"]]
     : perfil === "marketing" ? [["hoje", "Hoje", "☀"], ["chat", "Chat", "💬"], ["clientes", "Clientes", "👥"], ["novo", "Registrar", "＋"], ["ganhos", "Meu mês", "💰"], ["eu", "Eu", "👤"]]
-    : perfil === "dono" ? [["resumo", "Ver tudo", "📈"], ["painel", "Resumo", "📊"], ["status", "Status", "🚦"], ...(R.veAnuncios() ? [["anuncios", "Anúncios", "📣"]] as [string, string, string][] : []), ["atend_vend", "Vendedores", "👔"], ["loja", "Loja", "🏬"], ["eu", "Conta", "🔑"]]
+    : perfil === "dono" ? [["resumo", "Ver tudo", "📈"], ["painel", "Resumo", "📊"], ["status", "Status", "🚦"], ...(R.veAnuncios() ? [["anuncios", "Anúncios", "📣"]] as [string, string, string][] : []), ["atend_vend", "Vendedores", "👔"], ["loja", "Agenda", "📅"], ["eu", "Conta", "🔑"]]
     : perfil === "gerente" ? [...(R.temPresenca() ? [["porta", "Novo cliente", "＋"], ["presenca", "Presença", "✅"]] as [string, string, string][] : []), ["hoje", "Hoje", "☀"], ["loja", "Agenda", "🏬"], ["chamar", "Chamar", "📣"], ["chamado", "Chamado", "＋"], ["clientes", "Clientes", "🔎"], ["eu", "Mais", "☰"]]
     : perfil === "juridico" ? [...(R.temPresenca() ? [["presenca", "Presença", "✅"], ["porta", "Novo cliente", "＋"]] as [string, string, string][] : []), ["jur", "Jurídico", "⚖"], ...((R.me() as any)?.editaAgenda ? [["loja", "Agenda", "🏬"], ["distribuir", "Vendedor", "🔀"]] as [string, string, string][] : []), ["eu", "Mais", "☰"]]
     : perfil === "posvenda" ? [...(R.temPresenca() ? [["presenca", "Presença", "✅"], ["porta", "Novo cliente", "＋"]] as [string, string, string][] : []), ["pv", "Projetados", "✚"], ["suporte", "Suporte", "🛟"], ["pvnova", "Nova", "＋"], ["eu", "Mais", "☰"]]
@@ -204,7 +206,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   const pend = perfil === "vendedor" ? R.state.chamados.filter((c: any) => c.atendenteId === R.currentUserId && (R.parecerCobrado(c) || R.semParecer(c))).length : 0;
   // barra de baixo: no máximo 5 posições, com a ação principal no meio; o que não couber fica no Menu
   const CENTRO: Partial<Record<Perfil, string[]>> = { consultor: ["novo"], marketing: ["novo"], vendedor: ["produto", "urgente"], gerente: ["chamar"], posvenda: ["pvnova"], gestor: ["acao", "distribuir"], montador: ["magenda"], medidor: ["medidas"], dono: ["status"], juridico: ["jur"] };
-  const ORDEM: Partial<Record<Perfil, string[]>> = { consultor: ["hoje", "clientes", "cagenda", "painel"], vendedor: ["hoje", "clientes", "loja", "painel"], marketing: ["hoje", "chat", "clientes", "ganhos"], montador: ["mpainel", "msup", "mfin", "massist", "mhist"], gerente: ["hoje", "loja", "clientes"], dono: ["geral", "resumo", "loja", "atend_vend", "anuncios"], gestor: ["resumo", "geral", "equipe", "loja"], medidor: ["hoje", "painel", "fin", "eu"] };
+  const ORDEM: Partial<Record<Perfil, string[]>> = { consultor: ["hoje", "clientes", "cagenda", "painel"], vendedor: ["hoje", "clientes", "loja", "painel"], marketing: ["hoje", "chat", "clientes", "ganhos"], montador: ["mpainel", "msup", "mfin", "massist", "mhist"], gerente: ["hoje", "loja", "clientes"], dono: ["geral", "loja", "resumo", "atend_vend", "anuncios"], gestor: ["resumo", "geral", "equipe", "loja"], medidor: ["hoje", "painel", "fin", "eu"] };
   const centro = abas.length >= 4 ? (CENTRO[perfil] || []).find(k => abas.some(x => x[0] === k)) || "" : "";
   const lados = [...(ORDEM[perfil] || []).map(k => abas.find(x => x[0] === k)).filter(Boolean) as [string, string, string][], ...abas.filter(x => !(ORDEM[perfil] || []).includes(x[0]))].filter(x => x[0] !== centro);
   const cabem = (abas.length <= 5 ? 5 : 4) - (centro ? 1 : 0);
@@ -232,6 +234,8 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
         {perfil === "montador" && aba === "mfin" && <MontFinanceiro />}
         {perfil === "montador" && aba === "mhist" && <MontHistorico abrir={setOsAberta} />}
         {perfil === "montador" && aba === "massist" && <MontAssistencias abrir={setOsAberta} />}
+        {/* a tela "Hoje" do gerente já traz o botão dentro dela; aqui vale para quando o app abre em outra (Novo cliente, Resumo) */}
+        {aba === abas[0][0] && aba !== "hoje" && gerenteAbreChamado(R) && <BotaoChamado abrir={() => setAba("chamado")} />}
         {perfil === "consultor" && aba === "hoje" && <ConsHoje abrir={setAberto} ir={setAba} irFiltro={(k: string) => { setFCli(k); setAba("clientes"); }} />}
         {perfil === "consultor" && aba === "clientes" && <ConsClientes abrir={setAberto} inicio={fCli} />}
         {perfil === "dono" && aba === "painel" && <PainelDono />}
@@ -247,7 +251,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
         {perfil === "gerente" && aba === "chamar" && <GerChamar />}
         {perfil === "gerente" && aba === "clientes" && <GerCliAbas />}
         {aba === "visitados" && <ClientesVisitados movel />}
-        {perfil === "gerente" && aba === "chamado" && <div className="mv-nova"><div className="mv-sec">Abrir solicitação no call center</div><Nova escopo="cc" pronto={id => { setAba("hoje"); abrirDetalhe(id); }} /></div>}
+        {aba === "chamado" && <div className="mv-nova">{perfil !== "gerente" && <button className="mv-voltar" onClick={() => setAba(abas[0][0])}>‹ Voltar</button>}<div className="mv-sec">Abrir solicitação no call center</div><Nova escopo="cc" pronto={id => { setAba(perfil === "gerente" ? "hoje" : abas[0][0]); abrirDetalhe(id); }} /></div>}
         {perfil === "medidor" && aba === "hoje" && <MedHoje abrir={setAberto} ir={setAba} Atalhos={Atalhos} />}
         {perfil === "medidor" && aba === "medidas" && <MedLista abrir={setAberto} />}
         {perfil === "vendedor" && aba === "hoje" && <VendHoje abrir={setAberto} ir={setAba} />}
@@ -274,7 +278,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
         {aba === "suporte" && <SuporteAba />}
         {perfil === "posvenda" && aba === "pv" && <PvMovel aba="lista" />}
         {perfil === "posvenda" && aba === "pvnova" && <PvMovel aba="nova" />}
-        {aba === "loja" && <div className="mv-agenda">{perfil === "marketing" && <button className="mv-voltar" onClick={() => setAba("hoje")}>‹ Voltar</button>}<Agenda /></div>}
+        {aba === "loja" && <div className="mv-agenda">{perfil === "marketing" && <button className="mv-voltar" onClick={() => setAba("hoje")}>‹ Voltar</button>}{perfil === "dono" ? <AgendaDono movel /> : <Agenda />}</div>}
         {aba === "eu" && <Eu perfil={perfil} completa={completa} irTime={gereMkt && !abas.some(x => x[0] === "time") ? () => setAba("time") : undefined} irVend={perfil === "gerente" && podeGerirVendedores(R) ? () => setAba("vendedores") : undefined} />}
         {aba === abas[0][0] && !["produtos", "vendedor", "gerente"].includes(perfil) && R.podeConsultaProduto() && <button type="button" className="mv-btn-produto" onClick={() => setAba("produto")}><span>🏷</span><b>Consultar produto</b><small>ler o código de barras da etiqueta · estoque e preço</small></button>}
       </main>

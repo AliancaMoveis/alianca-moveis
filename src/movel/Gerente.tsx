@@ -2,6 +2,7 @@
 // Sem resultados de consultores e sem valores de venda (o banco também não devolve valores para o gerente).
 import { Heroi, Linha, Numeros, Saudacao, Sec, plural } from "./pecas";
 import { useState } from "react";
+import { BotaoChamado, gerenteAbreChamado } from "../comp/BotaoChamado";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { DIAS_SEMANA, TURNOS, STATUS, STATUS_CLIENTE, fmtDate, fmtDateTime, hhmm, hojeISO, soDigitos } from "../lib/regras";
@@ -45,6 +46,7 @@ export function GerHoje({ ir }: { ir: (aba: string) => void }) {
   const quem = (c: any) => c.consultorId ? "Visita de " + primeiro(R.nomeUser(c.consultorId)) : "Marketing";
   return <>
     <Saudacao resumo={semVend.length ? plural(semVend.length, "cliente de hoje ainda sem vendedor.", "clientes de hoje ainda sem vendedor.") : loja.length ? "Todos os clientes de hoje já têm vendedor." : "Nenhum cliente agendado para hoje."} />
+    {gerenteAbreChamado(R) && <BotaoChamado abrir={() => ir("chamado")} />}
     {prox ? <Heroi des="sofa" on={() => abrirDetalhe(prox.id)} rot={"Precisa de vendedor · " + horaDe(prox.dataLoja)} t={prox.cliente} s={<>{prox.produto ? <>{prox.produto}<br /></> : null}{quem(prox)}</>}>
       <button type="button" className="pc-b" onClick={() => ir("chamar")}>📣 Chamar vendedor</button>{defN > 0 && <button type="button" className="pc-b v" onClick={() => ir("distribuir")}>🔀 Definir vendedor</button>}
     </Heroi> : <Heroi des="sofa" rot="Loja" t={emAtd.length ? plural(emAtd.length, "atendimento agora", "atendimentos agora") : "Tudo em ordem"} s="Ninguém esperando vendedor."><button type="button" className="pc-b" onClick={() => ir("chamar")}>📣 Chamar vendedor</button></Heroi>}
@@ -53,7 +55,6 @@ export function GerHoje({ ir }: { ir: (aba: string) => void }) {
     {defN > 0 && <Linha ic="🔀" tom="ouro" t="Definir vendedor" s="Clientes agendados que ainda não têm vendedor" sel={defN} selTom="ouro" on={() => ir("distribuir")} />}
     <Linha ic="🚨" tom="verm" t="Todos para a fila" s="Urgente: chama só quem está disponível" on={() => ir("chamar")} />
     {R.temPresenca() && <Linha ic="➕" t="Cliente porta" s="Entrou direto na loja" on={() => ir("porta")} />}
-    <Linha ic="📝" tom="azul" t="Abrir chamado" s="Assistência, vistoria, montagem, pós-venda" on={() => ir("chamado")} />
     {R.podeConsultaProduto() && <Linha ic="🏷" tom="ouro" t="Consultar produto" s="Ler a etiqueta" on={() => ir("produto")} />}
     <Linha ic="📅" tom="roxo" t="Escala dos vendedores" s="Folgas, domingos e férias" on={() => ir("vendedores")} />
     {semVend.length > 1 && <><Sec t="Também sem vendedor hoje" n={semVend.length - 1} />

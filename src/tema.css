@@ -336,3 +336,9 @@ main a:not(.btn):not([class]):not([style*="color"]),td a:not([class]):not([style
 .cm-notif button{width:100%;min-height:54px;border:0;border-radius:17px;font:inherit;font-size:16.5px;font-weight:800;cursor:pointer}.cm-notif .sim{background:var(--verde);color:#fff}.cm-notif .nao{background:none;color:var(--ink-soft);min-height:46px;font-size:15px;margin-top:4px}
 .chat-aud{display:block;width:240px;max-width:100%;height:42px;margin:2px 0}.chat-comp .chat-rec{width:auto;min-width:84px;height:40px;background:#C0392F;color:#fff;border-radius:99px;font-size:14px;font-weight:800;padding:0 12px}
 .toast{z-index:10050}
+/* botão "Abrir chamado" dos gerentes */
+.bt-ch{margin:12px 0;display:flex;flex-direction:column;gap:8px;max-width:620px}.bt-ch button{font:inherit;cursor:pointer;border:0}
+.bt-ch>button:first-child{display:flex;align-items:center;gap:14px;text-align:left;padding:16px 18px;border-radius:22px;background:var(--verde-hero);color:#fff;box-shadow:0 14px 28px rgba(0,90,54,.22)}
+.bt-ch i{font-style:normal;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center;font-size:22px;flex:none}.bt-ch span{flex:1;min-width:0}.bt-ch b{display:block;font-size:20px;letter-spacing:-.01em}.bt-ch small{font-size:14px;opacity:.92}
+.bt-ch em{font-style:normal;width:44px;height:44px;border-radius:50%;background:#fff;color:#00603A;display:grid;place-items:center;font-size:24px;font-weight:800;flex:none}
+.bt-ch .seg{align-self:flex-start;background:transparent;color:var(--primary);font-weight:700;font-size:15px;padding:6px 4px;min-height:40px;text-decoration:underline}
