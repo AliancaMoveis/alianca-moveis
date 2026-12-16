@@ -174,7 +174,7 @@ const ACESSOS_EXTRAS: [string, string, string][] = [
   ["encontrar_vendas", "🔎 Encontrar e confirmar vendas", "Vendas do Exact e do Tático para validar"],
   ["montagem", "🔧 Montagem — efetivadas e pagamento", "Aprovar o pagamento dos montadores, descontos, notas fiscais e fechamento"],
   ["montagem_360", "🔧 Montagem — gestão completa", "Agendamento em massa, adicionais a aprovar, montadores e capacidade"],
-  ["montagem_analise", "🔍 Montagem — só análise das montagens", "Aprova e devolve as fotos das montagens finalizadas, sem agendar"],
+  ["montagem_analise", "🔍 Montagem — só análise das montagens", "Aprova e devolve as fotos das montagens finalizadas, sem agendar"], ["assistente_montagem", "🤖 Assistente da montagem, frete e financeiro", "Pergunta ao assistente onde está um processo, romaneio, O.S., quinzena — consulta o 360 e o Exact"],
   ["montagem_equipe", "🔧 Montagem — agendar e analisar", "Fila a agendar, agenda, análise das montagens finalizadas. Quem é do setor Montagem já tem"],
   ["fretes", "🚚 Fretes — fechar e aprovar", "Fechamento de fretes do Tático, aprovação dos lançamentos e relatório para o financeiro"],
   ["fretes_lancar", "🚚 Fretes — lançar", "Lançar romaneios e totais do freteiro e enviar para aprovação"],

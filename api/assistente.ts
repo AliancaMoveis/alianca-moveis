@@ -23,6 +23,14 @@ async function temSetor(token: string, id: string): Promise<boolean> {
   } catch { return false; }
 }
 
+// acesso próprio do assistente da montagem/frete/financeiro (ex.: Patrícia do controle)
+async function temAcessoAssist(token: string): Promise<boolean> {
+  try {
+    const r = await fetch(`${SUPA_URL}/rest/v1/rpc/pode_assistente_montagem`, { method: "POST", headers: { apikey: SUPA_KEY, Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: "{}" });
+    return r.ok && (await r.json()) === true;
+  } catch { return false; }
+}
+
 async function quemE(token: string): Promise<{ id: string; email: string } | null> {
   try {
     const r = await fetch(`${SUPA_URL}/auth/v1/user`, { headers: { apikey: SUPA_KEY, Authorization: "Bearer " + token } });
@@ -38,7 +46,7 @@ export default async function handler(req: any, res: any) {
   if (!token) return res.status(401).json({ erro: "Entre no sistema para usar o assistente." });
   const u = await quemE(token);
   if (!u) return res.status(401).json({ erro: "Sessão inválida. Entre de novo no sistema." });
-  const liberado = LIBERADOS.includes(u.email) || (await temSetor(token, u.id));
+  const liberado = LIBERADOS.includes(u.email) || (await temSetor(token, u.id)) || (await temAcessoAssist(token));
   const configurado = !!process.env.ANTHROPIC_API_KEY;
 
   // o app pergunta aqui se deve mostrar o botão do assistente

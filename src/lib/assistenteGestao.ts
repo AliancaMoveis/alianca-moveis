@@ -267,3 +267,24 @@ export async function executarGestao(nome: string, a: any, c: { R: any; st: any 
   }
   return { erro: "Ferramenta desconhecida" };
 }
+
+// ---------- Assistente da montagem/frete/financeiro (Patrícia do controle + Gestão) — consulta o 360 e o Exact ao vivo pela função assistente-montagem ----------
+export const podeAssistMontagem = (R: any) => !!R.temAcesso?.("assistente_montagem") || !!R.ehGestao?.();
+export const FERRAMENTAS_MONT_FIN: any[] = [
+  { name: "mf_buscar", description: "PROCURA QUALQUER COISA de montagem, assistência, frete e pagamento por número ou nome: romaneio/processo (ex.: 114701, M114701), O.S., S.A., venda, cliente, montador ou freteiro. Diz EM QUAL TELA está, em qual quinzena/mês entra, valor, situação (aguardando aprovação, aprovada, paga, não pagar, excluída), quem lançou e se já entrou num fechamento. Use sempre que perguntarem 'onde está', 'já foi lançado', 'por que não aparece'.",
+    input_schema: { type: "object", properties: { texto: { type: "string", description: "Número ou nome" } }, required: ["texto"] } },
+  { name: "mf_quinzena", description: "Pagamento de montadores (e fretes enviados à quinzena) numa quinzena: total por montador, aprovado, aguardando, não pagar, e se o fechamento já foi feito/enviado ao financeiro. Com o nome do montador traz cada ordem. Quinzena 1 = 10 a 24 (paga dia 25); quinzena 2 = 25 a 09 (paga dia 10). Sem ref = quinzena de hoje.",
+    input_schema: { type: "object", properties: { ref: { type: "string", description: "Ex.: 2026-11-1 ou 2026-11-2" }, montador: { type: "string", description: "Nome (parte), opcional" } }, required: [] } },
+  { name: "mf_fretes_mes", description: "Fretes de um mês por freteiro (romaneios do Tático e manuais): quantos, total, conferidos, sem valor, enviados à quinzena e se o mês já foi enviado ao financeiro. Com o nome do freteiro lista cada romaneio.",
+    input_schema: { type: "object", properties: { mes: { type: "string", description: "YYYY-MM (padrão: mês atual)" }, freteiro: { type: "string", description: "Nome/apelido (parte), opcional" } }, required: [] } },
+  { name: "mf_exact_os", description: "Abre a O.S. AO VIVO no Exact: status, montador, produtos, adicionais, agenda e o histórico (quem mexeu e quando). Use para conferir assistência, montagem finalizada, por que está parada.",
+    input_schema: { type: "object", properties: { os: { type: "string", description: "Número da O.S. (id do Exact ou número externo)" } }, required: ["os"] } },
+];
+export const NOMES_MONT_FIN = FERRAMENTAS_MONT_FIN.map(f => f.name);
+export async function executarMontFin(nome: string, a: any, R: any): Promise<any> {
+  if (!podeAssistMontagem(R)) return NEG;
+  const acao = nome === "mf_buscar" ? "buscar" : nome === "mf_quinzena" ? "quinzena" : nome === "mf_fretes_mes" ? "fretes_mes" : "exact_os";
+  const { data, error } = await sb.functions.invoke("assistente-montagem", { body: { acao, args: a || {} } });
+  if (error) { let m = error.message; try { const j = await (error as any).context?.json?.(); if (j?.erro) m = j.erro; } catch { /* */ } return { erro: m }; }
+  return data;
+}

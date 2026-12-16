@@ -15,6 +15,7 @@ type Item =
 function sugestoesPara(R: any): string[] {
   try {
     if (R.oculto?.("so_anuncios")) return ["Quanto investimos hoje?", "Qual a melhor campanha do mês?", "Quanto foi investido essa semana?"];
+    if (R.temAcesso?.("assistente_montagem") && !R.ehGestao()) return ["Onde está o processo 114701 do Valdir estofador?", "Quanto vou pagar de montadores nesta quinzena?", "Fretes do Valdir estofador em novembro"];
     if (R.ehGestao() || R.ehProprietario?.()) return ["Quantos atendimentos o Call Center teve hoje?", "Quanto vou pagar de montadores?", "Como estão os anúncios do mês?"];
     if (R.mySetores().includes("gerente_loja")) return ["Quem está sem vendedor?", "Quais clientes vêm hoje à loja?", "Chamar um vendedor"];
     if (R.veAnuncios?.() && !R.mySetores().includes("gerente_loja")) return ["Quanto investimos hoje?", "Qual a melhor campanha do mês?", "Quantos clientes vieram hoje?"];
