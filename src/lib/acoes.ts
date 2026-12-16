@@ -113,6 +113,7 @@ export const A = {
   /** arquivos do projeto: lista no Exact, baixa o que falta e devolve link assinado de cada um */
   mtArquivos: (os: number) => rpc<number>("mt_exact_arquivos", { p_os: os }),
   mtExactResultado: (req: number) => rpc<any>("mt_exact_resultado", { p_req: req }),
+  mtConferenciaExact: () => rpc<any[]>("mt_conferencia_exact", {}),
   mtAgenda: (de: string, ate: string, montador?: string | null) => rpc<any[]>("mt_agenda", { p_de: de, p_ate: ate, p_montador: montador || null }),
   /** datas possíveis para a O.S. com aquele montador — já em dias seguidos quando não cabe num dia */
   mtSugerir: (os: number, montador: string, de?: string | null, quantos = 8) => rpc<any[]>("mt_sugerir", { p_os: os, p_montador: montador, p_de: nz(de), p_quantos: quantos }),

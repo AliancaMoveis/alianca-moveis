@@ -120,6 +120,7 @@ export function MtFila() {
   return <section className="view active" id="view-mt-fila">
     <div className="view-head"><div><h2>🔧 Fila a agendar</h2>
       <p>A coluna <b>Pendente agendamento</b> do Exact. Clique no cliente para abrir a ficha com endereço de entrega, valor do montador, produtos e imagens. O que for agendado aqui vai junto para o Exact. Filtre por <b>cidade e bairro</b> para montar a rota do montador.</p></div></div>
+    <AlertaExact abrir={setFicha} />
 
     {resumo && <div className="chips" style={{ marginBottom: 10 }}>
       {([["", "Todas", resumo.total], ["normal", "Normais", resumo.normal], ["assist_sem", "Assistências sem montador", resumo.assist_sem], ["assist_mont", "🧰 Assistências entregues · com montador", resumo.assist_mont], ["avulsa", "Avulsas", resumo.avulsa], ["alta", "🔺 Alta prioridade", resumo.alta], ["indisponivel", "🚫 Cliente indisponível", resumo.indisponivel]] as [string, string, number][]).map(([k, nome, n]) =>
@@ -892,6 +893,21 @@ function Disponiveis({ os, toast, mont, escolha, onPick }: any) {
 }
 
 /* ══════════════════════════════════════════════════════ 2 · AGENDA */
+/** Conferência 360 × Exact: agendado no 360 que não está no calendário do Exact (mesmo montador e dia). Nunca pode ter. */
+export function AlertaExact({ abrir }: { abrir?: (os: number) => void }) {
+  const [l, setL] = useState<any[]>([]);
+  useEffect(() => { A.mtConferenciaExact().then(r => setL(r || [])).catch(() => setL([])); }, []);
+  if (!l.length) return null;
+  return <div style={{ background: "#fdecec", border: "2px solid #c0392b", borderRadius: 10, padding: "10px 12px", margin: "0 0 12px" }}>
+    <b style={{ color: "#c0392b" }}>⚠️ {l.length} agendamento{l.length > 1 ? "s" : ""} do 360 que não {l.length > 1 ? "estão" : "está"} no Exact</b>
+    <div style={{ fontSize: 12, color: "#6b2a22", margin: "2px 0 6px" }}>O montador não vai ver no app. Abra, confira e agende de novo.</div>
+    {l.map((x: any, i: number) => <div key={i} style={{ fontSize: 13, padding: "4px 0", borderTop: i ? "1px solid #f3c6c1" : "none", cursor: abrir ? "pointer" : "default" }} onClick={() => abrir && abrir(x.os)}>
+      <b>{String(x.dia).split("-").reverse().join("/")}</b> · {x.montador} · {x.cliente || x.titulo}
+      <div style={{ fontSize: 11, color: "#8a3b31" }}>{x.motivo}{x.no_exact ? " — no Exact: " + x.no_exact : ""}</div>
+    </div>)}
+  </div>;
+}
+
 export function MtAgenda() {
   const { toast } = useApp() as any;
   const [modo, setModo] = useState<"dia" | "montador">("dia");
@@ -940,6 +956,7 @@ export function MtAgenda() {
   return <section className="view active" id="view-mt-agenda">
     <div className="view-head"><div><h2>📅 Agenda da montagem</h2>
       <p>O que está marcado, por dia ou por montador. Clique no cliente para abrir a ficha.</p></div></div>
+    <AlertaExact abrir={setFicha} />
     <div className="toolbar">
       <div className="chips">
         <button className={"chip" + (modo === "dia" ? " on" : "")} onClick={() => setModo("dia")}>Por dia</button>
