@@ -58,6 +58,7 @@ export default function RhGestao() {
     <button className={aba === "folha" ? "on" : ""} onClick={() => setAba("folha")}>💰 Prévia da folha</button>
     <button className={aba === "desc" ? "on" : ""} onClick={() => setAba("desc")}>➖ Descontos e bônus do mês</button>
     <button className={aba === "ferias" ? "on" : ""} onClick={() => setAba("ferias")}>🏖 Férias e 13º</button>
+    <button className={aba === "aniver" ? "on" : ""} onClick={() => setAba("aniver")}>🎂 Aniversariantes</button>
     <button className={aba === "valores" ? "on" : ""} onClick={() => setAba("valores")}>⚙ Valores e regras</button>
   </div>;
   const mesInput = <div className="field"><label>Mês</label><input type="month" value={mes} onChange={e => setMes(e.target.value)} /></div>;
@@ -74,6 +75,7 @@ export default function RhGestao() {
       {aba === "valores" && <Valores cfg={cfg} setCfg={setCfg} uid={R.currentUserId} toast={toast} />}
       {aba === "folha" && <Folha linhas={linhas} mes={mes} mesInput={mesInput} cfg={cfg} />}
       {aba === "desc" && <Descontos funcs={funcs || []} lancs={lancs} mes={mes} mesInput={mesInput} rec={() => listarLanc(mes).then(setLancs)} uid={R.currentUserId} toast={toast} />}
+      {aba === "aniver" && <Aniversariantes funcs={funcs} mes={mes} mesInput={mesInput} />}
       {aba === "ferias" && <FeriasTab funcs={funcs || []} ferias={ferias} rec={() => listarFerias().then(setFerias)} uid={R.currentUserId} toast={toast} />}
     </section>
   );
@@ -211,5 +213,90 @@ function FeriasTab({ funcs, ferias, rec, uid, toast }: any) {
         </table>
       </div>}
     <p className="hint" style={{ marginTop: 10 }}>Regra simplificada: a cada 12 meses de casa vencem 30 dias de férias, que precisam ser tiradas em até 11 meses (antes de dobrar). Faltas injustificadas em excesso podem reduzir o direito — confirme com o contador. 13º proporcional = salário × meses trabalhados no ano ÷ 12.</p>
+  </>;
+}
+
+// ── 🎂 Aniversariantes ───────────────────────────────────────────────────────
+// Lê rh_funcionarios.nascimento (o mesmo campo da ficha do funcionário). Datas são
+// comparadas como texto "AAAA-MM-DD" para não escorregar de dia por fuso horário.
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+/** data de nascimento que não faz sentido (futuro, ou idade fora do possível para um funcionário) */
+function nascimentoSuspeito(nasc: string, hojeIso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nasc)) return "data incompleta";
+  if (nasc >= hojeIso) return "está no futuro";
+  const anos = +hojeIso.slice(0, 4) - +nasc.slice(0, 4);
+  if (anos < 14) return "idade de " + anos + " ano(s)";
+  if (anos > 90) return "idade de " + anos + " anos";
+  return "";
+}
+function Aniversariantes({ funcs, mes, mesInput }: { funcs: Funcionario[] | null; mes: string; mesInput: any }) {
+  const h = hoje(), mesHoje = h.slice(5, 7), diaHoje = h.slice(8, 10);
+  const ativos = (funcs || []).filter(f => f.status !== "desligado");
+  const comData = ativos.filter(f => !!f.nascimento);
+  const suspeitos = comData.map(f => ({ f, porque: nascimentoSuspeito(String(f.nascimento), h) })).filter(x => !!x.porque);
+  const validos = comData.filter(f => !nascimentoSuspeito(String(f.nascimento), h));
+  const semData = ativos.length - comData.length;
+
+  const idadeQueFaz = (nasc: string, ano: number) => ano - +nasc.slice(0, 4);
+  const doDia = validos.filter(f => String(f.nascimento).slice(5, 7) === mesHoje && String(f.nascimento).slice(8, 10) === diaHoje);
+  const mesNum = mes.slice(5, 7), anoMes = +mes.slice(0, 4);
+  const doMes = validos.filter(f => String(f.nascimento).slice(5, 7) === mesNum)
+    .sort((a, b) => String(a.nascimento).slice(8, 10).localeCompare(String(b.nascimento).slice(8, 10)) || a.nome.localeCompare(b.nome));
+  const ehMesDeHoje = mesNum === mesHoje && anoMes === +h.slice(0, 4);
+
+  const linha = (f: Funcionario, destaque: boolean) => {
+    const dia = String(f.nascimento).slice(8, 10);
+    const passou = ehMesDeHoje && dia < diaHoje;
+    const eHoje = ehMesDeHoje && dia === diaHoje;
+    return <tr key={f.id} style={eHoje ? { background: "#E0F5E9" } : passou ? { opacity: .55 } : undefined}>
+      <td style={{ whiteSpace: "nowrap", fontWeight: 700 }}>{dia}/{mesNum}{eHoje ? " 🎂" : ""}</td>
+      <td><b>{f.nome}</b>{destaque && eHoje ? <span style={{ color: "var(--st-concluida)", fontWeight: 700 }}> · é hoje</span> : null}</td>
+      <td>{idadeQueFaz(String(f.nascimento), anoMes)} anos</td>
+      <td>{f.cargo || "—"}</td>
+      <td>{f.setor || "—"}</td>
+      <td style={{ whiteSpace: "nowrap" }}>{f.telefone || "—"}</td>
+    </tr>;
+  };
+
+  return <>
+    <div className="sec-label">Hoje · {+diaHoje} de {MESES[+mesHoje - 1]}</div>
+    <div className="card" style={{ padding: "12px 14px", marginBottom: 14, background: doDia.length ? "#E0F5E9" : undefined, border: doDia.length ? "1.5px solid var(--st-concluida)" : undefined }}>
+      {doDia.length
+        ? <><b style={{ fontSize: 15 }}>🎂 {doDia.length === 1 ? "Hoje é aniversário de" : "Hoje são aniversários de"}:</b>
+            <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>{doDia.map(f =>
+              <div key={f.id}><b style={{ fontSize: 14.5 }}>{f.nome}</b> — {idadeQueFaz(String(f.nascimento), +h.slice(0, 4))} anos
+                {f.cargo ? <span className="hint" style={{ margin: 0 }}> · {f.cargo}</span> : null}
+                {f.telefone ? <span className="hint" style={{ margin: 0 }}> · {f.telefone}</span> : null}</div>)}</div></>
+        : <span>Ninguém faz aniversário hoje.</span>}
+    </div>
+
+    <div className="sec-label">Aniversariantes do mês</div>
+    <div className="card" style={{ padding: "8px 14px", overflowX: "auto" }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap", margin: "4px 0 8px" }}>
+        {mesInput}
+        <b style={{ fontSize: 14.5, paddingBottom: 6 }}>{doMes.length} em {MESES[+mesNum - 1]}</b>
+      </div>
+      {doMes.length
+        ? <table className="ng-tab">
+            <thead><tr><th>Dia</th><th>Nome</th><th>Faz</th><th>Cargo</th><th>Setor</th><th>Telefone</th></tr></thead>
+            <tbody>{doMes.map(f => linha(f, true))}</tbody>
+          </table>
+        : <div className="empty" style={{ margin: "6px 0" }}>Ninguém com aniversário em {MESES[+mesNum - 1]}{semData ? " — entre os que têm a data preenchida." : "."}</div>}
+    </div>
+
+    {(semData > 0 || suspeitos.length > 0) && <>
+      <div className="sec-label">Para a lista ficar completa</div>
+      <div className="card" style={{ padding: "12px 14px", background: "#FFF8E8", border: "1.5px solid #F0D9A8" }}>
+        {semData > 0 && <div style={{ marginBottom: suspeitos.length ? 10 : 0 }}>
+          <b style={{ fontSize: 14.5 }}>{semData} de {ativos.length} funcionário(s) estão sem data de nascimento.</b>
+          <div className="hint" style={{ marginTop: 4 }}>A data vem da ficha de cada um, em <b>RH · Funcionários</b> → abrir a ficha → <b>Data de nascimento</b>. Enquanto não for preenchida, a pessoa não aparece nesta lista. Quem entra pelo link de admissão já preenche sozinho.</div>
+        </div>}
+        {suspeitos.length > 0 && <div>
+          <b style={{ fontSize: 14.5, color: "#8a5d00" }}>{suspeitos.length} data(s) que parecem erradas:</b>
+          <div className="hint" style={{ marginTop: 4 }}>{suspeitos.map(x => <div key={x.f.id}>• <b>{x.f.nome}</b> — {br(String(x.f.nascimento))} ({x.porque}). Costuma ser a data de admissão digitada no lugar da de nascimento.</div>)}</div>
+          <div className="hint" style={{ marginTop: 4 }}>Essas ficam de fora da contagem até serem corrigidas na ficha.</div>
+        </div>}
+      </div>
+    </>}
   </>;
 }
