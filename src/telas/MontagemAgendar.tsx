@@ -1606,7 +1606,7 @@ export function MtAnalise() {
     try { const l = await A.mtAnaliseFila("", q, 3000); setTodas(l || []); }
     catch (e: any) { toast(e.message); setTodas([]); }
   };
-  useEffect(() => { sb.rpc("_mt_pode_valor").then(({ data }) => setPode(!!data)); sb.rpc("pode_mt_agendar").then(({ data }) => setPodeAprovar(!!data)); }, []);
+  useEffect(() => { sb.rpc("_mt_pode_valor").then(({ data }) => setPode(!!data)); sb.rpc("pode_mt_analise").then(({ data }) => setPodeAprovar(!!data)); }, []);
   useEffect(() => { setTodas(null); const t = setTimeout(carregar, q ? 400 : 0); return () => clearTimeout(t); }, [q]);
   const diaFin = (x: any) => x.finalizada ? new Date(new Date(x.finalizada).getTime() - 3 * 3600e3).toISOString().slice(0, 10) : "";
   const noPeriodo = (x: any) => (!de && !ate) || (!!diaFin(x) && (!de || diaFin(x) >= de) && (!ate || diaFin(x) <= ate));

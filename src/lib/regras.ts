@@ -1154,7 +1154,10 @@ export function criarRegras(state: Estado, currentUserId: string) {
       ...(!mySetores().includes("montagem") ? [["st_montagem_fila", "☎ Solicitações do call center"], ["st_montagem_resolvidos", "☎ Solicitações resolvidas"]] as [string, string][] : []),
       ["mt_agenda", "📅 Agenda da montagem"], ["mt_quadro", "👷 Agenda dos montadores"], ["mt_analise", "🔍 Análise de montagens"], ["mt_motivo", "🧩 Assistências: motivo"], ["mt_finalizados", "✅ Tickets finalizados"], ["montagem_agend", "Agendamentos"]] });
     // acesso extra "montagem" (ex.: Patrícia do controle): só montagens efetivadas e pagamento — os agendamentos do Exact ficam com a Gestão
-    else if (temAcesso("montagem")) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Montagem", ic: "🔧", itens: [["montagem_pag", "Montagens efetivadas e pagamento"]] });
+    // acesso "montagem_analise" (ex.: Patrícia do controle): só a Análise de montagens — aprova e devolve as fotos, sem agendar
+    else if (temAcesso("montagem") || temAcesso("montagem_analise")) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Montagem", ic: "🔧", itens: [
+      ...(temAcesso("montagem_analise") ? [["mt_analise", "🔍 Análise de montagens"]] as [string, string][] : []),
+      ...(temAcesso("montagem") ? [["montagem_pag", "Montagens efetivadas e pagamento"]] as [string, string][] : [])] });
     // RH · Folha ponto: quem tem a função RH (e a Gestão)
     if (temAcesso("rh")) G.push({ g: "RH", ic: "🕐", itens: [["rh_funcionarios", "Funcionários"], ["rh_admissao", "Admissão por link"], ["rh_ponto", "Folha ponto"], ["rh_consulta_dia", "Consulta do dia"], ["rh_ferias", "Controle de férias"], ["rh_gestao", "Gestão (valores e folha)"]] });
     // Fretes: o escritório lança; o controle e a Gestão aprovam. Romaneio/rota ainda é simulação, só na Gestão
