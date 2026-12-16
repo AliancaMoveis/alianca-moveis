@@ -8,6 +8,8 @@
 // Só o que é dele (as funções do banco filtram pelo montador ligado ao usuário).
 // Próxima etapa: finalizar a montagem com fotos e GPS, e abrir assistência por aqui.
 import { Aviso, Heroi, Numeros, Saudacao, Sec, plural } from "./pecas";
+import { PdfVisor } from "../comp/PdfVisor";
+import { ListagemPecas } from "../comp/ListagemPecas";
 import { useEffect, useState } from "react";
 import { useApp } from "../estado";
 import { A, comprimir } from "../lib/acoes";
@@ -404,6 +406,7 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
         <div style={card}>
           <b>🖼 O projeto {d.venda ? <span style={{ ...suave, fontWeight: 400, fontSize: 12.5 }}>· venda {d.venda}</span> : null}</b>
           {d.venda && <button onClick={() => setVer3d(true)} style={{ ...bt(AZ, true), width: "100%", marginTop: 8, fontWeight: 800 }}>🧊 Ver o projeto em 3D (com medidas)</button>}
+          {d.venda && <ListagemPecas os={os} />}
           {fotos.length > 0 && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
             {fotos.map((f: any, i: number) => <img key={i} src={f.url} alt={f.nome} loading="lazy" onClick={() => setFoto(i)}
               style={{ width: 104, height: 104, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)", cursor: "zoom-in" }} />)}
@@ -412,10 +415,7 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
             {pdfs.map((f: any, i: number) => <button key={"p" + i} onClick={() => setVendo(vendo?.url === f.url ? null : f)}
               style={{ ...bt(AZ, vendo?.url === f.url), flex: "0 0 auto", fontSize: 13 }}>📄 {f.nome}</button>)}
           </div>}
-          {vendo && <div style={{ marginTop: 8 }}>
-            <iframe src={vendo.url} title={vendo.nome} style={{ width: "100%", height: 420, border: "1px solid var(--line)", borderRadius: 10, background: "#fff" }} />
-            <a href={vendo.url} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>Abrir {vendo.nome} em tela cheia</a>
-          </div>}
+          {vendo && <PdfVisor url={vendo.url} nome={vendo.nome} />}
           {!d.venda && !fotos.length ? <div style={{ ...suave, marginTop: 6 }}>Esta O.S. não tem venda ligada, então não há projeto anexado.</div>
             : arq?.erro && !fotos.length && !pdfs.length ? <div style={{ marginTop: 6 }}>{arq.erro} <button style={{ ...bt(AZ, false), flex: "0 0 auto" }} onClick={() => { setArq(null); buscarProjeto(); }}>Tentar de novo</button></div>
             : buscando && !fotos.length && !pdfs.length ? <div style={{ ...suave, marginTop: 6 }}>⏳ Trazendo as imagens do projeto… na primeira vez demora um pouco.</div>
