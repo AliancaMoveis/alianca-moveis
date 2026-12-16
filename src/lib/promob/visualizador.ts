@@ -93,7 +93,8 @@ export function prepararPecas(amb) {
     const raiz = raizDe(p);
     p.raiz = raiz.i;
     p.fora = !dentro(raiz.caixa) || !dentro(p.caixa); // peça largada fora do quarto (acontece no Promob)
-    if (p.oculta || t.filter(v => v <= 2).length >= 2 || /vista (superior|frontal)|simbologia/i.test(p.camada)) { p.desenhar = false; continue; }
+    if (p.oculta || t.filter(v => v <= 2).length >= 2 || t.every(v => Math.abs(v - 100) < 0.01) /* sem medida: o Promob grava 100×100×100 */ || /vista (superior|frontal)|simbologia/i.test(p.camada)) { p.desenhar = false; continue; }
+    if (/^groupentity$/i.test(p.nome) && vis.length) { p.desenhar = false; continue; }     // grupo feito no Promob: só junta peças (virava uma chapa branca na frente)
     if (vis.some(f => igual(f.caixa, p.caixa))) { p.desenhar = false; continue; }          // repetida no filho
     if (vis.reduce((s, f) => s + vol(f), 0) >= 0.5 * vol(p)) { p.desenhar = false; continue; } // só agrupa peças
     p.desenhar = true;
@@ -108,6 +109,17 @@ export function prepararPecas(amb) {
     // kits de ferragem grandes (trilhos, sistema de correr) vêm como a caixa do conjunto todo: só o contorno
     const [a1, a2] = [...t].sort((x, y) => y - x);
     p.contorno = p.grupo === "ferragem" && a1 * a2 > 200000;
+    // folha de porta embrulhada em "ferragem" (fechadura, dobradiças) com a mesma caixa da porta: é a própria porta, não um kit
+    if (p.contorno) for (let q = p.pai != null ? porI.get(p.pai) : null; q && igual(q.caixa, p.caixa); q = q.pai != null ? porI.get(q.pai) : null) {
+      if (!q.oculta && /portas|frentes/i.test(q.camada)) { p.grupo = "frente"; p.contorno = false; }
+      if (q.acab) p.acab = p.acab || q.acab;
+    }
+    // obra desenhada à mão no Promob (degrau, piso, parede extra): sólida como as paredes, não como caixa transparente
+    if (!p.contorno && !p.acab && p.grupo === "caixa" && /^geometria$/i.test(p.camada) && /^geometria$/i.test(raiz.camada || "")) {
+      const d = [0, 1, 2].map(k => p.caixa.mx[k] - p.caixa.mn[k]);
+      p.obra = d[2] <= 160 && d[0] * d[1] > 300000 ? "piso" : d[2] > 1500 ? "parede" : null;
+      if (p.obra === "parede") p.eixoFino = d[0] < d[1] ? 0 : 1;
+    }
   }
   // nome para gente: o Promob guarda o código do catálogo ou um identificador interno
   for (const p of P) {
@@ -153,12 +165,19 @@ export function criarVisualizador(el, amb, op) {
   const L = amb.limites;
   const centro = new THREE.Vector3((L.min[0] + L.max[0]) / 2, (L.min[1] + L.max[1]) / 2, 0);
   const grupoParede = new THREE.Group(); cena.add(grupoParede);
-  const matParede = new THREE.MeshLambertMaterial({ color: 0xe4e1db, side: THREE.FrontSide });
+  const matParede = new THREE.MeshLambertMaterial({ color: 0xe4e1db, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 12 } /* atrás do que está encostado nela (porta de correr fica a 3 mm) */);
   const matPiso = new THREE.MeshLambertMaterial({ color: 0xd8d3cb, side: THREE.DoubleSide });
   const linhaParede = new THREE.LineBasicMaterial({ color: 0x9a948b });
   const bordas = []; // contorno da parede some junto com ela quando a câmera está do lado de fora
-  for (const f of amb.faces) {
-    if (f.tipo === "teto") continue;
+  const doPiso = (pts) => {
+    // piso gravado deslocado: tem o tamanho exato do ambiente mas outro ponto base → volta para baixo do ambiente
+    const mn = [0, 1].map(k => Math.min(...pts.map(q => q[k]))), mx = [0, 1].map(k => Math.max(...pts.map(q => q[k])));
+    const mesmo = [0, 1].every(k => Math.abs((mx[k] - mn[k]) - (L.max[k] - L.min[k])) < 20);
+    return mesmo ? pts.map(q => [q[0] + L.min[0] - mn[0], q[1] + L.min[1] - mn[1], q[2]]) : pts;
+  };
+  for (const f0 of amb.faces) {
+    if (f0.tipo === "teto") continue;
+    const f = f0.tipo === "piso" ? { ...f0, pts: doPiso(f0.pts) } : f0;
     const n = new THREE.Vector3(...f.n);
     if (f.tipo === "parede") {
       // só a face que olha para dentro do ambiente: vista de fora ela some sozinha (corte automático, como no Promob)
@@ -220,7 +239,7 @@ export function criarVisualizador(el, amb, op) {
     const t = tam(p);
     const usaAcab = p.acab && !["eletrica", "abertura", "teto", "ferragem"].includes(p.grupo);
     if (usaAcab) porAcab.set(p.acab, (porAcab.get(p.acab) || 0) + 1);
-    const [mat, matA] = usaAcab ? materialAcab(p.acab, p.chapa || /vidro|espelho|reflecta/i.test(p.acab)) : material(p.grupo, p.chapa);
+    const [mat, matA] = p.obra ? [p.obra === "piso" ? matPiso : matParede, linhaParede] : usaAcab ? materialAcab(p.acab, p.chapa || (p.grupo === "frente" && Math.min(...t) <= 200) || /vidro|espelho|reflecta/i.test(p.acab)) : material(p.grupo, p.chapa);
     const obj = new THREE.Group();
     const m = new THREE.Mesh(geoBox, mat);
     const a = new THREE.LineSegments(geoArestas, p.contorno ? matContorno : matA);
@@ -395,6 +414,10 @@ export function criarVisualizador(el, amb, op) {
     sol.position.copy(cam.position).add(new THREE.Vector3(800, -400, 1500));
     sol2.position.set(centro.x - 3000, centro.y + 3000, 2000);
     for (const b of bordas) b.borda.visible = b.n.dot(v3.copy(cam.position).sub(b.p)) > 0;
+    for (const p of P) if (p.malha && p.obra === "parede") {
+      const k = p.eixoFino, m = (p.caixa.mn[k] + p.caixa.mx[k]) / 2, eixo = k ? "y" : "x";
+      p.malha.visible = p.arestas.visible = (cam.position[eixo] - m) * (centro[eixo] - m) >= 0;
+    }
     ren.render(cena, cam);
     const w = larg(), h = alt();
     for (const r of rotulos) {

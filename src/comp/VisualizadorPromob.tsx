@@ -96,8 +96,9 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
   useEffect(() => {
     const a = cena?.ambientes?.[amb];
     if (!a || !caixa.current) return;
+    const inicial = a.camera ? "promob" : "3d"; // abre no mesmo ângulo em que o projeto foi salvo no Promob
     const v = criarVisualizador(caixa.current, a, {
-      THREE, OrbitControls,
+      THREE, OrbitControls, vistaInicial: inicial,
       aoSelecionar: (p: Info | null) => { setSel(p); if (p) setPainel(true); },
       aoMedir: (m: any) => {
         if (m.etapa === 1) setDica(m.canto ? "Primeiro ponto no canto da peça. Toque no segundo." : "Primeiro ponto marcado. Toque no segundo.");
@@ -110,7 +111,7 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
     setModulos(v.modulos().filter((m: any) => m.pecas > 0).sort((x: any, y: any) => x.abertura - y.abertura || x.fora - y.fora || y.largura - x.largura));
     setFora(v.pecas.filter((p: any) => p.desenhar && p.fora).length);
     setAcabs(v.acabamentos?.() || []); setAcabSel("");
-    setSel(null); setMedidas([]); setVista("3d"); setMedindo(false); setDica("");
+    setSel(null); setMedidas([]); setVista(inicial); setMedindo(false); setDica("");
     return () => { v.destruir(); viz.current = null; };
   }, [cena, amb]);
 
