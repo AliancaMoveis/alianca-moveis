@@ -109,4 +109,7 @@ export function ouvirOnline(f: (s: Set<string>) => void): () => void { ouvOn.pus
 
 export const EVENTO_CHAT = "a360-chat";
 /** abre o chat (opcionalmente numa conversa) de qualquer lugar do sistema */
-export const abrirChat = (conv?: string) => window.dispatchEvent(new CustomEvent(EVENTO_CHAT, { detail: conv || "" }));
+let rascunho = "";
+/** texto que já vem escrito na próxima conversa aberta (ex.: O.S. e cliente) */
+export const pegarRascunho = () => { const r = rascunho; rascunho = ""; return r; };
+export const abrirChat = (conv?: string, texto = "") => { rascunho = texto; return window.dispatchEvent(new CustomEvent(EVENTO_CHAT, { detail: conv || "" })); };

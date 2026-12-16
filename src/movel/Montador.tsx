@@ -16,6 +16,7 @@ import { ChecklistConclusao } from "./ChecklistConclusao";
 import { FotoViewer } from "../comp/Fotos";
 import { useVoltar, TopoTela } from "./voltar";
 import { PedirSuporte, abrirSuporte } from "../comp/Suporte";
+import { FalarComSetor, LinhasConversa, useConversasMontador } from "./ConversasMontador";
 import VisualizadorPromob from "../comp/VerPromob3D";
 
 const COR: Record<string, string> = { projetado: "#7a5bb5", pronta: "#1f9c7a", misto: "#b45309" };
@@ -347,6 +348,7 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
           {baixando ? "⏳ Gerando o PDF no Exact…" : "📄 Baixar a ficha da montagem (PDF)"}</button>
         {erroPdf && <div style={{ ...card, borderLeft: "4px solid var(--danger, #dc2626)", marginTop: -4 }}>{erroPdf}</div>}
         <PedirSuporte os={os} d={d} />
+        <FalarComSetor d={d} />
         <Execucao os={os} mudou={mudou} info={d} />
         <div style={card}>
           <div style={{ fontSize: 19, fontWeight: 900 }}>{d.cliente}</div>
@@ -431,6 +433,8 @@ export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
   // conversas de suporte em aberto (ajuda pedida na obra)
   const [sup, setSup] = useState<any[]>([]);
   useEffect(() => { const f = () => A.mtSuporteMeus().then((l: any) => setSup((l || []).filter((x: any) => x.estado !== "resolvido"))).catch(() => {}); f(); const t = setInterval(f, 20000); window.addEventListener("suporte-mudou", f); return () => { clearInterval(t); window.removeEventListener("suporte-mudou", f); }; }, []);
+  // conversas com os setores: ficam no início enquanto tiver mensagem nova ou dos últimos 7 dias
+  const conv = useConversasMontador(), recentes = conv.l.filter(c => c.nao_lidas > 0 || Date.now() - +new Date(c.ultima_em) < 7 * 864e5).slice(0, 4);
   const ciente = async (os: number) => { try { await A.mtCiente(os); toast("Ciência registrada ✓"); carregarEnviados(); } catch (e: any) { toast(e.message); } };
   const blocoEnviados = enviados.length > 0 && <div style={{ marginBottom: 8 }}>
     <div className="mv-sec" style={{ color: "var(--primary)" }}>📨 Clientes enviados para você <i>{enviados.length}</i></div>
@@ -501,6 +505,7 @@ export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
   return <div style={{ padding: "4px 2px" }}>
     <Saudacao resumo={!d ? "Carregando suas montagens…" : faltam.length ? plural(faltam.length, "montagem hoje", "montagens hoje") + (horas ? ", " + String(horas).replace(".", ",") + " h no total." : ".") : deHoje.length ? "Tudo feito por hoje. 👏" : "Nada marcado para hoje."} />
     {devol.length > 0 && <Aviso tom="verm" ic="↩️" t={plural(devol.length, "montagem devolvida", "montagens devolvidas") + " para ajuste"} s={devol[0].cliente + ": " + (devol[0].motivo || "veja o que falta")} on={() => abrir(devol[0].os)} />}
+    {recentes.length > 0 && <div style={{ marginBottom: 10 }}><div className="mv-sec">💬 Suas conversas <i>{recentes.length}</i></div><LinhasConversa l={recentes} eu={conv.eu} /></div>}
     {sup.map(x => <Aviso key={x.id} tom={x.novasMontador ? "verm" : "ouro"} ic="🛟" t={x.novasMontador ? "O suporte respondeu" : x.estado === "atendendo" ? "Suporte em atendimento" : "Ajuda pedida, esperando resposta"} s={x.cliente + " · O.S. " + x.numero} on={() => abrirSuporte(x.id)} />)}
     {agora && <Heroi des="armario" rot={(agora.iniciado ? "Em andamento" : "Agora") + " · " + hora(agora.inicio) + (agora.fim ? " às " + hora(agora.fim) : "")} t={agora.cliente} s={<>O.S. {agora.numero}{agora.horas ? " · " + agora.horas + " h" : ""}<br />{agora.endereco || "sem endereço"}</>}
       on={agora.temFicha ? () => abrir(agora.os) : undefined}>

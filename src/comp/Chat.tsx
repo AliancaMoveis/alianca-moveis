@@ -3,10 +3,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { somLigado } from "../lib/preferencias";
 import { createPortal } from "react-dom";
 import { useApp } from "../estado";
-import { chat, chatExtra, iniciarPresenca, ouvirOnline, abrirChat, EVENTO_CHAT, type Conversa, type Msg, type Anexo } from "../lib/chat";
+import { chat, chatExtra, iniciarPresenca, ouvirOnline, abrirChat, pegarRascunho, EVENTO_CHAT, type Conversa, type Msg, type Anexo } from "../lib/chat";
 import { prepararArquivos } from "../lib/acoes";
 import { numsVenda } from "../lib/regras";
 import { Modal } from "./Modal";
+import { useGravador } from "./gravador";
+import { SETORES_MONTADOR, soSetores } from "../lib/chatMontador";
 import Nova from "../telas/Nova";
 
 const hhmm = (iso: string) => { const d = new Date(iso); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
@@ -98,6 +100,7 @@ export function ChatMovel() {
     return () => { window.removeEventListener(EVENTO_CHAT, ev); window.removeEventListener("a360-chat-fechar", fecha); off(); };
   }, []);
   const total = C.convs.reduce((s, c) => s + (c.nao_lidas || 0), 0);
+  useEffect(() => { window.dispatchEvent(new CustomEvent("a360-chat-n", { detail: total })); }, [total]);
   return <>
     <Balao />
     <button className="chat-topo" title="Chat" onClick={() => { setAberto(true); C.carregar(); }}><span>💬</span>{total > 0 && <i>{total > 99 ? "99+" : total}</i>}</button>
@@ -112,12 +115,12 @@ function ChatApp({ C, conv, setConv, cab }: any) {
   const c: Conversa | undefined = C.convs.find((x: Conversa) => x.id === conv);
   if (conv) return <Conversa_ c={c} id={conv} voltar={() => { setConv(""); C.carregar(); }} cab={cab} C={C} />;
   if (nova) return <NovaConversa voltar={() => setNova(false)} abrir={(id: string) => { setNova(false); C.carregar(); setConv(id); }} cab={cab} />;
-  const t = q.trim().toLowerCase();
-  const lista = C.convs.filter((x: Conversa) => (aba === "todas" || (aba === "privada" ? x.tipo === "privada" || x.tipo === "grupo" : x.tipo === "setor" || x.tipo === "contato_setor")) && (!t || (x.nome + " " + x.ultima_txt).toLowerCase().includes(t)));
+  const t = q.trim().toLowerCase(), mont = soSetores(R);
+  const lista = C.convs.filter((x: Conversa) => !(mont && x.tipo === "setor") && (aba === "todas" || (aba === "privada" ? x.tipo === "privada" || x.tipo === "grupo" : x.tipo === "setor" || x.tipo === "contato_setor")) && (!t || (x.nome + " " + x.ultima_txt).toLowerCase().includes(t)));
   const n = (k: string) => C.convs.filter((x: Conversa) => k === "privada" ? x.tipo === "privada" || x.tipo === "grupo" : x.tipo === "setor" || x.tipo === "contato_setor").reduce((s: number, x: Conversa) => s + (x.nao_lidas || 0), 0);
   return <>
     <div className="chat-cab"><span>💬</span><b>Chat</b>{cab}</div>
-    <div className="chat-abas">{([["todas", "Todas"], ["privada", "Privadas"], ["setor", "Setores"]] as any[]).map(([k, l]) => <button key={k} className={aba === k ? "on" : ""} onClick={() => setAba(k)}>{l}{k !== "todas" && n(k) > 0 ? <i>{n(k)}</i> : null}</button>)}</div>
+    {!mont && <div className="chat-abas">{([["todas", "Todas"], ["privada", "Privadas"], ["setor", "Setores"]] as any[]).map(([k, l]) => <button key={k} className={aba === k ? "on" : ""} onClick={() => setAba(k)}>{l}{k !== "todas" && n(k) > 0 ? <i>{n(k)}</i> : null}</button>)}</div>}
     <div className="chat-busca"><input placeholder="🔎 Buscar conversa" value={q} onChange={e => setQ(e.target.value)} /><button className="btn primary sm" onClick={() => setNova(true)}>＋ Nova</button></div>
     <div className="chat-lista">
       {lista.map((x: Conversa) => { const nm = x.nome || (x.outro_id ? R.nomeUser(x.outro_id) : "Conversa"); const set = x.tipo === "setor" || x.tipo === "contato_setor"; return (
@@ -126,30 +129,30 @@ function ChatApp({ C, conv, setConv, cab }: any) {
           <span className="chat-it"><b>{set && x.tipo === "setor" ? "# " : ""}{nm}</b><small>{x.ultima_autor && x.ultima_autor === C.eu ? "Você: " : x.ultima_autor && x.tipo !== "privada" && R.getUser(x.ultima_autor) ? R.nomeUser(x.ultima_autor).split(" ")[0] + ": " : ""}{x.ultima_txt || (x.tipo === "setor" ? "Canal do setor — todos do setor participam" : "Sem mensagens")}</small></span>
           <span className="chat-q">{x.ultima_txt ? quando(x.ultima_em) : ""}{x.nao_lidas > 0 && <i>{x.nao_lidas}</i>}</span>
         </button>); })}
-      {!lista.length && <div className="chat-vazio">{C.convs.length ? "Nada encontrado." : "Nenhuma conversa ainda. Toque em “＋ Nova” para falar com uma pessoa ou um setor."}</div>}
-      {st.usuarios && aba !== "setor" && <div className="chat-dica">Privado é privado: só quem está na conversa lê.</div>}
+      {!lista.length && <div className="chat-vazio">{C.convs.length ? "Nada encontrado." : "Nenhuma conversa ainda. Toque em “＋ Nova” para falar com " + (mont ? "um setor." : "uma pessoa ou um setor.")}</div>}
+      {st.usuarios && aba !== "setor" && !mont && <div className="chat-dica">Privado é privado: só quem está na conversa lê.</div>}
     </div>
   </>;
 }
 
 function NovaConversa({ voltar, abrir, cab }: any) {
-  const { R, st, toast } = useApp() as any;
-  const [q, setQ] = useState(""); const [tab, setTab] = useState<"pessoas" | "setores">("pessoas");
+  const { R, st, toast } = useApp() as any; const mont = soSetores(R);
+  const [q, setQ] = useState(""); const [tab, setTab] = useState<"pessoas" | "setores">(mont ? "setores" : "pessoas");
   const eu = R.currentUserId; const t = q.trim().toLowerCase();
   const pessoas = st.usuarios.filter((u: any) => u.ativo && u.id !== eu && (!t || (u.nome + " " + (u.setores || []).map((s: string) => R.setorNome(s)).join(" ")).toLowerCase().includes(t))).sort((a: any, b: any) => a.nome.localeCompare(b.nome, "pt-BR"));
-  const setores = st.setores.filter((s: any) => s.id !== "proprietario" && (!t || s.nome.toLowerCase().includes(t)));
+  const setores = st.setores.filter((s: any) => s.id !== "proprietario" && (!mont || SETORES_MONTADOR.some(m => m.id === s.id)) && (!t || s.nome.toLowerCase().includes(t)));
   const ir = (p: Promise<string>) => p.then(abrir).catch((e: any) => toast(e.message || "Não foi possível abrir"));
   return <>
     <div className="chat-cab"><button onClick={voltar}>‹</button><b>Nova conversa</b>{cab}</div>
-    <div className="chat-abas"><button className={tab === "pessoas" ? "on" : ""} onClick={() => setTab("pessoas")}>👤 Pessoa</button><button className={tab === "setores" ? "on" : ""} onClick={() => setTab("setores")}># Setor</button></div>
-    <div className="chat-busca"><input autoFocus placeholder={tab === "pessoas" ? "🔎 Nome ou setor da pessoa" : "🔎 Nome do setor"} value={q} onChange={e => setQ(e.target.value)} /></div>
+    {!mont && <div className="chat-abas"><button className={tab === "pessoas" ? "on" : ""} onClick={() => setTab("pessoas")}>👤 Pessoa</button><button className={tab === "setores" ? "on" : ""} onClick={() => setTab("setores")}># Setor</button></div>}
+    <div className="chat-busca"><input autoFocus={!mont} placeholder={tab === "pessoas" ? "🔎 Nome ou setor da pessoa" : "🔎 Nome do setor"} value={q} onChange={e => setQ(e.target.value)} /></div>
     <div className="chat-lista">
       {tab === "pessoas" ? pessoas.map((u: any) => <button key={u.id} className="chat-item" onClick={() => ir(chat.abrirPrivada(u.id))}>
         <span className="chat-av" style={{ background: cor(u.nome) }}>{ini(u.nome)}</span>
         <span className="chat-it"><b>{u.nome}</b><small>{(u.setores || []).map((s: string) => R.setorNome(s)).join(", ")}</small></span></button>)
         : setores.map((s: any) => { const meu = R.mySetores().includes(s.id); return <button key={s.id} className="chat-item" onClick={() => ir(chat.abrirSetor(s.id))}>
           <span className="chat-av" style={{ background: "#486356" }}>{ICO_SETOR[s.id] || "#"}</span>
-          <span className="chat-it"><b>{meu ? "# " : ""}{s.nome}</b><small>{meu ? "Canal do seu setor — todos do setor participam" : "Falar com o setor — quem estiver livre responde"}</small></span></button>; })}
+          <span className="chat-it"><b>{meu ? "# " : ""}{s.nome}</b><small>{meu ? "Canal do seu setor — todos do setor participam" : mont ? SETORES_MONTADOR.find(m => m.id === s.id)?.para : "Falar com o setor — quem estiver livre responde"}</small></span></button>; })}
     </div>
   </>;
 }
@@ -158,10 +161,11 @@ function Conversa_({ c, id, voltar, cab, C }: { c?: Conversa; id: string; voltar
   const { R, st, toast, abrirDetalhe, setModal, recarregar } = useApp() as any;
   const eu = R.currentUserId;
   const [msgs, setMsgs] = useState<Msg[]>([]); const [urls, setUrls] = useState<Record<string, string>>({});
-  const [txt, setTxt] = useState(""); const [env, setEnv] = useState(false); const [fim, setFim] = useState(false);
+  const [txt, setTxt] = useState(pegarRascunho); const [env, setEnv] = useState(false); const [fim, setFim] = useState(false);
   const [editando, setEditando] = useState<Msg | null>(null); const [menu, setMenu] = useState(0); const [ver, setVer] = useState("");
   const [pend, setPend] = useState<{ nome: string; blob: Blob; url: string }[]>([]);
   const box = useRef<HTMLDivElement>(null); const arq = useRef<HTMLInputElement>(null); const ta = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (txt && ta.current) { const t = ta.current; t.style.height = Math.min(120, t.scrollHeight) + "px"; t.focus(); t.setSelectionRange(txt.length, txt.length); } }, []);
   const [membros, setMembros] = useState<Record<string, string>>({});
   const [visto, setVisto] = useState("");
   useEffect(() => {
@@ -194,6 +198,8 @@ function Conversa_({ c, id, voltar, cab, C }: { c?: Conversa; id: string; voltar
       setPend(p => [...p, ...fotos.map((x: any) => ({ nome: x.nome, blob: x.blob, url: URL.createObjectURL(x.blob) })), ...outros.map((x: any) => ({ nome: x.nome, blob: x.blob, url: "" }))]); }
     catch (e: any) { toast(e.message || "Não foi possível preparar o arquivo"); }
   }
+  // áudio: gravou, foi
+  const G = useGravador(async f => { setEnv(true); try { await chat.enviar(id, "", [await chat.subir(id, f, f.name)]); C.carregar(); } catch (e: any) { toast(e.message || "Não foi possível enviar o áudio"); } finally { setEnv(false); } }, toast);
   async function enviar() {
     const t = txt.trim(); if (!t && !pend.length) return;
     setEnv(true);
@@ -242,7 +248,7 @@ function Conversa_({ c, id, voltar, cab, C }: { c?: Conversa; id: string; voltar
     <div className="chat-cab"><button onClick={voltar} title="Voltar">‹</button>
       <span className="chat-av pq" style={{ background: ehSetor ? "#486356" : cor(nome) }}>{ehSetor ? (ICO_SETOR[c?.setor_id || ""] || "#") : ini(nome)}</span>
       <span className="chat-tt"><b>{c?.tipo === "setor" ? "# " : ""}{nome}</b><small>{sub}</small></span>
-      <button title="Abrir chamado a partir desta conversa" className="chat-ch" onClick={() => abrirChamado(msgs.filter(m => !m.apagado && m.texto).slice(-6).map(m => m.texto).join("\n"), "")}>📋 Chamado</button>{cab}</div>
+      {!soSetores(R) && <button title="Abrir chamado a partir desta conversa" className="chat-ch" onClick={() => abrirChamado(msgs.filter(m => !m.apagado && m.texto).slice(-6).map(m => m.texto).join("\n"), "")}>📋 Chamado</button>}{cab}</div>
     <div className="chat-msgs" ref={box} onClick={() => setMenu(0)}>
       {!fim && msgs.length > 0 && <button className="chat-mais" onClick={mais}>Carregar mensagens anteriores</button>}
       {!msgs.length && <div className="chat-vazio">{c?.tipo === "contato_setor" && c.pessoa_id === eu ? "Escreva sua mensagem para o setor. Todos do setor recebem, e quem estiver livre responde." : "Nenhuma mensagem ainda. Diga oi 👋"}</div>}
@@ -251,13 +257,13 @@ function Conversa_({ c, id, voltar, cab, C }: { c?: Conversa; id: string; voltar
         <div className={"chat-m" + (meu ? " eu" : "") + (m.apagado ? " apg" : "")} onContextMenu={e => { if (podeAlterar(m)) { e.preventDefault(); setMenu(m.id); } }}>
           {!meu && c?.tipo !== "privada" && <div className="chat-au" style={{ color: cor(R.nomeUser(m.autor_id)) }}>{R.nomeUser(m.autor_id)}</div>}
           {m.apagado ? <i>🚫 mensagem apagada</i> : <>
-            {(m.anexos || []).map((a, i) => a.tipo === "img" ? <img key={i} className="chat-img" src={urls[a.path] || a.url} alt={a.nome} onClick={() => setVer(urls[a.path] || a.url || "")} /> :
-              <a key={i} className="chat-arq" href={urls[a.path] || a.url} target="_blank" rel="noopener">{a.tipo === "pdf" ? "📄" : a.tipo === "video" ? "🎬" : a.tipo === "audio" ? "🎧" : "📎"} {a.nome}</a>)}
+            {(m.anexos || []).map((a, i) => a.tipo === "img" ? <img key={i} className="chat-img" src={urls[a.path] || a.url} alt={a.nome} onClick={() => setVer(urls[a.path] || a.url || "")} /> : a.tipo === "audio" ? <audio key={i} className="chat-aud" controls preload="metadata" src={urls[a.path] || a.url} /> :
+              <a key={i} className="chat-arq" href={urls[a.path] || a.url} target="_blank" rel="noopener">{a.tipo === "pdf" ? "📄" : a.tipo === "video" ? "🎬" : "📎"} {a.nome}</a>)}
             {m.texto && <div className="chat-tx">{renderTxt(m.texto)}</div>}</>}
           <div className="chat-h">{m.editado_em && !m.apagado ? "editada · " : ""}{hhmm(m.criado_em)}{meu && !m.apagado && (() => { const l = leram(m); const nomes = l.map(u => R.nomeUser(u)).join(", ");
             return <span className={"chat-tick" + (l.length ? " lido" : "")} title={l.length ? (c?.tipo === "privada" ? "Visualizada" : "Visto por: " + nomes) : "Enviada"}>{l.length ? "✓✓" : "✓"}{l.length && c?.tipo !== "privada" ? " " + l.length : ""}</span>; })()}{!m.apagado && <button className="chat-op" title="Opções" onClick={e => { e.stopPropagation(); setMenu(menu === m.id ? 0 : m.id); }}>⋯</button>}</div>
           {menu === m.id && <div className="chat-menu" onClick={e => e.stopPropagation()}>
-            <button onClick={() => { setMenu(0); abrirChamado(m.texto, m.autor_id); }}>📋 Abrir chamado desta mensagem</button>
+            {!soSetores(R) && <button onClick={() => { setMenu(0); abrirChamado(m.texto, m.autor_id); }}>📋 Abrir chamado desta mensagem</button>}
             {podeAlterar(m) && <>
               <button onClick={() => { setEditando(m); setTxt(m.texto); setMenu(0); ta.current?.focus(); }}>✏️ Editar</button>
               <button onClick={() => { setMenu(0); if (confirm("Apagar esta mensagem? Para todos aparece “mensagem apagada”.")) chat.editar(m.id, "", true).catch((e: any) => toast(e.message)); }}>🗑 Apagar</button>
@@ -268,6 +274,7 @@ function Conversa_({ c, id, voltar, cab, C }: { c?: Conversa; id: string; voltar
     {editando && <div className="chat-edit">✏️ Editando mensagem <button onClick={() => { setEditando(null); setTxt(""); }}>cancelar</button></div>}
     <div className="chat-comp">
       {!editando && <button title="Anexar foto, PDF ou vídeo" onClick={() => arq.current?.click()}>📎</button>}
+      {!editando && <button title={G.gravando ? "Terminar e enviar o áudio" : "Gravar áudio"} className={G.gravando ? "chat-rec" : ""} disabled={env} onClick={G.gravar}>{G.gravando ? "⏹ " + G.tempo : "🎤"}</button>}
       <input ref={arq} type="file" multiple accept="image/*,application/pdf,video/*" style={{ display: "none" }} onChange={e => { addArq(e.target.files); e.target.value = ""; }} />
       <textarea ref={ta} rows={1} value={txt} placeholder={window.innerWidth < 700 ? "Mensagem…" : "Mensagem… (ALM-1234 cita o cliente, @nome chama a pessoa)"}
         onChange={e => { setTxt(e.target.value); e.target.style.height = ""; e.target.style.height = Math.min(120, e.target.scrollHeight) + "px"; }}

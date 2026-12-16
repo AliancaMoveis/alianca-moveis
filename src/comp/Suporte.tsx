@@ -8,6 +8,7 @@ import { A, comprimir } from "../lib/acoes";
 import { sb } from "../lib/supabase";
 import { abrirWhats, fmtDateTime, linkWhats } from "../lib/regras";
 import { FotoViewer } from "./Fotos";
+import { useGravador } from "./gravador";
 import { TopoTela, useVoltar } from "../movel/voltar";
 
 const EV = "abrir-suporte", MUDOU = "suporte-mudou";
@@ -63,25 +64,10 @@ function useAnexos(os: number, aoGravar?: (path: string) => void) {
     if (novos.length) { const l = await links(novos).catch(() => ({})); setPaths(p => [...p, ...novos]); setUrl(u => ({ ...u, ...l })); }
     setIndo("");
   };
-  // áudio: toca para gravar, toca de novo para terminar
-  const rec = useRef<{ mr: MediaRecorder; t: any; fora?: boolean } | null>(null); const [seg, setSeg] = useState(-1);
-  const parar = (fora = false) => { if (rec.current) { rec.current.fora = fora; clearInterval(rec.current.t); try { rec.current.mr.stop(); } catch { /* */ } } };
-  useEffect(() => () => parar(true), []);
-  const gravar = async () => {
-    if (rec.current) return parar();
-    try {
-      const st = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mime = ["audio/mp4", "audio/webm;codecs=opus"].find(x => MediaRecorder.isTypeSupported(x)), mr = new MediaRecorder(st, mime ? { mimeType: mime } : undefined), partes: Blob[] = [], ini = Date.now();
-      mr.ondataavailable = e => { if (e.data.size) partes.push(e.data); };
-      mr.onstop = () => { const fora = rec.current?.fora; rec.current = null; st.getTracks().forEach(x => x.stop()); setSeg(-1);
-        if (fora) return; if (Date.now() - ini < 900) { toast("Áudio muito curto. Toque para gravar e toque de novo para terminar."); return; }
-        const t = (mr.mimeType || "audio/webm").split(";")[0]; const dt = new DataTransfer(); dt.items.add(new File(partes, "audio." + (t.includes("mp4") ? "m4a" : t.includes("ogg") ? "ogg" : "weba"), { type: t })); add(dt.files); };
-      rec.current = { mr, t: setInterval(() => { const s = Math.round((Date.now() - ini) / 1000); setSeg(s); if (s >= 180) parar(); }, 500) }; mr.start(); setSeg(0);
-    } catch { toast("Libere o microfone para este aplicativo nas permissões do celular"); }
-  };
+  const G = useGravador(f => { const dt = new DataTransfer(); dt.items.add(f); add(dt.files); }, toast);
   const campo = (rot: string, accept: string, cam?: boolean) => <label>{rot}<input type="file" accept={accept} {...(cam ? { capture: "environment" as const } : { multiple: true })} onChange={e => { add(e.target.files); e.target.value = ""; }} /></label>;
-  const botoes = <div className="sup-anx"><button type="button" className={seg >= 0 ? "rec" : ""} disabled={!!indo} onClick={gravar}>{seg >= 0 ? "⏹ Terminar " + Math.floor(seg / 60) + ":" + String(seg % 60).padStart(2, "0") : "🎤 Áudio"}</button>{campo("📷 Foto", "image/*", true)}{campo("🎥 Vídeo", "video/*", true)}{campo("🖼 Galeria", "image/*,video/*,application/pdf")}</div>;
-  return { paths, botoes, indo: indo || (seg >= 0 ? "gravando" : ""), previa: <><Midias paths={paths} url={url} tirar={p => setPaths(l => l.filter(x => x !== p))} />{indo && <div className="sup-nota">{indo}</div>}</>, limpar: () => setPaths([]) };
+  const botoes = <div className="sup-anx"><button type="button" className={G.gravando ? "rec" : ""} disabled={!!indo} onClick={G.gravar}>{G.gravando ? "⏹ Terminar " + G.tempo : "🎤 Áudio"}</button>{campo("📷 Foto", "image/*", true)}{campo("🎥 Vídeo", "video/*", true)}{campo("🖼 Galeria", "image/*,video/*,application/pdf")}</div>;
+  return { paths, botoes, indo: indo || (G.gravando ? "gravando" : ""), previa: <><Midias paths={paths} url={url} tirar={p => setPaths(l => l.filter(x => x !== p))} />{indo && <div className="sup-nota">{indo}</div>}</>, limpar: () => setPaths([]) };
 }
 
 /** abre esta conversa no 360 (é por aqui que quem atende vê as fotos: o link do WhatsApp não leva arquivo) */
@@ -139,7 +125,7 @@ export function MeusSuportes() {
   useEffect(() => { ler(); const t = setInterval(ler, 20000); window.addEventListener(MUDOU, ler); return () => { clearInterval(t); window.removeEventListener(MUDOU, ler); }; }, []);
   if (!l) return <div className="mv-vazio">{erro || "Carregando…"}</div>;
   const ab = l.filter(x => x.estado !== "resolvido"), fim = l.filter(x => x.estado === "resolvido");
-  return <><div className="mv-sec">Suporte na obra <i>{ab.length}</i></div>
+  return <><div className="mv-sec">🛟 Suporte na obra <i>{ab.length}</i></div>
     {ab.length ? ab.map(x => <LinhaSup key={x.id} x={x} montador />) : <div className="mv-vazio">Nenhum pedido aberto. Para pedir ajuda, abra a O.S. e toque em “Preciso de ajuda agora”.</div>}
     {fim.length > 0 && <><div className="mv-sec">Resolvidos <i>{fim.length}</i></div>{fim.map(x => <LinhaSup key={x.id} x={x} montador />)}</>}</>;
 }

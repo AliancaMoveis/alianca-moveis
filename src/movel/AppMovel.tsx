@@ -23,7 +23,8 @@ function AnunciosMovel() {
     {sub === "treino" && <TreinamentoAnuncios />}
   </div>;
 }
-import SuporteMontagem, { MeusSuportes, useSuporteN } from "../comp/Suporte";
+import SuporteMontagem, { useSuporteN } from "../comp/Suporte";
+import { ConversasMontador } from "./ConversasMontador";
 import Presenca from "../telas/Presenca";
 import { VendUrgentes, pendUrgentes } from "./Urgentes";
 import { DataCalendario } from "../comp/DataCalendario";
@@ -61,7 +62,7 @@ import PosVenda from "../telas/PosVenda";
 import AgendaConsultores from "../telas/AgendaConsultores";
 import { RESGATAR, corCliente } from "../lib/corCliente";
 import { FiltroData, FiltroPeriodo, noPeriodo, usePeriodo } from "./Periodo";
-import { ConviteNotif, Notificacoes } from "./Notif";
+import { ConviteNotif, Notificacoes, PedirNotif } from "./Notif";
 import { MktClientes, MktGanhos, MktHoje, MktNovo } from "./Marketing";
 import { LeadChatMovel } from "../comp/LeadChat";
 import ConsultaProduto from "../telas/ConsultaProduto";
@@ -156,7 +157,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   const { R, detalheId, modal } = useApp() as any;
   // gerente de anúncios e distribuição (permissão "anuncios", ex.: Lucas Santana): não agenda cliente nem aprova o time
   const gerAnuncios = R.mySetores().includes("anuncios") && !R.ehGestao() && !R.ehProprietario();
-  const abas: [string, string, string][] = perfil === "montador" ? [["magenda", "Agenda", "📅"], ["mpainel", "Painel", "📊"], ["mfin", "Financeiro", "💰"], ["mhist", "Histórico", "🧾"], ["massist", "Assist.", "🛠"], ["msup", "Suporte", "🛟"], ["eu", "Eu", "👤"]]
+  const abas: [string, string, string][] = perfil === "montador" ? [["magenda", "Agenda", "📅"], ["mpainel", "Painel", "📊"], ["mfin", "Financeiro", "💰"], ["mhist", "Histórico", "🧾"], ["massist", "Assist.", "🛠"], ["msup", "Conversas", "💬"], ["eu", "Eu", "👤"]]
     : perfil === "marketing" ? [["hoje", "Hoje", "☀"], ["chat", "Chat", "💬"], ["clientes", "Clientes", "👥"], ["novo", "Registrar", "＋"], ["ganhos", "Meu mês", "💰"], ["eu", "Eu", "👤"]]
     : perfil === "dono" ? [["resumo", "Ver tudo", "📈"], ["painel", "Resumo", "📊"], ["status", "Status", "🚦"], ...(R.veAnuncios() ? [["anuncios", "Anúncios", "📣"]] as [string, string, string][] : []), ["atend_vend", "Vendedores", "👔"], ["loja", "Loja", "🏬"], ["eu", "Conta", "🔑"]]
     : perfil === "gerente" ? [...(R.temPresenca() ? [["porta", "Novo cliente", "＋"], ["presenca", "Presença", "✅"]] as [string, string, string][] : []), ["hoje", "Hoje", "☀"], ["loja", "Agenda", "🏬"], ["chamar", "Chamar", "📣"], ["chamado", "Chamado", "＋"], ["clientes", "Clientes", "🔎"], ["eu", "Mais", "☰"]]
@@ -196,19 +197,21 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   const [nFora, setNFora] = useState(0);
   useEffect(() => { const f = (e: any) => setNFora(Number(e.detail) || 0); window.addEventListener("filas-fora", f); return () => window.removeEventListener("filas-fora", f); }, []);
   const nSup = useSuporteN();
+  const [nChat, setNChat] = useState(0);
+  useEffect(() => { const f = (e: any) => setNChat(Number(e.detail) || 0); window.addEventListener("a360-chat-n", f); return () => window.removeEventListener("a360-chat-n", f); }, []);
   const urg = perfil === "vendedor" ? pendUrgentes(R) : 0;
   const apv = perfil === "gestor" && R.ehGestao() ? R.pendenciasGestao().total - R.pendenciasGestao().promissorias.length + (R.state.reembolsos || []).filter((r: any) => r.status === "pendente").length + nFora : perfil === "gestor" ? nFora : 0;
   const pend = perfil === "vendedor" ? R.state.chamados.filter((c: any) => c.atendenteId === R.currentUserId && (R.parecerCobrado(c) || R.semParecer(c))).length : 0;
   // barra de baixo: no máximo 5 posições, com a ação principal no meio; o que não couber fica no Menu
   const CENTRO: Partial<Record<Perfil, string[]>> = { consultor: ["novo"], marketing: ["novo"], vendedor: ["produto", "urgente"], gerente: ["chamar"], posvenda: ["pvnova"], gestor: ["acao", "distribuir"], montador: ["magenda"], medidor: ["medidas"], dono: ["status"], juridico: ["jur"] };
-  const ORDEM: Partial<Record<Perfil, string[]>> = { consultor: ["hoje", "clientes", "cagenda", "painel"], vendedor: ["hoje", "clientes", "loja", "painel"], marketing: ["hoje", "chat", "clientes", "ganhos"], montador: ["mpainel", "massist", "mfin", "mhist"], gerente: ["hoje", "loja", "clientes"], dono: ["geral", "resumo", "loja", "atend_vend", "anuncios"], gestor: ["resumo", "geral", "equipe", "loja"], medidor: ["hoje", "painel", "fin", "eu"] };
+  const ORDEM: Partial<Record<Perfil, string[]>> = { consultor: ["hoje", "clientes", "cagenda", "painel"], vendedor: ["hoje", "clientes", "loja", "painel"], marketing: ["hoje", "chat", "clientes", "ganhos"], montador: ["mpainel", "msup", "mfin", "massist", "mhist"], gerente: ["hoje", "loja", "clientes"], dono: ["geral", "resumo", "loja", "atend_vend", "anuncios"], gestor: ["resumo", "geral", "equipe", "loja"], medidor: ["hoje", "painel", "fin", "eu"] };
   const centro = abas.length >= 4 ? (CENTRO[perfil] || []).find(k => abas.some(x => x[0] === k)) || "" : "";
   const lados = [...(ORDEM[perfil] || []).map(k => abas.find(x => x[0] === k)).filter(Boolean) as [string, string, string][], ...abas.filter(x => !(ORDEM[perfil] || []).includes(x[0]))].filter(x => x[0] !== centro);
   const cabem = (abas.length <= 5 ? 5 : 4) - (centro ? 1 : 0);
   const barra = lados.slice(0, cabem);
   if (centro) barra.splice(Math.min(2, barra.length), 0, abas.find(x => x[0] === centro)!);
   const resto = lados.slice(cabem);
-  const avisos = (k: string) => k === "clientes" ? pend : k === "urgente" ? urg : k === "acao" ? apv : k === "suporte" || k === "msup" ? nSup : 0;
+  const avisos = (k: string) => k === "clientes" ? pend : k === "urgente" ? urg : k === "acao" ? apv : k === "suporte" ? nSup : k === "msup" ? nSup + nChat : 0;
   const botao = ([k, l, ic]: [string, string, string], meio = false) => <button key={k} className={(aba === k ? "on" : "") + (meio ? " centro" : "")} onClick={() => { setMenuAb(false); setAba(k); window.scrollTo(0, 0); if (k === "porta") setNPorta(n => n + 1); }}><span className="ic">{ic}</span>{l}{avisos(k) > 0 && <i className="mv-dot">{avisos(k)}</i>}</button>;
   return (
     <div className="mv">
@@ -220,7 +223,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
       </header>
       <Simulando />
       <main className="mv-corpo" key={aba}>
-        {aba === abas[0][0] && <ConviteNotif irEu={() => setAba("eu")} />}
+        {perfil === "montador" ? <PedirNotif /> : aba === abas[0][0] && <ConviteNotif irEu={() => setAba("eu")} />}
         {perfil === "montador" && aba === "magenda" && <MontAgenda abrir={setOsAberta} />}
         {perfil === "montador" && aba === "mpainel" && <MontPainel ir={setAba} />}
         {perfil === "montador" && aba === "mfin" && <MontFinanceiro />}
@@ -264,7 +267,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
         {aba === "vendedores" && <><button className="mv-voltar" onClick={() => setAba(abas[0][0])}>‹ Voltar</button><ControleVendedores movel /></>}
         {perfil === "juridico" && aba === "jur" && <JurMovel />}
         {aba === "cagenda" && <AgendaConsultores movel />}
-        {perfil === "montador" && aba === "msup" && <MeusSuportes />}
+        {perfil === "montador" && aba === "msup" && <ConversasMontador />}
         {aba === "suporte" && <SuporteAba />}
         {perfil === "posvenda" && aba === "pv" && <PvMovel aba="lista" />}
         {perfil === "posvenda" && aba === "pvnova" && <PvMovel aba="nova" />}

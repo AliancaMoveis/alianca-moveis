@@ -49,3 +49,22 @@ export function ConviteNotif({ irEu }: { irEu: () => void }) {
   return <div className="mv-convite" onClick={irEu}>🔔 <span><b>Ative as notificações</b> para receber os avisos no celular</span>
     <button onClick={ev => { ev.stopPropagation(); try { localStorage.setItem(OCULTO, "1"); } catch { /* */ } setFechado(true); }}>✕</button></div>;
 }
+
+/** montador: pede para ligar as notificações toda vez que abre o aplicativo, até ligar */
+export function PedirNotif() {
+  const { toast } = useApp() as any;
+  const { e, atualizar } = useEstadoPush();
+  const [fechado, setFechado] = useState(() => !!(window as any).__notifPedido); const [ind, setInd] = useState(false), [erro, setErro] = useState("");
+  const fechar = () => { (window as any).__notifPedido = true; setFechado(true); };
+  if (fechado || simulacao() || e === null || e === "ligado") return null;
+  const ligar = async () => { setInd(true); setErro(""); try { await ativarPush(); await testarPush().catch(() => null); toast("Notificações ligadas. Chega um aviso de teste."); fechar(); } catch (x: any) { setErro(x.message || "Não foi possível ligar"); } finally { setInd(false); atualizar(); } };
+  return <div className="cm-notif" role="dialog" aria-modal="true" aria-labelledby="cm-nt"><div>
+    <i>🔔</i><h2 id="cm-nt">Ligue as notificações</h2>
+    <p>Sem elas você não fica sabendo quando a loja manda um cliente, muda uma data ou o suporte responde na obra.</p>
+    {erro && <p className="er">{erro}</p>}
+    {e === "desligado" ? <button type="button" className="sim" disabled={ind} onClick={ligar}>{ind ? "Ligando…" : "Ligar notificações"}</button>
+      : <p className="como">{e === "ios-instalar" ? <>No iPhone: toque em <b>Compartilhar</b>, depois em <b>Adicionar à Tela de Início</b>, e abra o aplicativo pelo ícone.</>
+        : e === "bloqueado" ? <>Elas estão bloqueadas neste celular. Abra <b>Configurações → Aplicativos → Chrome</b> (ou ALIANÇA 360) <b>→ Notificações</b>, libere e abra o aplicativo de novo.</>
+        : <>Este navegador não recebe notificações. Abra <b>alianca360.vercel.app</b> pelo <b>Google Chrome</b>.</>}</p>}
+    <button type="button" className="nao" onClick={fechar}>Agora não</button></div></div>;
+}
