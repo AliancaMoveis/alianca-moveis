@@ -1,262 +1,358 @@
-// JORNADA DO CLIENTE — a vida do cliente numa linha do tempo, venda por venda.
-// Dinheiro: só o que a loja tem de verdade. Quanto a venda valia, quanto virou e o que ela
-// consumiu depois. Custo de fábrica não existe em sistema nenhum, então aqui não há lucro
-// nem margem — número inventado seria pior que número nenhum.
-import { useEffect, useState } from "react";
+// JORNADA DO CLIENTE — por COMPRA: a venda inicial, o checklist e a venda final contados juntos.
+// Dinheiro: só o que a loja tem de verdade. Custo de fábrica não existe em sistema nenhum, então
+// aqui não há lucro nem margem — número inventado seria pior que número nenhum.
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
 import { fmtMoeda } from "../lib/regras";
 
-const dia = (s: any) => s ? new Date(s).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "";
+const dia = (s: any) => s ? new Date(String(s).length === 10 ? s + "T12:00" : s).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "";
 const diaH = (s: any) => s ? new Date(s).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 const n = (v: any) => Number(v || 0);
-const arr = (v: any) => Array.isArray(v) ? v : [];
+const arr = (v: any): any[] => Array.isArray(v) ? v : [];
+const ms = (v: any) => new Date(v.data || 0).getTime();
+const DIA = 864e5;
+const pct = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "%";
+/** no Tático a venda do checklist às vezes fica com recebido 1, −59 ou vazio: isso não é valor */
+const temRevertido = (v: any) => n(v?.valor_recebido) > 1;
 
-type Et = { k: string; ico: string; nome: string; estado: "ok" | "andando" | "alerta" | "vazio"; quando?: any; linhas: [string, any][]; nota?: string; ir?: any };
+/** a venda lançada no checklist é bem menor que a inicial: é um acréscimo, não o projeto refeito */
+const ehComplemento = (ini: any, fim: any) => !!fim && n(fim.valor_tabela) < n(ini.valor_tabela) * .4 && !ini.x?.checklist?.rec;
 
-function etapas(v: any): Et[] {
-  const o = v.origem, ck = v.checklist, md = v.medida;
-  const mont = arr(v.montagem).filter((x: any) => !x.pai), ass = arr(v.assistencia);
-  const ent = arr(v.entrega), pv = arr(v.posvenda), av = arr(v.avaliacao);
-  const rec = ck?.recuperacao;
-  const E: Et[] = [];
+export type Compra = { ini: any; fim: any | null; compl: boolean; vendas: any[]; ck: any; eco: any };
 
-  E.push(o ? {
-    k: "origem", ico: "🧲", nome: o.tipo === "visita_consultor" ? "Visita do consultor" : "Veio pelo marketing",
-    estado: "ok", quando: o.criado,
-    linhas: [["Cadastrado por", o.cadastrou], ["Setor", o.setor], ["Consultor", o.consultor],
-      ["Campanha", o.campanha ? "anúncio " + o.campanha : null], ["Visita", dia(o.visita)],
-      ["Procura", o.linha_pronta === "sim" ? "🛋 Linha pronta" : o.linha_pronta === "nao" ? "📐 Planejado" : null]].filter(x => x[1]) as [string, any][],
-  } : {
-    k: "origem", ico: "🧲", nome: "Origem", estado: "vazio", linhas: [],
-    nota: "Esta venda não nasceu de um atendimento do 360 — entrou direto pela loja, então não há anúncio, consultor nem visita registrados.",
+/** junta as vendas do cliente em compras: a inicial, a final que o checklist lançou e as do mesmo período */
+export function juntarCompras(vendas: any[]): Compra[] {
+  const V = [...vendas].sort((a, b) => ms(a) - ms(b)), pai = V.map((_, i) => i);
+  const raiz = (i: number): number => pai[i] === i ? i : (pai[i] = raiz(pai[i]));
+  const une = (a: number, b: number) => { const x = raiz(a), y = raiz(b); pai[Math.max(x, y)] = Math.min(x, y); };
+  const par = new Map<string, any>(), usadas = new Set<string>();
+  // 1) o número que o projetista informou
+  V.forEach((v, i) => { const t = v.x?.checklist?.rec?.venda_tatico, j = V.findIndex(y => y.numero === t); if (t && j >= 0 && j !== i) { par.set(v.numero, V[j]); usadas.add(t); une(i, j); } });
+  // 2) sem número informado: a primeira venda lançada por "Checklist.x" depois do checklist, em até 120 dias
+  V.forEach((v, i) => {
+    const ck = v.x?.checklist; if (!ck || par.has(v.numero) || /^checklist/i.test(v.x?.incluido_por || "")) return;
+    const de = new Date(String(ck.agendado || v.data).slice(0, 10) + "T00:00").getTime();
+    const j = V.findIndex((y, k) => k > i && !usadas.has(y.numero) && /^checklist/i.test(y.x?.incluido_por || "") && ms(y) >= de && ms(y) <= de + 120 * DIA);
+    if (j >= 0) { par.set(v.numero, V[j]); usadas.add(V[j].numero); une(i, j); }
   });
-
-  E.push(o?.loja ? {
-    k: "loja", ico: "🏬", nome: "Veio à loja", estado: "ok", quando: o.loja,
-    linhas: [["Atendeu", o.atendente], ["Quer projeto pronto", o.quer_projeto === "sim" ? "sim" : o.quer_projeto === "nao" ? "não" : null]].filter(x => x[1]) as [string, any][],
-  } : { k: "loja", ico: "🏬", nome: "Veio à loja", estado: "vazio", linhas: [], nota: "Sem data de vinda à loja registrada." });
-
-  E.push({
-    k: "venda", ico: "💰", nome: "Venda " + v.numero, estado: v.situacao === "Efetivada" ? "ok" : "alerta", quando: v.data,
-    linhas: [["Vendedor", v.vendedor], ["Situação", v.situacao],
-      ["Valor de tabela", fmtMoeda(n(v.valor_tabela))], ["Desconto", n(v.desconto) ? fmtMoeda(n(v.desconto)) : "—"],
-      ["Valor recebido", fmtMoeda(n(v.valor_recebido))]] as [string, any][],
-  });
-
-  E.push(md ? {
-    k: "medida", ico: "📐", nome: "Medida", estado: md.etapa === "liberada" ? "ok" : "andando", quando: md.criado,
-    linhas: [["Etapa", md.etapa], ["Medidor", md.medidor], ["Ambientes", md.ambientes]].filter(x => x[1]) as [string, any][],
-  } : { k: "medida", ico: "📐", nome: "Medida", estado: "vazio", linhas: [], nota: "Sem ficha de medida." });
-
-  E.push(ck ? {
-    k: "checklist", ico: "✏️", nome: "Checklist", estado: ck.etapa === "realizado" ? "ok" : "andando",
-    quando: ck.realizado || ck.agendado || ck.criado,
-    linhas: ([["Projetista", ck.projetista], ["Etapa", ck.etapa],
-      ["Agendado", diaH(ck.agendado)], ["Realizado", diaH(ck.realizado)],
-      rec && ["Valor antes", fmtMoeda(n(rec.valor_inicial))],
-      rec && ["Valor depois", fmtMoeda(n(rec.valor_final))],
-      rec && ["Diferença", (n(rec.diferenca) >= 0 ? "+" : "") + fmtMoeda(n(rec.diferenca))],
-      rec && ["Desconto dado", rec.desconto_pct != null ? Number(rec.desconto_pct).toFixed(2) + "%" : null],
-      rec && ["Recuperação", rec.recuperado ? "sim · " + (rec.status || "") : "não"],
-    ].filter(Boolean) as any[]).filter((x: any) => x[1]) as [string, any][],
-  } : { k: "checklist", ico: "✏️", nome: "Checklist", estado: "vazio", linhas: [], nota: "Sem ficha de checklist." });
-
-  E.push(ent.length ? {
-    k: "entrega", ico: "🚚", nome: "Entrega", estado: ent.some((x: any) => x.quando) ? "ok" : "andando",
-    quando: ent[0]?.quando,
-    linhas: ent.map((x: any) => [dia(x.quando) || x.situacao, (x.volumes ?? "?") + " de " + (x.de ?? "?") + " volumes" + (n(x.frete) ? " · frete " + fmtMoeda(n(x.frete)) : "")]) as [string, any][],
-  } : { k: "entrega", ico: "🚚", nome: "Entrega", estado: "vazio", linhas: [], nota: "O romaneio do 360 ainda não cobre esta venda — a entrega existe, mas não está registrada aqui." });
-
-  E.push(mont.length ? {
-    k: "montagem", ico: "🔧", nome: "Montagem", estado: mont.some((x: any) => x.saiu || /FINALIZED|APPROVED|ANALYSIS/.test(x.status || "")) ? "ok" : "andando",
-    quando: mont[0]?.criado,
-    linhas: mont.flatMap((x: any) => {
-      const d = arr(x.dias)[0];
-      return [[("O.S. " + x.os), (x.montador || "sem montador") + (d?.ini ? " · " + dia(d.ini) : "") + (n(x.valor) ? " · " + fmtMoeda(n(x.valor)) : "") + (n(x.adicionais) ? " + adicional " + fmtMoeda(n(x.adicionais)) : "")]] as [string, any][];
-    }),
-  } : { k: "montagem", ico: "🔧", nome: "Montagem", estado: "vazio", linhas: [], nota: "Nenhuma O.S. de montagem existe — o pedido ainda não chegou à montagem." });
-
-  E.push(ass.length ? {
-    k: "assist", ico: "🧩", nome: "Assistência", estado: "alerta", quando: ass[0]?.criado,
-    ir: ass[0]?.os,
-    linhas: ass.flatMap((a: any) => ([
-      [("O.S. " + a.os), (a.montador || "—") + " · " + dia(a.criado) + " · " + arr(a.itens).length + " item(ns)" + (a.fotos ? " · " + a.fotos + " fotos" : "")],
-      ...(a.classe ? [["Responsabilidade", a.classe] as [string, any]] : [["Responsabilidade", "ainda não classificada"] as [string, any]]),
-      ...arr(a.itens).slice(0, 8).map((i: any) => ["· " + (i.peca || "peça"), i.motivo] as [string, any]),
-    ])),
-  } : { k: "assist", ico: "✅", nome: "Sem assistência", estado: "ok", linhas: [], nota: "Nenhuma assistência aberta para esta venda." });
-
-  if (pv.length) E.push({
-    k: "posvenda", ico: "🛟", nome: "Pós-venda", estado: "alerta", quando: pv[0]?.quando,
-    linhas: pv.flatMap((p: any) => ([
-      [p.categoria || "Ocorrência", dia(p.quando)],
-      ...(p.ocorrido ? [["O que houve", p.ocorrido] as [string, any]] : []),
-      ...(p.responsabilidade ? [["Responsável", p.responsabilidade] as [string, any]] : []),
-      ...(n(p.custo) ? [["Custo lançado", fmtMoeda(n(p.custo)) + (p.custo_desc ? " · " + p.custo_desc : "")] as [string, any]] : [["Custo lançado", "não lançado"] as [string, any]]),
-    ])),
-  });
-
-  if (av.length) E.push({
-    k: "nps", ico: "⭐", nome: "O cliente respondeu", estado: "ok", quando: av[0]?.quando,
-    linhas: av.map((a: any) => [("Nota " + (a.nps ?? "—")), a.comentario || ""]) as [string, any][],
-  });
-
-  return E;
+  // 3) vendas do mesmo período da compra (até 3 dias da inicial, ou entre a inicial e a final)
+  V.forEach((v, i) => V.forEach((y, j) => { if (j > i && !usadas.has(v.numero) && !usadas.has(y.numero) && ms(y) - ms(v) <= 3 * DIA) une(i, j); }));
+  V.forEach((v, i) => { const f = par.get(v.numero); if (f) V.forEach((y, j) => { if (ms(y) > ms(v) && ms(y) < ms(f)) une(i, j); }); });
+  const g = new Map<number, any[]>();
+  V.forEach((v, i) => { const r = raiz(i); g.set(r, [...(g.get(r) || []), v]); });
+  return [...g.values()].map(vs => {
+    // a inicial é a que tem a recuperação; depois a que tem venda final, a que tem checklist, a maior
+    const peso = (v: any) => (v.x?.checklist?.rec ? 8 : 0) + (par.has(v.numero) ? 4 : 0) + (v.x?.checklist ? 2 : 0) + (usadas.has(v.numero) ? -9 : 0);
+    const ini = [...vs].sort((a, b) => peso(b) - peso(a) || n(b.valor_tabela) - n(a.valor_tabela))[0];
+    const fim = par.get(ini.numero) || null, ck = ini.x?.checklist || null;
+    return { ini, fim, compl: ehComplemento(ini, fim), vendas: vs, ck, eco: economia(ini, fim, ck) };
+  }).sort((a, b) => ms(b.fim || b.ini) - ms(a.fim || a.ini));
 }
 
-function Dinheiro({ v }: { v: any }) {
-  const rec = v.checklist?.recuperacao, cu = v.custos || {};
-  const con = cu.consultor, ck = cu.checklist;
-  const custoMont = n(cu.montagem) + n(cu.adicionais);
-  const custoAss = n(cu.assistencia) + n(cu.posvenda);
-  const comissoes = n(con?.comissao) + n(con?.visita) + n(ck?.comissao);
-  const temAss = arr(v.assistencia).length > 0;
-  const linhas: [string, string, string][] = [
-    ["Montagem", cu.montagem ? fmtMoeda(n(cu.montagem)) : "—", ""],
-    ["Adicional de montagem", cu.adicionais ? fmtMoeda(n(cu.adicionais)) : "—", "aprovados"],
-    ["Assistência (montador)", cu.assistencia ? fmtMoeda(n(cu.assistencia)) : temAss ? "sem valor na O.S." : "—", ""],
-    ["Custo lançado no pós-venda", cu.posvenda ? fmtMoeda(n(cu.posvenda)) : temAss ? "não lançado" : "—", ""],
-    ...(con ? [["Comissão do consultor", fmtMoeda(n(con.comissao)), con.nome + " · " + Number(con.comissao_pct).toFixed(1) + "% do revertido"] as [string, string, string],
-               ["Visita do consultor", fmtMoeda(n(con.visita)), ""] as [string, string, string]] : []),
-    ...(ck ? [["Comissão do checklist", ck.comissao ? fmtMoeda(n(ck.comissao)) : "—",
-               (ck.projetista || "") + (ck.faixa != null ? " · faixa " + (Number(ck.faixa) * 100).toFixed(0) + "%" : "")] as [string, string, string]] : []),
-    ["Comissão do vendedor", "não existe em sistema", ""],
-    ["Custo de fábrica da mercadoria", "não existe em sistema", ""],
-  ];
-  return <div className="jr-money">
-    <div className="jr-din">
-      <div className="jr-din-l"><span>Valor bruto</span><b>{fmtMoeda(n(v.valor_tabela))}</b></div>
-      <div className="jr-din-s">→</div>
-      <div className="jr-din-l"><span>Valor revertido</span><b>{fmtMoeda(n(v.valor_recebido))}</b></div>
-      {rec && <><div className="jr-din-s">·</div>
-        <div className="jr-din-l"><span>Checklist mexeu</span><b className={n(rec.diferenca) < 0 ? "mal" : "bem"}>{(n(rec.diferenca) >= 0 ? "+" : "") + fmtMoeda(n(rec.diferenca))}</b></div></>}
-      <div className="jr-din-s">·</div>
-      <div className="jr-din-l"><span>Consumiu</span><b className={custoMont + custoAss + comissoes ? "mal" : ""}>{custoMont + custoAss + comissoes ? fmtMoeda(custoMont + custoAss + comissoes) : "—"}</b></div>
-    </div>
-    <table className="jr-tab"><tbody>
-      {linhas.map(([k, val, obs], i) => <tr key={i} className={val.startsWith("não") || val.startsWith("sem") ? "fraca" : ""}>
-        <td>{k}</td><td className="v">{val}</td><td className="o">{obs}</td></tr>)}
-    </tbody></table>
+/** o que o checklist gerou: informado pelo projetista ou, na falta, estimado pelas duas vendas */
+function economia(ini: any, fim: any, ck: any) {
+  const r = ck?.rec;
+  if (r) return { informado: true, antes: n(r.valor_inicial), depois: n(r.valor_final), desc: n(r.desconto_pct) * 100, dif: n(r.valor_inicial) - n(r.valor_final), real: n(r.recuperado), comissao: n(r.comissao), faixa: n(r.faixa) * 100, status: r.status, quem: r.projetista, obs: r.obs, motivo: r.motivo };
+  const a = n(ini?.valor_tabela), b = n(fim?.valor_tabela);
+  if (!fim || !a || ehComplemento(ini, fim) || b > a * 2 || !temRevertido(ini)) return null;
+  const desc = (1 - n(ini.valor_recebido) / a) * 100;
+  return { informado: false, antes: a, depois: b, desc, dif: a - b, real: Math.max(0, Math.round((a - b) * (100 - desc)) / 100), comissao: 0, faixa: 0, status: "", quem: ck?.projetista, obs: "", motivo: "" };
+}
+
+type Custo = { k: string; nome: string; v: number; cor: string; obs?: string };
+type Et = { k: string; ico: string; nome: string; estado: "ok" | "andando" | "alerta" | "vazio"; quando?: any; custo?: number | null; rot?: string; resumo: string; corpo?: ReactNode };
+const ESTADO: Record<string, string> = { ok: "feito", andando: "em andamento", alerta: "atenção", vazio: "sem registro" };
+const ST_REC: Record<string, string> = { pendente: "aguardando o financeiro", aprovado: "aprovada", pago: "paga", recusada: "recusada" };
+const ETAPA_MED: Record<string, string> = { pendente: "pendente para medir", agendada: "com quem mede", realizada: "para conferir", validar: "para conferir", liberada: "aprovada", em_obra: "cliente em obra", cancelada: "cancelada", fora: "fora do quadro" };
+const OS_FEITA = /FINALIZED|APPROVED|ANALYSIS|SAIU/;
+
+const Ln = ({ k, children }: { k: ReactNode; children: ReactNode }) => children == null || children === "" || children === false ? null : <div className="jr-ln"><span>{k}</span><em>{children}</em></div>;
+
+function PecaValor({ o, pode, salvo }: { o: any; pode: boolean; salvo: (os: number, p: any) => void }) {
+  const { toast } = useApp() as any;
+  const [ed, setEd] = useState(false), [v, setV] = useState(""), [obs, setObs] = useState(""), [indo, setIndo] = useState(false);
+  const abrir = () => { setV(o.peca ? String(o.peca.valor).replace(".", ",") : ""); setObs(o.peca?.obs || ""); setEd(true); };
+  async function gravar() {
+    const t = v.trim().replace(/[R$\s]/g, ""), num = t === "" ? null : Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+    if (num != null && !(num >= 0)) return toast("Escreva o valor, por exemplo 85,50");
+    setIndo(true);
+    const { error } = await sb.rpc("mt_assist_peca_salvar", { p_os: o.os, p_valor: num, p_obs: obs });
+    setIndo(false);
+    if (error) return toast(error.message);
+    salvo(o.os, num == null ? null : { valor: num, obs }); setEd(false); toast(num == null ? "Valor da peça retirado" : "Valor da peça gravado");
+  }
+  if (ed) return <div className="jr-peca">
+    <input autoFocus inputMode="decimal" aria-label="Valor da peça" placeholder="Valor, ex.: 85,50" value={v} onChange={e => setV(e.target.value)} onKeyDown={e => e.key === "Enter" && gravar()} />
+    <input aria-label="Observação da peça" placeholder="Fornecedor ou observação" value={obs} onChange={e => setObs(e.target.value)} onKeyDown={e => e.key === "Enter" && gravar()} />
+    <button className="btn primary sm" disabled={indo} onClick={gravar}>{indo ? "Gravando…" : "Gravar"}</button><button className="btn ghost sm" onClick={() => setEd(false)}>Cancelar</button></div>;
+  return <>{o.peca ? <b>{fmtMoeda(n(o.peca.valor))}</b> : <span className="jr-falta">não lançado</span>}{o.peca?.obs ? " · " + o.peca.obs : ""}
+    {pode && <button className="jr-link" onClick={abrir}>{o.peca ? "alterar" : "lançar valor"}</button>}</>;
+}
+
+function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os: number, p: any) => void): { etapas: Et[]; custos: Custo[]; avisos: string[] } {
+  const vs = c.vendas, valMed = n(d.valor_medida), avisos: string[] = [];
+  const E: Et[] = [], C: Custo[] = [];
+  const junta = (f: (v: any) => any) => vs.flatMap(v => arr(f(v)));
+
+  // ---------- origem ----------
+  const comO = vs.find(v => v.origem), o = comO?.origem;
+  const visita = vs.some(v => v.x?.visita_feita === true);
+  const conf = junta(v => v.x?.confirmado).filter((i: any) => i.consultor && i.status === "efetivada" && i.tipo !== "promissoria");
+  const base = conf.reduce((s: number, i: any) => s + n(i.valor), 0) || n(comO?.custos?.consultor?.comissao) / (n(d.comissao_pct) / 100 || 1);
+  const nomeCons = o?.consultor || conf[0]?.consultor;
+  const comis = nomeCons ? Math.round(base * n(d.comissao_pct)) / 100 : 0;
+  if (visita) C.push({ k: "visita", nome: "Visita do consultor", v: valMed, cor: "#3A97E0", obs: nomeCons });
+  if (comis) C.push({ k: "consultor", nome: "Comissão do consultor", v: comis, cor: "#155C9C", obs: nomeCons + " · " + pct(n(d.comissao_pct)) + " de " + fmtMoeda(base) });
+  E.push(o ? { k: "origem", ico: "🧲", nome: o.tipo === "visita_consultor" ? "Consultor" : "Marketing", estado: "ok", quando: o.criado, custo: (visita ? valMed : 0) + comis,
+    resumo: nomeCons || o.cadastrou || "", corpo: <>
+      <Ln k="Consultor">{nomeCons}</Ln><Ln k="Cadastrado por">{o.cadastrou}</Ln>
+      <Ln k="Visita">{visita ? (dia(o.visita) || "feita") + " · " + fmtMoeda(valMed) : nomeCons ? "sem visita registrada no 360" : null}</Ln>
+      <Ln k="Comissão">{comis ? fmtMoeda(comis) + " · " + pct(n(d.comissao_pct)) + " de " + fmtMoeda(base) : null}</Ln>
+      <Ln k="Veio à loja">{o.loja ? dia(o.loja) + (o.atendente ? " · atendido por " + o.atendente : "") : null}</Ln>
+      <Ln k="Campanha">{o.campanha ? "anúncio " + o.campanha : null}</Ln></> }
+    : { k: "origem", ico: "🧲", nome: "Origem", estado: "vazio", resumo: "direto na loja", corpo: <p className="jr-nota">Esta compra não nasceu de um atendimento do 360: não há anúncio, consultor nem visita registrados.</p> });
+
+  // ---------- venda inicial ----------
+  const vi = c.ini;
+  E.push({ k: "venda", ico: "💰", nome: "Venda inicial", estado: vi.situacao === "Efetivada" ? "ok" : "alerta", quando: vi.data, rot: fmtMoeda(n(vi.valor_tabela)), resumo: "nº " + vi.numero, corpo: <>
+    <Ln k="Vendedor">{vi.vendedor}</Ln><Ln k="Situação">{vi.situacao}</Ln><Ln k="Valor bruto">{fmtMoeda(n(vi.valor_tabela))}</Ln>
+    <Ln k="Revertido">{temRevertido(vi) ? fmtMoeda(n(vi.valor_recebido)) + (n(vi.valor_tabela) > n(vi.valor_recebido) ? " · desconto de " + pct((1 - n(vi.valor_recebido) / n(vi.valor_tabela)) * 100) : "") : null}</Ln></> });
+
+  // ---------- medidas: uma por pessoa em cada venda (a mesma medida pode ter duas fichas) ----------
+  const meds = vs.flatMap(v => { const m = arr(v.x?.medidas), vistos = new Set<string>();
+    return [...m].sort((a, b) => Number(b.etapa === "liberada") - Number(a.etapa === "liberada")).filter(x => { const k = x.quem || "?"; if (vistos.has(k) || (!x.quem && m.some(y => y.quem))) return false; vistos.add(k); return true; }).map(x => ({ ...x, venda: v.numero })); })
+    .filter((x, _, l) => x.quem || !l.some(y => y.quem));
+  const pagas = meds.filter(m => m.quem && m.realizada && m.etapa !== "cancelada");
+  const cMed = pagas.length * valMed;
+  if (cMed) C.push({ k: "medida", nome: "Medida", v: cMed, cor: "#7B35B8", obs: pagas.map(m => m.quem).join(", ") });
+  E.push(meds.length ? { k: "medida", ico: "📐", nome: "Medidas", estado: meds.some(m => m.etapa === "liberada") ? "ok" : pagas.length ? "andando" : "vazio", quando: (pagas[0] || meds[0]).realizada || meds[0].criado, custo: cMed, resumo: pagas[0]?.quem || "ninguém mediu pelo 360",
+    corpo: meds.map(m => <div key={m.chamado} className="jr-bloco">
+      <Ln k="Quem mediu">{m.quem ? <><b>{m.quem}</b>{m.papel === "medidor" ? " · medidor" : m.papel === "consultor" ? " · consultor externo" : ""}</> : "não foi medidor nem consultor pelo 360"}</Ln>
+      <Ln k="Custo">{pagas.includes(m) ? <><b>{fmtMoeda(valMed)}</b>{m.fora_do_pagamento ? " · medida de antes do 360 pagar, fora do extrato do 360" : ""}</> : "sem custo"}</Ln>
+      <Ln k="Medido em">{dia(m.realizada)}</Ln><Ln k="Situação">{ETAPA_MED[m.etapa] || m.etapa}{m.liberada_por ? " por " + m.liberada_por + (m.liberada ? " em " + dia(m.liberada) : "") : ""}</Ln>
+      <Ln k="Ambientes">{m.ambientes}</Ln><Ln k="Fotos">{n(m.fotos) || null}</Ln><Ln k="Observação">{m.obs}</Ln></div>) }
+    : { k: "medida", ico: "📐", nome: "Medidas", estado: "vazio", resumo: "sem ficha", corpo: <p className="jr-nota">Nenhuma ficha de medida nas vendas desta compra.</p> });
+
+  // ---------- checklist ----------
+  const ck = c.ck, e = c.eco;
+  if (e?.comissao) C.push({ k: "ckcom", nome: "Comissão do checklist", v: e.comissao, cor: "#00864E", obs: (e.quem || "") + " · " + pct(e.faixa) + " da economia · " + (ST_REC[e.status] || e.status) });
+  const feitoCk = ck && (ck.etapa === "realizado" || ck.finalizado || ck.assinado);
+  if (ck && !feitoCk && c.fim) avisos.push("O checklist ainda está como “" + ck.etapa + "”, mas o projetista já lançou venda por ele.");
+  E.push(ck ? { k: "checklist", ico: "✏️", nome: "Checklist", estado: feitoCk ? "ok" : "andando", quando: ck.realizado || ck.assinado || ck.agendado, custo: e?.comissao || 0, resumo: ck.projetista || ck.etapa, corpo: <>
+    <Ln k="Projetista">{ck.projetista ? <b>{ck.projetista}</b> : null}</Ln><Ln k="Situação">{ck.etapa === "realizado" ? "realizado em " + diaH(ck.realizado) : ck.etapa === "agendado" ? "agendado para " + diaH(ck.agendado) : ck.etapa}</Ln>
+    <Ln k="Presença">{ck.confirmou ? "cliente confirmou em " + dia(ck.confirmou) : null}</Ln><Ln k="Ambientes">{arr(ck.ambientes).filter(Boolean).join(", ")}</Ln>
+    <Ln k="Contrato">{ck.assinado ? "assinado em " + diaH(ck.assinado) : null}</Ln>
+    <Ln k="Economia real">{e ? <b>{fmtMoeda(e.real)}{e.informado ? "" : " (estimada)"}</b> : "não informada pelo projetista"}</Ln>
+    <Ln k="Comissão">{e?.informado ? (e.comissao ? fmtMoeda(e.comissao) + " · " + (ST_REC[e.status] || e.status) : "não gerou comissão") : null}</Ln><Ln k="Obs. do projetista">{e?.obs}</Ln>
+    {arr(ck.historico).length > 0 && <details className="jr-hist"><summary>Histórico do checklist ({arr(ck.historico).length})</summary>{arr(ck.historico).map((h, i) => <div key={i}><small>{diaH(h.em)} · {h.quem}</small><p>{h.texto}</p></div>)}</details>}</> }
+    : { k: "checklist", ico: "✏️", nome: "Checklist", estado: "vazio", resumo: "não passou", corpo: <p className="jr-nota">Esta compra não passou pelo checklist do 360.</p> });
+
+  // ---------- venda final ----------
+  if (c.fim) E.push({ k: "final", ico: "🏁", nome: c.compl ? "Complemento" : "Venda final", estado: c.fim.situacao === "Efetivada" ? "ok" : "alerta", quando: c.fim.data, rot: fmtMoeda(n(c.fim.valor_tabela)), resumo: "nº " + c.fim.numero, corpo: <>
+    <Ln k="Lançada por">{String(c.fim.x?.incluido_por || "").replace(/^checklist\./i, "checklist, ")}</Ln><Ln k="Situação">{c.fim.situacao}</Ln><Ln k="Valor bruto">{fmtMoeda(n(c.fim.valor_tabela))}</Ln>
+    <Ln k="Revertido">{temRevertido(c.fim) ? fmtMoeda(n(c.fim.valor_recebido)) : "sem valor no Tático"}</Ln></> });
+
+  // ---------- entrega ----------
+  const ent = junta(v => v.entrega), frete = vs.reduce((s, v) => s + n(v.x?.frete_tabela), 0);
+  if (frete) C.push({ k: "frete", nome: "Frete", v: frete, cor: "#8FA398", obs: "pela tabela do romaneio" });
+  E.push(ent.length ? { k: "entrega", ico: "🚚", nome: "Entrega", estado: ent.every((x: any) => x.quando) ? "ok" : "andando", quando: ent[0]?.quando, custo: frete, resumo: ent.some((x: any) => x.quando) ? "entregue" : "no romaneio",
+    corpo: ent.map((x: any, i: number) => <Ln key={i} k={dia(x.quando) || x.situacao}>{(x.volumes ?? "?") + " de " + (x.de ?? "?") + " volumes" + (x.nf ? " · nota " + x.nf : "")}</Ln>) }
+    : { k: "entrega", ico: "🚚", nome: "Entrega", estado: "vazio", resumo: "sem romaneio", corpo: <p className="jr-nota">O romaneio do 360 não tem esta compra. A entrega pode ter acontecido por fora.</p> });
+
+  // ---------- montagem ----------
+  const os = junta(v => v.x?.os), mont = os.filter((x: any) => !x.assist), ass = os.filter((x: any) => x.assist);
+  const cMont = mont.reduce((s: number, x: any) => s + n(x.valor), 0), cAd = os.reduce((s: number, x: any) => s + arr(x.adicionais).reduce((t, a) => t + n(a.v), 0), 0);
+  const prev = mont.filter((x: any) => !x.saiu && !OS_FEITA.test(x.status || ""));
+  if (cMont) C.push({ k: "montagem", nome: "Montagem", v: cMont, cor: "#F0AE2B", obs: prev.length ? prev.length + " ainda não feita" + (prev.length > 1 ? "s" : "") : mont.length + " O.S." });
+  if (cAd) C.push({ k: "adic", nome: "Adicionais do montador", v: cAd, cor: "#C9860F", obs: "aprovados" });
+  E.push(mont.length ? { k: "montagem", ico: "🔧", nome: "Montagem", estado: prev.length ? "andando" : "ok", quando: mont[0].dia || mont[0].criado, custo: cMont + cAd, resumo: mont.length > 1 ? mont.length + " O.S." : mont[0].montador || "sem montador",
+    corpo: mont.map((x: any) => <div key={x.os} className="jr-bloco"><Ln k={x.titulo}><b>{fmtMoeda(n(x.valor))}</b></Ln><Ln k="Montador">{x.montador || "sem montador"}</Ln><Ln k="Dia">{x.dia ? dia(x.dia) + (prev.includes(x) ? " · marcada" : " · feita") : "sem data"}</Ln>
+      {arr(x.adicionais).map((a, i) => <Ln key={i} k="Adicional">{fmtMoeda(n(a.v)) + " · " + a.o}</Ln>)}</div>) }
+    : { k: "montagem", ico: "🔧", nome: "Montagem", estado: "vazio", resumo: "ainda sem O.S.", corpo: <p className="jr-nota">Nenhuma O.S. de montagem. O pedido ainda não chegou à montagem.</p> });
+
+  // ---------- assistência: mão de obra + peça ----------
+  const cAss = ass.reduce((s: number, x: any) => s + n(x.valor), 0), cPeca = ass.reduce((s: number, x: any) => s + n(x.peca?.valor), 0), semPeca = ass.filter((x: any) => !x.peca).length;
+  if (cAss) C.push({ k: "assist", nome: "Assistência (montador)", v: cAss, cor: "#C2473D", obs: ass.length + " O.S." });
+  if (cPeca) C.push({ k: "peca", nome: "Peças da assistência", v: cPeca, cor: "#8C1F2B", obs: semPeca ? semPeca + " sem valor lançado" : "" });
+  E.push(ass.length ? { k: "assist", ico: "🧩", nome: "Assistência", estado: "alerta", quando: ass[0].criado, custo: cAss + cPeca, resumo: ass.length + (ass.length > 1 ? " assistências" : " assistência"),
+    corpo: ass.map((x: any) => <div key={x.os} className="jr-bloco"><Ln k={x.titulo.replace(" (Assist. Téc.)", "")}>{x.montador || "sem montador"}{" · aberta em " + dia(x.criado)}</Ln>
+      <Ln k="Situação">{x.saiu || OS_FEITA.test(x.status || "") ? "resolvida" : /PARTS/.test(x.status || "") ? "esperando a peça" : "em aberto"}</Ln>
+      <Ln k="Paga ao montador"><b>{fmtMoeda(n(x.valor))}</b></Ln><Ln k="Valor da peça"><PecaValor o={x} pode={!!d.pode_lancar_peca} salvo={salvo} /></Ln>
+      {arr(x.pedidos).map((p, i) => <Ln key={i} k="Pedido">{[p.peca, p.motivo].filter((t: any) => t && !/^\.+$/.test(t.trim())).join(" · ")}</Ln>)}
+      <Ln k="Responsável">{x.classe || <span className="jr-falta">ainda não classificada</span>}<button className="jr-link" onClick={() => abrirAssist(x.os)}>abrir</button></Ln></div>) }
+    : { k: "assist", ico: "✅", nome: "Assistência", estado: mont.length && !prev.length ? "ok" : "vazio", resumo: "nenhuma", corpo: <p className="jr-nota">Nenhuma assistência até agora{mont.length && !prev.length ? "" : ": ainda não foi montado"}.</p> });
+
+  // ---------- pós-venda e avaliação ----------
+  const pv = junta(v => v.posvenda), cPv = pv.reduce((s: number, p: any) => s + n(p.custo), 0), av = junta(v => v.avaliacao);
+  if (cPv) C.push({ k: "pv", nome: "Pós-venda", v: cPv, cor: "#5A2E1A", obs: "custo lançado no caso" });
+  if (pv.length) E.push({ k: "posvenda", ico: "🛟", nome: "Pós-venda", estado: "alerta", quando: pv[0].quando, custo: cPv, resumo: pv[0].categoria || "ocorrência", corpo: pv.map((p: any, i: number) => <div key={i} className="jr-bloco">
+    <Ln k={p.categoria || "Ocorrência"}>{dia(p.quando)}</Ln><Ln k="O que houve">{p.ocorrido}</Ln><Ln k="Responsável">{p.responsabilidade}</Ln><Ln k="Custo">{n(p.custo) ? fmtMoeda(n(p.custo)) + (p.custo_desc ? " · " + p.custo_desc : "") : "não lançado"}</Ln></div>) });
+  if (av.length) E.push({ k: "nps", ico: "⭐", nome: "Avaliação", estado: "ok", quando: av[0].quando, resumo: "nota " + (av[0].nps ?? "—"), corpo: av.map((a: any, i: number) => <Ln key={i} k={"Nota " + (a.nps ?? "—")}>{a.comentario || "sem comentário"}</Ln>) });
+  return { etapas: E, custos: C, avisos };
+}
+
+function Topo({ c }: { c: Compra }) {
+  const V = ({ v, t }: { v: any; t: string }) => <div className="jr-vd"><span>{t}</span><b>nº {v.numero}</b><small>{dia(v.data)} · {v.vendedor}</small>
+    <div className="jr-vv"><div><i>Valor bruto</i><strong>{fmtMoeda(n(v.valor_tabela))}</strong></div><div><i>Revertido</i><strong>{temRevertido(v) ? fmtMoeda(n(v.valor_recebido)) : "sem valor"}</strong></div></div></div>;
+  return <div className="jr-topo"><V v={c.ini} t={c.fim ? "Venda inicial" : "Venda"} />
+    <div className="jr-meio"><em>✏️</em><b>{c.ck ? (c.ck.projetista || "Checklist") : "Sem checklist"}</b><small>{c.ck ? (c.ck.realizado ? "checklist em " + dia(c.ck.realizado) : c.ck.assinado ? "assinado em " + dia(c.ck.assinado) : c.ck.agendado ? "marcado para " + dia(c.ck.agendado) : "a agendar") : ""}</small></div>
+    {c.fim ? <V v={c.fim} t={c.compl ? "Complemento lançado no checklist" : "Venda final"} /> : <div className="jr-vd vazio"><span>Venda final</span><b>Ainda não existe</b><small>{c.ck ? "Aparece quando o projetista lançar a venda do projeto final." : "Só existe quando a compra passa pelo checklist."}</small></div>}
+  </div>;
+}
+
+function Economia({ c }: { c: Compra }) {
+  const e = c.eco;
+  if (!e) return <div className="jr-q"><h3>O que o checklist economizou</h3><p className="jr-nota">{!c.ck ? "Esta compra não passou pelo checklist." : c.compl ? "O projetista não informou a recuperação. O checklist lançou só um complemento de " + fmtMoeda(n(c.fim.valor_tabela)) + ", sem refazer a venda inicial." : c.fim ? "O projetista não informou a recuperação, e os valores das duas vendas são diferentes demais para estimar." : "Ainda sem valor: o projetista informa no fim do checklist."}</p></div>;
+  const mx = Math.max(e.antes, e.depois, 1), subiu = e.dif < 0;
+  const Barra = ({ t, v, cl }: { t: string; v: number; cl: string }) => <div className="jr-br"><span>{t}</span><div><i className={cl} style={{ width: Math.max(2, v / mx * 100) + "%" }} /></div><b>{fmtMoeda(v)}</b></div>;
+  return <div className="jr-q"><h3>O que o checklist economizou{!e.informado && <small>estimado pelas duas vendas</small>}</h3>
+    <Barra t="Projeto antes" v={e.antes} cl="antes" /><Barra t="Projeto depois" v={e.depois} cl="depois" />
+    <div className="jr-conta">
+      <div><span>{subiu ? "Projeto aumentou" : "Diferença no bruto"}</span><b>{fmtMoeda(Math.abs(e.dif))}</b></div><u>−</u>
+      <div><span>Desconto da venda</span><b>{pct(e.desc)}</b></div><u>=</u>
+      <div className="forte"><span>Economia real, no revertido</span><b>{fmtMoeda(e.real)}</b></div></div>
+    <p className={"jr-com" + (e.comissao ? "" : " nao")}>{!e.informado ? "O projetista não informou a recuperação deste checklist, por isso não há comissão lançada."
+      : e.comissao ? <>Gerou comissão de <b>{fmtMoeda(e.comissao)}</b> para {e.quem} ({pct(e.faixa)} da economia) · {ST_REC[e.status] || e.status}</>
+      : subiu ? "O projeto aumentou no checklist: não houve economia nem comissão." : "Não gerou comissão: a economia ficou abaixo da faixa mínima."}</p>
+  </div>;
+}
+
+function Custos({ l, c }: { l: Custo[]; c: Compra }) {
+  const t = l.reduce((s, x) => s + x.v, 0), base = temRevertido(c.fim) && !c.compl ? c.fim : temRevertido(c.ini) ? c.ini : null;
+  return <div className="jr-q"><h3>O que esta compra consumiu</h3>
+    <div className="jr-tot"><b>{fmtMoeda(t)}</b>{base && t > 0 && <span>{pct(t / n(base.valor_recebido) * 100)} do revertido da venda {c.fim && base === c.fim ? "final" : "inicial"}</span>}</div>
+    {t > 0 ? <><div className="jr-pilha" aria-hidden="true">{l.map(x => <i key={x.k} style={{ flex: x.v, background: x.cor }} />)}</div>
+      <ul className="jr-cst">{l.map(x => <li key={x.k}><i style={{ background: x.cor }} /><span>{x.nome}{x.obs && <small>{x.obs}</small>}</span><b>{fmtMoeda(x.v)}</b></li>)}</ul></> : <p className="jr-nota">Nenhum custo registrado até agora.</p>}
   </div>;
 }
 
 export function Jornada() {
   const { toast, irPara } = useApp() as any;
-  const [q, setQ] = useState("");
-  const [d, setD] = useState<any>(null);
-  const [indo, setIndo] = useState(false);
-  const [aberta, setAberta] = useState<string>("");
+  const [q, setQ] = useState(""), [d, setD] = useState<any>(null), [indo, setIndo] = useState(false), [sel, setSel] = useState(0);
+  const compras = useMemo(() => d?.achou ? juntarCompras(arr(d.vendas)) : [], [d]);
 
   async function buscar(e?: any) {
     e?.preventDefault?.();
     if (!q.trim()) return;
     setIndo(true); setD(null);
-    const { data, error } = await sb.rpc("jornada_cliente", { p_busca: q.trim() });
+    const { data, error } = await sb.rpc("jornada_compra", { p_busca: q.trim() });
     setIndo(false);
     if (error) return toast(error.message);
     setD(data);
-    setAberta(data?.vendas?.[0]?.numero || "");
   }
-  useEffect(() => { if (d?.vendas?.length === 1) setAberta(d.vendas[0].numero); }, [d]);
+  // abre na compra da venda pesquisada; buscando por nome, CPF ou telefone, na compra mais completa
+  useEffect(() => {
+    const num = q.replace(/\D/g, ""), i = compras.findIndex(c => c.vendas.some(v => v.numero === num));
+    const j = compras.findIndex(c => c.ck || c.vendas.some(v => arr(v.x?.os).length));
+    setSel(i >= 0 ? i : Math.max(0, j));
+  }, [d]);
+  const salvo = (os: number, p: any) => setD((x: any) => ({ ...x, vendas: x.vendas.map((v: any) => ({ ...v, x: { ...v.x, os: v.x?.os?.map((o: any) => o.os === os ? { ...o, peca: p } : o) || null } })) }));
+
+  const c = compras[sel];
+  const M = c ? montar(c, d, os => irPara("mt_motivo", { os }), salvo) : null;
+  const outras = c ? c.vendas.filter(v => v !== c.ini && v !== c.fim) : [];
 
   return <section className="view active">
     <style>{CSS}</style>
     <div className="view-head"><div><h2>🗺 Jornada do cliente</h2>
-      <p className="hint">Tudo que aconteceu com um cliente, da primeira visita à última assistência. Busque por nome, CPF, telefone ou nº da venda.</p></div></div>
+      <p className="hint">A compra inteira num lugar só: venda inicial, checklist, venda final, montagem e assistência. Busque por nome, CPF, telefone ou nº da venda.</p></div></div>
 
     <form className="jr-busca" onSubmit={buscar}>
       <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Nome, CPF, telefone ou nº da venda" />
-      <button className="btn pri" disabled={indo}>{indo ? "Procurando…" : "Ver a jornada"}</button>
+      <button className="btn primary" disabled={indo}>{indo ? "Procurando…" : "Ver a jornada"}</button>
     </form>
 
     {d && d.achou === false && <p className="hint">Não achei ninguém com “{d.busca || q}”. Tente o CPF ou o nº da venda.</p>}
 
-    {d?.achou && <>
+    {c && M && <>
       <div className="jr-cli">
         <div className="jr-av">{(d.cliente.nome || "?").charAt(0)}</div>
         <div><b>{d.cliente.nome}</b>
-          <small>{d.cliente.cpf ? "CPF " + d.cliente.cpf + " · " : ""}{[d.cliente.telefone1, d.cliente.telefone2].filter(Boolean).join(" · ")}</small>
-          {d.cliente.endereco && <small>{d.cliente.endereco}</small>}
-          <small>{d.vendas.length} venda(s) no histórico</small></div>
+          <small>{d.cliente.cpf ? "CPF " + d.cliente.cpf + " · " : ""}{[...new Set([d.cliente.telefone1, d.cliente.telefone2].filter(Boolean))].join(" · ")}</small>
+          {d.cliente.endereco && <small>{d.cliente.endereco}</small>}</div>
       </div>
 
-      {d.vendas.map((v: any) => {
-        const ab = aberta === v.numero;
-        const E = etapas(v);
-        return <div key={v.numero} className={"jr-venda" + (ab ? " on" : "")}>
-          <button className="jr-cab" onClick={() => setAberta(ab ? "" : v.numero)}>
-            <b>Venda {v.numero}</b>
-            <small>{dia(v.data)} · {v.vendedor} · {v.situacao} · {fmtMoeda(n(v.valor_recebido))}</small>
-            <span className="jr-mini">{E.map(e => <i key={e.k} className={"jr-p " + e.estado} title={e.nome}>{e.ico}</i>)}</span>
-            <span className="jr-seta">{ab ? "▴" : "▾"}</span>
-          </button>
+      {compras.length > 1 && <div className="jr-sel" role="group" aria-label="Compras deste cliente">{compras.map((x, i) => <button key={x.ini.numero} className={i === sel ? "on" : ""} aria-pressed={i === sel} onClick={() => setSel(i)}>
+        <b>{x.ini.numero}{x.fim ? " → " + x.fim.numero : ""}</b><small>{dia(x.ini.data)} · {x.ck ? "com checklist" : x.vendas.some(v => arr(v.x?.os).length) ? "com montagem" : "sem checklist"}</small></button>)}</div>}
 
-          {ab && <div className="jr-corpo">
-            <Dinheiro v={v} />
-            <div className="jr-trilha">
-              {E.map((e, i) => <div key={e.k} className={"jr-et " + e.estado}>
-                <div className="jr-mk"><span>{e.ico}</span>{i < E.length - 1 && <u />}</div>
-                <div className="jr-cd">
-                  <div className="jr-tt"><b>{e.nome}</b>{e.quando && <small>{dia(e.quando)}</small>}
-                    {e.ir && <button className="jr-link" onClick={() => irPara("mt_motivo", { os: e.ir })}>abrir na análise de assistências →</button>}</div>
-                  {e.linhas.map(([k, val], j) => <div key={j} className="jr-ln"><span>{k}</span><em>{String(val)}</em></div>)}
-                  {e.nota && <div className="jr-nota">{e.nota}</div>}
-                </div>
-              </div>)}
-            </div>
-            <p className="jr-rodape">Os valores são os que a loja tem em sistema: o que a venda valia, o que virou e o que ela consumiu depois.
-              O custo de fábrica da mercadoria não existe em nenhum sistema, então esta tela não calcula lucro nem margem.</p>
-          </div>}
-        </div>;
-      })}
+      <Topo c={c} />
+      {M.avisos.map(a => <p key={a} className="jr-aviso">⚠️ {a}</p>)}
+      <div className="jr-duas"><Economia c={c} /><Custos l={M.custos} c={c} /></div>
+
+      <nav className="jr-faixa" aria-label="Etapas da compra">{M.etapas.map(e => <button key={e.k} className={"e-" + e.estado} onClick={() => document.getElementById("jr-" + e.k)?.scrollIntoView({ behavior: "smooth", block: "center" })}>
+        <span>{e.ico}</span><b>{e.nome}</b><small>{e.resumo}</small><em>{e.rot || (e.custo ? fmtMoeda(e.custo) : "—")}</em></button>)}</nav>
+
+      <div className="jr-etapas">{M.etapas.map(e => <div key={e.k} id={"jr-" + e.k} className={"jr-et e-" + e.estado}>
+        <div className="jr-tt"><span>{e.ico}</span><div><b>{e.nome}</b><small>{[dia(e.quando), ESTADO[e.estado]].filter(Boolean).join(" · ")}</small></div>{e.custo ? <strong>{fmtMoeda(e.custo)}</strong> : null}</div>
+        {e.corpo}</div>)}</div>
+
+      {outras.length > 0 && <div className="jr-q jr-out"><h3>Outras vendas desta compra</h3>
+        <p className="jr-nota">São do mesmo cliente e do mesmo período. As etapas e os custos delas já estão somados acima, mas o valor não é somado ao da venda inicial: muitas vezes é o mesmo dinheiro lançado de novo.</p>
+        {outras.map(v => <div key={v.numero} className="jr-ov"><b>{v.numero}</b><span>{dia(v.data)} · {v.vendedor}</span><span>bruto {fmtMoeda(n(v.valor_tabela))}</span><span>revertido {temRevertido(v) ? fmtMoeda(n(v.valor_recebido)) : "—"}</span></div>)}</div>}
+
+      <p className="jr-rodape">Os valores são os que a loja tem em sistema. O custo de fábrica e a comissão do vendedor não existem em nenhum deles, então esta tela não calcula lucro nem margem.</p>
     </>}
   </section>;
 }
 
 const CSS = `
 .jr-busca{display:flex;gap:8px;margin:12px 0 18px;flex-wrap:wrap}
-.jr-busca input{flex:1;min-width:240px;padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:15px}
-.jr-cli{display:flex;gap:13px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:16px}
-.jr-av{width:52px;height:52px;border-radius:50%;background:var(--primary);color:var(--primary-ink);display:grid;place-items:center;font-size:23px;font-weight:700;flex:none}
-.jr-cli b{font-size:17px} .jr-cli small{display:block;color:var(--ink-faint);font-size:12.5px}
-.jr-venda{border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-bottom:12px;overflow:hidden}
-.jr-venda.on{border-color:var(--primary)}
-.jr-cab{width:100%;display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:13px 16px;background:transparent;border:0;cursor:pointer;text-align:left;color:var(--ink)}
-.jr-cab b{font-size:15.5px} .jr-cab small{color:var(--ink-faint);font-size:12.5px;flex:1}
-.jr-mini{display:flex;gap:3px} .jr-seta{color:var(--ink-faint)}
-.jr-p{font-style:normal;width:25px;height:25px;border-radius:50%;display:grid;place-items:center;font-size:13px;border:1px solid var(--line);background:var(--surface-2);opacity:.35}
-.jr-p.ok{opacity:1;background:#e3f3e8;border-color:#9fcfae}
-.jr-p.andando{opacity:1;background:#E0F5E9;border-color:#BFE0CE}
-.jr-p.alerta{opacity:1;background:#fdecea;border-color:#e0a8a0}
-.jr-corpo{padding:4px 16px 18px;border-top:1px solid var(--line)}
-.jr-din{display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:var(--surface-2);border-radius:10px;padding:12px 15px;margin:14px 0 18px}
-.jr-din-l{display:flex;flex-direction:column} .jr-din-l span{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-faint);font-weight:700}
-.jr-din-l b{font-size:16px} .jr-din-l b.bem{color:#1f7a4d} .jr-din-l b.mal{color:#b03a2e}
-.jr-din-s{color:var(--ink-faint)}
-.jr-trilha{display:flex;flex-direction:column}
-.jr-et{display:flex;gap:13px}
-.jr-mk{display:flex;flex-direction:column;align-items:center;flex:none}
-.jr-mk span{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:17px;border:2px solid var(--line);background:var(--surface-2)}
-.jr-mk u{flex:1;width:2px;background:var(--line);text-decoration:none;min-height:14px}
-.jr-et.ok .jr-mk span{border-color:#4ca96b;background:#e3f3e8}
-.jr-et.andando .jr-mk span{border-color:#00864E;background:#E0F5E9}
-.jr-et.alerta .jr-mk span{border-color:#c75a4a;background:#fdecea}
-.jr-et.vazio .jr-mk span{opacity:.45;border-style:dashed}
-.jr-cd{flex:1;padding-bottom:16px;min-width:0}
-.jr-tt{display:flex;gap:9px;align-items:baseline;margin-bottom:4px}
-.jr-tt b{font-size:14.5px} .jr-tt small{color:var(--ink-faint);font-size:12px}
-.jr-et.vazio .jr-tt b{color:var(--ink-faint);font-weight:600}
-.jr-ln{display:flex;gap:10px;font-size:13.5px;padding:2px 0}
-.jr-ln span{color:var(--ink-faint);min-width:128px;flex:none}
-.jr-ln em{font-style:normal;word-break:break-word}
-.jr-nota{font-size:12.5px;color:var(--ink-faint);background:var(--surface-2);border-radius:7px;padding:6px 10px;margin-top:3px}
-.jr-money{margin:14px 0 18px}
-.jr-tab{width:100%;border-collapse:collapse;font-size:13px;margin-top:9px}
-.jr-tab td{padding:4px 8px;border-bottom:1px solid var(--line-soft)}
-.jr-tab td.v{text-align:right;font-weight:600;white-space:nowrap}
-.jr-tab td.o{color:var(--ink-faint);font-size:12px}
-.jr-tab tr.fraca td{color:var(--ink-faint);font-weight:400}
-.jr-link{background:transparent;border:0;color:var(--primary);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;padding:0 0 0 6px}
-.jr-rodape{font-size:12px;color:var(--ink-faint);border-top:1px solid var(--line-soft);padding-top:10px;margin-top:4px}
+.jr-busca input{flex:1;min-width:240px;padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px}
+.jr-cli{display:flex;gap:13px;align-items:center;margin-bottom:14px}
+.jr-av{width:50px;height:50px;border-radius:50%;background:var(--verde);color:#fff;display:grid;place-items:center;font-size:22px;font-weight:800;flex:none}
+.jr-cli b{font-size:18px}.jr-cli small{display:block;color:var(--ink-soft);font-size:13px}
+.jr-sel{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.jr-sel button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:15px;padding:9px 14px;text-align:left;font:inherit;cursor:pointer}
+.jr-sel button b{display:block;font-size:14px}.jr-sel button small{font-size:12px;color:var(--ink-soft)}
+.jr-sel button.on{background:var(--verde);color:#fff;border-color:transparent}.jr-sel button.on small{color:#D8F3E4}
+.jr-topo{display:grid;grid-template-columns:1fr auto 1fr;gap:18px;align-items:stretch;background:var(--verde-hero);color:#fff;border-radius:24px;padding:20px 22px;margin-bottom:14px;box-shadow:0 16px 34px rgba(6,64,42,.22)}
+.jr-vd span{font-size:13px;color:#CFEBDB;font-weight:600}.jr-vd>b{display:block;font-size:23px;letter-spacing:-.02em;margin:1px 0}.jr-vd>small{font-size:13px;color:#DDF3E7}
+.jr-vv{display:flex;gap:24px;flex-wrap:wrap;margin-top:13px}.jr-vv i{display:block;font-style:normal;font-size:12.5px;color:#CFEBDB}.jr-vv strong{font-size:18px;letter-spacing:-.01em}
+.jr-vd.vazio{opacity:.85}
+.jr-meio{min-width:170px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative;padding:0 8px}
+.jr-meio::before{content:"";position:absolute;left:0;right:0;top:calc(50% - 22px);border-top:2px dashed rgba(255,255,255,.45)}
+.jr-meio em{position:relative;font-style:normal;width:46px;height:46px;border-radius:50%;background:#F0AE2B;color:#3B2600;display:grid;place-items:center;font-size:21px;margin-bottom:6px}
+.jr-meio small{font-size:12.5px;color:#DDF3E7}
+.jr-aviso{background:var(--warn-bg);color:var(--warn);border-radius:14px;padding:11px 15px;font-size:14px;margin:0 0 14px}
+.jr-duas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.jr-q{background:var(--vidro);border:1px solid var(--vidro-b);border-radius:22px;padding:17px 19px;box-shadow:var(--shadow)}
+.jr-q h3{font-size:16px;margin:0 0 12px;display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}.jr-q h3 small{font-size:12.5px;color:var(--warn);font-weight:600}
+.jr-br{display:grid;grid-template-columns:104px 1fr 108px;gap:10px;align-items:center;font-size:13.5px;margin-bottom:8px}
+.jr-br span{color:var(--ink-soft)}.jr-br>b{text-align:right;white-space:nowrap}.jr-br div{height:18px;border-radius:99px;background:var(--line-soft);overflow:hidden}.jr-br i{display:block;height:100%;border-radius:99px}
+.jr-br i.antes{background:#9FB8AC}.jr-br i.depois{background:#00864E}
+.jr-conta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 12px}
+.jr-conta>div{flex:1 1 110px}.jr-conta span{display:block;font-size:12.5px;color:var(--ink-soft);line-height:1.3}.jr-conta b{font-size:17px;letter-spacing:-.01em;white-space:nowrap}
+.jr-conta u{text-decoration:none;font-size:20px;color:var(--ink-faint)}
+.jr-conta .forte{background:var(--primary-soft);border-radius:15px;padding:10px 13px;flex:1 1 150px}.jr-conta .forte b{font-size:21px;color:var(--primary)}
+.jr-com{margin:0;font-size:13.5px;line-height:1.45;color:var(--ink)}.jr-com.nao{color:var(--ink-soft)}
+.jr-tot{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.jr-tot b{font-size:27px;letter-spacing:-.03em}.jr-tot span{font-size:13px;color:var(--ink-soft)}
+.jr-pilha{display:flex;gap:3px;height:14px;border-radius:99px;overflow:hidden;margin:9px 0 12px}.jr-pilha i{min-width:4px}
+.jr-cst{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.jr-cst li{display:flex;gap:10px;align-items:flex-start;font-size:14px}
+.jr-cst li>i{width:11px;height:11px;border-radius:50%;margin-top:5px;flex:none}.jr-cst span{flex:1;min-width:0}.jr-cst small{display:block;font-size:12.5px;color:var(--ink-soft)}.jr-cst b{white-space:nowrap}
+.jr-faixa{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 12px;margin-bottom:4px}
+.jr-faixa button{flex:1 0 112px;border:1px solid var(--vidro-b);background:var(--vidro);color:var(--ink);border-radius:18px;padding:11px 8px;font:inherit;text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.jr-faixa button>span{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:19px;margin-bottom:4px}
+.jr-faixa b{font-size:13.5px}.jr-faixa small{font-size:12px;color:var(--ink-soft);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jr-faixa em{font-style:normal;font-size:13px;font-weight:700}
+.jr-faixa .e-ok>span,.jr-et.e-ok .jr-tt>span{background:var(--st-concluida-bg);color:var(--st-concluida)}
+.jr-faixa .e-andando>span,.jr-et.e-andando .jr-tt>span{background:var(--warn-bg);color:var(--warn)}
+.jr-faixa .e-alerta>span,.jr-et.e-alerta .jr-tt>span{background:var(--danger-bg);color:var(--danger)}
+.jr-faixa .e-vazio>span,.jr-et.e-vazio .jr-tt>span{background:var(--tn-grey);color:var(--ink-faint)}
+.jr-faixa .e-vazio b{color:var(--ink-soft)}
+.jr-etapas{columns:2;column-gap:14px}
+.jr-et{break-inside:avoid;background:var(--vidro);border:1px solid var(--vidro-b);border-radius:20px;padding:14px 16px;margin-bottom:14px;box-shadow:var(--shadow)}
+.jr-tt{display:flex;align-items:center;gap:11px;margin-bottom:8px}.jr-tt>span{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:18px;flex:none}
+.jr-tt>div{flex:1;min-width:0}.jr-tt b{font-size:15.5px;display:block}.jr-tt small{font-size:12.5px;color:var(--ink-soft)}.jr-tt strong{font-size:17px;white-space:nowrap}
+.jr-ln{display:flex;gap:10px;font-size:13.5px;padding:3px 0;line-height:1.4}.jr-ln>span{color:var(--ink-soft);width:126px;flex:none}.jr-ln em{font-style:normal;flex:1;min-width:0;overflow-wrap:anywhere}
+.jr-bloco+.jr-bloco{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.jr-nota{font-size:13px;color:var(--ink-soft);margin:0;line-height:1.45}
+.jr-falta{color:var(--warn);font-weight:600}
+.jr-link{background:transparent;border:0;color:var(--primary);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:2px 0 2px 9px;text-decoration:underline}
+.jr-peca{display:flex;gap:6px;flex-wrap:wrap}.jr-peca input{flex:1 1 110px;min-width:0;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-size:13.5px}
+.jr-hist{margin-top:8px}.jr-hist summary{cursor:pointer;font-size:13.5px;font-weight:700;color:var(--primary);padding:4px 0}
+.jr-hist[open]>div{border-top:1px solid var(--line-soft);padding:7px 0}.jr-hist small{font-size:12px;color:var(--ink-soft)}.jr-hist p{margin:1px 0 0;font-size:13.5px;line-height:1.4;white-space:pre-line}
+.jr-out{margin:14px 0}.jr-ov{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:13.5px;padding:9px 0 0}.jr-ov span{color:var(--ink-soft)}
+.jr-rodape{font-size:12.5px;color:var(--ink-soft);margin:4px 0 0}
+@media(max-width:1000px){.jr-duas{grid-template-columns:1fr}.jr-etapas{columns:1}}
+@media(max-width:760px){.jr-topo{grid-template-columns:1fr;gap:14px}.jr-meio{flex-direction:row;gap:10px;justify-content:flex-start;padding:0}.jr-meio::before{display:none}.jr-meio em{margin:0}.jr-faixa button{flex:0 0 112px}.jr-br{grid-template-columns:92px 1fr 100px}}
 `;
