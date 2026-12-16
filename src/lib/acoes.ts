@@ -321,6 +321,9 @@ export const A = {
   urlComprovante: async (path: string) => { const { data } = await sb.storage.from("reembolsos").createSignedUrl(path, 600); return data?.signedUrl || ""; },
   finalizarAtendimento: (id: string, texto: string) => rpc("finalizar_atendimento", { p_id: id, p_texto: texto || "" }),
   cobrarParecer: (id: string) => rpc("cobrar_parecer", { p_id: id }),
+  cobrarParecerLote: (ids: string[]) => rpc("cobrar_parecer_lote", { p_ids: ids }),
+  mtMinhaEntrega: (os: number) => rpc("mt_minha_entrega", { p_os: os }),
+  mtEntregaRegistrar: (os: number, montou: boolean, obs = "") => rpc("mt_entrega_registrar", { p_os: os, p_montou: montou, p_obs: obs }),
   solicitarAtendimento: (id: string) => rpc("solicitar_atendimento", { p_id: id }),
   cancelarPedidoAtendimento: (id: string) => rpc("cancelar_pedido_atendimento", { p_id: id }),
   responderPedidoAtendimento: (id: string, aprovar: boolean) => rpc("responder_pedido_atendimento", { p_id: id, p_aprovar: aprovar }),
@@ -593,6 +596,9 @@ export const A = {
   // comissão do projetista sobre a recuperação (quanto o projeto final ficou abaixo do cupom)
   ckRecupSalvar: (id: string, p: any) => rpc<any>("ck_recuperacao_salvar", { p_chamado: id, p }),
   ckRecupDecidir: (id: string, status: string, p: any = {}) => rpc<any>("ck_recuperacao_decidir", { p_chamado: id, p_status: status, p }),
+  /** o financeiro aprova (ou paga/recusa) várias comissões de uma vez; pula as que não estão no estado certo */
+  ckRecupDecidirLote: (ids: string[], status: string) =>
+    rpc<{ ok: number; pulou: number }>("ck_recuperacao_decidir_lote", { p_chamados: ids, p_status: status }),
   ckRecupLista: (de?: string, ate?: string, projetista?: string) => rpc<any>("ck_recuperacao_lista", { p_de: de || null, p_ate: ate || null, p_projetista: projetista || null }),
   /** Mesmo cliente (CNPJ/CPF), mesma projetista, dentro do ciclo: a faixa sai da SOMA, não de
    *  cada venda isolada. Quatro apartamentos de R$ 1.600 ficam em 2% separados e em 5% juntos. */

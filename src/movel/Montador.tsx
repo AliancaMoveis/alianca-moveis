@@ -160,6 +160,10 @@ function Execucao({ os, mudou, info }: { os: number; mudou?: () => void; info?: 
   const [checklist, setChecklist] = useState(false);
   const lerConc = () => A.mtMinhaConclusao(os).then(c => setConc(c || null)).catch(() => {});
   useEffect(() => { lerConc(); }, [os]);
+  // entrega de assistência: este serviço é entrega de peça, não montagem?
+  const [ent, setEnt] = useState<any>(undefined);
+  const lerEnt = () => A.mtMinhaEntrega(os).then((r: any) => setEnt(r || null)).catch(() => setEnt(null));
+  useEffect(() => { lerEnt(); }, [os]);
   const ler = () => A.mtMinhaExecucao(os).then(r => setX(r || null)).catch(() => setX(null));
   const lerFotos = async () => { try { const l = (await A.mtMinhasFotos(os) || []).map((f: any) => f.path); setFotos(l); setLinks(await linksDe(l)); } catch { /* sem fotos */ } };
   useEffect(() => { ler(); lerFotos(); }, [os]);
@@ -193,8 +197,35 @@ function Execucao({ os, mudou, info }: { os: number; mudou?: () => void; info?: 
     catch (e: any) { toast(e.message); } finally { setIndo(""); }
   };
   if (x === undefined) return null;
+  const ehEntrega = ent && !ent.erro && (ent.natureza === "entrega" || ent.natureza === "entrega_montagem");
+  const jaRespondeu = !!ent?.entrega;
+  const marcarEntrega = async (montou: boolean) => {
+    const q = montou
+      ? "Você entregou a peça E montou?"
+      : "Você só entregou a peça, sem montar?\n\nA O.S. volta para a fila da loja para alguém montar depois.";
+    if (!confirm(q)) return;
+    setIndo("Registrando…");
+    try { await A.mtEntregaRegistrar(os, montou, "");
+      toast(montou ? "✅ Entrega e montagem registradas" : "📦 Entrega registrada — a loja vai agendar a montagem");
+      await lerEnt(); mudou?.(); }
+    catch (e: any) { toast(e.message); } finally { setIndo(""); }
+  };
   const grande = (cor: string): any => ({ ...bt(cor), width: "100%", minHeight: 64, fontSize: 20, borderRadius: 16, boxShadow: "0 4px 14px rgba(0,0,0,.18)" });
+  if (ehEntrega && !jaRespondeu && !indo) return <div style={{ ...card, padding: 14 }}>
+    <div style={{ background: "rgba(180,83,9,.10)", border: "2px solid #b45309", borderRadius: 12, padding: "10px 12px", marginBottom: 12 }}>
+      <div style={{ fontWeight: 900, color: "#b45309", fontSize: 16 }}>📦 Entrega de peça da assistência</div>
+      <div style={{ fontSize: 14, fontWeight: 600, marginTop: 4 }}>Depois de ir até o cliente, diga o que aconteceu. É isso que define o seu pagamento.</div>
+    </div>
+    <button style={{ ...grande("#b45309") }} onClick={() => marcarEntrega(false)}>📦 Só entreguei a peça</button>
+    <div style={{ ...suave, fontSize: 12.5, textAlign: "center", margin: "6px 0 14px" }}>A peça fica com o cliente e a loja agenda a montagem com outro montador.</div>
+    <button style={{ ...grande("#1f9c4d") }} onClick={() => marcarEntrega(true)}>🔧 Entreguei e montei</button>
+    <div style={{ ...suave, fontSize: 12.5, textAlign: "center", marginTop: 6 }}>Aí segue o caminho normal: fotos e assinatura do cliente para finalizar.</div>
+  </div>;
+
   return <div style={{ ...card, padding: 14 }}>
+    {ehEntrega && jaRespondeu && <div style={{ background: ent.entrega.montou ? "var(--st-concluida-bg)" : "rgba(180,83,9,.10)", border: "2px solid " + (ent.entrega.montou ? "var(--st-concluida)" : "#b45309"), borderRadius: 12, padding: "8px 12px", marginBottom: 10, fontWeight: 800 }}>
+      {ent.entrega.montou ? "🔧 Entregou e montou" : "📦 Peça entregue — a loja vai agendar a montagem"}
+    </div>}
     {indo ? <div style={{ textAlign: "center", fontWeight: 800, padding: 12 }}>{indo}</div>
       : x?.analise === "devolvida" ? <>
         <div style={{ background: "rgba(192,57,43,.10)", border: "2px solid #c0392b", borderRadius: 12, padding: "10px 12px", marginBottom: 10 }}>

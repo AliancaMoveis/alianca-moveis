@@ -27,9 +27,25 @@ export async function voltarGestao() {
   if (error) return falhou();
 }
 
+/** Garante que o cliente já está com a sessão nova em mãos antes de chamar a função de borda. */
+async function sessaoPronta() {
+  for (let t = 0; t < 6; t++) {
+    const { data } = await sb.auth.getSession();
+    if (data.session?.access_token) {
+      const { data: u } = await sb.auth.getUser();
+      if (u?.user) return;
+    }
+    await new Promise(r => setTimeout(r, 250));
+  }
+  throw new Error("Sua sessão expirou. Saia e entre de novo com seu e-mail e senha.");
+}
+
 export async function entrarComo(id: string, nomeAlvo: string, meuNome: string) {
   const antes = simulacao();
   if (antes) { await voltarGestao(); meuNome = antes.nome; }
+  // 16/12/2026: depois de voltar para a Gestão a sessão troca, e a chamada seguinte saía com o token
+  // velho — o servidor não achava a sessão e devolvia 401 "Sessão inválida". Espera a sessão assentar.
+  await sessaoPronta();
   const r = await A.adminUsuarios({ acao: "entrar_como", id });
   try { localStorage.setItem(KEY, JSON.stringify({ passe: r.passe, nome: meuNome, comoNome: nomeAlvo })); } catch { /* */ }
   const { error } = await sb.auth.verifyOtp({ type: "magiclink", token_hash: r.token_hash });

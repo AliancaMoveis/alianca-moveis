@@ -36,7 +36,10 @@ export default function RecuperacaoCk() {
   const [sit, setSit] = useState("");
   const [edit, setEdit] = useState<Record<string, string>>({});
   const [editV, setEditV] = useState<Record<string, string>>({});   // nº da venda nova, corrigido pelo financeiro
+  const [editC, setEditC] = useState<Record<string, string>>({});   // cupom, corrigido pelo financeiro
+  const [editD, setEditD] = useState<Record<string, string>>({});   // % , corrigido pelo financeiro
   const [ocupado, setOcupado] = useState("");
+  const [sel, setSel] = useState<Set<string>>(new Set());   // linhas marcadas para decidir em lote
   const c = ciclo(ym);
   const per = aba === "ciclo" ? { de: c.de, ate: c.ate } : { de: dia, ate: dia };
 
@@ -45,7 +48,7 @@ export default function RecuperacaoCk() {
   const [grupos, setGrupos] = useState<any[]>([]);
   const carregar = () => A.ckRecupLista(per.de, per.ate, quem || undefined).then(setD).catch((e: any) => { toast(e.message); setD({ linhas: [] }); });
   const carregarGrupos = () => A.ckRecupGrupos(per.de, per.ate).then((g: any) => setGrupos(Array.isArray(g) ? g : [])).catch(() => setGrupos([]));
-  useEffect(() => { setD(null); carregar(); carregarGrupos(); }, [per.de, per.ate, quem]);
+  useEffect(() => { setD(null); setSel(new Set()); carregar(); carregarGrupos(); }, [per.de, per.ate, quem]);
   const aplicarGrupo = async (g: any) => {
     if (!confirm(`Somar os ${g.pedidos} pedidos de ${g.cliente} e pagar pela faixa do total?\n\n`
       + `Recuperado somado: ${brl(g.recuperado_total)}\n`
@@ -78,17 +81,87 @@ export default function RecuperacaoCk() {
     return [...m.entries()].sort((a, b) => b[1].com - a[1].com);
   }, [linhas]);
 
+  // o que está escrito na linha hoje, para comparar com o que a pessoa digitou
+  const vCupom = (l: Linha) => l.valorInicial == null ? "" : String(l.valorInicial).replace(".", ",");
+  const vFinal = (l: Linha) => l.valorFinal == null ? "" : String(l.valorFinal).replace(".", ",");
+  const vPct = (l: Linha) => l.descontoPct == null ? "" : String(Math.round(Number(l.descontoPct) * 1e6) / 1e4).replace(".", ",");
+  const mexeu = (l: Linha) => (editC[l.chamado] != null && editC[l.chamado] !== vCupom(l))
+    || (edit[l.chamado] != null && edit[l.chamado] !== vFinal(l))
+    || (editD[l.chamado] != null && editD[l.chamado] !== vPct(l))
+    || (editV[l.chamado] != null && editV[l.chamado] !== (l.vendaTatico || ""));
+
   const decidir = async (l: Linha, status: string) => {
-    const vf = edit[l.chamado];
     let motivo = "";
     if (status === "recusado") { motivo = prompt("Por que está recusando a comissão de " + l.cliente + "?") || ""; if (!motivo.trim()) return; }
     setOcupado(l.chamado);
-    try { await A.ckRecupDecidir(l.chamado, status, { valorFinal: vf || undefined, vendaTatico: editV[l.chamado] || undefined, motivo });
+    try { await A.ckRecupDecidir(l.chamado, status, {
+        valorInicial: editC[l.chamado] || undefined, valorFinal: edit[l.chamado] || undefined,
+        descontoPct: editD[l.chamado] || undefined, vendaTatico: editV[l.chamado] || undefined, motivo });
       setEdit(e => { const n = { ...e }; delete n[l.chamado]; return n; });
       setEditV(e => { const n = { ...e }; delete n[l.chamado]; return n; });
+      setEditC(e => { const n = { ...e }; delete n[l.chamado]; return n; });
+      setEditD(e => { const n = { ...e }; delete n[l.chamado]; return n; });
       toast(status === "aprovado" ? "Comissão aprovada" : status === "pago" ? "Marcada como paga" : status === "recusado" ? "Comissão recusada" : "Voltou para análise");
       carregar(); }
     catch (e: any) { toast(e.message || "não deu"); } finally { setOcupado(""); }
+  };
+
+  // ── seleção e decisão em lote ────────────────────────────────────────────────
+  const marcadas = useMemo(() => linhas.filter(l => sel.has(l.chamado)), [linhas, sel]);
+  const nPend = marcadas.filter(l => l.status === "pendente").length;
+  const nAprov = marcadas.filter(l => l.status === "aprovado").length;
+  const todasMarcadas = !!linhas.length && linhas.every(l => sel.has(l.chamado));
+  const marcar = (id: string, on: boolean) => setSel(x => { const n = new Set(x); on ? n.add(id) : n.delete(id); return n; });
+  const marcarTodas = (on: boolean) => setSel(on ? new Set(linhas.map(l => l.chamado)) : new Set());
+
+  const decidirLote = async (status: "aprovado" | "pago") => {
+    const alvo = marcadas.filter(l => l.status === (status === "aprovado" ? "pendente" : "aprovado"));
+    if (!alvo.length) return;
+    // valor digitado na linha e ainda não salvo NÃO vai no lote: o lote usa o que está no sistema
+    const comEdicao = alvo.filter(l => (edit[l.chamado] != null && edit[l.chamado] !== String(l.valorFinal ?? "").replace(".", ","))
+      || (editV[l.chamado] != null && editV[l.chamado] !== (l.vendaTatico || "")));
+    const total = alvo.reduce((t, l) => t + (Number(l.comissao) || 0), 0);
+    if (!confirm((status === "aprovado" ? `Aprovar ${alvo.length} comissão(ões)` : `Marcar ${alvo.length} comissão(ões) como pagas`)
+      + ` de ${new Set(alvo.map(l => l.projetista)).size} projetista(s)?\n\nTotal: ${brl(total)}`
+      + (comEdicao.length ? `\n\n⚠ ${comEdicao.length} linha(s) têm valor digitado que ainda não foi salvo. O lote usa os valores que já estão no sistema — para valer o que você digitou, aprove essas na própria linha.` : "")
+      + "\n\nCada linha entra no histórico do cliente, uma por uma.")) return;
+    setOcupado("lote");
+    try {
+      const r = await A.ckRecupDecidirLote(alvo.map(l => l.chamado), status);
+      toast(`${r?.ok ?? 0} ${status === "aprovado" ? "aprovada(s)" : "marcada(s) como paga(s)"}` + (r?.pulou ? ` · ${r.pulou} pulada(s)` : ""));
+      setSel(new Set()); carregar();
+    } catch (e: any) { toast(e.message || "não deu para decidir em lote"); }
+    finally { setOcupado(""); }
+  };
+
+  // ── exportar CSV (abre no Excel em pt-BR: ponto e vírgula, vírgula decimal, BOM) ──
+  const baixarCsv = () => {
+    const num = (v: any) => v == null ? "" : String(Number(v).toFixed(2)).replace(".", ",");
+    const txt = (v: any) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+    const cab = ["Data", "Cliente", "CPF", "Projetista", "Venda de origem", "Venda nova (Tatico)", "Cupom",
+      "Projeto final", "Diferenca", "Desconto %", "Recuperado", "Faixa %", "Comissao", "Situacao",
+      "Informado por", "Decidido por", "Pago em", "Observacao", "Motivo"];
+    const linhasCsv = linhas.map(l => [
+      txt(l.data ? fmtDate(l.data) : ""), txt(l.cliente), txt(doc(l.cpf) === "—" ? "" : doc(l.cpf)), txt(l.projetista),
+      txt(l.venda || ""), txt(l.vendaTatico || ""), num(l.valorInicial), num(l.valorFinal), num(l.diferenca),
+      num(l.descontoPct == null ? null : Number(l.descontoPct) * 100), num(l.recuperado),
+      num(l.faixa == null ? null : Number(l.faixa) * 100), num(l.comissao),
+      txt((SIT[l.status] || [l.status])[0].replace(/^[^\w]+\s*/, "")),
+      txt(l.informadoPor || ""), txt(l.decididoPor || ""), txt(l.pagoEm ? fmtDate(l.pagoEm) : ""),
+      txt(l.obs || ""), txt(l.motivo || ""),
+    ].join(";"));
+    // uma última linha com os totais, que é o que o caixa confere
+    const tot = ["TOTAL (" + linhas.length + " linha(s))", "", "", "", "", "", num(soma("valorInicial")), num(soma("valorFinal")),
+      num(soma("diferenca")), "", num(soma("recuperado")), "", num(linhas.filter(l => l.status !== "recusado").reduce((t, l) => t + (Number(l.comissao) || 0), 0)),
+      "", "", "", "", "", ""].map((v, i) => i === 0 ? txt(v) : v).join(";");
+    const csv = "\uFEFF" + [cab.map(txt).join(";"), ...linhasCsv, tot].join("\r\n");
+    const nome = (aba === "ciclo" ? "comissao-checklist-ciclo-" + c.curto.replace(/[^0-9a-zA-Z]+/g, "-") : "comissao-checklist-dia-" + dia)
+      + (quem ? "-" + quem.toLowerCase().replace(/[^a-z0-9]+/g, "-") : "") + (sit ? "-" + sit : "") + ".csv";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+    a.download = nome; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(`CSV de ${linhas.length} linha(s) baixado`);
   };
 
   const imprimir = () => {
@@ -145,6 +218,8 @@ ${sub ? `<div class="sub">${sub}</div>` : ""}
           <option value="">Todas as situações</option><option value="pendente">⏳ Aguardando o financeiro</option>
           <option value="aprovado">✅ Aprovadas</option><option value="pago">💰 Pagas</option><option value="recusado">❌ Recusadas</option></select>
         <button className="btn primary sm" disabled={!linhas.length} onClick={imprimir}>🖨 Imprimir</button>
+        <button className="btn sm" disabled={!linhas.length} onClick={baixarCsv}
+          title="Baixa o que está na tela agora (o filtro de projetista e de situação valem) para abrir no Excel">⬇ Exportar CSV</button>
       </div>
 
       {d === null ? <div className="hint">Carregando…</div> : !linhas.length ? <div className="cp-card hint">
@@ -193,11 +268,30 @@ ${sub ? `<div class="sub">${sub}</div>` : ""}
           </div></>}
 
         <div className="sec-label">{aba === "ciclo" ? "Clientes do ciclo" : "Clientes do dia"}</div>
+        {podeDecidir && !!marcadas.length && <div className="card" style={{ padding: "10px 14px", marginBottom: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", background: "var(--aviso-bg, #E8F5EE)", border: "1.5px solid var(--st-concluida)" }}>
+          <b style={{ fontSize: 14 }}>{marcadas.length} selecionada(s)</b>
+          <span className="hint" style={{ margin: 0 }}>
+            {nPend ? `${nPend} aguardando o financeiro` : ""}{nPend && nAprov ? " · " : ""}{nAprov ? `${nAprov} aprovada(s) a pagar` : ""}
+            {!nPend && !nAprov ? "nenhuma delas está num estado que dê para decidir" : ""}
+          </span>
+          <span style={{ marginLeft: "auto", display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {!!nPend && <button className="btn primary sm" disabled={!!ocupado} onClick={() => decidirLote("aprovado")}>
+              {ocupado === "lote" ? "aprovando…" : `✓ Aprovar ${nPend}`}</button>}
+            {!!nAprov && <button className="btn sm" disabled={!!ocupado} onClick={() => decidirLote("pago")}>
+              {ocupado === "lote" ? "marcando…" : `💰 Marcar ${nAprov} como paga(s)`}</button>}
+            <button className="btn ghost sm" disabled={!!ocupado} onClick={() => setSel(new Set())}>Limpar seleção</button>
+          </span>
+        </div>}
         <div className="card" style={{ padding: "8px 14px", overflowX: "auto" }}>
           <table className="ng-tab">
-            <thead><tr><th>Data</th><th>Cliente</th><th>Venda de origem</th><th>Venda nova (Tático)</th><th>Cupom</th><th>Projeto final</th><th>Diferença</th><th>Desc.</th><th>Recuperado</th><th>%</th><th>Comissão</th><th>Situação</th>{podeDecidir && <th></th>}</tr></thead>
+            <thead><tr>{podeDecidir && <th style={{ width: 28 }}>
+              <input type="checkbox" checked={todasMarcadas} aria-label="Selecionar todas as linhas da tela"
+                title={todasMarcadas ? "Desmarcar todas" : `Selecionar todas as ${linhas.length} linhas da tela`}
+                onChange={e => marcarTodas(e.target.checked)} /></th>}<th>Data</th><th>Cliente</th><th>Venda de origem</th><th>Venda nova (Tático)</th><th>Cupom</th><th>Projeto final</th><th>Diferença</th><th>Desc.</th><th>Recuperado</th><th>%</th><th>Comissão</th><th>Situação</th>{podeDecidir && <th></th>}</tr></thead>
             <tbody>{linhas.map(l => { const sit = SIT[l.status] || [l.status, "var(--line)"];
-              return <tr key={l.chamado}>
+              return <tr key={l.chamado} style={sel.has(l.chamado) ? { background: "var(--sel-bg, #EEF9F3)" } : undefined}>
+                {podeDecidir && <td><input type="checkbox" checked={sel.has(l.chamado)} aria-label={"Selecionar " + l.cliente}
+                  onChange={e => marcar(l.chamado, e.target.checked)} /></td>}
                 <td>{l.data ? fmtDate(l.data) : "—"}</td>
                 <td><b>{l.cliente}</b>{!d?.soMinhas && <small style={{ display: "block", opacity: .7 }}>{l.projetista}</small>}
                   {/* o ticket do Exact não trouxe os valores: o projetista leu no Tático e digitou — confira antes de aprovar */}
@@ -208,12 +302,18 @@ ${sub ? `<div class="sub">${sub}</div>` : ""}
                   ? <input inputMode="numeric" style={{ width: 100, fontSize: 12.5 }} placeholder="nº da venda"
                       value={editV[l.chamado] ?? (l.vendaTatico || "")} onChange={e => setEditV(x => ({ ...x, [l.chamado]: e.target.value }))} />
                   : l.vendaTatico ? <b>{l.vendaTatico}</b> : <span style={{ color: "var(--warn)", fontWeight: 700, fontSize: 12 }}>falta tirar</span>}</td>
-                <td>{brl(l.valorInicial)}</td>
+                <td>{podeDecidir && l.status !== "pago"
+                  ? <input inputMode="decimal" style={{ width: 110, fontSize: 12.5 }} title="Cupom — o financeiro pode corrigir"
+                      value={editC[l.chamado] ?? vCupom(l)} onChange={e => setEditC(x => ({ ...x, [l.chamado]: e.target.value }))} />
+                  : brl(l.valorInicial)}</td>
                 <td>{podeDecidir && l.status !== "pago" ? <input inputMode="decimal" style={{ width: 110, fontSize: 12.5 }}
                   value={edit[l.chamado] ?? (l.valorFinal == null ? "" : String(l.valorFinal).replace(".", ","))}
                   onChange={e => setEdit(x => ({ ...x, [l.chamado]: e.target.value }))} /> : brl(l.valorFinal)}</td>
                 <td>{brl(l.diferenca)}</td>
-                <td>{pct(l.descontoPct)}</td>
+                <td>{podeDecidir && l.status !== "pago"
+                  ? <span style={{ whiteSpace: "nowrap" }}><input inputMode="decimal" style={{ width: 72, fontSize: 12.5 }} title="Percentual usado no cálculo — o financeiro pode corrigir"
+                      value={editD[l.chamado] ?? vPct(l)} onChange={e => setEditD(x => ({ ...x, [l.chamado]: e.target.value }))} /> %</span>
+                  : pct(l.descontoPct)}</td>
                 <td><b>{brl(l.recuperado)}</b></td>
                 <td>{l.faixa === 0 ? <span className="hint" style={{ margin: 0 }}>não paga</span> : pct(l.faixa)}</td>
                 <td><b style={{ color: "var(--st-concluida)" }}>{brl(l.comissao)}</b></td>
@@ -221,6 +321,9 @@ ${sub ? `<div class="sub">${sub}</div>` : ""}
                   {l.motivo && <small style={{ display: "block", opacity: .8 }}>{l.motivo}</small>}
                   {l.decididoPor && <small style={{ display: "block", opacity: .7 }}>{l.decididoPor}</small>}</td>
                 {podeDecidir && <td style={{ whiteSpace: "nowrap" }}>
+                  {mexeu(l) && l.status !== "pago" && <><button className="btn sm primary" disabled={ocupado === l.chamado}
+                    title="Grava o que você corrigiu e refaz a conta, sem aprovar ainda"
+                    onClick={() => decidir(l, l.status)}>{ocupado === l.chamado ? "salvando…" : "💾 Salvar correção"}</button>{" "}</>}
                   {l.status === "pendente" && <><button className="btn sm" disabled={ocupado === l.chamado} onClick={() => decidir(l, "aprovado")}>✓ Aprovar</button>{" "}
                     <button className="btn ghost sm" disabled={ocupado === l.chamado} onClick={() => decidir(l, "recusado")}>✕</button></>}
                   {l.status === "aprovado" && <button className="btn sm" disabled={ocupado === l.chamado} onClick={() => decidir(l, "pago")}>💰 Pago</button>}
@@ -229,7 +332,7 @@ ${sub ? `<div class="sub">${sub}</div>` : ""}
               </tr>; })}</tbody>
           </table>
         </div>
-        {podeDecidir && <div className="hint" style={{ marginTop: 8 }}>Dá para corrigir o valor do projeto final na própria linha antes de aprovar — a diferença, o recuperado e a comissão se refazem no servidor.</div>}
+        {podeDecidir && <div className="hint" style={{ marginTop: 8 }}>Dá para corrigir o <b>cupom</b>, o <b>projeto final</b>, o <b>percentual</b> e a <b>venda do Tático</b> na própria linha — a diferença, o recuperado e a comissão se refazem no servidor. Use <b>💾 Salvar correção</b> para gravar sem aprovar. Toda correção de valor fica no histórico do cliente, com o de-para.</div>}
       </>}
     </section>
   );

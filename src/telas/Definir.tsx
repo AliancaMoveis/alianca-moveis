@@ -85,7 +85,7 @@ export default function Definir() {
             passaram.length ? <div className="dv-dia"><div className="dv-dia-tit alerta">Data da loja já passou e ninguém foi definido<span>{passaram.length}</span></div>{passaram.map((c: any) => <Cartao key={c.id} c={c} vendedores={vendedores} comVend={comVend} abrir={() => abrirDetalhe(c.id)} />)}</div>
               : <div className="empty"><div className="big">Nada aqui</div>Nenhum cliente com data já passada ficou sem vendedor.</div>
           ) : aba === "parecer" ? (
-            semParecer.length ? <div className="dv-dia">{semParecer.map((c: any) => <CartaoParecer key={c.id} c={c} abrir={() => abrirDetalhe(c.id)} />)}</div>
+            semParecer.length ? <div className="dv-dia"><CobrarTodos lista={semParecer} />{semParecer.map((c: any) => <CartaoParecer key={c.id} c={c} abrir={() => abrirDetalhe(c.id)} />)}</div>
               : <div className="empty"><div className="big">Tudo em dia</div>Todos os clientes que já vieram têm parecer do vendedor.</div>
           ) : (
             definidos.length ? <div className="dv-dia">{definidos.map((c: any) => <Cartao key={c.id} c={c} vendedores={vendedores} comVend={comVend} abrir={() => abrirDetalhe(c.id)} troca />)}</div>
@@ -129,6 +129,38 @@ function CartaoParecer({ c, abrir }: any) {
     </div>
   );
 }
+// Cobrar o parecer de todo mundo da aba de uma vez. Pede confirmação porque cada cobrança cai nas
+// pendências de um vendedor — disparar sem querer enche a tela de meia loja.
+function CobrarTodos({ lista }: { lista: any[] }) {
+  const { executar: ex } = useApp() as any;
+  const [indo, setIndo] = useState(false);
+  const novos = lista.filter((c: any) => !(c.tratativa || {}).cobradoEm);
+  const disparar = async (alvo: any[], rotulo: string) => {
+    if (!alvo.length) return;
+    if (!window.confirm(`Cobrar o parecer de ${alvo.length} ${alvo.length === 1 ? "cliente" : "clientes"} (${rotulo})?\n\nCada um cai nas pendências do vendedor responsável.`)) return;
+    setIndo(true);
+    try { await ex(() => A.cobrarParecerLote(alvo.map((c: any) => c.id)), `Parecer cobrado de ${alvo.length} ${alvo.length === 1 ? "cliente" : "clientes"}`); }
+    finally { setIndo(false); }
+  };
+  return (
+    <div className="dv-card" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", borderLeftColor: "var(--primary)" }}>
+      <div style={{ flex: 1, minWidth: 220 }}>
+        <b>Cobrar de uma vez</b>
+        <div className="dv-meta">
+          {lista.length} na lista{novos.length ? ` · ${novos.length} nunca ${novos.length === 1 ? "foi cobrado" : "foram cobrados"}` : " · todos já foram cobrados ao menos uma vez"}
+        </div>
+      </div>
+      {novos.length > 0 && novos.length < lista.length &&
+        <button className="btn sm" disabled={indo} onClick={() => disparar(novos, "nunca cobrados")}>
+          Só os nunca cobrados ({novos.length})
+        </button>}
+      <button className="btn primary sm" disabled={indo} onClick={() => disparar(lista, "todos da lista")}>
+        {indo ? "Cobrando…" : `Cobrar todos (${lista.length})`}
+      </button>
+    </div>
+  );
+}
+
 const fmtCurto = (v: any) => new Date(v).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 function Cartao({ c, vendedores, comVend, abrir, troca }: any) {
