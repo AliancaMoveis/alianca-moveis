@@ -208,7 +208,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   const barra = lados.slice(0, cabem);
   if (centro) barra.splice(Math.min(2, barra.length), 0, abas.find(x => x[0] === centro)!);
   const resto = lados.slice(cabem);
-  const avisos = (k: string) => k === "clientes" ? pend : k === "urgente" ? urg : k === "acao" ? apv : k === "suporte" ? nSup : 0;
+  const avisos = (k: string) => k === "clientes" ? pend : k === "urgente" ? urg : k === "acao" ? apv : k === "suporte" || k === "msup" ? nSup : 0;
   const botao = ([k, l, ic]: [string, string, string], meio = false) => <button key={k} className={(aba === k ? "on" : "") + (meio ? " centro" : "")} onClick={() => { setMenuAb(false); setAba(k); window.scrollTo(0, 0); if (k === "porta") setNPorta(n => n + 1); }}><span className="ic">{ic}</span>{l}{avisos(k) > 0 && <i className="mv-dot">{avisos(k)}</i>}</button>;
   return (
     <div className="mv">

@@ -17,6 +17,7 @@ export const podeVerSuporte = (R: any) => R.mySetores().includes("posvenda") || 
 const atende = (R: any) => podeVerSuporte(R) && !(R.mySetores().includes("proprietario") && !R.mySetores().includes("gestao"));
 const EST: Record<string, [string, string]> = { aberto: ["Esperando resposta", "verm"], atendendo: ["Em atendimento", "ouro"], resolvido: ["Resolvido", "verde"] };
 const ehFoto = (p: string) => /\.(jpe?g|png|webp|heic|gif)$/i.test(p), ehVideo = (p: string) => /\.(mp4|mov|m4v|3gp|webm|avi|mkv)$/i.test(p);
+const ehAudio = (p: string) => /\.(m4a|weba|ogg|mp3)$/i.test(p);
 const espera = (d: string) => { const m = Math.max(0, Math.round((Date.now() - +new Date(d)) / 60000)); return m < 1 ? "agora" : m < 60 ? "há " + m + " min" : m < 1440 ? "há " + Math.floor(m / 60) + " h" : "há " + Math.floor(m / 1440) + " d"; };
 const soMontador = (R: any) => R.mySetores().includes("montador") && !R.ehGestao();
 
@@ -42,7 +43,7 @@ function Midias({ paths, url, tirar }: { paths: string[]; url: Record<string, st
   const fotos = paths.filter(ehFoto);
   if (!paths.length) return null;
   return <div className="sup-mid">{paths.map(p => <div key={p}>
-    {ehFoto(p) ? <button type="button" onClick={() => url[p] && setVer(fotos.indexOf(p))} aria-label="Ampliar a foto">{url[p] ? <img src={url[p]} alt="Foto da obra" /> : "…"}</button>
+    {ehAudio(p) ? <audio src={url[p] || undefined} controls preload="metadata" /> : ehFoto(p) ? <button type="button" onClick={() => url[p] && setVer(fotos.indexOf(p))} aria-label="Ampliar a foto">{url[p] ? <img src={url[p]} alt="Foto da obra" /> : "…"}</button>
       : ehVideo(p) && url[p] && !tirar ? <video src={url[p]} controls preload="metadata" playsInline /> : <a href={url[p] || undefined} target="_blank" rel="noreferrer">{ehVideo(p) ? "🎥 vídeo" : "📎 arquivo"}</a>}
     {tirar && <button type="button" className="x" aria-label="Tirar" onClick={() => tirar(p)}>✕</button>}</div>)}
     {ver !== null && <FotoViewer fotos={fotos.map(p => ({ url: url[p] || "", nome: p.split("/").pop() }))} inicio={ver} onFechar={() => setVer(null)} />}
@@ -50,7 +51,7 @@ function Midias({ paths, url, tirar }: { paths: string[]; url: Record<string, st
 }
 
 /** caixa de mensagem com câmera, vídeo e galeria (o mesmo para o pedido e para a conversa) */
-function useAnexos(os: number) {
+function useAnexos(os: number, aoGravar?: (path: string) => void) {
   const { R, toast } = useApp() as any;
   const [paths, setPaths] = useState<string[]>([]); const [url, setUrl] = useState<Record<string, string>>({}); const [indo, setIndo] = useState("");
   const add = async (fl: FileList | null) => {
@@ -58,15 +59,40 @@ function useAnexos(os: number) {
     setIndo("Enviando " + (fl.length === 1 ? "o arquivo" : fl.length + " arquivos") + "… vídeo pode levar um pouco");
     const raiz = (soMontador(R) ? "campo/" : "suporte/") + R.currentUserId; const novos: string[] = [];
     try { for (const f of Array.from(fl)) novos.push(await subir(raiz, os, f)); } catch (e: any) { toast(e.message); }
+    if (novos.length === 1 && ehAudio(novos[0]) && aoGravar) { setIndo(""); aoGravar(novos[0]); return; } // na conversa o áudio já vai, como no WhatsApp
     if (novos.length) { const l = await links(novos).catch(() => ({})); setPaths(p => [...p, ...novos]); setUrl(u => ({ ...u, ...l })); }
     setIndo("");
   };
+  // áudio: toca para gravar, toca de novo para terminar
+  const rec = useRef<{ mr: MediaRecorder; t: any; fora?: boolean } | null>(null); const [seg, setSeg] = useState(-1);
+  const parar = (fora = false) => { if (rec.current) { rec.current.fora = fora; clearInterval(rec.current.t); try { rec.current.mr.stop(); } catch { /* */ } } };
+  useEffect(() => () => parar(true), []);
+  const gravar = async () => {
+    if (rec.current) return parar();
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = ["audio/mp4", "audio/webm;codecs=opus"].find(x => MediaRecorder.isTypeSupported(x)), mr = new MediaRecorder(st, mime ? { mimeType: mime } : undefined), partes: Blob[] = [], ini = Date.now();
+      mr.ondataavailable = e => { if (e.data.size) partes.push(e.data); };
+      mr.onstop = () => { const fora = rec.current?.fora; rec.current = null; st.getTracks().forEach(x => x.stop()); setSeg(-1);
+        if (fora) return; if (Date.now() - ini < 900) { toast("Áudio muito curto. Toque para gravar e toque de novo para terminar."); return; }
+        const t = (mr.mimeType || "audio/webm").split(";")[0]; const dt = new DataTransfer(); dt.items.add(new File(partes, "audio." + (t.includes("mp4") ? "m4a" : t.includes("ogg") ? "ogg" : "weba"), { type: t })); add(dt.files); };
+      rec.current = { mr, t: setInterval(() => { const s = Math.round((Date.now() - ini) / 1000); setSeg(s); if (s >= 180) parar(); }, 500) }; mr.start(); setSeg(0);
+    } catch { toast("Libere o microfone para este aplicativo nas permissões do celular"); }
+  };
   const campo = (rot: string, accept: string, cam?: boolean) => <label>{rot}<input type="file" accept={accept} {...(cam ? { capture: "environment" as const } : { multiple: true })} onChange={e => { add(e.target.files); e.target.value = ""; }} /></label>;
-  const botoes = <div className="sup-anx">{campo("📷 Foto", "image/*", true)}{campo("🎥 Vídeo", "video/*", true)}{campo("🖼 Galeria", "image/*,video/*,application/pdf")}</div>;
-  return { paths, botoes, indo, previa: <><Midias paths={paths} url={url} tirar={p => setPaths(l => l.filter(x => x !== p))} />{indo && <div className="sup-nota">{indo}</div>}</>, limpar: () => setPaths([]) };
+  const botoes = <div className="sup-anx"><button type="button" className={seg >= 0 ? "rec" : ""} disabled={!!indo} onClick={gravar}>{seg >= 0 ? "⏹ Terminar " + Math.floor(seg / 60) + ":" + String(seg % 60).padStart(2, "0") : "🎤 Áudio"}</button>{campo("📷 Foto", "image/*", true)}{campo("🎥 Vídeo", "video/*", true)}{campo("🖼 Galeria", "image/*,video/*,application/pdf")}</div>;
+  return { paths, botoes, indo: indo || (seg >= 0 ? "gravando" : ""), previa: <><Midias paths={paths} url={url} tirar={p => setPaths(l => l.filter(x => x !== p))} />{indo && <div className="sup-nota">{indo}</div>}</>, limpar: () => setPaths([]) };
 }
 
-const textoWhats = (s: any, desc: string) => `Olá! Sou o montador ${s.montador || ""} e preciso de ajuda agora na obra.\nCliente: ${s.cliente || "—"}\nO.S. ${s.numero}\n${desc}${s.arquivos ? "\nAs fotos e vídeos estão no 360, no Suporte à montagem." : ""}`;
+/** abre esta conversa no 360 (é por aqui que quem atende vê as fotos: o link do WhatsApp não leva arquivo) */
+const linkSuporte = (id: number) => location.origin + "/?suporte=" + id;
+/** primeira mensagem do WhatsApp: o resumo de tudo que o montador preencheu, com os dados da O.S. */
+export const resumoWhats = (s: any, desc: string) => ["Oi! Abri o chamado " + s.id + " de suporte no 360 e preciso de ajuda agora na obra.", "", "Montador: " + (s.montador || "—"), "Cliente: " + (s.cliente || "—"), "O.S. " + s.numero + (s.venda ? " · venda " + s.venda : ""),
+  s.endereco && "Endereço: " + s.endereco, s.produtos && "Montando: " + s.produtos, "", "*O que está acontecendo:*", desc, "",
+  s.arquivos ? "Fotos, vídeos e áudios: " + (s.arquivos === 1 ? "1 arquivo" : s.arquivos + " arquivos") + " no 360: " + linkSuporte(s.id) : "Abrir no 360: " + linkSuporte(s.id)].filter(x => typeof x === "string").join("\n");
+const textoWhats = (s: any) => s.whats ? `Olá! Continuando sobre a O.S. ${s.numero} (${s.cliente}): ` : resumoWhats(s, s.descricao);
+/** no celular vai direto ao aplicativo: aba nova aberta depois do envio é bloqueada em alguns aparelhos */
+const irWhats = (url: string) => { const m = url.match(/^https:\/\/wa\.me\/(\d+)\??(.*)$/); if (m) window.location.href = "whatsapp://send?phone=" + m[1] + (m[2] ? "&" + m[2] : ""); else abrirWhats(url); };
 
 // ---------------- MONTADOR ----------------
 /** botão dentro da O.S.: pedir ajuda agora (ou voltar para a conversa que já está aberta) */
@@ -81,25 +107,27 @@ export function PedirSuporte({ os, d }: { os: number; d: any }) {
   useEffect(() => { ler(); A.mtSuporteContato().then(setContato).catch(() => null); window.addEventListener(MUDOU, ler); return () => window.removeEventListener(MUDOU, ler); }, [os]);
   const nome = contato?.nome || "Suporte";
   const enviar = async (whats: boolean) => {
-    if (tx.trim().length < 3) { toast("Escreva o que está acontecendo"); return; }
+    const desc = tx.trim().length >= 3 ? tx.trim() : X.paths.some(ehAudio) ? "Explicou por áudio" : X.paths.length ? "Mandou foto ou vídeo" : "";
+    if (!desc) { toast("Escreva ou grave um áudio do que está acontecendo"); return; }
     setEnv(true);
     try {
-      const id = await A.mtSuporteAbrir(os, tx.trim(), X.paths);
-      const link = whats && contato?.telefone ? linkWhats(contato.telefone, textoWhats({ montador: R.me()?.nome, cliente: d?.cliente, numero: d?.numero || os, arquivos: X.paths.length }, tx.trim())) : "";
+      const id = await A.mtSuporteAbrir(os, desc, X.paths);
+      const link = whats && contato?.telefone ? linkWhats(contato.telefone, resumoWhats({ id, montador: R.me()?.nomeCompleto || R.me()?.nome, cliente: d?.cliente, numero: d?.numero || os, venda: d?.venda, endereco: d?.endereco, arquivos: X.paths.length,
+        produtos: (d?.produtos || []).map((p: any) => p.nome).filter(Boolean).slice(0, 4).join(", ") }, desc)) : "";
       setTx(""); X.limpar(); setAberto(false); mudou(); abrirSuporte(id);
-      if (link) { A.mtSuporteContato(id).catch(() => null); abrirWhats(link); } else toast("Pedido enviado. " + nome + " recebeu agora.");
+      if (link) { A.mtSuporteContato(id).catch(() => null); irWhats(link); } else toast("Pedido enviado. " + nome + " recebeu agora.");
     } catch (e: any) { toast(e.message); } finally { setEnv(false); }
   };
   if (meu) return <button type="button" className="sup-cta aberto" onClick={() => abrirSuporte(meu.id)}><i>🛟</i><span><b>{meu.novasMontador ? nome + " respondeu" : meu.estado === "atendendo" ? nome + " está atendendo" : "Ajuda pedida, esperando resposta"}</b><small>Toque para abrir a conversa desta O.S.</small></span>{meu.novasMontador > 0 && <em>{meu.novasMontador}</em>}</button>;
-  if (!aberto) return <button type="button" className="sup-cta" onClick={() => setAberto(true)}><i>🛟</i><span><b>Preciso de ajuda agora</b><small>Fala direto com o suporte pelo chat ou pelo WhatsApp. Não abre assistência.</small></span></button>;
+  if (!aberto) return <button type="button" className="sup-cta" onClick={() => setAberto(true)}><i>🛟</i><span><b>Preciso de ajuda agora</b><small>{contato?.telefone ? "Fale com " + nome + " pelo WhatsApp ou aqui no 360. Não abre assistência." : "Fala direto com o suporte pelo chat. Não abre assistência."}</small></span></button>;
   return <div className="sup-form">
     <h3>Ajuda agora · {d?.cliente || "O.S. " + os}</h3>
     <p>{nome} recebe na hora. Isto não abre assistência: para pedir peça com retorno, use o botão de assistência no fim da O.S.</p>
-    <label className="sup-l" htmlFor="sup-tx">O que está acontecendo?</label>
+    <label className="sup-l" htmlFor="sup-tx">O que está acontecendo? Escreva ou grave um áudio.</label>
     <textarea id="sup-tx" rows={4} value={tx} onChange={e => setTx(e.target.value)} placeholder="Ex.: a lateral do armário não encaixa na parede, sobra 3 cm" autoFocus />
-    <div className="sup-l">Foto ou vídeo (se ajudar)</div>{X.botoes}{X.previa}
-    <div className="sup-env"><button type="button" className="sim" disabled={env || !!X.indo} onClick={() => enviar(false)}>{env ? "Enviando…" : "💬 Enviar e falar pelo chat"}</button>
-      {contato?.telefone && <button type="button" className="wa" disabled={env || !!X.indo} onClick={() => enviar(true)}>📲 Enviar e abrir o WhatsApp</button>}
+    <div className="sup-l">Áudio, foto ou vídeo</div>{X.botoes}{X.previa}
+    <div className="sup-env">{contato?.telefone && <button type="button" className="wa" disabled={env || !!X.indo} onClick={() => enviar(true)}>{env ? "Enviando…" : "📲 Falar com " + nome + " no WhatsApp"}</button>}
+      <button type="button" className={contato?.telefone ? "chat" : "sim"} disabled={env || !!X.indo} onClick={() => enviar(false)}>{env ? "Enviando…" : "💬 " + (contato?.telefone ? "Falar pelo chat do 360" : "Enviar e falar pelo chat")}</button>
       <button type="button" className="nao" onClick={() => setAberto(false)}>Cancelar</button></div>
   </div>;
 }
@@ -127,6 +155,7 @@ function LinhaSup({ x, montador }: { x: any; montador?: boolean }) {
 }
 
 // ---------------- CONVERSA (os dois lados) ----------------
+const RAPIDAS = { montador: ["Estou esperando aqui", "Mandei a foto", "Pode me ligar?", "Deu certo, obrigado"], equipe: ["Já estou vendo", "Manda uma foto?", "Vou te ligar", "Deu certo?"] };
 const SOLUCOES = ["Orientei pelo chat", "Orientei pelo WhatsApp", "Peça enviada de Uber", "Projetista esclareceu o projeto", "Combinado com o cliente"];
 function Conversa({ id, fechar }: { id: number; fechar: () => void }) {
   const { toast } = useApp() as any;
@@ -134,7 +163,7 @@ function Conversa({ id, fechar }: { id: number; fechar: () => void }) {
   const [s, setS] = useState<any>(null); const [erro, setErro] = useState(""); const [url, setUrl] = useState<Record<string, string>>({});
   const [contato, setContato] = useState<any>(null);
   const [tx, setTx] = useState(""); const [env, setEnv] = useState(false); const [fim, setFim] = useState(false); const [sol, setSol] = useState("");
-  const X = useAnexos(s?.os || 0);
+  const X = useAnexos(s?.os || 0, p => fazer(() => A.mtSuporteResponder(id, "", [p])));
   const pe = useRef<HTMLDivElement>(null); const tem = useRef<Record<string, string>>({}); const n = useRef(0);
   const ler = async () => {
     try { const r = await A.mtSuporteVer(id); setS(r); setErro("");
@@ -147,7 +176,7 @@ function Conversa({ id, fechar }: { id: number; fechar: () => void }) {
   const fazer = async (f: () => Promise<any>, ok?: string) => { setEnv(true); try { await f(); if (ok) toast(ok); await ler(); mudou(); return true; } catch (e: any) { toast(e.message); return false; } finally { setEnv(false); } };
   const mandar = async () => { if (!tx.trim() && !X.paths.length) return; if (await fazer(() => A.mtSuporteResponder(id, tx.trim(), X.paths))) { setTx(""); X.limpar(); } };
   const podeEscrever = s && (s.meu || s.atende) && s.estado !== "resolvido";
-  const wa = !s ? "" : s.meu ? (contato?.telefone ? linkWhats(contato.telefone, textoWhats(s, s.descricao)) : "") : s.atende && s.telMontador ? linkWhats(s.telMontador, `Olá, ${String(s.montador).split(" ")[0]}! Sobre a O.S. ${s.numero} (${s.cliente}): `) : "";
+  const wa = !s ? "" : s.meu ? (contato?.telefone ? linkWhats(contato.telefone, textoWhats(s)) : "") : s.atende && s.telMontador ? linkWhats(s.telMontador, `Olá, ${String(s.montador).split(" ")[0]}! Sobre a O.S. ${s.numero} (${s.cliente}): `) : "";
   return <div className="sup-tela" role="dialog" aria-label="Suporte à montagem"><div className="sup-cx">
     <TopoTela titulo={s ? (s.meu ? contato?.nome || "Suporte" : s.montador) + " · " + (s.cliente || "O.S. " + s.numero) : "Suporte à montagem"} voltar={voltar} />
     {!s ? <div className="mv-vazio">{erro || "Abrindo a conversa…"}</div> : <>
@@ -161,7 +190,7 @@ function Conversa({ id, fechar }: { id: number; fechar: () => void }) {
       </div>
       <div className="sup-msgs">{s.msgs.map((m: any) => m.sistema ? <div key={m.id} className="sis">{m.texto} · {fmtDateTime(m.em)}</div>
         : <div key={m.id} className={"bal" + ((s.meu ? m.montador : !m.montador) ? " eu" : "")}><small>{m.autor}</small>{m.texto && <p>{m.texto}</p>}<Midias paths={m.arquivos || []} url={url} /><small>{fmtDateTime(m.em)}</small></div>)}<div ref={pe} /></div>
-      {podeEscrever ? <div className="sup-esc">{X.previa}<div><textarea rows={2} value={tx} onChange={e => setTx(e.target.value)} placeholder="Escreva a mensagem" aria-label="Mensagem" onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && window.innerWidth > 820) { e.preventDefault(); if (!env && !X.indo) mandar(); } }} />
+      {podeEscrever ? <div className="sup-esc"><div className="sup-rap">{RAPIDAS[s.meu ? "montador" : "equipe"].map(t => <button type="button" key={t} disabled={env} onClick={() => fazer(() => A.mtSuporteResponder(id, t, []))}>{t}</button>)}</div>{X.previa}<div><textarea rows={2} value={tx} onChange={e => setTx(e.target.value)} placeholder="Escreva ou grave um áudio" aria-label="Mensagem" onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && window.innerWidth > 820) { e.preventDefault(); if (!env && !X.indo) mandar(); } }} />
         <button type="button" className="sim" disabled={env || !!X.indo || (!tx.trim() && !X.paths.length)} onClick={mandar}>Enviar</button></div>{X.botoes}</div>
         : s.estado === "resolvido" && s.meu ? <div className="sup-nota" style={{ padding: 14 }}>Pedido resolvido. Se precisar de novo, abra a O.S. e peça ajuda.</div> : null}
     </>}
@@ -174,6 +203,8 @@ export function SuporteGlobal() {
   const { R } = useApp() as any;
   const [id, setId] = useState(0); const [c, setC] = useState<any>(null); const [oculto, setOculto] = useState(0);
   const equipe = atende(R);
+  // aberto pelo link que vai no WhatsApp (/?suporte=ID)
+  useEffect(() => { const n = Number(new URLSearchParams(location.search).get("suporte")); if (n > 0) { setId(n); history.replaceState(null, "", location.pathname); } }, []);
   useEffect(() => { const f = (e: any) => setId(Number(e.detail) || 0); window.addEventListener(EV, f); return () => window.removeEventListener(EV, f); }, []);
   useEffect(() => {
     if (!equipe) { setC(null); return; }
@@ -182,9 +213,21 @@ export function SuporteGlobal() {
     window.addEventListener(MUDOU, ler); window.addEventListener("focus", ler);
     return () => { clearInterval(t); window.removeEventListener(MUDOU, ler); window.removeEventListener("focus", ler); };
   }, [equipe, R.currentUserId]);
+  // montador: aviso fixo em qualquer tela quando o suporte responde
+  const mont = !equipe && soMontador(R); const [resp, setResp] = useState<any>(null); const visto = useRef(0);
+  useEffect(() => {
+    if (!mont) return;
+    const ler = () => A.mtSuporteMeus().then((l: any[]) => { const t = (l || []).reduce((s, x) => s + (x.estado !== "resolvido" ? Number(x.novasMontador || 0) : 0), 0);
+      setResp((l || []).find(x => x.estado !== "resolvido" && x.novasMontador > 0) || null); if (t > visto.current) { try { navigator.vibrate?.(250); } catch { /* */ } } visto.current = t;
+      (window as any).__suporte = { novos: t }; window.dispatchEvent(new Event("suporte-n")); }).catch(() => null);
+    ler(); const t = setInterval(() => { if (document.visibilityState === "visible") ler(); }, 12000);
+    window.addEventListener(MUDOU, ler); window.addEventListener("focus", ler);
+    return () => { clearInterval(t); window.removeEventListener(MUDOU, ler); window.removeEventListener("focus", ler); };
+  }, [mont, R.currentUserId]);
   const p = c?.primeiro;
   return <>
     {p && !id && p.id !== oculto && R.mySetores().includes("posvenda") && !R.mySetores().includes("juridico") && <div className="sup-faixa" role="alert"><button type="button" className="ab" onClick={() => abrirSuporte(p.id)}><i>🛟</i><span><b>{String(p.montador).split(" ").slice(0, 2).join(" ")} pede ajuda na obra</b><small>{p.cliente || "O.S. " + p.numero} · {espera(p.criado)} · {p.descricao}</small></span><em>Atender</em></button><button type="button" className="fx" aria-label="Esconder este aviso" onClick={() => setOculto(p.id)}>✕</button></div>}
+    {resp && !id && <div className="sup-faixa resp" role="alert"><button type="button" className="ab" onClick={() => abrirSuporte(resp.id)}><i>💬</i><span><b>O suporte respondeu</b><small>{resp.cliente || "O.S. " + resp.numero}</small></span><em>Abrir</em></button></div>}
     {id > 0 && <Conversa key={id} id={id} fechar={() => setId(0)} />}
   </>;
 }
