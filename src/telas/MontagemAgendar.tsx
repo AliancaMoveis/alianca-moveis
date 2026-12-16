@@ -893,16 +893,19 @@ function Disponiveis({ os, toast, mont, escolha, onPick }: any) {
 }
 
 /* ══════════════════════════════════════════════════════ 2 · AGENDA */
-/** Conferência 360 × Exact: agendado no 360 que não está no calendário do Exact (mesmo montador e dia). Nunca pode ter. */
+/** Conferência 360 × Exact: agendado no 360 que não está no calendário do Exact (mesmo montador e dia). Nunca pode ter.
+ *  A rotina automática (15h15 e 18h15) reenvia, aperta o horário quando o Exact recusa por conflito, e lista o que precisa de gente. */
 export function AlertaExact({ abrir }: { abrir?: (os: number) => void }) {
-  const [l, setL] = useState<any[]>([]);
-  useEffect(() => { A.mtConferenciaExact().then(r => setL(r || [])).catch(() => setL([])); }, []);
-  if (!l.length) return null;
+  const [d, setD] = useState<any>(null);
+  useEffect(() => { A.mtConferenciaExact().then(r => setD(r || null)).catch(() => setD(null)); }, []);
+  const l: any[] = d?.pendentes || []; const u = d?.ultima; const fmt = (x: string) => String(x).split("-").reverse().join("/");
+  const resumoU = u ? `Conferência automática ${new Date(u.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}: ${u.resumo?.reenviados || 0} reenviado(s) ao Exact, ${u.resumo?.ajustados || 0} com horário apertado, ${u.resumo?.olhar || 0} para olhar.` : "";
+  if (!l.length) return u ? <div style={{ fontSize: 12, color: "#2e7d32", margin: "0 0 10px" }}>✅ 360 e Exact batendo. {resumoU}</div> : null;
   return <div style={{ background: "#fdecec", border: "2px solid #c0392b", borderRadius: 10, padding: "10px 12px", margin: "0 0 12px" }}>
     <b style={{ color: "#c0392b" }}>⚠️ {l.length} agendamento{l.length > 1 ? "s" : ""} do 360 que não {l.length > 1 ? "estão" : "está"} no Exact</b>
-    <div style={{ fontSize: 12, color: "#6b2a22", margin: "2px 0 6px" }}>O montador não vai ver no app. Abra, confira e agende de novo.</div>
+    <div style={{ fontSize: 12, color: "#6b2a22", margin: "2px 0 6px" }}>O montador não vai ver no app. Abra, confira e agende de novo.{resumoU ? " " + resumoU : ""}</div>
     {l.map((x: any, i: number) => <div key={i} style={{ fontSize: 13, padding: "4px 0", borderTop: i ? "1px solid #f3c6c1" : "none", cursor: abrir ? "pointer" : "default" }} onClick={() => abrir && abrir(x.os)}>
-      <b>{String(x.dia).split("-").reverse().join("/")}</b> · {x.montador} · {x.cliente || x.titulo}
+      <b>{fmt(x.dia)}</b> · {x.montador} · {x.cliente}
       <div style={{ fontSize: 11, color: "#8a3b31" }}>{x.motivo}{x.no_exact ? " — no Exact: " + x.no_exact : ""}</div>
     </div>)}
   </div>;
