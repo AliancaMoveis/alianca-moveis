@@ -239,11 +239,14 @@ function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os
     <Ln k="Comissão">{doCk(c.fim) ? "a venda do checklist não gera comissão de vendedor" : null}</Ln></> });
 
   // ---------- entrega ----------
-  const ent = junta(v => v.entrega), frete = vs.reduce((s, v) => s + n(v.x?.frete_tabela), 0);
+  const ent = junta(v => v.entrega), frete = vs.reduce((s, v) => s + n(v.x?.frete_tabela), 0), rom = saidas(vs);
   if (frete) C.push({ k: "frete", nome: "Frete", v: frete, cor: "#8FA398", obs: "pela tabela do romaneio" });
-  E.push(ent.length ? { k: "entrega", ico: "🚚", nome: "Entrega", estado: ent.every((x: any) => x.quando) ? "ok" : "andando", quando: ent[0]?.quando, custo: frete, resumo: ent.some((x: any) => x.quando) ? "entregue" : "no romaneio",
-    corpo: ent.map((x: any, i: number) => <Ln key={i} k={dia(x.quando) || x.situacao}>{(x.volumes ?? "?") + " de " + (x.de ?? "?") + " volumes" + (x.nf ? " · nota " + x.nf : "")}</Ln>) }
-    : { k: "entrega", ico: "🚚", nome: "Entrega", estado: "vazio", resumo: "sem romaneio", corpo: <p className="jr-nota">O romaneio do 360 não tem esta compra. A entrega pode ter acontecido por fora.</p> });
+  E.push(rom.length ? { k: "entrega", ico: "🚚", nome: "Entrega", estado: "ok", quando: rom[rom.length - 1].data, custo: frete, resumo: rom.length > 1 ? rom.length + " romaneios" : "saiu em " + dia(rom[0].data),
+      corpo: <>{rom.map((x: any) => <Ln key={x.venda + x.romaneio + x.nf} k={dia(x.data)}>{"saiu para entrega no romaneio " + x.romaneio + (x.freteiro ? " com " + x.freteiro : "") + " · venda " + x.venda + (x.nf ? " · nota " + x.nf : "")}</Ln>)}
+        <p className="jr-nota">É o dia em que saiu do depósito, pelo romaneio do Tático. Ele não traz a confirmação de recebido.</p></> }
+    : ent.length ? { k: "entrega", ico: "🚚", nome: "Entrega", estado: ent.every((x: any) => x.quando) ? "ok" : "andando", quando: ent[0]?.quando, custo: frete, resumo: ent.some((x: any) => x.quando) ? "entregue" : "no romaneio",
+      corpo: ent.map((x: any, i: number) => <Ln key={i} k={dia(x.quando) || x.situacao}>{(x.volumes ?? "?") + " de " + (x.de ?? "?") + " volumes" + (x.nf ? " · nota " + x.nf : "")}</Ln>) }
+    : { k: "entrega", ico: "🚚", nome: "Entrega", estado: "vazio", resumo: "ainda não saiu", corpo: <p className="jr-nota">Nenhum romaneio do Tático tem esta compra até agora.</p> });
 
   // ---------- montagem ----------
   const os = junta(v => v.x?.os), mont = os.filter((x: any) => !x.assist), ass = os.filter((x: any) => x.assist).sort((a: any, b: any) => +new Date(a.criado) - +new Date(b.criado));
@@ -274,6 +277,7 @@ function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os
       <Ln k={x.avulsa || /^S\.A/.test(x.titulo) ? x.titulo.split(" ").slice(0, 2).join(" ") : "O.S. " + String(x.titulo.split(" ")[1] || x.os)}>{feita ? "resolvida" : /PARTS/.test(x.status || "") ? "esperando a peça" : "em aberto"}{" · aberta em " + dia(x.criado)}</Ln>
       <Ln k="Peça trocada">{pecasDe(x).join(" · ")}</Ln>
       <Ln k={feita ? "Quem resolveu" : "Montador"}>{(x.montador || "sem montador") + (feita && (x.finalizada || x.dia) ? " · " + dia(x.finalizada || x.dia) : !feita && x.dia ? " · marcado para " + dia(x.dia) : "")}</Ln>
+      <Ln k="Peça enviada">{arr(x.rom).map(y => dia(y.data) + " · romaneio " + y.romaneio + (y.freteiro ? " com " + y.freteiro : "")).join("; ")}</Ln>
       <Ln k="Anotação">{anotacoes(x).join(" · ")}</Ln>
       <Ln k="Nº no Tático">{x.assist_tec ? "assistência " + x.assist_tec : null}</Ln><Ln k="Paga ao montador"><b>{fmtMoeda(pagoAss(x))}</b></Ln>{!x.avulsa && <Ln k="Valor da peça"><PecaValor o={x} pode={!!d.pode_lancar_peca} salvo={salvo} /></Ln>}
       {!x.avulsa && <Ln k="Responsável">{x.classe || <span className="jr-falta">ainda não classificada</span>}<button className="jr-link" onClick={() => abrirAssist(x.os)}>abrir</button></Ln>}</div>; })}{relatos}</> }
@@ -288,8 +292,11 @@ function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os
   return { etapas: E, custos: C, avisos };
 }
 
-/** em que pé está a compra. A O.S. de montagem só nasce depois da entrega, então ela prova que entregou.
+/** em que pé está a compra. A O.S. de montagem nasce junto com a saída para entrega (em geral na véspera).
  *  Compra e fábrica aparecem juntas: nenhum dado que chega ao 360 diz se o pedido já foi comprado. */
+/** romaneios do Tático em que as vendas saíram para entrega, do mais antigo ao mais novo */
+const saidas = (vs: any[]): any[] => vs.flatMap(v => arr(v?.x?.rom)).sort((a, b) => String(a.data).localeCompare(String(b.data)));
+const temProjeto = (o: any) => arr(o.produtos).some(p => /^promob/i.test(p || ""));
 type Passo = { k: string; ico: string; nome: string };
 function estagio(c: Compra): { passos: Passo[]; atual: string; titulo: string; texto: string; tom: "ok" | "andando" | "alerta" | "vazio"; fim: boolean } {
   const junta = (f: (v: any) => any) => c.vendas.flatMap(v => arr(f(v)));
@@ -305,22 +312,32 @@ function estagio(c: Compra): { passos: Passo[]; atual: string; titulo: string; t
     { k: "agendar", ico: "📅", nome: "Agendar montagem" }, { k: "marcada", ico: "🔧", nome: "Montagem marcada" }, 
     ...(presa.length ? [{ k: "assist", ico: "🧩", nome: "Assistência" }, { k: "fim", ico: "🏁", nome: "Montado" }] : [{ k: "fim", ico: "🏁", nome: "Montado" }, ...(temAss ? [{ k: "assist", ico: "🧩", nome: "Assistência" }] : [])])];
   const R = (atual: string, titulo: string, texto: string, tom: "ok" | "andando" | "alerta" | "vazio" = "andando", fim = false) => ({ passos, atual, titulo, texto, tom, fim });
+  // a venda tem linha pronta e projeto: montar a linha pronta não encerra a compra
+  const osProj = mont.some(temProjeto) || mont.some((x: any) => arr(c.fim?.x?.os).includes(x)), finalPend = !!c.fim && !c.compl && !osProj, romFim = saidas([c.fim]);
+  const ckPend = !!ck && !c.fim && !osProj && ck.etapa !== "desistiu";
+  const emFabrica = finalPend && !romFim.length && Date.now() - ms(c.fim) < 120 * DIA ? " O projeto, venda final nº " + c.fim.numero + ", ainda está na compra ou na fábrica." : "";
   const ult = c.fim || c.ini, dias = Math.max(0, Math.floor((Date.now() - ms(ult)) / DIA)), ha = dias === 0 ? "hoje" : dias === 1 ? "há 1 dia" : "há " + dias + " dias";
 
   if (/cancel|devol/i.test(ult.situacao || "")) return R("venda", "Venda cancelada", "A venda nº " + ult.numero + " está como “" + ult.situacao + "” no Tático.", "alerta");
   if (presa.length) return R("assist", "Montagem parada, com a assistência", parte + (presa.some((x: any) => /PARTS/.test(x.status || "")) ? "Esperando peça para terminar." : presa.some((x: any) => /REJECT/.test(x.status || "")) ? "A montagem foi recusada na conferência e precisa voltar." : "O montador passou para a assistência técnica."), "alerta");
-  if (agendar.length) return R("agendar", "Aguardando agendar a montagem", parte + "A O.S. foi aberta em " + dia(agendar[0].criado) + " e ainda não tem dia.");
+  if (agendar.length) return R("agendar", "Aguardando agendar a montagem", parte + "A O.S. foi aberta em " + dia(agendar[0].criado) + " e ainda não tem dia." + emFabrica);
   if (marcada.length) { const d = marcada.map((x: any) => x.dia).filter(Boolean).sort()[0], passou = d && new Date(d).getTime() < Date.now() - DIA;
-    return R("marcada", passou ? "Montagem passou do dia e não foi finalizada" : "Aguardando a montagem marcada", parte + (d ? (passou ? "Estava marcada para " : "Marcada para ") + dia(d) : "Já tem montador, sem dia na agenda") + (marcada[0].montador ? " com " + marcada[0].montador : "") + ".", passou ? "alerta" : "andando"); }
-  if (assAb.length) return R("assist", mont.length ? "Finalizado, mas gerou assistência" : "Em assistência", assAb.length + (assAb.length > 1 ? " assistências em aberto" : " assistência em aberto") + (assAb.some((x: any) => /PARTS/.test(x.status || "")) ? ", esperando peça." : ".") + porque(assAb), "alerta");
-  if (mont.length) return temAss ? R("assist", "Finalizado. Teve assistência, já resolvida", "Montagem pronta e " + ass.length + (ass.length > 1 ? " assistências resolvidas." : " assistência resolvida.") + porque(ass), "ok", true) : R("fim", "Finalizado", "Montagem pronta, sem assistência.", "ok", true);
-  if (ass.length) return R("assist", "Assistência resolvida", "A O.S. da montagem original não está no 360.", "ok", true);
-  if (ent.some((x: any) => x.quando)) return R("agendar", "Entregue, aguardando a montagem", "Entregue em " + dia(ent.find((x: any) => x.quando).quando) + ". A O.S. de montagem ainda não foi aberta.");
-  if (ent.length) return R("entrega", "Na entrega", "Já está em romaneio, ainda sem a confirmação de entregue.");
+    return R("marcada", passou ? "Montagem passou do dia e não foi finalizada" : "Aguardando a montagem marcada", parte + (d ? (passou ? "Estava marcada para " : "Marcada para ") + dia(d) : "Já tem montador, sem dia na agenda") + (marcada[0].montador ? " com " + marcada[0].montador : "") + "." + emFabrica, passou ? "alerta" : "andando"); }
+  if (assAb.length) return R("assist", mont.length ? "Finalizado, mas gerou assistência" : "Em assistência", assAb.length + (assAb.length > 1 ? " assistências em aberto" : " assistência em aberto") + (assAb.some((x: any) => /PARTS/.test(x.status || "")) ? ", esperando peça." : ".") + porque(assAb) + emFabrica, "alerta");
+  const jaLp = mont.length ? "A linha pronta já foi montada. " : "", rom = finalPend ? romFim : saidas(c.vendas), ulSaida = rom[rom.length - 1];
+  if (finalPend && dias > 120) return R("", "Sem registro da montagem do projeto", jaLp + "A venda final nº " + c.fim.numero + " é de " + dias + " dias atrás e não tem romaneio nem O.S. no 360.", "vazio");
+  if (finalPend && !ulSaida && !/aprova/i.test(ult.situacao || "")) { const lp = saidas(c.vendas).pop();
+    return R("fabrica", "Projeto na compra ou na fábrica", (jaLp || (lp ? "A linha pronta saiu para entrega em " + dia(lp.data) + ". " : "")) + "A venda final nº " + c.fim.numero + " foi lançada " + ha + " e o projeto ainda não saiu para entrega."); }
+  if (mont.length && !finalPend && !(ckPend && dias <= 120)) return temAss ? R("assist", "Finalizado. Teve assistência, já resolvida", "Montagem pronta e " + ass.length + (ass.length > 1 ? " assistências resolvidas." : " assistência resolvida.") + porque(ass), "ok", true) : R("fim", "Finalizado", "Montagem pronta, sem assistência.", "ok", true);
+  if (ass.length && !mont.length && !c.fim && !ckPend && !rom.length) return R("assist", "Assistência resolvida", "A O.S. da montagem original não está no 360.", "ok", true);
+  if (ulSaida && !ckPend) { const hojeOntem = Date.now() - new Date(ulSaida.data + "T00:00").getTime() < 2 * DIA, com = "Romaneio " + ulSaida.romaneio + (ulSaida.freteiro ? " com " + ulSaida.freteiro : "") + ", de " + dia(ulSaida.data) + ". ";
+    return hojeOntem ? R("entrega", "Saiu para entrega", com + "Ainda não tem O.S. de montagem.") : R("entrega", "Entregue, sem O.S. de montagem", com + "Ou o produto não leva montagem, ou falta abrir a O.S.", "ok", true); }
+  if (!ckPend && !finalPend && ent.some((x: any) => x.quando)) return R("agendar", "Entregue, aguardando a montagem", "Entregue em " + dia(ent.find((x: any) => x.quando).quando) + ". A O.S. de montagem ainda não foi aberta.");
+  if (!ckPend && !finalPend && ent.length) return R("entrega", "Na entrega", "Já está em romaneio, ainda sem a confirmação de entregue.");
   const feitoCk = ck && (ck.etapa === "realizado" || ck.finalizado || ck.assinado || c.fim);
   if (ck && !feitoCk && ck.etapa !== "desistiu") return R("ck", ck.etapa === "agendado" ? "Aguardando o checklist" : ck.etapa === "em_obras" ? "Parado: cliente em obra" : "Aguardando marcar o checklist",
-    ck.etapa === "agendado" ? "Marcado para " + diaH(ck.agendado) + (ck.projetista ? " com " + ck.projetista : "") + "." : "Só depois do checklist o projeto vai para a compra.");
-  if (ck && feitoCk && !c.fim) return R("ck", "Checklist feito, falta a venda final", "O projetista ainda não lançou a venda do projeto final.");
+    ck.etapa === "agendado" ? jaLp + "Marcado para " + diaH(ck.agendado) + (ck.projetista ? " com " + ck.projetista : "") + "." : jaLp + "Só depois do checklist o projeto vai para a compra.");
+  if (ck && feitoCk && !c.fim) return R("ck", "Checklist feito, falta a venda final", jaLp + "O projetista ainda não lançou a venda do projeto final.");
   if (/aprova/i.test(ult.situacao || "")) return R("venda", "Aguardando aprovação da venda", "A venda nº " + ult.numero + " está como “" + ult.situacao + "” no Tático " + ha + ".");
   if (dias > 90) return R("", "Sem registro de entrega", "A venda é de " + dias + " dias atrás e o 360 não tem entrega nem O.S. dela. Pode já ter sido entregue antes de o 360 registrar, ou não levar montagem.", "vazio");
   return R("fabrica", "Na compra ou na fábrica", "A venda nº " + ult.numero + " foi lançada " + ha + " e ainda não tem entrega registrada. O 360 ainda não recebe a informação que separa “aguardando compra” de “fábrica”.");
@@ -387,7 +404,8 @@ export function Jornada() {
   const [q, setQ] = useState(""), [d, setD] = useState<any>(null), [indo, setIndo] = useState(false), [sel, setSel] = useState(0);
   const compras = useMemo(() => {
     if (!d?.achou) return [];
-    const l = juntarCompras(arr(d.vendas).map(acerta));
+    const rs = arr(d.roms), comRom = (o: any) => o.assist_tec ? { ...o, rom: rs.filter((x: any) => x.assist === String(o.assist_tec)) } : o;
+    const l = juntarCompras(arr(d.vendas).map(acerta).map((v: any) => ({ ...v, x: { ...v.x, os: v.x?.os?.map(comRom) || null, rom: rs.filter((x: any) => !x.assist && x.venda === v.numero) } })));
     // a S.A. não diz de qual venda é: vai para a última compra já montada antes dela
     arr(d.avulsas).filter((o: any) => !/CANCEL/.test(o.status || "")).forEach((o: any) => {
       const t = new Date(o.criado).getTime(), antes = l.filter(c => ms(c.ini) <= t), alvo = antes.find(c => c.vendas.some(v => arr(v.x?.os).some((x: any) => !x.assist))) || antes[0];
@@ -402,9 +420,10 @@ export function Jornada() {
     setIndo(true); setD(null); setLeads([]); pedidos.current.clear();
     const [{ data, error }, a] = await Promise.all([sb.rpc("jornada_compra", { p_busca: q.trim() }), sb.rpc("jornada_anuncio", { p_busca: q.trim() })]);
     setLeads(arr(a.data));
-    setIndo(false);
-    if (error) return toast(error.message);
-    setD(data);
+    if (error) { setIndo(false); return toast(error.message); }
+    const nums = arr((data as any)?.vendas).map(v => String(v.numero)), tec = arr((data as any)?.vendas).flatMap(v => arr(v.x?.os)).map(o => o.assist_tec).filter(Boolean).map(String);
+    const { data: roms } = nums.length ? await sb.rpc("jornada_romaneios", { p_vendas: nums, p_assist: tec }) : { data: [] };
+    setIndo(false); setD({ ...(data as any), roms });
   }
   // abre na compra da venda pesquisada; buscando por nome, CPF ou telefone, na compra mais completa
   useEffect(() => {
