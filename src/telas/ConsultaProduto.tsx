@@ -97,6 +97,15 @@ export const nomeLocal = (d: string) => MATRIZ.test(d || "") ? "Loja (Matriz)" :
 type Local = { local: string; estoque?: number | null; reservas?: number | null; expedicao?: number | null; saldo?: number | null };
 const ehMostr = (l: Local) => MATRIZ.test(l.local || "") && Number(l.saldo) === 1;
 const saldoDe = (p: any) => p.saldo != null ? Number(p.saldo) : p.estoque != null ? Number(p.estoque) - Number(p.reservas || 0) - Number(p.expedicao || 0) : null;
+type Filtro = "todos" | "saldo" | "sem" | "mostruario";
+type InfoPg = { total: number; todos: number; com_saldo: number; sem_saldo: number; mostruario: number; com_saldo_filtro: number };
+const INFO0: InfoPg = { total: 0, todos: 0, com_saldo: 0, sem_saldo: 0, mostruario: 0, com_saldo_filtro: 0 };
+const lerInfo = (r: any): InfoPg => ({ total: Number(r?.total) || 0, todos: Number(r?.todos) || 0, com_saldo: Number(r?.com_saldo) || 0, sem_saldo: Number(r?.sem_saldo) || 0, mostruario: Number(r?.mostruario) || 0, com_saldo_filtro: Number(r?.com_saldo_filtro) || 0 });
+/** os 4 filtros, com quantos produtos tem em cada */
+function Filtros({ f, set, info }: { f: Filtro; set: (f: Filtro) => void; info: InfoPg }) {
+  const op: [Filtro, string, number][] = [["todos", "Todos", info.todos], ["saldo", "✅ Com saldo", info.com_saldo], ["sem", "⛔ Sem saldo", info.sem_saldo], ["mostruario", "🏬 Mostruário", info.mostruario]];
+  return <div className="cp-filtros">{op.map(([k, l, n]) => <button key={k} type="button" className={"cp-filtro" + (f === k ? " on" : "")} onClick={() => set(k)}>{l} <b>{n.toLocaleString("pt-BR")}</b></button>)}</div>;
+}
 /** abas de páginas: a verde tem produto com saldo para venda; as outras são só sem saldo */
 function AbasPaginas({ total, comSaldo, tam, pagina, ir, soSaldo }: { total: number; comSaldo: number; tam: number; pagina: number; ir: (p: number) => void; soSaldo: boolean }) {
   const n = Math.max(1, Math.ceil(total / tam)); if (n <= 1) return null;
@@ -209,16 +218,16 @@ export default function ConsultaProduto({ movel = false }: { movel?: boolean }) 
   // busca pelo nome: vai mostrando os produtos enquanto digita (cada palavra precisa aparecer: "mesa freijo")
   const porNome = /[a-zA-ZÀ-ú]/.test(cod) && cod.trim().length >= 2 && !prod && !form;
   const [sugs, setSugs] = useState<Produto[]>([]); const [buscandoNome, setBuscandoNome] = useState(false);
-  const [soDisp, setSoDisp] = useState(false); // mostra TODOS os que batem com o nome (com saldo primeiro); o filtro é opcional
+  const [filtroS, setFiltroS] = useState<Filtro>("todos"); // todos (com saldo primeiro) · só com saldo · sem saldo · mostruário
   // em páginas de 60, como abas: primeiro o que tem saldo para venda, depois o resto até o fim
-  const TAM_S = 60; const [pgS, setPgS] = useState(1); const [infoS, setInfoS] = useState({ total: 0, com_saldo: 0, todos: 0 });
-  useEffect(() => { setPgS(1); }, [cod, soDisp]);
+  const TAM_S = 60; const [pgS, setPgS] = useState(1); const [infoS, setInfoS] = useState<InfoPg>(INFO0);
+  useEffect(() => { setPgS(1); }, [cod, filtroS]);
   useEffect(() => {
-    if (!porNome) { setSugs([]); setInfoS({ total: 0, com_saldo: 0, todos: 0 }); return; }
+    if (!porNome) { setSugs([]); setInfoS(INFO0); return; }
     let vivo = true; setBuscandoNome(true);
-    const t = setTimeout(async () => { try { const r = await A.produtoPagina(cod.trim(), soDisp, pgS, TAM_S); if (vivo) { setSugs((r?.itens || []) as Produto[]); setInfoS({ total: Number(r?.total) || 0, com_saldo: Number(r?.com_saldo) || 0, todos: Number(r?.todos) || 0 }); } } catch { /* */ } finally { if (vivo) setBuscandoNome(false); } }, 280);
+    const t = setTimeout(async () => { try { const r = await A.produtoPagina(cod.trim(), filtroS, pgS, TAM_S); if (vivo) { setSugs((r?.itens || []) as Produto[]); setInfoS(lerInfo(r)); } } catch { /* */ } finally { if (vivo) setBuscandoNome(false); } }, 280);
     return () => { vivo = false; clearTimeout(t); };
-  }, [cod, porNome, soDisp, pgS]);
+  }, [cod, porNome, filtroS, pgS]);
   const sugsVis = sugs;
   function escolher(c: string) { setSugs([]); buscar(c); }
   const [imp, setImp] = useState<{ nome: string; linhas: any[]; semCod: number; projetado: number; comPreco?: number; semPreco?: number; semFab?: number } | null>(null); const [importando, setImportando] = useState(false); const [prog, setProg] = useState(0);
@@ -302,10 +311,10 @@ export default function ConsultaProduto({ movel = false }: { movel?: boolean }) 
     try { const k = await A.produtoSalvar(f); toast("Produto salvo"); setForm(null); await buscar(k || form.codigo); if (lista) carregarLista(q, pgL); }
     catch (e: any) { toast(e.message || "Não consegui salvar"); }
   }
-  const TAM_L = 300; const [pgL, setPgL] = useState(1); const [soSaldoL, setSoSaldoL] = useState(false); const [infoL, setInfoL] = useState({ total: 0, com_saldo: 0 });
-  async function carregarLista(busca = q, pagina = 1, so = soSaldoL) {
-    try { const [r, t] = await Promise.all([A.produtoPagina(busca, so, pagina, TAM_L), A.produtoTotal()]);
-      setLista((r?.itens || []) as Produto[]); setInfoL({ total: Number(r?.total) || 0, com_saldo: Number(r?.com_saldo) || 0 }); setPgL(pagina); setTotal(t || null); }
+  const TAM_L = 300; const [pgL, setPgL] = useState(1); const [filtroL, setFiltroL] = useState<Filtro>("todos"); const [infoL, setInfoL] = useState<InfoPg>(INFO0);
+  async function carregarLista(busca = q, pagina = 1, fl = filtroL) {
+    try { const [r, t] = await Promise.all([A.produtoPagina(busca, fl, pagina, TAM_L), A.produtoTotal()]);
+      setLista((r?.itens || []) as Produto[]); setInfoL(lerInfo(r)); setPgL(pagina); setTotal(t || null); }
     catch (e: any) { toast(e.message); } }
   const [total, setTotal] = useState<{ total: number; congelados: number } | null>(null);
   useEffect(() => { if (!movel && edita) carregarLista(""); }, []); // a lista completa é só para quem edita (Gestão/TI)
@@ -321,21 +330,21 @@ export default function ConsultaProduto({ movel = false }: { movel?: boolean }) 
 
     <div className="cp-busca">
       <button type="button" className="btn primary cp-scan" onClick={() => { setCam(true); setPrecoCam(null); }}>📷 Ler código de barras</button>
-      <form className="cp-dig" onSubmit={e => { e.preventDefault(); if (/[a-zA-ZÀ-ú]/.test(cod)) { const d = sugsVis[0]; if (d) escolher(d.codigo); } else buscar(cod); }}>
+      <form className="cp-dig" onSubmit={e => { e.preventDefault(); if (/[a-zA-ZÀ-ú]/.test(cod)) { setPgS(1); setProd(null); (document.activeElement as HTMLElement)?.blur?.(); } else buscar(cod); }}>
         <input type="search" autoComplete="off" placeholder="nome do produto, código (1875840) ou código de preço (88…)" value={cod} onChange={e => { setCod(e.target.value); if (/[a-zA-ZÀ-ú]/.test(e.target.value)) { setProd(null); setNaoAchou(""); setPrecoLido(null); } }} />
         <button className="btn" type="submit" disabled={busy}>{busy ? "…" : "Buscar"}</button>
       </form>
     </div>
     {(pp || R.podeNegociacao()) && <div className="pp-topo">{R.podeNegociacao() && <button type="button" className="btn sm" onClick={() => setVerPP("negociacao")}>🤝 Negociação</button>}{pp && <button type="button" className="btn ghost sm" onClick={() => setVerPP("lista")}>🧾 Meus pré-pedidos</button>}</div>}
     {porNome && <div className="cp-sugs">
-      <div className="cp-sugs-cab"><span>{buscandoNome && !infoS.total ? "Procurando…" : infoS.total ? infoS.total.toLocaleString("pt-BR") + (infoS.total === 1 ? " produto" : " produtos") + (soDisp ? " com saldo para venda" : infoS.com_saldo ? " · " + infoS.com_saldo.toLocaleString("pt-BR") + " com saldo" : "") : soDisp ? "Nenhum produto com saldo para venda com esse nome" : "Nenhum produto com esse nome"}</span>
-        <label><input type="checkbox" checked={soDisp} onChange={e => setSoDisp(e.target.checked)} /> só com saldo para venda</label></div>
-      <AbasPaginas total={infoS.total} comSaldo={infoS.com_saldo} tam={TAM_S} pagina={pgS} ir={setPgS} soSaldo={soDisp} />
+      <div className="cp-sugs-cab"><span>{buscandoNome && !infoS.todos ? "Procurando…" : infoS.total ? infoS.total.toLocaleString("pt-BR") + (infoS.total === 1 ? " produto" : " produtos") : "Nenhum produto " + (filtroS === "saldo" ? "com saldo para venda " : filtroS === "sem" ? "sem saldo " : filtroS === "mostruario" ? "de mostruário " : "") + "com esse nome"}</span>
+        <Filtros f={filtroS} set={setFiltroS} info={infoS} /></div>
+      <AbasPaginas total={infoS.total} comSaldo={infoS.com_saldo_filtro} tam={TAM_S} pagina={pgS} ir={setPgS} soSaldo={filtroS === "saldo"} />
       {sugsVis.map(x => { const d = vendavel(x); return <button key={x.codigo} type="button" className="cp-sug" onClick={() => escolher(x.codigo)}>
         <span><b>{x.nome}</b><small>{[x.cor, x.tamanho].filter(Boolean).join(" · ")}{x.cor || x.tamanho ? " · " : ""}Cód. {x.codigo}</small></span>
         <i className={d.congelado ? "cong" : Number(d.disp) > 0 ? "ok" : d.mostruario ? "mostr" : "zero"}>{d.congelado ? "fora de venda" : Number(d.disp) > 0 ? qtd(d.disp) + " disp." : d.mostruario ? "mostruário" : "sem saldo"}</i></button>; })}
-      <AbasPaginas total={infoS.total} comSaldo={infoS.com_saldo} tam={TAM_S} pagina={pgS} ir={p => { setPgS(p); (document.querySelector(".cp-sugs") as HTMLElement)?.scrollIntoView({ behavior: "smooth" }); }} soSaldo={soDisp} />
-      {soDisp && infoS.todos > infoS.total && <button type="button" className="cp-sug" style={{ justifyContent: "center", fontWeight: 700 }} onClick={() => setSoDisp(false)}>Mostrar também {(infoS.todos - infoS.total).toLocaleString("pt-BR")} sem saldo para venda</button>}
+      <AbasPaginas total={infoS.total} comSaldo={infoS.com_saldo_filtro} tam={TAM_S} pagina={pgS} ir={p => { setPgS(p); (document.querySelector(".cp-sugs") as HTMLElement)?.scrollIntoView({ behavior: "smooth" }); }} soSaldo={filtroS === "saldo"} />
+      {filtroS !== "todos" && infoS.todos > infoS.total && <button type="button" className="cp-sug" style={{ justifyContent: "center", fontWeight: 700 }} onClick={() => setFiltroS("todos")}>Mostrar todos os {infoS.todos.toLocaleString("pt-BR")}</button>}
     </div>}
 
     {precoLido != null && <div className="cp-card cp-preco-lido"><span>Preço da etiqueta</span><b>{fmtMoeda(precoLido)}</b><small>preço bruto · código {cod}</small></div>}
@@ -427,8 +436,7 @@ export default function ConsultaProduto({ movel = false }: { movel?: boolean }) 
     {recentes.length > 1 && <div className="cp-rec"><span className="hint">Lidos agora:</span>{recentes.map(r => <button key={r} type="button" className="chip" onClick={() => buscar(r)}>{r}</button>)}</div>}
 
     {!movel && edita && <div className="card cp-lista">
-      <div className="cp-lista-cab"><b>Produtos cadastrados</b> <span className="cp-total">{total ? Number(total.total).toLocaleString("pt-BR") : "…"}</span>{total && Number(total.congelados) > 0 ? <span className="hint">· {total.congelados} fora de venda</span> : null}{lista && total && infoL.total < Number(total.total) ? <span className="hint">· {infoL.total.toLocaleString("pt-BR")} {soSaldoL ? "com saldo" : "na busca"}</span> : null}
-        <label className="hint" style={{ display: "flex", gap: 4, alignItems: "center" }}><input type="checkbox" style={{ width: "auto" }} checked={soSaldoL} onChange={e => { setSoSaldoL(e.target.checked); carregarLista(q, 1, e.target.checked); }} /> só com saldo para venda</label>
+      <div className="cp-lista-cab"><b>Produtos cadastrados</b> <span className="cp-total">{total ? Number(total.total).toLocaleString("pt-BR") : "…"}</span>{total && Number(total.congelados) > 0 ? <span className="hint">· {total.congelados} fora de venda</span> : null}<Filtros f={filtroL} set={k => { setFiltroL(k); carregarLista(q, 1, k); }} info={infoL} />
         <form style={{ marginLeft: "auto", display: "flex", gap: 6 }} onSubmit={e => { e.preventDefault(); carregarLista(q, 1); }}><input type="search" placeholder="🔎 nome, código, REF" value={q} onChange={e => setQ(e.target.value)} /><button className="btn sm">Buscar</button></form>
         {edita && <><button type="button" className="btn sm" onClick={() => { setProd(null); setNaoAchou(""); setForm({ ...VAZIO }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>＋ Novo produto</button>
         <label className="btn sm" style={{ cursor: "pointer" }}>⬆ Importar planilha(s)<input type="file" accept=".xlsx,.xls,.csv" multiple style={{ display: "none" }} ref={el => { inpArq.current = el; }} onChange={e => { const fs = Array.from(e.target.files || []); e.target.value = ""; lerPlanilha(fs); }} /></label>
@@ -443,12 +451,12 @@ export default function ConsultaProduto({ movel = false }: { movel?: boolean }) 
           {imp.linhas.length > 50 && <div className="hint">… e mais {imp.linhas.length - 50}</div>}</div>
         <div className="cp-acoes"><button type="button" className="btn primary sm" disabled={importando || !imp.linhas.length} onClick={importar}>{importando ? `Importando… ${prog}%` : `✅ Importar ${imp.linhas.length} produto(s)`}</button><button type="button" className="btn ghost sm" onClick={() => setImp(null)}>Cancelar</button></div>
       </div>}
-      <AbasPaginas total={infoL.total} comSaldo={infoL.com_saldo} tam={TAM_L} pagina={pgL} ir={p => carregarLista(q, p)} soSaldo={soSaldoL} />
+      <AbasPaginas total={infoL.total} comSaldo={infoL.com_saldo_filtro} tam={TAM_L} pagina={pgL} ir={p => carregarLista(q, p)} soSaldo={filtroL === "saldo"} />
       <table className="cp-tab"><thead><tr><th>Código</th><th>Produto</th><th>Acabamento</th><th>A × P × L</th><th>REF</th><th>Saldo p/ venda</th></tr></thead>
         <tbody>{(lista || []).map(p => <tr key={p.codigo} className="clic" onClick={() => { buscar(p.codigo); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
           <td><b>{p.codigo}</b></td><td>{p.nome}</td><td>{p.cor}</td><td>{[p.altura, p.profundidade, p.largura].map(x => x == null ? "—" : String(x).replace(".", ",")).join(" × ")}</td><td>{p.ref}</td><td>{(() => { const d = vendavel(p); return d.congelado ? <span>🧊 fora de venda</span> : d.mostruario && !Number(d.disp) ? <span title="Na loja (matriz), saldo 1 é mostruário">0 · mostruário</span> : qtd(d.disp); })()}</td></tr>)}</tbody></table>
-      <AbasPaginas total={infoL.total} comSaldo={infoL.com_saldo} tam={TAM_L} pagina={pgL} ir={p => { carregarLista(q, p); (document.querySelector(".cp-lista") as HTMLElement)?.scrollIntoView({ behavior: "smooth" }); }} soSaldo={soSaldoL} />
-      {lista && !lista.length && <div className="empty" style={{ padding: 20 }}>{q || soSaldoL ? "Nenhum produto nessa busca." : "Nenhum produto cadastrado ainda."}</div>}
+      <AbasPaginas total={infoL.total} comSaldo={infoL.com_saldo_filtro} tam={TAM_L} pagina={pgL} ir={p => { carregarLista(q, p); (document.querySelector(".cp-lista") as HTMLElement)?.scrollIntoView({ behavior: "smooth" }); }} soSaldo={filtroL === "saldo"} />
+      {lista && !lista.length && <div className="empty" style={{ padding: 20 }}>{q || filtroL !== "todos" ? "Nenhum produto nessa busca." : "Nenhum produto cadastrado ainda."}</div>}
     </div>}
 
     {pp && <BarraPP abrir={id => setVerPP(id)} />}

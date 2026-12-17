@@ -570,7 +570,7 @@ export const A = {
   negociacaoSalvar: (id: string, p: any) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve((() => { const x = ((window as any).__ppMock || []).find((y: any) => y.id === id); if (x) Object.assign(x, { neg_status: p.status, neg_valor: p.valor, neg_desconto: p.desconto, neg_frete: p.frete, neg_pagamento: p.pagamento, neg_obs: p.obs }); })()) : rpc("negociacao_salvar", { p_id: id, p }),
   prePedidoExcluir: (id: string) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve((() => { (window as any).__ppMock = ((window as any).__ppMock || []).filter((y: any) => y.id !== id); })()) : rpc("pre_pedido_excluir", { p_id: id }),
   /** consulta em páginas: com saldo para venda primeiro, depois o resto até o fim */
-  produtoPagina: (q = "", soSaldo = false, pagina = 1, tam = 60) => rpc<{ total: number; com_saldo: number; todos: number; pagina: number; tam: number; itens: any[] }>("produto_pagina", { p_q: q, p_so_saldo: soSaldo, p_pagina: pagina, p_tam: tam }),
+  produtoPagina: (q = "", filtro: "todos" | "saldo" | "sem" | "mostruario" = "todos", pagina = 1, tam = 60) => rpc<any>("produto_pagina", { p_q: q, p_filtro: filtro, p_pagina: pagina, p_tam: tam }),
   produtoTotal: () => (import.meta as any).env?.VITE_MOCK ? Promise.resolve({ total: ((window as any).__prodMock || []).length, congelados: 0 }) : rpc<any>("produto_total", {}),
   produtoExcluir: (codigo: string) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(null) : rpc("produto_excluir", { p_codigo: codigo }),
   produtoVenda: (codigo: string, liberar: boolean, motivo = "") => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(null) : rpc("produto_venda", { p_codigo: codigo, p_liberar: liberar, p_motivo: motivo }),

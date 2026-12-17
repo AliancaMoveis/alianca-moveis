@@ -2707,3 +2707,7 @@ button.et-bt{border:0;width:100%;font-family:inherit}
 .cp-aba{min-width:32px;height:30px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;cursor:pointer}
 .cp-aba.saldo{border-color:#1f9c4d;color:#1f7a3d;background:rgba(31,156,77,.08)}
 .cp-aba.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.cp-filtros{display:flex;flex-wrap:wrap;gap:6px}
+.cp-filtro{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:4px 10px;font-size:12.5px;cursor:pointer}
+.cp-filtro b{margin-left:3px}
+.cp-filtro.on{background:var(--primary);border-color:var(--primary);color:#fff}

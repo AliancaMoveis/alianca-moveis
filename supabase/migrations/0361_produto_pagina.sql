@@ -3,3 +3,5 @@
 -- MATRIZ com saldo 1 = mostruário, não vende salvo liberado; congelado = 0).
 -- produto_pagina(p_q, p_so_saldo, p_pagina, p_tam) → {total, com_saldo, todos, pagina, tam, itens[+disp]},
 -- ordenado: com saldo primeiro, depois nome/cor. Mesmo filtro de palavras e mesmas permissões do produto_lista.
+-- (produto_pagina_filtro) _produto_mostr(produtos): na MATRIZ o saldo é 1 (peça do mostruário).
+-- produto_pagina(p_q, p_filtro text: todos|saldo|sem|mostruario, p_pagina, p_tam) → + sem_saldo, mostruario, com_saldo_filtro.
