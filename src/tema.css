@@ -361,3 +361,8 @@ main a:not(.btn):not([class]):not([style*="color"]),td a:not([class]):not([style
 .bt-ch em{font-style:normal;width:44px;height:44px;border-radius:50%;background:#fff;color:#00603A;display:grid;place-items:center;font-size:24px;font-weight:800;flex:none}
 .bt-ch .seg{align-self:flex-start;background:transparent;color:var(--primary);font-weight:700;font-size:15px;padding:6px 4px;min-height:40px;text-decoration:underline}
 .mv-alerta-ck:not(:has(.acm-f)){display:none!important}.mv-alerta-ck .acm-f{margin:0}
+
+/* abas que acompanham a rolagem (Cadastros › Fábricas e representantes) */
+.abas-presas{position:sticky;top:max(0px,calc(var(--topo,0px) - 8px));z-index:6;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 -10px 12px;padding:8px 10px;border-radius:18px;background:rgba(233,248,240,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.abas-presas .subnav{margin:0}
+:root[data-theme="dark"] .abas-presas{background:rgba(18,37,27,.95)}
