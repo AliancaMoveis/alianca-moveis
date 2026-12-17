@@ -2652,3 +2652,17 @@ html.compacto .list{gap:4px!important}
 .anx .sl-camp summary{font-family:inherit;color:#006A3E;font-weight:800;letter-spacing:0;font-size:13.5px}
 .anx .sl-teste{background:transparent}.anx .sl-tad{border-radius:8px}.anx .sl-tad.on{background:#E0F5E9;color:#05663C}.anx .sl-tad.off{background:#EEF3F0;color:#6B8576}
 .anx .sl-tad{border-color:#9FD4B7}.anx .sl-tad.off{border-color:#D5EADD}.anx .sl-tlog{color:#486356}.anx .sl-gerando{color:#05663C}
+/* formulário do montador (link do WhatsApp) */
+.fm h3{margin:8px 0 0;font-size:15px;color:#26332b}.fm h3 small{font-weight:500;color:#5b6b62}
+.fm-nota{background:#fdf6e3;border:1px solid #ecd9a6;border-radius:12px;padding:12px 14px;font-size:14.5px;line-height:1.5;color:#4a3b12}
+.fm-g{display:grid;gap:8px}.fm-gt{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:15px}
+.fm-gt button{border:0;background:none;color:#0e4d33;font:inherit;font-size:14px;font-weight:700;min-height:44px;padding:0 4px;cursor:pointer;text-decoration:underline}
+.fm-op{display:grid;gap:3px;align-content:center;text-align:left;min-height:50px;width:100%;box-sizing:border-box;padding:11px 14px;border:1.5px solid #d6dccf;border-radius:12px;background:#fff;color:#1c2620;font:inherit;cursor:pointer}
+.fm-op b{font-size:15px;line-height:1.3}.fm-op small{font-size:13px;line-height:1.4;color:#5b6b62}
+.fm-op.on{background:#e3f1e8;border-color:#0e4d33;box-shadow:inset 0 0 0 1px #0e4d33}
+.fm-2,.fm-3,.fm-4{display:grid;gap:8px;grid-template-columns:1fr 1fr}.fm-3{grid-template-columns:1fr}.fm-4{grid-template-columns:repeat(4,1fr)}.fm-4 .fm-op{text-align:center;padding:11px 4px}
+.fm-video{width:100%;max-width:300px;aspect-ratio:9/16;border-radius:14px;background:#0e4d33;margin:0 auto;display:block}
+.fm .av-chk{align-items:flex-start;line-height:1.4;font-size:15px}.fm .av-chk input{flex:none;margin-top:1px;width:24px!important;height:24px!important;min-height:0}
+@media(min-width:560px){.fm-3{grid-template-columns:repeat(3,1fr)}}
+.fm-resp{font-size:13px;margin-top:5px;color:var(--ink-soft)}.fm-resp summary{cursor:pointer;font-weight:600;color:var(--primary)}
+.fm-resp dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:8px 0 2px}.fm-resp dt{color:var(--ink-faint)}.fm-resp dd{margin:0;color:var(--ink)}

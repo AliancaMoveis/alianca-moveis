@@ -14,6 +14,7 @@
 // Cores, como ficou definido: projetado = roxo, linha pronta = verde.
 import { SuporteDaOs } from "../comp/Suporte";
 import { createPortal } from "react-dom";
+import { AcoesMont, RespostaMont, sitForm, useFormMont } from "../comp/FormMontadorEquipe";
 import { DURACOES, passaDuracao, zonasTxt, Nivel, NIVEL, horarios } from "../comp/OSFiltros";
 import { Conversa } from "../comp/Conversa";
 import { useEffect, useRef, useState } from "react";
@@ -1006,6 +1007,7 @@ export function MtMontadores() {
   useEffect(() => { carregar(); }, []);
   const [filtroMonta, setFiltroMonta] = useState("");
   const [filtroNivel, setFiltroNivel] = useState("");
+  const { f: forms, ler: lerForms } = useFormMont(); const [filtroForm, setFiltroForm] = useState("");
   // regiões = Zonas do Exact (Regiões › Zonas), lidas todo dia às 6h40 ou pelo botão
   const [zonas, setZonas] = useState<any[] | null>(null);
   const [verZonas, setVerZonas] = useState(false);
@@ -1015,7 +1017,8 @@ export function MtMontadores() {
     try { await A.mtZonasAtualizar(); toast("Buscando as regiões no Exact…"); setTimeout(() => { carregarZonas(); carregar(); }, 6000); } catch (e: any) { toast(e.message); } };
 
   const arr = (lista || []).filter((m: any) => (!q.trim() || m.nome.toLowerCase().includes(q.trim().toLowerCase()) || (m.zonas || []).some((r: string) => r.toLowerCase().includes(q.trim().toLowerCase())))
-    && (!filtroMonta || m.monta === filtroMonta) && (!filtroNivel || String(m.senioridade || "") === filtroNivel));
+    && (!filtroMonta || m.monta === filtroMonta) && (!filtroNivel || String(m.senioridade || "") === filtroNivel) && (!filtroForm || sitForm(forms[m.id]) === filtroForm));
+  const nForm = (k: string) => (lista || []).filter((m: any) => sitForm(forms[m.id]) === k).length;
   const abrir = (m: any) => { setEdit(m.id); setHoras(Number(m.horasDia) || 8); setDias(m.dias || [1, 2, 3, 4, 5, 6]); };
   const salvar = async () => { try { await A.mtCapacidade(edit!, horas, dias); toast("Capacidade salva ✓"); setEdit(null); carregar(); } catch (e: any) { toast(e.message); } };
   const salvarBloqueio = async () => {
@@ -1034,10 +1037,13 @@ export function MtMontadores() {
       <select value={filtroNivel} onChange={e => setFiltroNivel(e.target.value)} style={{ maxWidth: 180 }}>
         <option value="">Toda senioridade</option><option value="1">⭐ Sênior</option><option value="2">Pleno</option><option value="3">Júnior</option><option value="">—</option>
       </select>
+      <select value={filtroForm} onChange={e => setFiltroForm(e.target.value)} style={{ maxWidth: 230 }}>
+        <option value="">Formulário: todos</option><option value="nao">Não enviado ({nForm("nao")})</option><option value="espera">Aguardando resposta ({nForm("espera")})</option><option value="ok">Respondido ({nForm("ok")})</option>
+      </select>
       <button className="btn sm" onClick={() => setBl({ m: "", de: hoje(), ate: hoje(), motivo: "" })}>＋ Bloqueio (feriado, férias, atestado)</button>
     </div>
     <p className="hint" style={{ marginBottom: 10 }}>Padrão de quem nunca foi mexido: <b>10 h por dia, de segunda a sábado</b>, montando <b>projetado e linha pronta</b>.
-      As <b>regiões</b> de cada montador vêm do Exact (<b>Regiões › Zonas</b>: municípios e bairros de Curitiba). Para mudar, mude no Exact e clique em “Atualizar do Exact”.
+      As <b>regiões</b> de cada montador vêm do Exact (<b>Regiões › Zonas</b>: municípios e bairros de Curitiba). Para mudar, mude no Exact e clique em “Atualizar do Exact”. Quando o montador responde o <b>formulário</b>, valem as regiões, os dias e a linha que ele marcou.
       Na fila, no agendamento em massa e na agenda dos montadores, quem atende a região do cliente vem primeiro.
       A <b>senioridade</b> (⭐ Sênior, Pleno, Júnior) também vem do Exact (<b>Montadores</b>): O.S. de projetado/misto e as que têm produto de Sênior só vão para Sênior — o próprio Exact recusa montador abaixo do nível.</p>
     <div className="panel" style={{ marginBottom: 12, padding: "8px 12px" }}>
@@ -1081,7 +1087,8 @@ export function MtMontadores() {
             <div className="nome" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{m.nome} <Nivel n={m.senioridade} />{!m.senioridade && <span className="hint" style={{ fontSize: 11 }}>sem senioridade no Exact</span>}{m.telefone ? <small style={{ color: "var(--ink-faint)" }}> · {fmtTel(m.telefone)}</small> : null}</div>
             <div className="meta">⏱ {m.horasDia} h/dia · {(m.dias || []).map((d: number) => DIAS_SEM[d]).join(", ")}{!m.temCap ? " (padrão)" : ""} · {m.agendadas} marcada(s) no 360</div>
             <div className="meta" style={{ marginTop: 4, color: (m.zonas || []).length ? "#155C9C" : "#b45309" }} title={(m.zonas || []).join("\n")}>
-              📍 {(m.zonas || []).length ? zonasTxt(m) : "sem região no Exact — entra em qualquer região"}</div>
+              📍 {(m.zonas || []).length ? zonasTxt(m) : "sem região no Exact — entra em qualquer região"}{forms[m.id]?.respondido_em ? " (preferência dele)" : ""}</div>
+            <RespostaMont x={forms[m.id]} />
             {(m.bloqueios || []).length > 0 && <div className="meta">{m.bloqueios.map((b: any) => <span key={b.id} className="pill" style={{ marginRight: 6 }}>
               🚫 {fmtDate(b.de)}–{fmtDate(b.ate)} {b.motivo}
               <button className="btn ghost sm" style={{ marginLeft: 4, padding: "0 4px" }}
@@ -1094,6 +1101,7 @@ export function MtMontadores() {
               {k === "projetado" ? "🪵 Projetado" : k === "pronta" ? "📦 Linha pronta" : "Os dois"}</button>)}
           </div>
           <button className="btn sm" onClick={() => edit === m.id ? setEdit(null) : abrir(m)}>{edit === m.id ? "fechar" : "Capacidade"}</button>
+          <AcoesMont m={m} x={forms[m.id]} ler={lerForms} recarregar={carregar} />
         </div>
         {edit === m.id && <div className="toolbar" style={{ marginTop: 8 }}>
           <label className="hint">Horas por dia <input type="number" min={1} max={16} step={1} value={horas} onChange={e => setHoras(Number(e.target.value))} style={{ maxWidth: 90 }} /></label>
