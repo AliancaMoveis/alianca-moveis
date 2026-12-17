@@ -1531,7 +1531,7 @@ function CartaoAnalise({ x, links, mudou }: { x: any; links: Record<string, stri
     try { await A.mtAnaliseDevolver(x.exec, motivo.trim()); toast("↩️ Devolvida ao montador"); mudou(); }
     catch (e: any) { toast(e.message); } finally { setIndo(false); }
   };
-  const RAPIDOS = ["Faltou foto de um dos ambientes", "Foto sem mostrar a montagem inteira", "Faltou a foto da placa / aprovação do cliente", "Acabamento ou regulagem de portas a ajustar", "Faltou instalar puxadores / acessórios"];
+  const RAPIDOS = ["A foto precisa ser do cliente segurando a plaquinha, com o rosto aparecendo", "Faltou foto de um dos ambientes", "Foto sem mostrar a montagem inteira", "Faltou a foto da placa / aprovação do cliente", "Acabamento ou regulagem de portas a ajustar", "Faltou instalar puxadores / acessórios"];
   return <div className="panel" style={{ marginBottom: 14, borderLeft: "5px solid " + (x.analise === "devolvida" ? "#c0392b" : x.analise === "aprovada" ? "var(--st-concluida)" : "#d97706") }}>
     <div style={{ display: "flex", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
       <div style={{ flex: 1, minWidth: 260 }}>
@@ -1674,7 +1674,7 @@ export function MtAnalise() {
     try { const r = await A.mtAnaliseDecidir(sel, acao, motivo); toast((acao === "aprovar" ? "✅ " : "↩️ ") + r.n + " O.S. enviadas ao Exact"); setSel([]); setRejeitando(false); setMotivo(""); await carregar(); setAba("decididas"); }
     catch (e: any) { toast(e.message); } finally { setIndo(false); }
   };
-  const RAP = ["Faltam fotos obrigatórias", "Faltou a foto da placa / aprovação do cliente", "Fotos não mostram a montagem completa", "Faltou o checklist assinado", "Montagem com pendência"];
+  const RAP = ["A foto precisa ser do cliente segurando a plaquinha, com o rosto aparecendo", "Faltam fotos obrigatórias", "Faltou a foto da placa / aprovação do cliente", "Fotos não mostram a montagem completa", "Faltou o checklist assinado", "Montagem com pendência"];
   return <section className="view active" id="view-mt-analise">
     <div className="view-head"><div><h2>🔍 Análise de montagens <span className="pill">{total} aguardando</span></h2>
       <p>A coluna <b>Aguardando análise</b> do Exact (atualiza a cada 30 min). Escolha o montador, abra as fotos e aprove ou rejeite — uma ou várias de uma vez.
