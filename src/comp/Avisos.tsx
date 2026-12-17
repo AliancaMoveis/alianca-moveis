@@ -1,5 +1,6 @@
 // Central de notificações: sino com as não lidas, lista para reler e leitura completa.
 // Tocar na notificação do celular abre o app em /?notif=ID (e &abrir=CHAMADO) e mostra a notificação inteira.
+import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
@@ -54,7 +55,7 @@ export function SinoAvisos({ claro }: { claro?: boolean }) {
   const podeAbrirCliente = (a: Aviso) => !!a.chamado_id && st.chamados.some((c: any) => c.id === a.chamado_id);
   return <>
     <button className={"sino" + (claro ? " claro" : "")} title="Notificações" onClick={() => { setAberto(true); atualizar(); }}><span className="ic">🔔</span>{naoLidas > 0 && <i>{naoLidas > 99 ? "99+" : naoLidas}</i>}</button>
-    {aberto && !lendo && <div className="avisos-fundo" onMouseDown={e => { if (e.target === e.currentTarget) setAberto(false); }}>
+    {aberto && !lendo && createPortal(<div className="avisos-fundo" onMouseDown={e => { if (e.target === e.currentTarget) setAberto(false); }}>
       <div className="avisos-painel">
         <div className="avisos-cab"><b>Notificações</b>
           {naoLidas > 0 && <button className="btn ghost sm" onClick={() => { marcarLidas(null); setLista(l => l.map(x => ({ ...x, lida_em: x.lida_em || new Date().toISOString() }))); }}>Marcar todas como lidas</button>}
@@ -64,8 +65,8 @@ export function SinoAvisos({ claro }: { claro?: boolean }) {
             <b>{a.titulo}</b><span>{(a.corpo || "").split("\n")[0]}</span><small>{fmtDateTime(a.criado_em)}</small></button>)
             : <div className="mv-vazio">Nenhuma notificação ainda.</div>}
         </div>
-      </div></div>}
-    {lendo && <div className="avisos-fundo" onMouseDown={e => { if (e.target === e.currentTarget) setLendo(null); }}>
+      </div></div>, document.body)}
+    {lendo && createPortal(<div className="avisos-fundo" onMouseDown={e => { if (e.target === e.currentTarget) setLendo(null); }}>
       <div className="avisos-painel leitura">
         <div className="avisos-cab"><button className="btn ghost sm" onClick={() => setLendo(null)}>‹ Voltar</button><button className="x" onClick={() => { setLendo(null); setAberto(false); }}>&times;</button></div>
         <div className="aviso-ler">
@@ -74,6 +75,6 @@ export function SinoAvisos({ claro }: { claro?: boolean }) {
           <p>{lendo.corpo}</p>
           {podeAbrirCliente(lendo) && <button className="btn primary" onClick={() => { const id = lendo.chamado_id!; setLendo(null); setAberto(false); abrirDetalhe(id); }}>Abrir a ficha ({lendo.chamado_id})</button>}
         </div>
-      </div></div>}
+      </div></div>, document.body)}
   </>;
 }

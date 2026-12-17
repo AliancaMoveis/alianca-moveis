@@ -42,6 +42,7 @@ import { AlterarSenha, Configuracoes, MeusDados } from "../comp/Modal";
 import { fmtTel } from "../lib/baseClientes";
 import { SinoAvisos } from "../comp/Avisos";
 import { ChatMovel } from "../comp/Chat";
+import { BotaoAssistente } from "../comp/Assistente";
 import { SeloLitoral } from "../comp/Ticket";
 import { LinhasVenda, SeloVenda, conferirLinhas, linhasDoTipo, type Linha } from "../comp/VendaValidar";
 import { CancelouLoja, ConfirmarVinda, ReabilitarVisita, SeloVinda, SituacaoConsultor, VisitaRealizada, vindaConfirmada } from "../comp/Situacao";
@@ -221,6 +222,7 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
       <header className="mv-top">
         <img src="/logo.png" alt="" className="mv-logo" />
         <div className="mv-tit"><b>{["hoje", "resumo", "magenda", "pv", "jur", "geral"].includes(aba) ? "Aliança Móveis" : (abas.find(x => x[0] === aba) || ["", "Aliança Móveis"])[1]}</b><span>{papel}</span></div>
+        <BotaoAssistente movel />
         <ChatMovel />
         <SinoAvisos claro />
         {abas.some(x => x[0] === "eu") && <button className="mv-eu-atalho" aria-label="Minha conta"

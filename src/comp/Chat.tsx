@@ -73,14 +73,16 @@ export function ChatFlutuante() {
   }, []);
   if (!R.currentUserId) return null;
   const total = C.convs.reduce((s, c) => s + (c.nao_lidas || 0), 0);
+  const abrir = () => { const m = modo ? "" : "mini"; setModo(m); if (m) window.dispatchEvent(new Event("a360-assistente-fechar")); C.carregar(); };
+  // o botão fica na barra de cima (não cobre a tela); a janela abre logo abaixo dele
   return <>
     <Balao />
-    {modo && <div className={"chat-pnl " + modo}>
+    {modo && createPortal(<div className={"chat-pnl " + modo}>
       <ChatApp C={C} conv={conv} setConv={setConv} cab={<>
         <button title={modo === "max" ? "Diminuir" : "Maximizar"} onClick={() => setModo(modo === "max" ? "mini" : "max")}>{modo === "max" ? "⤡" : "⤢"}</button>
         <button title="Minimizar" onClick={() => setModo("")}>—</button></>} />
-    </div>}
-    {modo !== "max" && <button className="chat-fab" title="Chat" onClick={() => { setModo(modo ? "" : "mini"); C.carregar(); }}>💬{total > 0 && <i>{total > 99 ? "99+" : total}</i>}</button>}
+    </div>, document.body)}
+    <button className={"bt-topo" + (modo ? " on" : "")} title="Chat" aria-label={"Chat" + (total > 0 ? ", " + total + " não lidas" : "")} aria-expanded={!!modo} onClick={abrir}><span aria-hidden="true">💬</span><b>Chat</b>{total > 0 && <i>{total > 99 ? "99+" : total}</i>}</button>
   </>;
 }
 

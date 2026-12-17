@@ -171,7 +171,7 @@ export function MtMassa() {
         Com WhatsApp, a data fica <b>reservada</b> e só vai para o montador quando o cliente confirmar.</p></div></div>
 
     {/* barra de resumo, sempre visível */}
-    <div style={{ position: "sticky", top: 0, zIndex: 5, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", background: "#0D2A1D", color: "#fff", borderRadius: 14, padding: "10px 14px", marginBottom: 14 }}>
+    <div style={{ position: "sticky", top: "var(--topo, 0px)", zIndex: 5, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", background: "#0D2A1D", color: "#fff", borderRadius: 14, padding: "10px 14px", marginBottom: 14 }}>
       <span>🧾 <b>{sel.length}</b> O.S. · <b>{horasSel}</b> h</span>
       <span style={{ opacity: .5 }}>|</span>
       <span>🔧 <b>{mSel.length}</b> montador(es) · capacidade <b>{capSel}</b> h em {diasPeriodo} dia(s)</span>

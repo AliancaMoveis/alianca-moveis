@@ -26,6 +26,18 @@ function sugestoesPara(R: any): string[] {
 }
 const SR: any = typeof window !== "undefined" ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition : null;
 
+// O botão mora na barra de cima (computador e celular); a janela fica aqui. Os dois se falam por este aviso.
+let estadoBotao = { liberado: false, aberto: false };
+const ouvintesBotao = new Set<(e: typeof estadoBotao) => void>();
+const avisarBotao = (e: typeof estadoBotao) => { estadoBotao = e; ouvintesBotao.forEach(f => f(e)); };
+export function BotaoAssistente({ movel }: { movel?: boolean }) {
+  const [e, setE] = useState(estadoBotao);
+  useEffect(() => { setE(estadoBotao); ouvintesBotao.add(setE); return () => { ouvintesBotao.delete(setE); }; }, []);
+  if (!e.liberado) return null;
+  return <button className={(movel ? "chat-topo as-topo-bt" : "bt-topo") + (e.aberto ? " on" : "")} title="Assistente 360" aria-label="Assistente 360" aria-expanded={e.aberto} onClick={() => window.dispatchEvent(new Event("a360-assistente"))}>
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" /></svg>{!movel && <b>Assistente</b>}</button>;
+}
+
 export function Assistente() {
   const app = useApp() as any;
   const appRef = useRef(app); appRef.current = app;
@@ -46,6 +58,14 @@ export function Assistente() {
   const finalRef = useRef("");
 
   useEffect(() => { let vivo = true; statusAssistente().then(s => vivo && setStatus(s)); return () => { vivo = false; }; }, []);
+  useEffect(() => { avisarBotao({ liberado: !!status?.liberado, aberto }); }, [status, aberto]);
+  useEffect(() => () => avisarBotao({ liberado: false, aberto: false }), []);
+  useEffect(() => {
+    const fecha = () => { try { window.speechSynthesis?.cancel(); } catch { /* */ } setAberto(false); };
+    const alterna = () => { if (estadoBotao.aberto) return fecha(); window.dispatchEvent(new Event("a360-chat-fechar")); setAberto(true); };
+    window.addEventListener("a360-assistente", alterna); window.addEventListener("a360-assistente-fechar", fecha);
+    return () => { window.removeEventListener("a360-assistente", alterna); window.removeEventListener("a360-assistente-fechar", fecha); };
+  }, []);
   useEffect(() => () => { try { window.speechSynthesis?.cancel(); } catch { /* */ } }, []);
   useEffect(() => {
     const el = document.documentElement;
@@ -155,8 +175,7 @@ export function Assistente() {
   const abrirFicha = (id: string) => appRef.current.abrirDetalhe(id);
 
   if (!status || !status.liberado) return null;
-  if (!aberto) return <button className="as-fab" aria-label="Abrir o Assistente 360" onClick={() => setAberto(true)}>
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" /></svg>Assistente</button>;
+  if (!aberto) return null;
 
   return <div ref={painelRef} className={"as-painel" + (grande ? " grande" : "")} role="dialog" aria-label="Assistente 360">
     <div className="as-topo">
