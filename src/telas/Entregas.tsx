@@ -58,7 +58,7 @@ export function Entregas() {
     carregar();
   };
 
-  return <div className="view">
+  return <div className="view active">
     <div className="view-head">
       <div>
         <h2>📦 Entregas de assistência</h2>

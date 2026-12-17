@@ -54,7 +54,7 @@ export function AssistErros() {
   const avs: Av[] = d?.avulso_assist || [];
   const morto = d?.evento_morto || { n: 0, velhos: 0, recentes: 0 };
 
-  return <div className="view">
+  return <div className="view active">
     <div className="view-head">
       <div>
         <h2>🧩 Assistências · o que está errado</h2>
