@@ -14,27 +14,36 @@
 // números. Ler isso com JSON.parse estourava a memória nos arquivos grandes (era a causa das falhas),
 // então aqui os bytes são lidos em fluxo, dígito por dígito, direto para um Uint8Array.
 // Depois de baixado uma vez o arquivo fica no bucket "montagem" e é servido por URL assinada — abre
-// mesmo se o Exact estiver fora do ar. Não vai para o "anexos": lá só entram imagem, vídeo e PDF,
-// e o Exact também guarda XML do Promob.
+// mesmo se o Exact estiver fora do ar. Não vai para o "anexos": lá só entram imagem, vídeo e PDF.
 //
-// O que NÃO é baixado: .promob, .skp, .dwg e afins — o arquivo-fonte do projetista. São ~6,8 MB cada
-// (27 dos 39 MB de uma venda real), o navegador não abre e a operadora não usa. Ficam listados em
+// ⚠ TRAVA DO ORÇAMENTO (01/12/2026) — a mesma regra já validada na função medida-arquivos:
+// o Exact marca o desenho do ambiente como pdfOrientation "landscape" e o ORÇAMENTO como
+// "portrait". Só sai daqui imagem ou PDF em paisagem. PDF em retrato NUNCA — é o orçamento, com os
+// valores que o cliente pagou, e montador não pode ver isso. A trava vale na listagem E no link:
+// se algo entrou antes da regra existir, é apagado do bucket na primeira passagem.
+// A relação de peças que o montador PRECISA sai de outro caminho: o leitor de listagem do Promob
+// (src/lib/listagemPromob.ts), que lê o mesmo documento e descarta preço, desconto e total.
+//
+// 17/12/2026 — IMAGENS EXTRAS: o suporte sobe imagens no 360 (mt_arquivo origem "360", legacy_id negativo).
+// Elas não existem no Exact e nunca são apagadas pela limpeza; imagem tirada da montagem (oculto) não sai daqui.
+//
+// O que também NÃO é baixado: .promob, .skp, .dwg, .xml e afins — arquivo-fonte do projetista.
+// São ~6,8 MB cada, o navegador não abre, e o XML do Promob carrega valores. Ficam listados em
 // "fonte" para ninguém achar que o 360 esconde algo; quem precisa deles abre no Exact.
 //
 // Corpo: { acao:"sincronizar", status? } → varre a coluna INTEIRA e marca o que saiu dela
 //        { acao:"varrer", status, page?, paginas?, pageSize? } → varre por partes
 //        { acao:"colunas" }  → só lê o quadro e devolve o tamanho de cada coluna
-//        { acao:"arquivos", os:118244, lote? } → traz/renova os arquivos do projeto daquela O.S.
+//        { acao:"arquivos", os:118244, lote?, listar? } → arquivos do projeto daquela O.S.
 // Cabeçalho: x-exact-segredo (exact_config.segredo). A chave do Exact fica no segredo EXACT_TOKEN.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const API = "https://alianca-api.ddnsking.com/api";
 const BUCKET = "montagem";
 const TETO = 20 * 1024 * 1024; // por arquivo; acima disso fica só no Exact
-const FONTE = /\.(promob|skp|dwg|dxf|3ds|max|zip|rar|7z|exe)$/i;
+const FONTE = /\.(promob|skp|dwg|dxf|3ds|max|zip|rar|7z|exe|xml)$/i;
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
 
-// as 11 colunas do quadro, na ordem em que interessam para a operação
 const COLUNAS = [
   "ASSEMBLE_PENDING_SCHEDULE", "ASSEMBLE_PENDING", "ASSEMBLE_WAITING_PARTS",
   "ASSEMBLE_WAITING_ANALYSIS", "ASSEMBLE_PENDING_ADDITION_APPROVEMENT", "ASSEMBLE_TECHNICAL_ASSISTANCE",
@@ -46,7 +55,6 @@ async function exact(token: string, rota: string) {
   const txt = await r.text();
   let d: any = null; try { d = JSON.parse(txt); } catch { d = txt; }
   if (!r.ok) throw new Error(`GET ${rota} → ${r.status} ${String(typeof d === "string" ? d : JSON.stringify(d)).slice(0, 200)}`);
-  // o Exact embrulha tudo em { data: … }; sem desembrulhar, a lista chega sempre vazia
   return d && typeof d === "object" && "data" in d ? d.data : d;
 }
 
@@ -89,9 +97,13 @@ const ext = (n: string) => (String(n || "").toLowerCase().match(/\.([a-z0-9]{2,6
 const MIMES: Record<string, string> = {
   pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
   gif: "image/gif", bmp: "image/bmp", xml: "application/xml", txt: "text/plain",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xls: "application/vnd.ms-excel",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", doc: "application/msword",
 };
+const EXT_IMG = ["jpg", "jpeg", "png", "webp", "gif", "bmp"];
+const ehImgNome = (n: string) => EXT_IMG.includes(ext(n));
+const ehPdfNome = (n: string) => ext(n) === "pdf";
+/** o que pode sair daqui: imagem, ou PDF em PAISAGEM (o desenho). Retrato é orçamento. */
+const liberado = (x: any) => ehImgNome(x.nome) || (ehPdfNome(x.nome) && x.orient === "landscape");
+
 /** o nome do Exact nem sempre tem extensão confiável — confere pelos primeiros bytes também */
 function mimeDe(nome: string, b?: Uint8Array | null): string {
   if (b && b.length > 4) {
@@ -134,16 +146,37 @@ Deno.serve(async (req: Request) => {
       const { data: o } = await sb.from("mt_os").select("venda").eq("id", os).maybeSingle();
       if (!o) return json({ erro: "O.S. não encontrada" }, 404);
       const venda = String(o.venda || "").trim();
-      if (!venda) return json({ ok: true, os, venda: "", total: 0, imagens: [], outros: [], fonte: [], faltam: 0, aviso: "O.S. sem número de venda no Exact" });
+      if (!venda) return json({ ok: true, os, venda: "", total: 0, imagens: [], outros: [], fonte: [], orcamento: [], faltam: 0, aviso: "O.S. sem número de venda no Exact" });
 
       const doExact = lista(await exact(token, `/attachments-legacy/${venda}`))
-        .map((x: any) => ({ id: Number(x?.id) || 0, nome: limpo(x?.originalFileName || x?.originalName || x?.fileName || x?.name || "arquivo"), em: x?.createdAt || null }))
+        .map((x: any) => ({
+          id: Number(x?.id) || 0,
+          nome: limpo(x?.originalFileName || x?.originalName || x?.fileName || x?.name || "arquivo"),
+          orient: String(x?.pdfOrientation || "").toLowerCase(),
+          em: x?.createdAt || null,
+        }))
         .filter((x: any) => x.id > 0);
-      const fonte = doExact.filter((x) => FONTE.test(x.nome)).map((x) => ({ id: x.id, nome: x.nome }));
-      const uteis = doExact.filter((x) => !FONTE.test(x.nome));
 
-      const { data: jaTem } = await sb.from("mt_arquivo").select("legacy_id").eq("os_id", os);
-      const tem = new Set((jaTem || []).map((r: any) => Number(r.legacy_id)));
+      // só olhar o que o Exact tem, sem baixar nada — serve para conferir a regra
+      if (b.listar) return json({ ok: true, os, venda, arquivos: doExact });
+
+      const fonte = doExact.filter((x) => FONTE.test(x.nome)).map((x) => ({ id: x.id, nome: x.nome }));
+      // TRAVA: PDF em retrato é orçamento. Só o nome aparece; nunca o arquivo.
+      const orcamento = doExact.filter((x) => !FONTE.test(x.nome) && ehPdfNome(x.nome) && x.orient !== "landscape")
+        .map((x) => ({ id: x.id, nome: x.nome }));
+      const uteis = doExact.filter((x) => !FONTE.test(x.nome) && liberado(x));
+
+      // se algo entrou no bucket antes da trava existir, sai agora
+      const permitido = new Set(uteis.map((x) => x.id));
+      const { data: guardados } = await sb.from("mt_arquivo").select("legacy_id, bucket, path, origem").eq("os_id", os);
+      // as imagens extras que o suporte subiu no 360 (origem 360) não estão no Exact — nunca saem daqui
+      const sobrando = (guardados || []).filter((r: any) => r.origem !== "360" && !permitido.has(Number(r.legacy_id)));
+      for (const r of sobrando) {
+        await sb.storage.from(r.bucket || BUCKET).remove([r.path]);
+        await sb.from("mt_arquivo").delete().eq("os_id", os).eq("legacy_id", r.legacy_id);
+      }
+
+      const tem = new Set((guardados || []).map((r: any) => Number(r.legacy_id)).filter((id: number) => permitido.has(id)));
       const faltando = uteis.filter((x) => !tem.has(x.id));
       const lote = Math.max(1, Math.min(Number(b.lote) || 6, 12));
       const falhou: number[] = [];
@@ -153,27 +186,30 @@ Deno.serve(async (req: Request) => {
         const bytes = await baixarLegado(token, f.id);
         if (!bytes) { falhou.push(f.id); continue; }
         const mime = mimeDe(f.nome, bytes);
+        // última conferência: se os bytes dizem PDF e a orientação não é paisagem, não guarda
+        if (mime === "application/pdf" && f.orient !== "landscape") { falhou.push(f.id); continue; }
         const path = `${os}/${f.id}-${f.nome}`;
         const up = await sb.storage.from(BUCKET).upload(path, bytes, { contentType: mime, upsert: true });
         if (up.error) { falhou.push(f.id); continue; }
         await sb.from("mt_arquivo").upsert({
           os_id: os, legacy_id: f.id, venda, nome: f.nome, mime, bucket: BUCKET, path,
-          bytes: bytes.byteLength, criado_exact: f.em,
+          orient: f.orient || null, bytes: bytes.byteLength, criado_exact: f.em,
         }, { onConflict: "os_id,legacy_id" });
         baixados++;
       }
 
-      // devolve TODOS os arquivos da O.S. com link assinado (7 dias)
-      // sem as imagens que o suporte tirou da montagem; as extras do 360 (origem 360) vêm primeiro
-      const { data: todos } = await sb.from("mt_arquivo").select("legacy_id, nome, mime, bucket, path, bytes, origem").eq("os_id", os).eq("oculto", false)
+      // devolve os arquivos liberados da O.S. com link assinado (7 dias)
+      // sem as imagens que o suporte tirou da montagem; as extras do 360 (origem "360") vêm primeiro
+      const { data: todos } = await sb.from("mt_arquivo").select("legacy_id, nome, mime, bucket, path, bytes, orient, origem").eq("os_id", os).eq("oculto", false)
         .order("origem", { ascending: true }).order("nome");
       const saida: any[] = [];
       for (const r of todos || []) {
+        if (r.mime === "application/pdf" && r.orient !== "landscape") continue; // cinto e suspensório
         const { data: s } = await sb.storage.from(r.bucket || BUCKET).createSignedUrl(r.path, 60 * 60 * 24 * 7);
         saida.push({ id: r.legacy_id, nome: r.nome, mime: r.mime, bytes: r.bytes, url: s?.signedUrl || "", extra: r.origem === "360" });
       }
       return json({
-        ok: true, os, venda, noExact: doExact.length, baixados, falhou, fonte,
+        ok: true, os, venda, noExact: doExact.length, baixados, falhou, fonte, orcamento,
         faltam: Math.max(0, faltando.length - lote), total: saida.length,
         imagens: saida.filter((x) => ehImagem(x.mime)),
         outros: saida.filter((x) => !ehImagem(x.mime)),
@@ -255,3 +291,4 @@ Deno.serve(async (req: Request) => {
     return json({ ok: false, erro }, 200);
   }
 });
+

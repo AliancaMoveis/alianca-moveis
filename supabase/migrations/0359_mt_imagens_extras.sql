@@ -29,14 +29,11 @@ insert into public.usuario_acessos (usuario_id, origem, acesso)
   and not exists (select 1 from public.usuario_acessos a where a.usuario_id = u.id and a.acesso = 'imagens_montagem');
 
 -- arquivos: sobe em montagem/extra/<os>/..., e lê os arquivos das O.S. (para a tela do suporte)
-drop policy if exists montagem_extra_subir on storage.objects;
 create policy montagem_extra_subir on storage.objects for insert to authenticated
   with check (bucket_id = 'montagem' and name like 'extra/%' and public.pode_imagens_montagem());
-drop policy if exists montagem_extra_ler on storage.objects;
 create policy montagem_extra_ler on storage.objects for select to authenticated
   using (bucket_id = 'montagem' and (name like 'extra/%' or name ~ '^[0-9]+/') and public.pode_imagens_montagem());
 
-drop policy if exists montagem_extra_apagar on storage.objects;
 create policy montagem_extra_apagar on storage.objects for delete to authenticated
   using (bucket_id = 'montagem' and name like 'extra/%' and public.pode_imagens_montagem());
 
@@ -156,3 +153,15 @@ begin
     execute d;
   end if;
 end $$;
+
+-- telas do escritório (pode_mt_agendar): sem as imagens tiradas; extras primeiro
+create or replace function public.mt_arquivos(p_os bigint) returns jsonb
+language sql stable security definer set search_path to '' as $$
+  select case when not public.pode_mt_agendar() then '[]'::jsonb else coalesce((
+    select jsonb_agg(jsonb_build_object('id', a.legacy_id, 'nome', a.nome, 'mime', a.mime,
+             'bucket', a.bucket, 'path', a.path, 'bytes', a.bytes, 'orient', a.orient, 'em', a.em, 'extra', a.origem = '360') order by (a.origem = '360') desc, a.nome)
+    from public.mt_arquivo a
+    where a.os_id = p_os and not a.oculto
+      and not (a.mime = 'application/pdf' and coalesce(a.orient, 'portrait') <> 'landscape')
+    ), '[]'::jsonb) end;
+$$;

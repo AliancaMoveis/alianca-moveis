@@ -40,15 +40,15 @@ language sql stable security definer set search_path to '' as $$
       then 'CHECKLIST: venda incluída pelo checklist (' || coalesce(nullif(r.incluido_por,''), 'pedido da fábrica') || ') — não é venda, não paga comissão' end,
     case when r.ex_situacao ~* 'promiss' then 'PROMISSORIA: no Exact está "' || r.ex_situacao || '" — use 💳 Promissória para registrar o que ainda não foi pago' end,
     case when r.ex_situacao ~* 'aguard' then 'AGUARDANDO: no Exact está "' || r.ex_situacao || '" — a venda ainda não foi efetivada no caixa' end,
-    case when r.ex_total is not null and r.ex_recebido is not null and r.ex_total - coalesce(r.ex_desc, 0) - r.ex_recebido > 0.5
-      then 'FALTA: faltam ' || public._moeda(r.ex_total - coalesce(r.ex_desc, 0) - r.ex_recebido) || ' a receber no Exact — se for promissória, use 💳 Promissória' end,
+    case when r.ex_total is not null and r.ex_recebido is not null and r.ex_desc is not null and r.ex_total - r.ex_desc - r.ex_recebido > 0.5
+      then 'FALTA: faltam ' || public._moeda(r.ex_total - r.ex_desc - r.ex_recebido) || ' a receber no Exact — se for promissória, use 💳 Promissória' end,
     case when r.ex_recebido is not null and r.valor > r.ex_recebido + 0.5
       then 'VALOR: o valor a validar (' || public._moeda(r.valor) || ') é maior que o recebido no Exact (' || public._moeda(r.ex_recebido) || ')' end,
     case when r.ex_recebido is null then 'SEMREL: venda sem o relatório do Exact — confira valor e situação' end
   ], null) $$;
 
-drop function if exists public.venda_conf_decidir(text, text);
-create or replace function public.venda_conf_decidir(p_numero text, p_acao text, p_forcar boolean default false) returns text
+-- sem apagar a antiga: a versão de 2 argumentos passa a chamar a nova sem forçar (fim do arquivo)
+create or replace function public.venda_conf_decidir(p_numero text, p_acao text, p_forcar boolean) returns text
 language plpgsql security definer set search_path to '' as $$
 declare r public.venda_confirmacao; cid text; tels text[]; nome text; tel text; res text := ''; rk text[];
 begin
@@ -74,7 +74,7 @@ begin
   if r.valor <= 0 then raise exception 'Venda % sem valor', p_numero; end if;
   -- travas: checklist, promissória, aguardando aprovação, falta receber, valor acima do recebido
   rk := public._venda_conf_riscos(r);
-  if cardinality(rk) > 0 and not p_forcar then raise exception 'RISCO|%', array_to_string(rk, '|'); end if;
+  if cardinality(rk) > 0 and not coalesce(p_forcar, false) then raise exception 'RISCO|%', array_to_string(rk, '|'); end if;
   cid := r.chamado_id;
   if cid is null then
     -- cliente do Minha Visita que ainda não está no 360: procura pelo telefone; se não achar, cadastra no consultor
@@ -155,3 +155,6 @@ begin
   perform public._reg(cid, '💳 Venda ' || p_numero || case when ent > 0 then ': entrada ' || public._moeda(ent) || ' + promissória ' || public._moeda(tot - ent) else ': 100% promissória ' || public._moeda(tot) end || ' — ' || public._nome(auth.uid()));
   return case when ent > 0 then 'entrada + promissória' else '100% promissória' end;
 end $$;
+
+create or replace function public.venda_conf_decidir(p_numero text, p_acao text) returns text
+language sql security definer set search_path to '' as $$ select public.venda_conf_decidir(p_numero, p_acao, false) $$;
