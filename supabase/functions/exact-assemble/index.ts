@@ -164,11 +164,13 @@ Deno.serve(async (req: Request) => {
       }
 
       // devolve TODOS os arquivos da O.S. com link assinado (7 dias)
-      const { data: todos } = await sb.from("mt_arquivo").select("legacy_id, nome, mime, bucket, path, bytes").eq("os_id", os).order("nome");
+      // sem as imagens que o suporte tirou da montagem; as extras do 360 (origem 360) vêm primeiro
+      const { data: todos } = await sb.from("mt_arquivo").select("legacy_id, nome, mime, bucket, path, bytes, origem").eq("os_id", os).eq("oculto", false)
+        .order("origem", { ascending: true }).order("nome");
       const saida: any[] = [];
       for (const r of todos || []) {
         const { data: s } = await sb.storage.from(r.bucket || BUCKET).createSignedUrl(r.path, 60 * 60 * 24 * 7);
-        saida.push({ id: r.legacy_id, nome: r.nome, mime: r.mime, bytes: r.bytes, url: s?.signedUrl || "" });
+        saida.push({ id: r.legacy_id, nome: r.nome, mime: r.mime, bytes: r.bytes, url: s?.signedUrl || "", extra: r.origem === "360" });
       }
       return json({
         ok: true, os, venda, noExact: doExact.length, baixados, falhou, fonte,

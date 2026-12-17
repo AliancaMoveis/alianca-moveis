@@ -73,6 +73,7 @@ import ChecklistCupons from "./ChecklistCupons";
 import ProjetistaChecklist from "./ProjetistaChecklist";
 import BaseClientes from "./BaseClientes";
 import ClientesVisitados from "./ClientesVisitados";
+import ImagensMontagem from "./ImagensMontagem";
 import { MtFila, MtAgenda, MtMontadores, MtCalendario, MtFinalizados, MtBuscar, MtAnalise, MtAdicionais } from "./MontagemAgendar";
 import { AssistMotivo } from "./AssistMotivo";
 import { AssistErros } from "./AssistErros";
@@ -264,6 +265,7 @@ export default function Shell() {
             {atual === "mt_massa" && <MtMassa />}
             {atual === "mt_quadro" && <MtQuadro />}
             {atual === "mt_analise" && <MtAnalise />}
+            {atual === "mt_imagens" && <ImagensMontagem />}
             {(atual === "sup_abertos" || atual === "sup_resolvidos") && <SuporteMontagem key={atual} resolvidos={atual === "sup_resolvidos"} />}
             {atual === "mt_motivo" && <AssistMotivo />}
             {atual === "mt_erros" && <AssistErros />}

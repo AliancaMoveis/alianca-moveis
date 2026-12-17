@@ -171,6 +171,29 @@ export const A = {
     return true;
   },
   mtMinhaOs: (os: number) => rpc<any>("mt_minha_os", { p_os: os }),
+  // Imagens da montagem (Suporte Checklist / Vânia / Gestão): imagens extras na O.S. e tirar imagem errada
+  mtImgBuscar: (q: string) => rpc<any[]>("mt_img_buscar", { p_q: q }),
+  mtImgCarregar: (os: number) => rpc<number>("mt_img_carregar", { p_os: os }),
+  mtImgLista: (os: number) => rpc<any>("mt_img_lista", { p_os: os }),
+  mtImgOcultar: (os: number, id: number, ocultar: boolean) => rpc<string>("mt_img_ocultar", { p_os: os, p_id: id, p_ocultar: ocultar }),
+  mtAnexoOcultar: (os: number, chave: string, nome: string, ocultar: boolean) => rpc<string>("mt_anexo_ocultar", { p_os: os, p_chave: chave, p_nome: nome, p_ocultar: ocultar }),
+  /** sobe uma imagem extra para a O.S. (reduzida, JPEG) e registra — aparece para o montador e no PDF da ficha */
+  mtImgSubir: async (os: number, file: File) => {
+    const b = (await comprimir(file)) || file;
+    const mime = b.type && /^image\/(jpeg|png|webp)$/i.test(b.type) ? b.type : "image/jpeg";
+    const nome = (file.name || "imagem").replace(/\.[^.]+$/, "") + (mime === "image/png" ? ".png" : ".jpg");
+    const path = `extra/${os}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${mime === "image/png" ? "png" : "jpg"}`;
+    const up = await sb.storage.from("montagem").upload(path, b, { contentType: mime, upsert: false });
+    if (up.error) throw new Error("Não subiu a imagem: " + up.error.message);
+    try { return await rpc<number>("mt_img_add", { p_os: os, p_path: path, p_nome: nome, p_mime: mime, p_bytes: b.size }); }
+    catch (e) { await sb.storage.from("montagem").remove([path]); throw e; }
+  },
+  mtImgApagarArquivo: (path: string) => sb.storage.from("montagem").remove([path]),
+  mtImgLinks: async (paths: string[]) => {
+    if (!paths.length) return {} as Record<string, string>;
+    const { data } = await sb.storage.from("montagem").createSignedUrls(paths, 60 * 60);
+    const m: Record<string, string> = {}; (data || []).forEach((x: any, i: number) => { if (x?.signedUrl) m[paths[i]] = x.signedUrl; }); return m;
+  },
   mtMeuFinanceiro: (quinzenas = 8) => rpc<any>("mt_meu_financeiro", { p_quinzenas: quinzenas }),
   mtMeuHistorico: (dias = 90) => rpc<any[]>("mt_meu_historico", { p_dias: dias }),
   mtMinhasAssistencias: () => rpc<any>("mt_minhas_assistencias"),

@@ -1160,6 +1160,9 @@ export function criarRegras(state: Estado, currentUserId: string) {
     else if (temAcesso("montagem") || temAcesso("montagem_analise")) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Montagem", ic: "🔧", itens: [
       ...(temAcesso("montagem_analise") ? [["mt_analise", "🔍 Análise de montagens"]] as [string, string][] : []),
       ...(temAcesso("montagem") ? [["montagem_pag", "Montagens efetivadas e pagamento"]] as [string, string][] : [])] });
+    // Imagens da montagem (Suporte Checklist, Vânia, Gestão, quem tem o acesso): sobe imagens que faltaram e tira as erradas
+    if (temAcesso("imagens_montagem") || ehGestao()) { const gm = G.find(g => g.g === "Montagem");
+      if (gm) gm.itens.push(["mt_imagens", "🖼 Imagens da montagem"]); else G.push({ g: "Montagem", ic: "🔧", itens: [["mt_imagens", "🖼 Imagens da montagem"]] }); }
     // RH · Folha ponto: quem tem a função RH (e a Gestão)
     if (temAcesso("rh")) G.push({ g: "RH", ic: "🕐", itens: [["rh_funcionarios", "Funcionários"], ["rh_admissao", "Admissão por link"], ["rh_ponto", "Folha ponto"], ["rh_consulta_dia", "Consulta do dia"], ["rh_ferias", "Controle de férias"], ["rh_gestao", "Gestão (valores e folha)"]] });
     // Fretes: o escritório lança; o controle e a Gestão aprovam. Romaneio/rota ainda é simulação, só na Gestão
