@@ -21,8 +21,9 @@ export async function converterDxf(arquivo: File, aoProgresso?: (p: number) => v
   const pecas = cena.ambientes.flatMap((a: any) => a.pecas.filter((p: any) => !p.oculta));
   if (pecas.length < 4) throw new Error(arquivo.name + ": o DXF quase não tem peças. Confira se exportou o projeto certo (Exportar → Arquivo 3D).");
   // exportação simples: cada módulo vem como um bloco inteiro (sem as chapas) — não serve para a montagem
-  const chapas = pecas.filter((p: any) => Math.min(p.max[0] - p.min[0], p.max[1] - p.min[1], p.max[2] - p.min[2]) <= 60).length;
-  if (chapas / pecas.length < 0.4) throw new Error(arquivo.name + ": este DXF veio só com os blocos dos módulos, sem as peças. Exporte de novo do jeito aprovado (peça por peça).");
+  const menor = (p: any) => Math.min(p.max[0] - p.min[0], p.max[1] - p.min[1], p.max[2] - p.min[2]);
+  const chapas = pecas.filter((p: any) => menor(p) <= 60).length, blocos = pecas.filter((p: any) => menor(p) >= 300).length;
+  if (chapas / pecas.length < 0.4 || blocos / pecas.length > 0.25) throw new Error(arquivo.name + ": este DXF veio só com os blocos dos módulos, sem as peças. Exporte de novo do jeito aprovado (peça por peça).");
   return { cena, pecas: pecas.length };
 }
 

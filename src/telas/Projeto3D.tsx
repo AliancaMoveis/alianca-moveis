@@ -42,13 +42,14 @@ export default function Projeto3D() {
   const tot = lista?.length || 0, com = lista?.filter(c => c.n3d > 0).length || 0;
   const vis = useMemo(() => {
     let l = lista || [];
-    if (filtro === "faltam") l = l.filter(c => !c.n3d); else if (filtro === "com") l = l.filter(c => c.n3d > 0);
+    // o cliente aberto fica na lista mesmo depois de ganhar o 3D (ele ainda pode ter outros .promob para fazer)
+    if (filtro === "faltam") l = l.filter(c => !c.n3d || c.id === aberto); else if (filtro === "com") l = l.filter(c => c.n3d > 0 || c.id === aberto);
     if (sit) l = l.filter(c => c.situacao === sit);
     const q = semAcento(busca.trim());
     if (q) l = l.filter(c => semAcento([c.cliente, c.pedido, ...(c.vendas || []), c.projetista || "", c.montador || "", c.telefone || ""].join(" ")).includes(q));
     if (ordem === "urgente") l = [...l].sort((a, b) => (SIT[a.situacao]?.[3] ?? 9) - (SIT[b.situacao]?.[3] ?? 9) || String(b.quando).localeCompare(String(a.quando)));
     return l;
-  }, [lista, filtro, sit, busca, ordem]);
+  }, [lista, filtro, sit, busca, ordem, aberto]);
   const porSit = useMemo(() => { const m: Record<string, number> = {}; for (const c of lista || []) if (filtro === "todos" || (filtro === "faltam" ? !c.n3d : c.n3d > 0)) m[c.situacao] = (m[c.situacao] || 0) + 1; return m; }, [lista, filtro]);
   const [limite, setLimite] = useState(60);
   useEffect(() => setLimite(60), [filtro, sit, busca, ordem]);
