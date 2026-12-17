@@ -1,0 +1,4 @@
+-- 17/12/2026 — extras da montagem também em PDF (aplicada como mt_imagens_extras_pdf).
+-- mt_img_add aceita application/pdf (entra como orient "landscape": a trava do orçamento só deixa passar PDF em paisagem,
+-- e quem sobe é o suporte, de propósito, para o montador ver). mt_img_ocultar: o que o suporte subiu (imagem ou PDF) é
+-- apagado; do checklist, só imagem sai. Ver o texto completo das funções no banco.

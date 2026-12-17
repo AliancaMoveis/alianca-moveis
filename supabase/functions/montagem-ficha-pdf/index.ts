@@ -3,7 +3,7 @@
 //   GET /schedule/sale/{os}  → o PDF em base64
 // Chamada pelo navegador / app, com o login da pessoa. Só baixa quem pode ver a O.S.:
 //   o montador dela (mt_minha_os responde sem erro) ou quem agenda montagem (pode_mt_agendar).
-// + as imagens extras que o suporte subiu no 360 (mt_arquivo origem 360, não tiradas) entram no fim do PDF.
+// + as imagens e PDFs extras que o suporte subiu no 360 (mt_arquivo origem 360, não tiradas) entram no fim do PDF.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
 const API = "https://alianca-api.ddnsking.com/api";
@@ -55,11 +55,17 @@ async function comExtras(b64: string, os: number): Promise<string> {
     const { data: blob } = await sb.storage.from(a.bucket || "montagem").download(a.path);
     if (!blob) continue;
     const bytes = new Uint8Array(await blob.arrayBuffer());
+    // PDF extra: as páginas dele entram inteiras
+    if (/pdf/i.test(a.mime || "")) {
+      try { const outro = await PDFDocument.load(bytes, { ignoreEncryption: true });
+        const pags = await pdf.copyPages(outro, outro.getPageIndices()); pags.forEach((p) => pdf.addPage(p)); n++; } catch { /* PDF ilegível: pula */ }
+      continue;
+    }
     let img;
     try { img = /png/i.test(a.mime || "") ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes); } catch { continue; }
     n++;
     const pg = pdf.addPage([W, H]);
-    const tit = `Imagem extra ${n}/${ex.length} — O.S. ${os}` + (a.nome ? ` — ${String(a.nome).replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "").slice(0, 60)}` : "");
+    const tit = `Imagem extra — O.S. ${os}` + (a.nome ? ` — ${String(a.nome).replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "").slice(0, 60)}` : "");
     pg.drawText(tit, { x: M, y: H - M, size: 11, font: fonte, color: rgb(0.02, 0.25, 0.16) });
     const maxW = W - 2 * M, maxH = H - 2 * M - 24;
     const r = Math.min(maxW / img.width, maxH / img.height, 1.5);

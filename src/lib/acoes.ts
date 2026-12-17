@@ -179,10 +179,13 @@ export const A = {
   mtAnexoOcultar: (os: number, chave: string, nome: string, ocultar: boolean) => rpc<string>("mt_anexo_ocultar", { p_os: os, p_chave: chave, p_nome: nome, p_ocultar: ocultar }),
   /** sobe uma imagem extra para a O.S. (reduzida, JPEG) e registra — aparece para o montador e no PDF da ficha */
   mtImgSubir: async (os: number, file: File) => {
-    const b = (await comprimir(file)) || file;
-    const mime = b.type && /^image\/(jpeg|png|webp)$/i.test(b.type) ? b.type : "image/jpeg";
-    const nome = (file.name || "imagem").replace(/\.[^.]+$/, "") + (mime === "image/png" ? ".png" : ".jpg");
-    const path = `extra/${os}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${mime === "image/png" ? "png" : "jpg"}`;
+    const ehPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    if (ehPdf && file.size > 20 * 1024 * 1024) throw new Error("PDF acima de 20 MB");
+    const b: Blob = ehPdf ? file : ((await comprimir(file)) || file);
+    const mime = ehPdf ? "application/pdf" : b.type && /^image\/(jpeg|png|webp)$/i.test(b.type) ? b.type : "image/jpeg";
+    const ex = ehPdf ? "pdf" : mime === "image/png" ? "png" : "jpg";
+    const nome = (file.name || (ehPdf ? "arquivo" : "imagem")).replace(/\.[^.]+$/, "") + "." + ex;
+    const path = `extra/${os}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ex}`;
     const up = await sb.storage.from("montagem").upload(path, b, { contentType: mime, upsert: false });
     if (up.error) throw new Error("Não subiu a imagem: " + up.error.message);
     try { return await rpc<number>("mt_img_add", { p_os: os, p_path: path, p_nome: nome, p_mime: mime, p_bytes: b.size }); }
