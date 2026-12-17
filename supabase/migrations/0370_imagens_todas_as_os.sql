@@ -1,0 +1,5 @@
+-- 17/12/2026 — Imagens da montagem para todas as O.S. do cliente (projetado, linha pronta, assistência e avulsa). Pedido do Bruno.
+-- Aplicada como mt_imagens_todas_as_os. Junta pelo CPF/CNPJ, nunca pelo nº da venda: "1111111" é usado em assistência de clientes diferentes.
+-- mt_img_buscar: aceita CPF, ignora acento, até 80 resultados. mt_img_do_cliente(p_os): as outras O.S. do mesmo CPF/CNPJ.
+-- mt_minhas_extras(p_os) + política montagem_extra_montador_ler: o montador vê o extra também na O.S. sem venda ligada.
+-- Texto completo das funções no banco.

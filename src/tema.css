@@ -366,3 +366,9 @@ main a:not(.btn):not([class]):not([style*="color"]),td a:not([class]):not([style
 .abas-presas{position:sticky;top:max(0px,calc(var(--topo,0px) - 8px));z-index:6;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 -10px 12px;padding:8px 10px;border-radius:18px;background:rgba(233,248,240,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .abas-presas .subnav{margin:0}
 :root[data-theme="dark"] .abas-presas{background:rgba(18,37,27,.95)}
+
+/* Imagens da montagem: outras O.S. do mesmo cliente */
+.im-outras{margin:10px 0 12px;display:grid;gap:6px;max-width:760px}.im-outras small{font-weight:500;color:var(--ink-soft)}
+.im-outras>div:not(.im-ac){display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px 12px}
+.im-outras label{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:36px;cursor:pointer;font-size:14px}.im-outras input{width:18px;height:18px;flex:none}
+.im-ac{display:flex;gap:8px;flex-wrap:wrap}

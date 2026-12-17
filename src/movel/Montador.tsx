@@ -365,6 +365,9 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
     } catch (e: any) { setArq((a: any) => a || { erro: e.message }); } finally { setBuscando(false); }
   };
   useEffect(() => { if (d?.venda && !arq) buscarProjeto(); }, [d?.venda]);
+  // O.S. sem venda: só o que o suporte subiu no 360
+  useEffect(() => { if (!d || d.venda) return;
+    A.mtMinhasExtras(os).then((l: any[]) => setArq({ imagens: l.filter(x => /^image\//i.test(x.mime)), outros: l.filter(x => !/^image\//i.test(x.mime)) })).catch(() => null); }, [d]);
   const ehPdf = (x: any) => /pdf/i.test(x?.mime || "") || /\.pdf($|\?)/i.test(x?.url || "");
   const fotos = [...(arq?.imagens || []), ...(d?.fotos || [])].filter((x: any) => x?.url && !ehPdf(x));
   const pdfs = [...(arq?.outros || []).filter((x: any) => x.mime === "application/pdf"), ...(d?.fotos || []).filter(ehPdf)]
@@ -426,7 +429,7 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
               style={{ ...bt(AZ, vendo?.url === f.url), flex: "0 0 auto", fontSize: 13 }}>📄 {f.nome}</button>)}
           </div>}
           {vendo && <PdfVisor url={vendo.url} nome={vendo.nome} />}
-          {!d.venda && !fotos.length ? <div style={{ ...suave, marginTop: 6 }}>Esta O.S. não tem venda ligada, então não há projeto anexado.</div>
+          {!d.venda && !fotos.length && !pdfs.length ? <div style={{ ...suave, marginTop: 6 }}>Esta O.S. não tem venda ligada, então não há projeto anexado.</div>
             : arq?.erro && !fotos.length && !pdfs.length ? <div style={{ marginTop: 6 }}>{arq.erro} <button style={{ ...bt(AZ, false), flex: "0 0 auto" }} onClick={() => { setArq(null); buscarProjeto(); }}>Tentar de novo</button></div>
             : buscando && !fotos.length && !pdfs.length ? <div style={{ ...suave, marginTop: 6 }}>⏳ Trazendo as imagens do projeto… na primeira vez demora um pouco.</div>
             : !buscando && !fotos.length && !pdfs.length ? <div style={{ ...suave, marginTop: 6 }}>Esta venda não tem imagem nem desenho anexado.</div>

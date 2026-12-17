@@ -175,6 +175,13 @@ export const A = {
   mtImgBuscar: (q: string) => rpc<any[]>("mt_img_buscar", { p_q: q }),
   mtImgCarregar: (os: number) => rpc<number>("mt_img_carregar", { p_os: os }),
   mtImgLista: (os: number) => rpc<any>("mt_img_lista", { p_os: os }),
+  mtImgDoCliente: (os: number) => rpc<any[]>("mt_img_do_cliente", { p_os: os }),
+  /** montador: os extras da O.S. dele, com link (para a O.S. sem venda, que não passa pela busca do Exact) */
+  mtMinhasExtras: async (os: number) => {
+    const l = (await rpc<any[]>("mt_minhas_extras", { p_os: os })) || []; if (!l.length) return [];
+    const links = await A.mtImgLinks(l.map(x => x.path));
+    return l.map(x => ({ nome: x.nome, mime: x.mime, url: links[x.path] || "", extra: true })).filter(x => x.url);
+  },
   mtImgOcultar: (os: number, id: number, ocultar: boolean) => rpc<string>("mt_img_ocultar", { p_os: os, p_id: id, p_ocultar: ocultar }),
   mtAnexoOcultar: (os: number, chave: string, nome: string, ocultar: boolean) => rpc<string>("mt_anexo_ocultar", { p_os: os, p_chave: chave, p_nome: nome, p_ocultar: ocultar }),
   /** sobe uma imagem extra para a O.S. (reduzida, JPEG) e registra — aparece para o montador e no PDF da ficha */
