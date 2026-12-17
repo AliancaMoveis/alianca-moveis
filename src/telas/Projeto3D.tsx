@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
-import { anexar3d, apagar3d, listarArquivos, type Alvo } from "../lib/promob/anexar3d";
+import { anexar3d, apagar3d, baixarPromob, listarArquivos, type Alvo } from "../lib/promob/anexar3d";
 import VisualizadorPromob from "../comp/VerPromob3D";
 
 type Ck = { id: string; cliente: string; telefone: string; pedido: string; quando: string; projetista: string | null; vendas: string[];
@@ -23,6 +23,7 @@ const SIT: Record<string, [string, string, string, number]> = { // rótulo, cor 
 };
 const dataBR = (s?: string | null) => { if (!s) return ""; const [d] = s.split("T"); const [a, m, dd] = d.split("-"); return `${dd}/${m}/${a.slice(2)}`; };
 const dataHora = (s?: string) => { const d = new Date(s || ""); return isNaN(+d) ? "" : d.toLocaleDateString("pt-BR") + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); };
+const copiar = (t: string, toast: (x: string) => void) => { navigator.clipboard?.writeText(t).then(() => toast("📋 Nome copiado: " + t), () => toast(t)); };
 const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export default function Projeto3D() {
@@ -39,12 +40,15 @@ export default function Projeto3D() {
   const carregar = () => sb.rpc("ck3d_lista").then(({ data, error }: any) => { if (error) setErro(error.message); else { setErro(""); setLista(data || []); } });
   useEffect(() => { carregar(); }, []);
 
-  const tot = lista?.length || 0, com = lista?.filter(c => c.n3d > 0).length || 0;
+  // montado e cancelado ficam em segundo plano: fora do placar e da lista, a não ser que o chip seja escolhido
+  const atras = (c: Ck) => c.situacao === "montado" || c.situacao === "cancelada";
+  const ativos = (lista || []).filter(c => !atras(c));
+  const tot = ativos.length, com = ativos.filter(c => c.n3d > 0).length;
   const vis = useMemo(() => {
     let l = lista || [];
     // o cliente aberto fica na lista mesmo depois de ganhar o 3D (ele ainda pode ter outros .promob para fazer)
     if (filtro === "faltam") l = l.filter(c => !c.n3d || c.id === aberto); else if (filtro === "com") l = l.filter(c => c.n3d > 0 || c.id === aberto);
-    if (sit) l = l.filter(c => c.situacao === sit);
+    l = sit ? l.filter(c => c.situacao === sit) : l.filter(c => !atras(c));
     const q = semAcento(busca.trim());
     if (q) l = l.filter(c => semAcento([c.cliente, c.pedido, ...(c.vendas || []), c.projetista || "", c.montador || "", c.telefone || ""].join(" ")).includes(q));
     if (ordem === "urgente") l = [...l].sort((a, b) => (SIT[a.situacao]?.[3] ?? 9) - (SIT[b.situacao]?.[3] ?? 9) || String(b.quando).localeCompare(String(a.quando)));
@@ -72,7 +76,7 @@ export default function Projeto3D() {
     </ol>}
 
     <div className="placar">
-      <div><b>{tot}</b><span>checklists realizados</span></div>
+      <div><b>{tot}</b><span>checklists em fábrica ou montagem</span></div>
       <div className="ok"><b>{com}</b><span>com projeto 3D</span></div>
       <div className="falta"><b>{tot - com}</b><span>faltam</span></div>
       <div className="barra"><i style={{ width: tot ? (com / tot) * 100 + "%" : 0 }} /><small>{tot ? Math.round((com / tot) * 100) : 0}% feito</small></div>
@@ -85,9 +89,9 @@ export default function Projeto3D() {
         <option value="urgente">Mais urgentes primeiro</option><option value="data">Data do checklist (mais novo)</option></select>
     </div>
     <div className="chips">
-      <button className="chip" aria-pressed={!sit} onClick={() => setSit("")}>Todas as situações</button>
+      <button className="chip" aria-pressed={!sit} onClick={() => setSit("")}>Em fábrica e montagem</button>
       {Object.entries(SIT).filter(([k]) => porSit[k]).map(([k, [t, cor, bg]]) =>
-        <button key={k} className="chip" aria-pressed={sit === k} style={sit === k ? { background: bg, color: cor, borderColor: cor } : undefined} onClick={() => setSit(sit === k ? "" : k)}>{t} <small>({porSit[k]})</small></button>)}
+        <button key={k} className={"chip" + (k === "montado" || k === "cancelada" ? " atras" : "")} aria-pressed={sit === k} style={sit === k ? { background: bg, color: cor, borderColor: cor } : undefined} onClick={() => setSit(sit === k ? "" : k)}>{t} <small>({porSit[k]})</small></button>)}
     </div>
 
     {erro && <div className="aviso">{erro}</div>}
@@ -106,17 +110,17 @@ function Linha({ c, aberto, onAbrir, toast, marcar3d }: { c: Ck; aberto: boolean
   return <div className={"linha" + (aberto ? " aberta" : "") + (c.n3d ? " tem" : "")}>
     <button className="cab" onClick={onAbrir} aria-expanded={aberto}>
       <span className="data">{dataBR(c.quando)}<small>checklist</small></span>
-      <span className="cli"><b>{c.cliente}</b><small>{["venda " + [...new Set([c.pedido, ...(c.vendas || [])].filter(Boolean))].join(", "), c.projetista && "projetista " + c.projetista].filter(Boolean).join(" · ")}</small></span>
+      <span className="cli"><b>{c.cliente} <span role="button" tabIndex={0} className="copiar" title="Copiar o nome do cliente (para salvar o .dxf com ele)" onClick={e => { e.stopPropagation(); copiar(c.cliente, toast); }}>📋 copiar nome</span></b><small>{["venda " + [...new Set([c.pedido, ...(c.vendas || [])].filter(Boolean))].join(", "), c.projetista && "projetista " + c.projetista].filter(Boolean).join(" · ")}</small></span>
       <span className="sit" style={{ color: s[1], background: s[2] }}>{s[0]}{c.montador && c.situacao !== "fabrica" ? <small>{c.montador}</small> : null}</span>
       <span className={"d3 " + (c.n3d ? "sim" : "nao")}>{c.n3d ? `✓ ${c.n3d} projeto${c.n3d > 1 ? "s" : ""} 3D` : "Sem 3D"}</span>
       <span className="seta">{aberto ? "▲" : "▼"}</span>
     </button>
-    {aberto && <Arquivos alvo={{ ck3d: c.id }} toast={toast} aoContar={n => marcar3d(c.id, n)} />}
+    {aberto && <Arquivos alvo={{ ck3d: c.id }} cliente={c.cliente} toast={toast} aoContar={n => marcar3d(c.id, n)} />}
   </div>;
 }
 
 /** os .promob do cliente e o projeto 3D de cada um (tela dos estagiários e aba "Projeto 3D" da ficha do projetista) */
-export function Arquivos({ alvo, toast, aoContar }: { alvo: Alvo; toast: (t: string) => void; aoContar?: (n: number) => void }) {
+export function Arquivos({ alvo, cliente, toast, aoContar }: { alvo: Alvo; cliente: string; toast: (t: string) => void; aoContar?: (n: number) => void }) {
   const { setModal } = useApp() as any;
   const [arqs, setArqs] = useState<Arq[] | null>(null);
   const [erro, setErro] = useState("");
@@ -127,7 +131,12 @@ export function Arquivos({ alvo, toast, aoContar }: { alvo: Alvo; toast: (t: str
   const carregar = () => listarArquivos(alvo).then(d => { setArqs(d.arquivos || []); setErro(""); aoContar?.((d.arquivos || []).filter((a: Arq) => a.origem === "3d").length); }).catch(e => setErro(e.message));
   useEffect(() => { carregar(); }, [chave]);
 
-  const promobs = (arqs || []).filter(a => a.origem !== "3d");
+  // só os .promob da venda final do checklist (a que foi para a fábrica); o do vendedor não entra
+  const doCk = (arqs || []).filter(a => a.origem !== "3d" && a.origem !== "venda");
+  const promobs = doCk.some(a => a.final) ? doCk.filter(a => a.final) : doCk;
+  const [baixando, setBaixando] = useState("");
+  const nomeArq = (p: Arq) => /^anexoos_?-?\.promob$/i.test(p.nome) ? `${cliente} - ${p.titulo || "projeto"}.promob` : p.nome;
+  const baixar = async (p: Arq) => { setBaixando(p.ref); try { await baixarPromob(alvo, p.ref, nomeArq(p)); toast("⬇ " + nomeArq(p) + " baixado — abra no Promob"); } catch (e: any) { toast(e.message); } setBaixando(""); };
   const tres = (arqs || []).filter(a => a.origem === "3d");
   const soltos = tres.filter(t => !t.promob || !promobs.some(p => p.ref === t.promob));
 
@@ -163,7 +172,9 @@ export function Arquivos({ alvo, toast, aoContar }: { alvo: Alvo; toast: (t: str
     <input ref={input} type="file" accept=".dxf" style={{ display: "none" }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) subir(f); }} />
     {erro && <div className="aviso">{erro}</div>}
     {!arqs && !erro && <div className="vazio">Buscando os .promob da venda no Exact…</div>}
-    {arqs && !promobs.length && <div className="vazio">Nenhum .promob anexado nas vendas deste cliente. Procure o projeto no Promob pelo nome do cliente e anexe o 3D abaixo.</div>}
+    {arqs && <div className="conta"><b>{promobs.length} .promob</b> na venda final do checklist{promobs.length > 1 ? " — anexe um 3D para cada" : ""}
+      <button className="lnk" onClick={() => copiar(cliente, toast)}>📋 copiar nome do cliente</button></div>}
+    {arqs && !promobs.length && <div className="vazio">Nenhum .promob na venda do checklist. Procure o projeto no Promob pelo nome do cliente e anexe o 3D abaixo.</div>}
     {promobs.map(p => {
       const ts = tres.filter(t => t.promob === p.ref);
       return <div key={p.ref} className={"promob" + (ts.length ? " feito" : "")}>
@@ -172,13 +183,14 @@ export function Arquivos({ alvo, toast, aoContar }: { alvo: Alvo; toast: (t: str
           <small>{[p.nome, p.final ? "★ final do checklist" : p.origem === "venda" ? "do vendedor" : "checklist", p.venda && "venda " + p.venda, dataHora(p.em)].filter(Boolean).join(" · ")}</small>
           {p.vazio ? <span className="tag lu">Luciane · só a chave do Connect — precisa do 3D</span> : p.vazio === false ? <span className="tag cb">Abre no 3D (Casa Brasileira) — anexe o 3D mesmo assim</span> : null}
         </div>
-        <Botao refP={p.ref} nome={p.nome} temJa={ts.length > 0} />
+        <div className="acoes"><button className="btn" disabled={baixando === p.ref} onClick={() => baixar(p)}>{baixando === p.ref ? "Baixando…" : "⬇ Baixar .promob"}</button>
+          <Botao refP={p.ref} nome={p.nome} temJa={ts.length > 0} /></div>
         {ts.map(t => <Tres key={t.ref} t={t} />)}
       </div>;
     })}
-    {arqs && <div className={"promob solto" + (soltos.length ? " feito" : "")}>
-      <div className="info"><b>Projeto 3D sem .promob na lista</b><small>Use quando o .promob do cliente não aparece acima.</small></div>
-      <Botao refP="" nome="" temJa={soltos.length > 0} />
+    {arqs && (!promobs.length || soltos.length > 0) && <div className={"promob solto" + (soltos.length ? " feito" : "")}>
+      <div className="info"><b>Projeto 3D sem .promob</b><small>{promobs.length ? "Anexado antes, sem escolher o .promob." : "Use só quando a venda não tem .promob."}</small></div>
+      {!promobs.length ? <Botao refP="" nome="" temJa={soltos.length > 0} /> : <span />}
       {soltos.map(t => <Tres key={t.ref} t={t} />)}
     </div>}
   </div></div>;
@@ -210,6 +222,8 @@ const CSS = `
 .p3d .btn{min-height:40px;padding:0 14px;border-radius:8px;font-weight:800;cursor:pointer;border:2px solid #111;background:#fff;color:#111;font-size:14px}.p3d .btn.pri{background:#e4002b;border-color:#e4002b;color:#fff}.p3d .btn.ver{min-height:34px;background:#111;color:#fff}
 .p3d .subindo{font-weight:700;color:#7a4a00}
 .p3d .lnk{background:none;border:0;color:#0b5cff;cursor:pointer;font-weight:700;min-height:36px}.p3d .lnk.red{color:#c2002a}
+.p3d .copiar{font-size:12px;font-weight:700;color:#0b5cff;margin-left:8px;cursor:pointer;white-space:nowrap}.p3d .chip.atras{opacity:.6}
+.p3d .conta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}.p3d .acoes{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .p3d .mais{display:block;margin:10px auto;min-height:42px;padding:0 18px;border:2px solid #111;border-radius:8px;background:#fff;font-weight:800;cursor:pointer}
 @media(max-width:760px){.p3d .placar{grid-template-columns:repeat(3,1fr)}.p3d .placar .barra{grid-column:1/-1;min-height:34px}
  .p3d .cab{grid-template-columns:56px minmax(0,1fr) 18px}.p3d .cab .sit,.p3d .cab .d3{grid-column:2/3;justify-self:start}.p3d .cab .seta{grid-row:1;grid-column:3}

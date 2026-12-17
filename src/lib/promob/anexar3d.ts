@@ -39,3 +39,13 @@ export async function apagar3d(alvo: Alvo, d3: string) {
 export async function listarArquivos(alvo: Alvo) {
   return await chamar({ acao: "lista", ...alvo }) as { pedido: string; vendas: any[]; arquivos: any[] };
 }
+
+/** baixa o .promob original (para abrir no programa Promob e exportar o 3D) */
+export async function baixarPromob(alvo: Alvo, ref: string, nomeArquivo: string) {
+  const { data, error } = await sb.functions.invoke("promob-ler", { body: { acao: "baixar", ...alvo, ref } });
+  if (error) { let m = error.message; try { const j = await (error as any).context?.json?.(); if (j?.erro) m = j.erro; } catch { /* */ } throw new Error(m || "Não foi possível baixar o .promob"); }
+  const blob = data instanceof Blob ? data : new Blob([data as any]);
+  const u = URL.createObjectURL(blob); const a = document.createElement("a");
+  a.href = u; a.download = nomeArquivo; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 30000);
+}

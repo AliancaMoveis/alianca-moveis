@@ -269,6 +269,13 @@ Deno.serve(async (req) => {
       if (!a) return json({ erro: "Arquivo não é desta venda" }, 403);
       venda = a.venda;
     } else if (b.venda) venda = String(b.venda);
+    if (b.acao === "baixar") { // o .promob original, para abrir no programa Promob (tela Adicionar projeto 3D)
+      if (ref.startsWith("d3:")) return json({ erro: "Arquivo inválido" }, 400);
+      let bin: Uint8Array;
+      if (ref.startsWith("legacy:")) bin = await baixar(token, ref.slice(7));
+      else { const { data: f } = await adm.storage.from("checklist").download(ref.slice(3)); if (!f) return json({ erro: "Arquivo não encontrado no 360" }, 404); bin = new Uint8Array(await f.arrayBuffer()); }
+      return new Response(bin, { headers: { ...CORS, "Content-Type": "application/octet-stream" } });
+    }
     if (ref.startsWith("d3:")) { // projeto 3D: a cena já foi convertida no navegador
       const { data: x } = await adm.from("promob_3d").select("path").eq("id", ref.slice(3)).is("apagado_em", null).maybeSingle();
       if (!x) return json({ erro: "Projeto 3D não encontrado" }, 404);

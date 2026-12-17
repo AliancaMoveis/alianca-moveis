@@ -932,7 +932,7 @@ function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: {
 
       {aba === "p3d" && <div className="body" style={{ gridTemplateColumns: "1fr" }}>
         <div className="note">🧊 <b>Anexe o projeto 3D de cada .promob.</b> No Promob: <b>Arquivo → Exportar → Arquivo 3D</b> (peça por peça) e escolha o .dxf aqui. É o 3D que o montador vê no celular — sem ele não dá para finalizar o atendimento.</div>
-        <Arquivos3D alvo={{ id: c.id }} toast={toast} aoContar={setN3d} />
+        <Arquivos3D alvo={{ id: c.id }} cliente={c.cliente} toast={toast} aoContar={setN3d} />
       </div>}
       {aba === "historico" && <div className="body" style={{ gridTemplateColumns: "1fr" }}>
         <div><div className="sec">Histórico do checklist</div>
