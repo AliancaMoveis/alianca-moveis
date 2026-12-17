@@ -1,0 +1,5 @@
+-- 17/12/2026 — Consulta de produto em páginas (abas), aplicada como produto_pagina:
+-- _produto_disp(produtos) = saldo para venda (mesma conta da tela: Depósito junta Estoque 1/Linha pronta/Estofados;
+-- MATRIZ com saldo 1 = mostruário, não vende salvo liberado; congelado = 0).
+-- produto_pagina(p_q, p_so_saldo, p_pagina, p_tam) → {total, com_saldo, todos, pagina, tam, itens[+disp]},
+-- ordenado: com saldo primeiro, depois nome/cor. Mesmo filtro de palavras e mesmas permissões do produto_lista.

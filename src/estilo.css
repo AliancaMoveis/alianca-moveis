@@ -2701,3 +2701,9 @@ button.et-bt{border:0;width:100%;font-family:inherit}
 .et-ex figcaption{font-size:13px;font-weight:700;padding:7px 4px;color:#1c7c3a}.et-ex .nao figcaption{color:#c5321f}
 .et-conf{display:flex;gap:10px;align-items:center;font-size:15px;font-weight:700;line-height:1.35;min-height:44px}.et-conf input{flex:none;width:26px!important;height:26px!important;min-height:0;accent-color:#1c7c3a}
 .et-placa .et-regra{font-size:14px!important;color:#c5321f}
+
+/* consulta de produto: abas de páginas (verde = tem produto com saldo) */
+.cp-abas{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 8px}
+.cp-aba{min-width:32px;height:30px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;cursor:pointer}
+.cp-aba.saldo{border-color:#1f9c4d;color:#1f7a3d;background:rgba(31,156,77,.08)}
+.cp-aba.on{background:var(--primary);border-color:var(--primary);color:#fff}

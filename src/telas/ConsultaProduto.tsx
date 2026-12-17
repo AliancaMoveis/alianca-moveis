@@ -97,6 +97,20 @@ export const nomeLocal = (d: string) => MATRIZ.test(d || "") ? "Loja (Matriz)" :
 type Local = { local: string; estoque?: number | null; reservas?: number | null; expedicao?: number | null; saldo?: number | null };
 const ehMostr = (l: Local) => MATRIZ.test(l.local || "") && Number(l.saldo) === 1;
 const saldoDe = (p: any) => p.saldo != null ? Number(p.saldo) : p.estoque != null ? Number(p.estoque) - Number(p.reservas || 0) - Number(p.expedicao || 0) : null;
+/** abas de páginas: a verde tem produto com saldo para venda; as outras são só sem saldo */
+function AbasPaginas({ total, comSaldo, tam, pagina, ir, soSaldo }: { total: number; comSaldo: number; tam: number; pagina: number; ir: (p: number) => void; soSaldo: boolean }) {
+  const n = Math.max(1, Math.ceil(total / tam)); if (n <= 1) return null;
+  const temSaldo = (p: number) => soSaldo || (p - 1) * tam < comSaldo;
+  const mostra = [...new Set([1, 2, pagina - 2, pagina - 1, pagina, pagina + 1, pagina + 2, n - 1, n].filter(p => p >= 1 && p <= n))].sort((a, b) => a - b);
+  const out: (number | string)[] = []; mostra.forEach((p, i) => { if (i && p - mostra[i - 1] > 1) out.push("…" + p); out.push(p); });
+  return <div className="cp-abas">
+    <button type="button" className="btn ghost sm" disabled={pagina <= 1} onClick={() => ir(pagina - 1)}>‹</button>
+    {out.map(p => typeof p === "string" ? <span key={p} className="hint">…</span>
+      : <button key={p} type="button" className={"cp-aba" + (p === pagina ? " on" : "") + (temSaldo(p) ? " saldo" : "")} title={((p - 1) * tam + 1) + "–" + Math.min(p * tam, total) + (temSaldo(p) ? " · com saldo" : " · sem saldo")} onClick={() => ir(p)}>{p}</button>)}
+    <button type="button" className="btn ghost sm" disabled={pagina >= n} onClick={() => ir(pagina + 1)}>›</button>
+    <span className="hint">{((pagina - 1) * tam + 1).toLocaleString("pt-BR")}–{Math.min(pagina * tam, total).toLocaleString("pt-BR")} de {total.toLocaleString("pt-BR")}{!soSaldo && comSaldo ? ` · ${comSaldo.toLocaleString("pt-BR")} com saldo (primeiras abas, em verde)` : ""}</span>
+  </div>;
+}
 export function vendavel(p: any) {
   if (!p) return { disp: null as number | null, mostruario: false, locais: [] as (Local & { disp: number | null; mostr: boolean })[] };
   const ls: Local[] = Array.isArray(p.locais) && p.locais.length ? p.locais : p.deposito || p.saldo != null || p.estoque != null ? [{ local: p.deposito || "", estoque: p.estoque, reservas: p.reservas, expedicao: p.expedicao, saldo: p.saldo }] : [];
@@ -183,7 +197,7 @@ export default function ConsultaProduto({ movel = false }: { movel?: boolean }) 
   const { toast, R, st } = useApp() as any;
   const edita = R.podeEditarProduto(), libMostr = R.podeLiberarMostruario();
   async function acao(f: () => Promise<any>, msg: string, recarregar = true) {
-    try { await f(); toast(msg); if (recarregar && prod) await buscar(prod.codigo); if (lista) carregarLista(); } catch (e: any) { toast(e.message || "Não consegui salvar"); }
+    try { await f(); toast(msg); if (recarregar && prod) await buscar(prod.codigo); if (lista) carregarLista(q, pgL); } catch (e: any) { toast(e.message || "Não consegui salvar"); }
   }
   const pp = R.podePrePedido(); const [verPP, setVerPP] = useState<string>(""); // "" = consulta · "lista" · id do pré-pedido
   const [cam, setCam] = useState(false); const [precoCam, setPrecoCam] = useState<number | null>(null);
@@ -196,14 +210,16 @@ export default function ConsultaProduto({ movel = false }: { movel?: boolean }) 
   const porNome = /[a-zA-ZÀ-ú]/.test(cod) && cod.trim().length >= 2 && !prod && !form;
   const [sugs, setSugs] = useState<Produto[]>([]); const [buscandoNome, setBuscandoNome] = useState(false);
   const [soDisp, setSoDisp] = useState(false); // mostra TODOS os que batem com o nome (com saldo primeiro); o filtro é opcional
+  // em páginas de 60, como abas: primeiro o que tem saldo para venda, depois o resto até o fim
+  const TAM_S = 60; const [pgS, setPgS] = useState(1); const [infoS, setInfoS] = useState({ total: 0, com_saldo: 0, todos: 0 });
+  useEffect(() => { setPgS(1); }, [cod, soDisp]);
   useEffect(() => {
-    if (!porNome) { setSugs([]); return; }
+    if (!porNome) { setSugs([]); setInfoS({ total: 0, com_saldo: 0, todos: 0 }); return; }
     let vivo = true; setBuscandoNome(true);
-    const t = setTimeout(async () => { try { const r = ((await A.produtoLista(cod.trim())) || []) as Produto[]; if (vivo) setSugs(r); } catch { /* */ } finally { if (vivo) setBuscandoNome(false); } }, 280);
+    const t = setTimeout(async () => { try { const r = await A.produtoPagina(cod.trim(), soDisp, pgS, TAM_S); if (vivo) { setSugs((r?.itens || []) as Produto[]); setInfoS({ total: Number(r?.total) || 0, com_saldo: Number(r?.com_saldo) || 0, todos: Number(r?.todos) || 0 }); } } catch { /* */ } finally { if (vivo) setBuscandoNome(false); } }, 280);
     return () => { vivo = false; clearTimeout(t); };
-  }, [cod, porNome]);
-  const sugsVis = sugs.map(x => ({ x, d: vendavel(x) })).filter(o => !soDisp || Number(o.d.disp) > 0)
-    .sort((a, b) => (Number(b.d.disp) > 0 ? 1 : 0) - (Number(a.d.disp) > 0 ? 1 : 0) || a.x.nome.localeCompare(b.x.nome, "pt-BR")).map(o => o.x);
+  }, [cod, porNome, soDisp, pgS]);
+  const sugsVis = sugs;
   function escolher(c: string) { setSugs([]); buscar(c); }
   const [imp, setImp] = useState<{ nome: string; linhas: any[]; semCod: number; projetado: number; comPreco?: number; semPreco?: number; semFab?: number } | null>(null); const [importando, setImportando] = useState(false); const [prog, setProg] = useState(0);
   const inpArq = { current: null as HTMLInputElement | null };
@@ -283,10 +299,14 @@ export default function ConsultaProduto({ movel = false }: { movel?: boolean }) 
     const f: any = { ...form }; delete f.variacoes;
     const mudou = ["estoque", "reservas", "expedicao", "saldo", "deposito"].some(k => String((prod as any)?.[k] ?? "") !== String(f[k] ?? ""));
     if (!Array.isArray(f.locais) || f.locais.length <= 1 || mudou || prod?.codigo !== f.codigo) f.locais = [];
-    try { const k = await A.produtoSalvar(f); toast("Produto salvo"); setForm(null); await buscar(k || form.codigo); if (lista) carregarLista(); }
+    try { const k = await A.produtoSalvar(f); toast("Produto salvo"); setForm(null); await buscar(k || form.codigo); if (lista) carregarLista(q, pgL); }
     catch (e: any) { toast(e.message || "Não consegui salvar"); }
   }
-  async function carregarLista(busca = q) { try { const [l, t] = await Promise.all([A.produtoLista(busca), A.produtoTotal()]); setLista((l || []) as Produto[]); setTotal(t || null); } catch (e: any) { toast(e.message); } }
+  const TAM_L = 300; const [pgL, setPgL] = useState(1); const [soSaldoL, setSoSaldoL] = useState(false); const [infoL, setInfoL] = useState({ total: 0, com_saldo: 0 });
+  async function carregarLista(busca = q, pagina = 1, so = soSaldoL) {
+    try { const [r, t] = await Promise.all([A.produtoPagina(busca, so, pagina, TAM_L), A.produtoTotal()]);
+      setLista((r?.itens || []) as Produto[]); setInfoL({ total: Number(r?.total) || 0, com_saldo: Number(r?.com_saldo) || 0 }); setPgL(pagina); setTotal(t || null); }
+    catch (e: any) { toast(e.message); } }
   const [total, setTotal] = useState<{ total: number; congelados: number } | null>(null);
   useEffect(() => { if (!movel && edita) carregarLista(""); }, []); // a lista completa é só para quem edita (Gestão/TI)
   const campo = (k: keyof Produto, l: string, extra: any = {}) => <label className={"cp-f" + (extra.largo ? " largo" : "")}>{l}
@@ -308,13 +328,14 @@ export default function ConsultaProduto({ movel = false }: { movel?: boolean }) 
     </div>
     {(pp || R.podeNegociacao()) && <div className="pp-topo">{R.podeNegociacao() && <button type="button" className="btn sm" onClick={() => setVerPP("negociacao")}>🤝 Negociação</button>}{pp && <button type="button" className="btn ghost sm" onClick={() => setVerPP("lista")}>🧾 Meus pré-pedidos</button>}</div>}
     {porNome && <div className="cp-sugs">
-      <div className="cp-sugs-cab"><span>{buscandoNome ? "Procurando…" : sugsVis.length ? sugsVis.length + (sugsVis.length === 1 ? " produto" : " produtos") + (soDisp ? " com saldo para venda" : "") : soDisp ? "Nenhum produto com saldo para venda com esse nome" : "Nenhum produto com esse nome"}</span>
+      <div className="cp-sugs-cab"><span>{buscandoNome && !infoS.total ? "Procurando…" : infoS.total ? infoS.total.toLocaleString("pt-BR") + (infoS.total === 1 ? " produto" : " produtos") + (soDisp ? " com saldo para venda" : infoS.com_saldo ? " · " + infoS.com_saldo.toLocaleString("pt-BR") + " com saldo" : "") : soDisp ? "Nenhum produto com saldo para venda com esse nome" : "Nenhum produto com esse nome"}</span>
         <label><input type="checkbox" checked={soDisp} onChange={e => setSoDisp(e.target.checked)} /> só com saldo para venda</label></div>
-      {sugsVis.slice(0, 60).map(x => { const d = vendavel(x); return <button key={x.codigo} type="button" className="cp-sug" onClick={() => escolher(x.codigo)}>
+      <AbasPaginas total={infoS.total} comSaldo={infoS.com_saldo} tam={TAM_S} pagina={pgS} ir={setPgS} soSaldo={soDisp} />
+      {sugsVis.map(x => { const d = vendavel(x); return <button key={x.codigo} type="button" className="cp-sug" onClick={() => escolher(x.codigo)}>
         <span><b>{x.nome}</b><small>{[x.cor, x.tamanho].filter(Boolean).join(" · ")}{x.cor || x.tamanho ? " · " : ""}Cód. {x.codigo}</small></span>
         <i className={d.congelado ? "cong" : Number(d.disp) > 0 ? "ok" : d.mostruario ? "mostr" : "zero"}>{d.congelado ? "fora de venda" : Number(d.disp) > 0 ? qtd(d.disp) + " disp." : d.mostruario ? "mostruário" : "sem saldo"}</i></button>; })}
-      {soDisp && sugs.length > sugsVis.length && <button type="button" className="cp-sug" style={{ justifyContent: "center", fontWeight: 700 }} onClick={() => setSoDisp(false)}>Mostrar também {sugs.length - sugsVis.length} sem saldo para venda</button>}
-      {sugsVis.length > 60 && <div className="hint" style={{ padding: 8 }}>Mostrando 60 de {sugsVis.length}. Digite mais palavras para filtrar (ex.: "mesa jantar freijo").</div>}
+      <AbasPaginas total={infoS.total} comSaldo={infoS.com_saldo} tam={TAM_S} pagina={pgS} ir={p => { setPgS(p); (document.querySelector(".cp-sugs") as HTMLElement)?.scrollIntoView({ behavior: "smooth" }); }} soSaldo={soDisp} />
+      {soDisp && infoS.todos > infoS.total && <button type="button" className="cp-sug" style={{ justifyContent: "center", fontWeight: 700 }} onClick={() => setSoDisp(false)}>Mostrar também {(infoS.todos - infoS.total).toLocaleString("pt-BR")} sem saldo para venda</button>}
     </div>}
 
     {precoLido != null && <div className="cp-card cp-preco-lido"><span>Preço da etiqueta</span><b>{fmtMoeda(precoLido)}</b><small>preço bruto · código {cod}</small></div>}
@@ -406,8 +427,9 @@ export default function ConsultaProduto({ movel = false }: { movel?: boolean }) 
     {recentes.length > 1 && <div className="cp-rec"><span className="hint">Lidos agora:</span>{recentes.map(r => <button key={r} type="button" className="chip" onClick={() => buscar(r)}>{r}</button>)}</div>}
 
     {!movel && edita && <div className="card cp-lista">
-      <div className="cp-lista-cab"><b>Produtos cadastrados</b> <span className="cp-total">{total ? Number(total.total).toLocaleString("pt-BR") : "…"}</span>{total && Number(total.congelados) > 0 ? <span className="hint">· {total.congelados} fora de venda</span> : null}{lista && total && lista.length < Number(total.total) ? <span className="hint">· mostrando {lista.length}{lista.length >= 300 ? " (busque pelo nome/código para achar os outros)" : " na busca"}</span> : null}
-        <form style={{ marginLeft: "auto", display: "flex", gap: 6 }} onSubmit={e => { e.preventDefault(); carregarLista(q); }}><input type="search" placeholder="🔎 nome, código, REF" value={q} onChange={e => setQ(e.target.value)} /><button className="btn sm">Buscar</button></form>
+      <div className="cp-lista-cab"><b>Produtos cadastrados</b> <span className="cp-total">{total ? Number(total.total).toLocaleString("pt-BR") : "…"}</span>{total && Number(total.congelados) > 0 ? <span className="hint">· {total.congelados} fora de venda</span> : null}{lista && total && infoL.total < Number(total.total) ? <span className="hint">· {infoL.total.toLocaleString("pt-BR")} {soSaldoL ? "com saldo" : "na busca"}</span> : null}
+        <label className="hint" style={{ display: "flex", gap: 4, alignItems: "center" }}><input type="checkbox" style={{ width: "auto" }} checked={soSaldoL} onChange={e => { setSoSaldoL(e.target.checked); carregarLista(q, 1, e.target.checked); }} /> só com saldo para venda</label>
+        <form style={{ marginLeft: "auto", display: "flex", gap: 6 }} onSubmit={e => { e.preventDefault(); carregarLista(q, 1); }}><input type="search" placeholder="🔎 nome, código, REF" value={q} onChange={e => setQ(e.target.value)} /><button className="btn sm">Buscar</button></form>
         {edita && <><button type="button" className="btn sm" onClick={() => { setProd(null); setNaoAchou(""); setForm({ ...VAZIO }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>＋ Novo produto</button>
         <label className="btn sm" style={{ cursor: "pointer" }}>⬆ Importar planilha(s)<input type="file" accept=".xlsx,.xls,.csv" multiple style={{ display: "none" }} ref={el => { inpArq.current = el; }} onChange={e => { const fs = Array.from(e.target.files || []); e.target.value = ""; lerPlanilha(fs); }} /></label>
         <button type="button" className="btn ghost sm" onClick={modelo}>⬇ Modelo de planilha</button></>}</div>
@@ -421,10 +443,12 @@ export default function ConsultaProduto({ movel = false }: { movel?: boolean }) 
           {imp.linhas.length > 50 && <div className="hint">… e mais {imp.linhas.length - 50}</div>}</div>
         <div className="cp-acoes"><button type="button" className="btn primary sm" disabled={importando || !imp.linhas.length} onClick={importar}>{importando ? `Importando… ${prog}%` : `✅ Importar ${imp.linhas.length} produto(s)`}</button><button type="button" className="btn ghost sm" onClick={() => setImp(null)}>Cancelar</button></div>
       </div>}
+      <AbasPaginas total={infoL.total} comSaldo={infoL.com_saldo} tam={TAM_L} pagina={pgL} ir={p => carregarLista(q, p)} soSaldo={soSaldoL} />
       <table className="cp-tab"><thead><tr><th>Código</th><th>Produto</th><th>Acabamento</th><th>A × P × L</th><th>REF</th><th>Saldo p/ venda</th></tr></thead>
         <tbody>{(lista || []).map(p => <tr key={p.codigo} className="clic" onClick={() => { buscar(p.codigo); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
           <td><b>{p.codigo}</b></td><td>{p.nome}</td><td>{p.cor}</td><td>{[p.altura, p.profundidade, p.largura].map(x => x == null ? "—" : String(x).replace(".", ",")).join(" × ")}</td><td>{p.ref}</td><td>{(() => { const d = vendavel(p); return d.congelado ? <span>🧊 fora de venda</span> : d.mostruario && !Number(d.disp) ? <span title="Na loja (matriz), saldo 1 é mostruário">0 · mostruário</span> : qtd(d.disp); })()}</td></tr>)}</tbody></table>
-      {lista && !lista.length && <div className="empty" style={{ padding: 20 }}>Nenhum produto cadastrado ainda.</div>}
+      <AbasPaginas total={infoL.total} comSaldo={infoL.com_saldo} tam={TAM_L} pagina={pgL} ir={p => { carregarLista(q, p); (document.querySelector(".cp-lista") as HTMLElement)?.scrollIntoView({ behavior: "smooth" }); }} soSaldo={soSaldoL} />
+      {lista && !lista.length && <div className="empty" style={{ padding: 20 }}>{q || soSaldoL ? "Nenhum produto nessa busca." : "Nenhum produto cadastrado ainda."}</div>}
     </div>}
 
     {pp && <BarraPP abrir={id => setVerPP(id)} />}
