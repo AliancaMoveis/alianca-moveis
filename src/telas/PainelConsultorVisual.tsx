@@ -1,4 +1,6 @@
 // Dashboard visual do consultor externo (computador): visitas, loja, vendas e valor a receber.
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useApp } from "../estado";
 import { STATUS_CLIENTE, fmtDate, fmtMoeda, hojeISO, isoLocal, parseData, temPendenteGestao, valorPendente } from "../lib/regras";
 import { PromissoriasAbertas } from "../comp/VendaValidar";
@@ -19,6 +21,8 @@ const GRUPOS: [string, string, string[], string][] = [
 export default function PainelConsultorVisual({ de, ate }: { de: string; ate: string }) {
   const { R, st, abrirDetalhe, irPara } = useApp() as any;
   const eu = R.currentUserId, hoje = hojeISO();
+  // clicar num número abre a LISTA daqueles clientes (antes abria só o primeiro da lista)
+  const [lista, setLista] = useState<{ t: string; l: any[] } | null>(null);
   const cfg = R.cfg();
   const cli = R.clientesConsultor(eu, de, ate);
   const F = R.funil(cli);
@@ -44,8 +48,8 @@ export default function PainelConsultorVisual({ de, ate }: { de: string; ate: st
   const proxLoja = meus.filter((c: any) => c.dataLoja && String(c.dataLoja).slice(0, 10) >= hoje && !c.venda).sort((a: any, b: any) => String(a.dataLoja).localeCompare(String(b.dataLoja))).slice(0, 7);
   const pct = String(cfg.comissaoPct).replace(".", ",");
 
-  const Card = ({ ic, n, l, sub, cor }: any) => <div className="po-card"><div className="po-ic" style={{ background: cor }}>{ic}</div><div><div className={"po-n" + (typeof n === "string" ? " din" : "")}>{n}</div><div className="po-l">{l}</div>{sub && <div className="po-s">{sub}</div>}</div></div>;
-  const Alerta = ({ n, l, cor, lista }: any) => <div className={"pc-alerta" + (n ? "" : " zero")} style={n ? { borderColor: cor, color: cor } : undefined} onClick={() => n && lista[0] && abrirDetalhe(lista[0].id)}><b>{n}</b><span>{l}</span></div>;
+  const Card = ({ ic, n, l, sub, cor, itens }: any) => <div className="po-card" style={itens ? { cursor: "pointer" } : undefined} onClick={() => itens && setLista({ t: l, l: itens })}><div className="po-ic" style={{ background: cor }}>{ic}</div><div><div className={"po-n" + (typeof n === "string" ? " din" : "")}>{n}</div><div className="po-l">{l}</div>{sub && <div className="po-s">{sub}</div>}</div></div>;
+  const Alerta = ({ n, l, cor, lista }: any) => <div className={"pc-alerta" + (n ? "" : " zero")} style={n ? { borderColor: cor, color: cor } : undefined} onClick={() => n && setLista({ t: l, l: lista })}><b>{n}</b><span>{l}</span></div>;
   const Prox = ({ c, quando, sub }: any) => (
     <div className="po-prox" onClick={() => abrirDetalhe(c.id)}>
       <div className="po-data"><b>{quando ? fmtDate(quando).slice(0, 5) : "—"}</b><small>{quando ? String(quando).slice(11, 16) : "sem data"}</small></div>
@@ -54,12 +58,18 @@ export default function PainelConsultorVisual({ de, ate }: { de: string; ate: st
     </div>);
   return (
     <div className="po">
+      {lista && createPortal(<div onClick={() => setLista(null)} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.45)", zIndex: 1000, display: "flex", justifyContent: "center", alignItems: "flex-start", padding: "6vh 12px" }}>
+        <div onClick={e => e.stopPropagation()} className="panel" style={{ width: "min(720px, 100%)", maxHeight: "86vh", overflow: "auto", margin: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}><h3 style={{ margin: 0, flex: 1 }}>{lista.t} <span className="hint">· {lista.l.length} cliente(s)</span></h3><button className="btn sm" onClick={() => setLista(null)}>✕ Fechar</button></div>
+          {!lista.l.length ? <p className="hint">Nenhum cliente.</p> : lista.l.slice().sort((a: any, b: any) => String(a.dataVisita || a.criadoEm || "").localeCompare(String(b.dataVisita || b.criadoEm || ""))).map((c: any) =>
+            <div key={c.id} onClickCapture={() => setLista(null)}><Prox c={c} quando={c.dataLoja && R.visitaFeita(c) ? c.dataLoja : c.dataVisita} sub={[c.bairro || c.endereco || "", c.telefone || ""].filter(Boolean).join(" · ")} /></div>)}
+        </div></div>, document.body)}
       <div className="po-cards">
-        <Card ic="📍" n={F.realizadas} l="Visitas realizadas" sub={<><b>{F.total}</b> clientes direcionados · <b>{F.pendentes}</b> a realizar</>} cor="#2F86CC" />
-        <Card ic="🏬" n={F.vieram} l="Vieram à loja" sub={<>{F.agendadas} agendados · presença {pc(F.vieram, F.vieram + F.faltaram)}%</>} cor="#d4a020" />
-        <Card ic="🤝" n={F.vendas} l="Vendas" sub={<>{pc(F.vendas, F.realizadas)}% das visitas viraram venda</>} cor="#2f8f5b" />
+        <Card ic="📍" n={F.realizadas} l="Visitas realizadas" itens={cli.filter((c: any) => R.visitaFeita(c))} sub={<><b>{F.total}</b> clientes direcionados · <b>{F.pendentes}</b> a realizar</>} cor="#2F86CC" />
+        <Card ic="🏬" n={F.vieram} l="Vieram à loja" itens={cli.filter((c: any) => R.visitaFeita(c) && c.dataLoja && !["agendado_loja", "nao_compareceu"].includes(R.statusClienteDe(c)))} sub={<>{F.agendadas} agendados · presença {pc(F.vieram, F.vieram + F.faltaram)}%</>} cor="#d4a020" />
+        <Card ic="🤝" n={F.vendas} l="Vendas" itens={cli.filter((c: any) => String(R.statusClienteDe(c)).startsWith("vendido"))} sub={<>{pc(F.vendas, F.realizadas)}% das visitas viraram venda</>} cor="#2f8f5b" />
         <Card ic="💰" n={fmtMoeda(ex.total)} l="Valor a receber" sub={<>{ex.qtdVisitas} visita(s) × {fmtMoeda(cfg.pagamentoVisita)} + comissão {pct}%{ex.auxilio ? " + auxílio" : ""}</>} cor="#2d6a4f" />
-        <Card ic="📄" n={fmtMoeda(valProm)} l="Pendente em promissória" sub={<>{emProm.length} cliente(s) · comissão futura {fmtMoeda(valProm * cfg.comissaoPct / 100)}</>} cor="#a0661a" />
+        <Card ic="📄" n={fmtMoeda(valProm)} l="Pendente em promissória" itens={emProm} sub={<>{emProm.length} cliente(s) · comissão futura {fmtMoeda(valProm * cfg.comissaoPct / 100)}</>} cor="#a0661a" />
       </div>
 
       <div className="pc-alertas">
