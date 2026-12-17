@@ -550,7 +550,9 @@ export const A = {
   produtoSalvar: (p: Record<string, any>) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(p.codigo) : rpc<string>("produto_salvar", { p }),
   vendaConfLista: () => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(((window as any).__confMock || []) as any[]) : rpc<any[]>("venda_conf_lista", {}),
   vendaConfEditar: (numero: string, p: Record<string, any>) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(null) : rpc("venda_conf_editar", { p_numero: numero, p }),
-  vendaConfDecidir: (numero: string, acao: string) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(acao) : rpc<string>("venda_conf_decidir", { p_numero: numero, p_acao: acao }),
+  vendaConfDecidir: (numero: string, acao: string, forcar = false) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(acao) : rpc<string>("venda_conf_decidir", forcar ? { p_numero: numero, p_acao: acao, p_forcar: true } : { p_numero: numero, p_acao: acao }),
+  // vendas achadas pelas medidas (cliente visitado pelo consultor antes da venda) entram sozinhas na confirmação
+  vendaConfDasMedidas: () => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(0) : rpc<number>("venda_conf_das_medidas", {}),
   exactChecklistLista: () => rpc<any[]>("exact_checklist_lista", {}),
   // relatório de vendas do Exact puxado sozinho (rota tickets/sales-report): lê o que já foi puxado / pede a atualização agora e espera
   exactVendasLista: (de: string, ate: string) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve([] as any[]) : rpc<any[]>("exact_vendas_rel_lista", { p_de: de, p_ate: ate }),
