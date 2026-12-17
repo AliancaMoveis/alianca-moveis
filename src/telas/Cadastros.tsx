@@ -173,6 +173,7 @@ const ACESSOS_EXTRAS: [string, string, string][] = [
   ["fretes", "🚚 Fretes — fechamento", "Fechamento de fretes do Tático: romaneios, km e valores, descontos e relatório para o financeiro"],
   ["projetista_checklist", "📋 Projetista do checklist", "Abre a área do projetista: a agenda de checklist dele (o nome do usuário precisa ser o mesmo da lista de projetistas da agenda), a leitura da listagem do Promob e o termo de ciência para o cliente assinar"],
   ["montagem", "🔧 Montagem — efetivadas e pagamento", "Montagens efetivadas, aprovação, notas fiscais, fechamento e pagamento dos montadores (os agendamentos do Exact ficam com a Gestão)"],
+  ["projeto_3d", "🧊 Projeto 3D (estagiários)", "Abre a tela Adicionar projeto 3D: os checklists já realizados, os .promob de cada cliente e o botão para anexar o projeto 3D (DXF do Promob) que vai para o montador"],
   ["consulta_produto", "🔎 Consulta de produto", "Busca de produto pelo nome, leitura do código de barras e as imagens e fichas. Só consulta: não edita, não importa e não tira de venda"],
 ];
 
