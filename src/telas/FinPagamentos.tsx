@@ -5,7 +5,7 @@ import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
 import { MOCK } from "../lib/chat";
 import { FechamentoLeitura } from "../comp/Fechamento";
-import { Historico } from "./MontagemPagamento";
+import { Historico, NotasFiscais } from "./MontagemPagamento";
 import { pdfFretes, type LinhaFrete } from "./FretesFechamento";
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -14,17 +14,18 @@ const moeda = (n: number) => (Number(n) || 0).toLocaleString("pt-BR", { style: "
 const br = (s?: string | null) => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : "";
 
 export default function FinPagamentos() {
-  const [aba, setAba] = useState<"mont" | "frete" | "cons">("mont");
+  const [aba, setAba] = useState<"mont" | "notas" | "frete" | "cons">("mont");
   const { irPara } = useApp() as any;
   return <section className="view active">
     <div className="view-head"><div><h2>💰 Pagamentos</h2><p>Só o que foi fechado e enviado para o financeiro. Escolha o pagamento, confira quem recebe, a conta e o valor, e baixe o arquivo.</p></div></div>
     <div className="subnav" style={{ margin: "0 0 14px" }}>
       <button className={aba === "mont" ? "on" : ""} onClick={() => setAba("mont")}>🔧 Montagem</button>
+      <button className={aba === "notas" ? "on" : ""} onClick={() => setAba("notas")}>🧾 Notas dos montadores</button>
       <button className={aba === "frete" ? "on" : ""} onClick={() => setAba("frete")}>🚚 Fretes</button>
       <button className={aba === "cons" ? "on" : ""} onClick={() => setAba("cons")}>🧭 Consultores e medidores</button>
       <button onClick={() => irPara?.("montagem_agend")}>📅 Agendadoras da montagem</button>
     </div>
-    {aba === "mont" ? <Historico soEnviados /> : aba === "frete" ? <Fretes /> : <FechamentoLeitura />}
+    {aba === "mont" ? <Historico soEnviados /> : aba === "notas" ? <NotasFiscais /> : aba === "frete" ? <Fretes /> : <FechamentoLeitura />}
   </section>;
 }
 

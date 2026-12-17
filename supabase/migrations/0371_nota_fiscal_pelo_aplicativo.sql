@@ -1,0 +1,5 @@
+-- 17/12/2026 — Nota fiscal do montador pelo aplicativo. Aplicada como mt_nota_fiscal_pelo_aplicativo (texto completo das funções no banco).
+-- montagem_nf ganha arquivo, arquivo_nome, arquivo_em, arquivo_por, devolvida_em, devolvida_por, devolvida_motivo.
+-- Montador: mt_minhas_nfs, mt_minha_nf_enviar (só depois do fechamento enviado ao financeiro ou da nota pedida; valor vem do fechamento).
+-- Loja (_pode_pag_montagem: Gestão, controle, Financeiro): montagem_nf_anexar (a que chega por e-mail), montagem_nf_devolver (com motivo, avisa o montador).
+-- Arquivos no balde "montagem": campo/<uid>/nota/... (montador) e nota/... (loja). Políticas montagem_nota_ler e montagem_nota_subir.

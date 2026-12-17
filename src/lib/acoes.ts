@@ -26,6 +26,16 @@ async function rpc<T = any>(fn: string, args: Record<string, any> = {}): Promise
 }
 const nz = (v: any) => (v === "" || v === undefined ? null : v);
 
+/** nota fiscal: PDF e XML vão como estão; foto é reduzida */
+async function prepararNota(file: File): Promise<{ b: Blob; mime: string; ex: string }> {
+  if (file.size > 20 * 1024 * 1024) throw new Error("Arquivo acima de 20 MB");
+  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) return { b: file, mime: "application/pdf", ex: "pdf" };
+  if (/xml$/i.test(file.type) || /\.xml$/i.test(file.name)) return { b: file, mime: "application/xml", ex: "xml" };
+  if (!/^image\//i.test(file.type) && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)) throw new Error("Envie a nota em PDF, XML ou foto");
+  const b: Blob = (await comprimir(file)) || file; const mime = b.type || "image/jpeg";
+  return { b, mime, ex: mime === "image/png" ? "png" : "jpg" };
+}
+
 export const A = {
   criarChamado: (p: any) => rpc<string>("criar_chamado", { p }),
   trocarConsultor: (id: string, consultor: string, motivo: string) => rpc("trocar_consultor", { p_id: id, p_consultor: consultor, p_motivo: motivo }),
@@ -204,6 +214,28 @@ export const A = {
     const { data } = await sb.storage.from("montagem").createSignedUrls(paths, 60 * 60);
     const m: Record<string, string> = {}; (data || []).forEach((x: any, i: number) => { if (x?.signedUrl) m[paths[i]] = x.signedUrl; }); return m;
   },
+  // nota fiscal do montador: ele envia pelo aplicativo (Financeiro); a loja confere em Montagens efetivadas e pagamento
+  mtMinhasNfs: () => rpc<any[]>("mt_minhas_nfs"),
+  mtMinhaNfEnviar: async (de: string, ate: string, file: File) => {
+    const uid = (await sb.auth.getUser()).data.user?.id || ""; const p = await prepararNota(file);
+    const path = `campo/${uid}/nota/${de}_${ate}/${Date.now()}.${p.ex}`;
+    const up = await sb.storage.from("montagem").upload(path, p.b, { contentType: p.mime, upsert: false }); if (up.error) throw new Error("Não subiu a nota: " + up.error.message);
+    return rpc<void>("mt_minha_nf_enviar", { p_de: de, p_ate: ate, p_path: path, p_nome: file.name || "nota." + p.ex });
+  },
+  nfAnexar: async (x: { chave: string; id: string | null; nome: string; de: string; ate: string; valor: number }, file: File) => {
+    const p = await prepararNota(file); const path = `nota/${x.de}_${x.ate}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${p.ex}`;
+    const up = await sb.storage.from("montagem").upload(path, p.b, { contentType: p.mime, upsert: false }); if (up.error) throw new Error("Não subiu a nota: " + up.error.message);
+    return rpc<void>("montagem_nf_anexar", { p_chave: x.chave, p_montador_id: x.id, p_montador: x.nome, p_de: x.de, p_ate: x.ate, p_valor: x.valor, p_path: path, p_nome: file.name || "nota." + p.ex });
+  },
+  nfDevolver: (chave: string, de: string, ate: string, motivo: string) => rpc<void>("montagem_nf_devolver", { p_chave: chave, p_de: de, p_ate: ate, p_motivo: motivo }),
+  /** abre um arquivo do balde da montagem em outra aba (a aba nasce no toque, senão o celular bloqueia) */
+  abrirArquivoMontagem: async (path: string) => {
+    const w = window.open("", "_blank");
+    const { data, error } = await sb.storage.from("montagem").createSignedUrl(path, 60 * 30);
+    if (error || !data?.signedUrl) { w?.close(); throw new Error("Não foi possível abrir o arquivo"); }
+    if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl;
+  },
+  baixarArquivoMontagem: async (path: string): Promise<Blob> => { const { data, error } = await sb.storage.from("montagem").download(path); if (error || !data) throw new Error(error?.message || "arquivo não encontrado"); return data; },
   mtMeuFinanceiro: (quinzenas = 8) => rpc<any>("mt_meu_financeiro", { p_quinzenas: quinzenas }),
   mtMeuHistorico: (dias = 90) => rpc<any[]>("mt_meu_historico", { p_dias: dias }),
   mtMinhasAssistencias: () => rpc<any>("mt_minhas_assistencias"),

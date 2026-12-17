@@ -14,6 +14,7 @@ import { col, lerArquivo } from "./Medidas";
 import { Kpi } from "./Dashboard";
 import { podeMontagemAgend } from "./MontagemAgend";
 import { Modal } from "../comp/Modal";
+import { A } from "../lib/acoes";
 import { pagaDia10 } from "../lib/montagemDia10";
 
 type Ef = { chave: string; os: string; montador: string; status: string; data_montagem: string; data_finalizacao: string | null; produtos: number; adicionais: number; total: number; origem?: string; descricao?: string | null; criado_por?: string | null; tipo?: string | null; aprovado_em?: string | null; aprovado_por?: string | null; nao_pagar_em?: string | null; nao_pagar_por?: string | null; nao_pagar_motivo?: string | null; nao_pagar_obs?: string | null; exact_pag_em?: string | null; exact_pag_erro?: string | null };
@@ -218,11 +219,12 @@ const nomeMes = (ref: string) => {
 };
 const CAB_FIN = ["Montador", "Nome no Exact", "Titular da conta", "CPF/CNPJ", "Banco", "Agência", "Conta", "Tipo de conta", "PIX (tipo)", "PIX (chave)", "Montagens", "Total produtos", "Adicionais", "TOTAL A PAGAR", "Aprovado p/ pagamento", "Aguardando aprovação", "Período", "Obs."];
 // nota fiscal do montador por período: pedido pelo WhatsApp (Gestão/Financeiro) e "nota recebida" (Financeiro)
-type Nf = { chave: string; de: string; ate: string; valor: number; solicitada_em: string | null; solicitada_por: string | null; recebida_em: string | null; recebida_por: string | null };
+type Nf = { chave: string; de: string; ate: string; valor: number; solicitada_em: string | null; solicitada_por: string | null; recebida_em: string | null; recebida_por: string | null;
+  montador?: string; montador_id?: string | null; arquivo?: string | null; arquivo_nome?: string | null; arquivo_em?: string | null; arquivo_por?: string | null; devolvida_em?: string | null; devolvida_por?: string | null; devolvida_motivo?: string | null };
 let mockNf: Nf[] = [];
 async function listaNf(): Promise<Nf[]> {
   if (MOCK) return mockNf;
-  const { data, error } = await sb.from("montagem_nf").select("chave,de,ate,valor,solicitada_em,solicitada_por,recebida_em,recebida_por"); if (error) throw new Error(error.message); return (data || []) as Nf[];
+  const { data, error } = await sb.from("montagem_nf").select("chave,montador,montador_id,de,ate,valor,solicitada_em,solicitada_por,recebida_em,recebida_por,arquivo,arquivo_nome,arquivo_em,arquivo_por,devolvida_em,devolvida_por,devolvida_motivo").order("de", { ascending: false }).limit(2000); if (error) throw new Error(error.message); return (data || []) as Nf[];
 }
 async function nfAcao(acao: "pedir" | "recebida" | "desfazer", p: { chave: string; id: string | null; nome: string; de: string; ate: string; valor: number }) {
   if (MOCK) { const i = mockNf.findIndex(x => x.chave === p.chave && x.de === p.de && x.ate === p.ate); const a: Nf = i >= 0 ? mockNf[i] : { chave: p.chave, de: p.de, ate: p.ate, valor: p.valor, solicitada_em: null, solicitada_por: null, recebida_em: null, recebida_por: null };
@@ -253,7 +255,7 @@ export default function MontagemPagamento() {
   const [enviando, setEnviando] = useState(""); const inp = useRef<HTMLInputElement>(null);
   const [ultEx, setUltEx] = useState<any>(null);
   useEffect(() => { ultimaDoExact().then(setUltEx).catch(() => setUltEx(null)); }, []);
-  const [tela, setTela] = useState<"periodo" | "hist">("periodo");
+  const [tela, setTela] = useState<"periodo" | "hist" | "notas">("periodo");
   const [ord, setOrd] = useState<{ k: string; desc: boolean }>({ k: "nome", desc: false });
   const [sel, setSel] = useState<Set<string>>(new Set()); const [aprovando, setAprovando] = useState(false);
   const { setModal } = useApp() as any;
@@ -281,7 +283,8 @@ export default function MontagemPagamento() {
   const refQ0 = (() => { const q = quinzenaDe(de); return q.de === de && q.ate === ate ? q.ref : ""; })();
   useEffect(() => { if (refQ0) listaDesc(refQ0).then(setDescs).catch(() => setDescs([])); else setDescs([]); }, [refQ0]);
   if (!gest && !fin) return <section className="view active"><div className="empty">Só a Gestão e o Financeiro veem esta tela.</div></section>;
-  const abas = <div className="subnav" style={{ margin: "0 0 14px" }}><button className={tela === "periodo" ? "on" : ""} onClick={() => setTela("periodo")}>📋 Montagens e pagamento</button><button className={tela === "hist" ? "on" : ""} onClick={() => setTela("hist")}>📚 Histórico de pagamentos (fechamentos)</button></div>;
+  const abas = <div className="subnav" style={{ margin: "0 0 14px" }}><button className={tela === "periodo" ? "on" : ""} onClick={() => setTela("periodo")}>📋 Montagens e pagamento</button><button className={tela === "hist" ? "on" : ""} onClick={() => setTela("hist")}>📚 Histórico de pagamentos (fechamentos)</button><button className={tela === "notas" ? "on" : ""} onClick={() => setTela("notas")}>🧾 Notas fiscais</button></div>;
+  if (tela === "notas") return <section className="view active"><div className="view-head"><div><h2>🧾 Montagem · Notas fiscais</h2><p>As notas dos montadores, mês a mês. O montador envia pelo aplicativo; a que chegar por e-mail você anexa aqui.</p></div></div>{abas}<NotasFiscais /></section>;
   if (tela === "hist") return <section className="view active"><div className="view-head"><div><h2>💰 Montagem · Histórico de pagamentos</h2><p>Cada fechamento guarda o que foi gerado para o financeiro naquele mês (valores, contas e as O.S.). Se um mês for fechado de novo, o anterior fica guardado como “substituído” — nada se perde.</p></div></div>{abas}<Historico podeEnviar={gest} /></section>;
 
   const subir = async (f: File) => {
@@ -519,7 +522,7 @@ function msgNf(nome: string, de: string, ate: string, valor: number) {
   const qz = quinzenaDe(de), ehQ = qz.de === de && qz.ate === ate;
   const prim = String(nome || "").replace(/\s*\(.*\)\s*/g, " ").replace(/[._]/g, " ").trim().split(/\s+/)[0] || "";
   const pn = prim ? prim.charAt(0).toUpperCase() + prim.slice(1).toLowerCase() : "";
-  return `Olá${pn ? ", " + pn : ""}! Tudo bem?\n\nO fechamento da ${ehQ ? nomeMes(qz.ref) : "período de " + br(de) + " a " + br(ate)} está pronto e precisamos da *nota fiscal* para enviar ao financeiro.\n*Valor total da nota: ${fmtMoeda(valor)}*\n\nPor favor, emita a nota com o valor total e envie para o e-mail contasapagar@aliancamoveis.com.br\n\nObrigada!`;
+  return `Olá${pn ? ", " + pn : ""}! Tudo bem?\n\nO fechamento da ${ehQ ? nomeMes(qz.ref) : "período de " + br(de) + " a " + br(ate)} está pronto e precisamos da *nota fiscal* para enviar ao financeiro.\n*Valor total da nota: ${fmtMoeda(valor)}*\n\nPor favor, emita a nota com o valor total e anexe no aplicativo do montador, no menu *Financeiro*. Se ainda não usa o aplicativo, envie para o e-mail contasapagar@aliancamoveis.com.br\n\nObrigada!`;
 }
 function Linha({ g, aberto, abrir, cadastro, temConta, vincular, dataDe, recarregar, sel, alternar, gest, nf, de, ate, recNf, descs = [], refQ = "", recDesc, podeDesc, quem, aoExact }: any) {
   const tDesc = r2(descs.reduce((s: number, d: Desc) => s + d.valor, 0));
@@ -558,7 +561,7 @@ function Linha({ g, aberto, abrir, cadastro, temConta, vincular, dataDe, recarre
           : temConta ? <span className="ma-conta" title={[k.titular, k.docTitular].filter(Boolean).join(" · ")}>✔ {k.banco ? k.banco + " · ag " + (k.agencia || "—") + " · cc " + (k.conta || "—") : "PIX " + (k.pixChave || "")} <a href="#" onClick={e => { e.preventDefault(); setTrocar(true); }}>trocar</a></span>
           : <span style={{ color: "var(--warn)", fontWeight: 700, fontSize: 12.5 }}>⚠️ {g.cad.nome}: sem conta cadastrada <a href="#" onClick={e => { e.preventDefault(); setTrocar(true); }}>trocar</a></span>}
       </td>
-      <td onClick={e => e.stopPropagation()} style={{ minWidth: 150, fontSize: 12.5 }}>{nf?.recebida_em ? <span style={{ color: "var(--st-concluida)", fontWeight: 700 }}>✅ Nota recebida</span> : nf?.solicitada_em ? <span style={{ color: "#8a5a00" }}>📨 NF solicitada</span> : <span className="hint">pedido da nota: depois do fechamento enviado ao financeiro</span>}</td>
+      <td onClick={e => e.stopPropagation()} style={{ minWidth: 150, fontSize: 12.5 }}>{nf?.arquivo && <VerNota nf={nf} />}{nf?.recebida_em ? <span style={{ color: "var(--st-concluida)", fontWeight: 700 }}>✅ Nota recebida</span> : nf?.arquivo ? <span style={{ color: "#8a5a00" }}>{nf.devolvida_em ? "↩ devolvida para ajuste" : "📥 a conferir"}</span> : nf?.solicitada_em ? <span style={{ color: "#8a5a00" }}>📨 NF solicitada</span> : <span className="hint">pedido da nota: depois do fechamento enviado ao financeiro</span>}</td>
     </tr>
     {aberto && <tr className="ma-dias"><td colSpan={12}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "2px 0 8px" }}>
@@ -718,6 +721,52 @@ function ModalAvulsa({ cadastro, pronto, de, ate, inicial }: any) {
   </Modal>;
 }
 
+const quandoNf = (s?: string | null) => s ? new Date(s).toLocaleDateString("pt-BR").slice(0, 5) : "";
+function VerNota({ nf }: { nf: Nf }) {
+  const { toast } = useApp() as any;
+  return <button className="btn sm nf-ver" title={(nf.arquivo_nome || "Nota fiscal") + (nf.arquivo_por ? " · " + (nf.arquivo_por === "montador" ? "enviada pelo montador" : "anexada por " + nf.arquivo_por) : "")}
+    onClick={e => { e.stopPropagation(); A.abrirArquivoMontagem(nf.arquivo!).catch((x: any) => toast(x.message)); }}>📄 Ver nota</button>;
+}
+/** 🧾 arquivo das notas: por fechamento, ou todos os meses de um montador */
+export function NotasFiscais() {
+  const { st, toast } = useApp() as any;
+  const [fechs, setFechs] = useState<any[] | null>(null); const [nfs, setNfs] = useState<Nf[]>([]); const [itens, setItens] = useState<any[]>([]);
+  const [per, setPer] = useState(""); const [q, setQ] = useState(""); const [fil, setFil] = useState("todas"); const [zip, setZip] = useState("");
+  const recNf = () => listaNf().then(setNfs).catch((e: any) => toast(e.message));
+  useEffect(() => { recNf(); listaFech().then(l => { const a = l.filter(x => x.ativo && x.enviado_fin_em); setFechs(a); setPer(a[0] ? String(a[0].id) : "todos"); }).catch((e: any) => { toast(e.message); setFechs([]); }); }, []);
+  useEffect(() => { if (per && per !== "todos") { setItens([]); itensFech(Number(per)).then(setItens).catch((e: any) => toast(e.message)); } }, [per]);
+  if (!fechs) return <div className="empty">Carregando…</div>;
+  const f = fechs.find(x => String(x.id) === per); const d10 = (x: any) => String(x).slice(0, 10);
+  const linhas = f ? itens.map(x => { const cad = (st.montadores || []).find((m: any) => m.id === x.montador_id) || null; const g = { cad, nome: x.nome_exact || x.montador } as any;
+      const de = d10(f.de), ate = d10(f.ate); return { k: "i" + x.id, g, nome: x.montador || g.nome, de, ate, valor: Number(x.a_pagar ?? x.total), nf: nfs.find(n => n.chave === chaveNf(g) && n.de === de && n.ate === ate) || null }; })
+    : nfs.map(n => { const cad = (st.montadores || []).find((m: any) => m.id === n.montador_id) || null; return { k: n.chave + n.de + n.ate, g: { cad, nome: n.chave.startsWith("nome:") ? n.chave.slice(5) : n.montador || "" } as any, nome: n.montador || cad?.nome || "", de: n.de, ate: n.ate, valor: Number(n.valor), nf: n }; });
+  const cls = (l: any) => l.nf?.recebida_em ? "recebidas" : l.nf?.arquivo && !l.nf.devolvida_em ? "conferir" : "faltam";
+  const busca = norm(q), comQ = linhas.filter(l => !busca || norm(l.nome).includes(busca));
+  const vis = comQ.filter(l => fil === "todas" || cls(l) === fil).sort((a, b) => b.de.localeCompare(a.de) || a.nome.localeCompare(b.nome, "pt-BR"));
+  const cont = (k: string) => comQ.filter(l => cls(l) === k).length; const comArq = vis.filter(l => l.nf?.arquivo);
+  const baixar = async () => {
+    setZip("Juntando 0 de " + comArq.length); const falhou: string[] = [];
+    try {
+      const JSZip = (await import("jszip")).default; const z = new JSZip(); let i = 0;
+      for (const l of comArq) { try { const ex = (l.nf!.arquivo!.match(/\.(\w+)$/) || [])[1] || "pdf"; z.file(`${l.de}_a_${l.ate}/${l.nome.replace(/[^\p{L}\p{N} ._-]/gu, "").trim()}.${ex}`, await A.baixarArquivoMontagem(l.nf!.arquivo!)); } catch { falhou.push(l.nome); } setZip("Juntando " + ++i + " de " + comArq.length); }
+      const u = URL.createObjectURL(await z.generateAsync({ type: "blob" })); const a = document.createElement("a"); a.href = u; a.download = "notas_montadores_" + (f ? f.referencia : "todas") + ".zip"; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+      if (falhou.length) alert("Não consegui baixar a nota de: " + falhou.join(", "));
+    } catch (e: any) { toast(e.message); } finally { setZip(""); }
+  };
+  return <>
+    <div className="nf-topo">
+      <label>Fechamento<select value={per} onChange={e => setPer(e.target.value)}>{fechs.map(x => <option key={x.id} value={x.id}>{nomeMes(x.referencia)}</option>)}<option value="todos">Todos os meses</option></select></label>
+      <label>Montador<input value={q} onChange={e => setQ(e.target.value)} placeholder="Nome do montador" /></label>
+      <button className="btn" disabled={!!zip || !comArq.length} onClick={baixar}>{zip || "⬇ Baixar as notas (" + comArq.length + ")"}</button>
+    </div>
+    <div className="chips" style={{ margin: "0 0 12px" }}>{[["todas", "Todas", comQ.length], ["conferir", "A conferir", cont("conferir")], ["faltam", "Falta enviar", cont("faltam")], ["recebidas", "Recebidas", cont("recebidas")]].map(([k, l, n]) =>
+      <button key={k} className={"chip" + (fil === k ? " on" : "")} onClick={() => setFil(String(k))}>{l} ({n})</button>)}</div>
+    <div className="card" style={{ padding: 0, overflowX: "auto" }}>{!vis.length ? <div className="empty" style={{ padding: 24 }}>{f && !itens.length ? "Carregando…" : "Nenhuma nota aqui."}</div> :
+      <table className="ma-tab"><thead><tr><th>Montador</th><th>Período</th><th className="n">Valor da nota</th><th>Nota fiscal</th></tr></thead>
+        <tbody>{vis.map(l => <tr key={l.k}><td><b>{l.nome}</b></td><td>{br(l.de).slice(0, 5)} a {br(l.ate)}</td><td className="n"><b>{fmtMoeda(l.valor)}</b></td><td style={{ minWidth: 260 }}><NfCelula g={l.g} nf={l.nf} de={l.de} ate={l.ate} recNf={recNf} valor={l.valor} /></td></tr>)}</tbody></table>}</div>
+  </>;
+}
+
 function NfCelula({ g, nf, de, ate, recNf, valor }: any) {
   const { toast } = useApp() as any;
   const nome = g.cad?.nome || g.nome, tel = g.cad?.telefone || "";
@@ -726,13 +775,22 @@ function NfCelula({ g, nf, de, ate, recNf, valor }: any) {
   const href = tel ? linkWhats(tel, msgNf(nome, de, ate, v)) : "";
   const quando = (s: string | null) => s ? new Date(s).toLocaleString("pt-BR").slice(0, 5) : "";
   const ac = async (a: "pedir" | "recebida" | "desfazer") => { try { await nfAcao(a, p); await recNf(); if (a !== "pedir") toast(a === "recebida" ? "Nota recebida ✅" : "Recebimento desfeito"); } catch (e: any) { toast(e.message); } };
+  const inp = useRef<HTMLInputElement>(null); const [subindo, setSubindo] = useState(false);
+  const anexar = async (f?: File | null) => { if (inp.current) inp.current.value = ""; if (!f) return; setSubindo(true); try { await A.nfAnexar(p, f); await recNf(); toast("Nota anexada"); } catch (e: any) { toast(e.message); } finally { setSubindo(false); } };
+  const devolver = async () => { const m = prompt("O que está errado na nota de " + nome + "? O montador recebe este texto."); if (m === null) return; try { await A.nfDevolver(p.chave, de, ate, m); await recNf(); toast("Devolvida para o montador"); } catch (e: any) { toast(e.message); } };
   return <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>
-    {href ? <a className="btn sm" href={href} target="_blank" rel="noopener" onClick={() => ac("pedir")} title={"WhatsApp " + tel}
+    {nf?.arquivo && <div className="nf-arq"><small>📥 Nota {nf.arquivo_por === "montador" ? "enviada pelo montador" : "anexada por " + (nf.arquivo_por || "")} {quandoNf(nf.arquivo_em)}</small></div>}
+    {nf?.devolvida_em && <span style={{ color: "var(--danger)" }}>↩ Devolvida {quandoNf(nf.devolvida_em)}: {nf.devolvida_motivo}</span>}
+    {!nf?.arquivo && !nf?.recebida_em && (href ? <a className="btn sm" href={href} target="_blank" rel="noopener" onClick={() => ac("pedir")} title={"WhatsApp " + tel}
         style={{ background: "#25a244", borderColor: "#25a244", color: "#fff", fontWeight: 700, textDecoration: "none", alignSelf: "flex-start" }}>📲 {nf?.solicitada_em ? "Pedir NF de novo" : "Pedir nota fiscal"}</a>
-      : <span className="hint">sem WhatsApp no cadastro</span>}
-    {nf?.solicitada_em && <span style={{ color: "#8a5a00" }}>📨 NF solicitada {quando(nf.solicitada_em)}{nf.solicitada_por ? " · " + nf.solicitada_por : ""}{Number(nf.valor) !== v ? " (valor era " + fmtMoeda(Number(nf.valor)) + ")" : ""}</span>}
-    {nf?.recebida_em ? <span style={{ color: "var(--st-concluida)", fontWeight: 700 }}>✅ Nota recebida {quando(nf.recebida_em)}{nf.recebida_por ? " · " + nf.recebida_por : ""} <a href="#" style={{ fontWeight: 400 }} onClick={e => { e.preventDefault(); if (confirm("Desfazer o recebimento da nota de " + nome + "?")) ac("desfazer"); }}>desfazer</a></span>
-      : <button className="btn sm" style={{ alignSelf: "flex-start", borderColor: "var(--st-concluida)", color: "var(--st-concluida)", fontWeight: 700 }} onClick={() => ac("recebida")}>✅ Nota recebida</button>}
+      : <span className="hint">sem WhatsApp no cadastro</span>)}
+    {nf?.solicitada_em && !nf.arquivo && <span style={{ color: "#8a5a00" }}>📨 NF solicitada {quando(nf.solicitada_em)}{nf.solicitada_por ? " · " + nf.solicitada_por : ""}{Number(nf.valor) !== v ? " (valor era " + fmtMoeda(Number(nf.valor)) + ")" : ""}</span>}
+    <div className="nf-arq">{nf?.arquivo && <VerNota nf={nf} />}
+      {nf?.recebida_em ? <span style={{ color: "var(--st-concluida)", fontWeight: 700 }}>✅ Nota recebida {quando(nf.recebida_em)}{nf.recebida_por ? " · " + nf.recebida_por : ""} <a href="#" style={{ fontWeight: 400 }} onClick={e => { e.preventDefault(); if (confirm("Desfazer o recebimento da nota de " + nome + "?")) ac("desfazer"); }}>desfazer</a></span>
+      : <button className="btn sm" style={{ alignSelf: "flex-start", borderColor: "var(--st-concluida)", color: "var(--st-concluida)", fontWeight: 700 }} onClick={() => ac("recebida")}>✅ Nota recebida</button>}</div>
+    <input ref={inp} type="file" accept="application/pdf,.pdf,.xml,text/xml,application/xml,image/*" style={{ display: "none" }} onChange={e => anexar(e.target.files?.[0])} />
+    <div className="nf-arq"><button className="btn ghost sm" disabled={subindo} onClick={() => inp.current?.click()}>{subindo ? "Subindo…" : nf?.arquivo ? "📎 Trocar arquivo" : "📎 Anexar nota"}</button>
+      {nf?.arquivo && !nf.devolvida_em && <button className="btn ghost sm" onClick={devolver}>↩ Devolver</button>}</div>
   </div>;
 }
 

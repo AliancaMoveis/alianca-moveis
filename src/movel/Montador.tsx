@@ -12,7 +12,7 @@ import { ChecklistPapel } from "../comp/ChecklistPapel";
 import { Aviso, Heroi, Numeros, Saudacao, Sec, plural } from "./pecas";
 import { PdfVisor } from "../comp/PdfVisor";
 import { ListagemPecas } from "../comp/ListagemPecas";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A, comprimir } from "../lib/acoes";
 import { sb } from "../lib/supabase";
@@ -590,6 +590,37 @@ export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
 }
 
 /* ═══════════════ 💰 FINANCEIRO */
+/** nota fiscal: aparece quando a loja libera o fechamento; ele anexa o PDF, o XML ou a foto */
+function MinhasNotas() {
+  const [l, setL] = useState<any[]>([]); const [indo, setIndo] = useState(""); const [erro, setErro] = useState(""); const [todas, setTodas] = useState(false);
+  const inp = useRef<HTMLInputElement>(null); const alvo = useRef<any>(null);
+  const ler = () => A.mtMinhasNfs().then(x => setL(x || [])).catch((e: any) => setErro(e.message));
+  useEffect(() => { ler(); }, []);
+  const enviar = async (f?: File | null) => {
+    const n = alvo.current; if (inp.current) inp.current.value = ""; if (!f || !n) return;
+    setIndo(n.de); setErro("");
+    try { await A.mtMinhaNfEnviar(n.de, n.ate, f); await ler(); } catch (e: any) { setErro(e.message); } finally { setIndo(""); }
+  };
+  if (!l.length) return erro ? <div style={{ ...card, color: "#c0392b" }}>{erro}</div> : null;
+  const falta = (n: any) => !n.recebida_em && (!n.arquivo || n.devolvida_em);
+  const ord = [...l.filter(falta), ...l.filter(n => !falta(n))]; const ver = todas ? ord : ord.slice(0, Math.max(2, l.filter(falta).length));
+  return <>
+    <div className="mv-sec">Nota fiscal {l.filter(falta).length > 0 && <i>{l.filter(falta).length}</i>}</div>
+    <div style={{ ...suave, fontSize: 12.5, margin: "-4px 2px 8px" }}>Emita a nota com o valor total e anexe aqui: PDF, XML ou foto.</div>
+    {erro && <div style={{ ...card, color: "#c0392b", fontWeight: 700 }}>{erro}</div>}
+    <input ref={inp} type="file" accept="application/pdf,.pdf,.xml,text/xml,application/xml,image/*" style={{ display: "none" }} onChange={e => enviar(e.target.files?.[0])} />
+    {ver.map(n => <div key={n.de + n.ate} style={{ ...card, borderLeft: "4px solid " + (n.recebida_em ? "var(--st-concluida)" : n.devolvida_em ? "#c0392b" : n.arquivo ? "var(--primary)" : "#b45309") }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}><b style={{ flex: 1 }}>{dataBR(n.de)} a {dataBR(n.ate)}</b><b style={{ fontSize: 18 }}>{moeda(n.valor)}</b></div>
+      <div style={{ fontSize: 13, fontWeight: 700, marginTop: 3, color: n.recebida_em ? "var(--st-concluida)" : n.devolvida_em ? "#c0392b" : n.arquivo ? "var(--primary)" : "#b45309" }}>
+        {n.recebida_em ? "✅ Nota conferida pela loja" : n.devolvida_em ? "↩️ A loja pediu ajuste: " + n.devolvida_motivo : n.arquivo ? "📨 Enviada em " + dataBR(n.arquivo_em) + ". A loja vai conferir" : "Falta enviar a nota"}</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+        {!n.recebida_em && <button style={bt(AZ, falta(n))} disabled={!!indo} onClick={() => { alvo.current = n; inp.current?.click(); }}>{indo === n.de ? "⏳ Enviando…" : n.arquivo ? "📎 Enviar outra no lugar" : "📎 Enviar nota fiscal"}</button>}
+        {String(n.arquivo || "").startsWith("campo/") && <button style={bt(AZ, false)} onClick={() => A.abrirArquivoMontagem(n.arquivo).catch((e: any) => setErro(e.message))}>📄 Ver</button>}
+      </div></div>)}
+    {ord.length > ver.length && <button style={{ ...bt(AZ, false), width: "100%", marginBottom: 12 }} onClick={() => setTodas(true)}>Ver as outras ({ord.length - ver.length})</button>}
+  </>;
+}
+
 export function MontFinanceiro() {
   const [d, setD] = useState<any>(null);
   const [erro, setErro] = useState("");
@@ -610,6 +641,7 @@ export function MontFinanceiro() {
       <div style={{ ...card, marginBottom: 0 }}><div style={suave}>Na sua agenda</div><div style={{ fontSize: 22, fontWeight: 900 }}>{moeda(d.agenda?.valor)}</div>
         <div style={{ ...suave, fontSize: 12 }}>{d.agenda?.os || 0} O.S. ainda a montar</div></div>
     </div>
+    <MinhasNotas />
     <div className="mv-sec">Quinzenas</div>
     <div style={{ ...suave, fontSize: 12, margin: "-4px 2px 8px" }}>Finalizadas de 10 a 24 → pagas no dia 10 · de 25 a 09 → pagas no dia 25.</div>
     {qs.map(q => {
