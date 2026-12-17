@@ -14,6 +14,7 @@
 // Cores, como ficou definido: projetado = roxo, linha pronta = verde.
 import { SuporteDaOs } from "../comp/Suporte";
 import { createPortal } from "react-dom";
+import { ETAPAS, PlacaAnalise, nomeCat, ordemCat, useEtapasAnalise } from "../comp/EtapasMontagem";
 import { AcoesMont, RespostaMont, sitForm, useFormMont } from "../comp/FormMontadorEquipe";
 import { DURACOES, passaDuracao, zonasTxt, Nivel, NIVEL, horarios } from "../comp/OSFiltros";
 import { Conversa } from "../comp/Conversa";
@@ -1595,15 +1596,22 @@ export function FotosAnaliseOS({ os, exec }: { os: number; exec?: number }) {
       setErro("O Exact demorou demais"); setF([]);
     } catch (e: any) { setErro(e.message); setF([]); }
   })(); }, [os]);
-  const imgs = [...(f || []).filter(x => !/video/.test(x.mime || "")).map(x => ({ url: x.url, nome: x.cat + (x.produto ? " · " + x.produto : "") })),
-    ...anexos.map((x: any) => ({ url: x.url, nome: "Anexo · " + (x.nome || "") }))];
+  const et = useEtapasAnalise(os);
+  // a plaquinha do cliente é sempre a primeira; as fotos do 360 voltam do Exact como anexo, então não repete
+  const ePlaca = (x: any) => x.etapa === "plaquinha" || (x.cat && ordemCat(x.cat) === 0);
+  const todas = [...et.filter(x => x.url).map(x => ({ url: x.url, nome: ETAPAS[x.etapa]?.t || "", etapa: x.etapa, aprovado: x.aprovado, motivo: x.motivo, em: x.em, cat: "" })),
+    ...(f || []).filter(x => !/video/.test(x.mime || "")).sort((x, y) => ordemCat(x.cat || "") - ordemCat(y.cat || "")).map(x => ({ url: x.url, cat: x.cat || "", nome: nomeCat(x.cat || "") + (x.produto ? " · " + x.produto : "") })),
+    ...anexos.filter((x: any) => !et.length || !/^[1-4]-(caixas|movel|plaquinha)/.test(x.nome || "")).map((x: any) => ({ url: x.url, cat: "", nome: "Anexo · " + (x.nome || "") }))] as any[];
+  const imgs = [...todas.filter(ePlaca), ...todas.filter(x => !ePlaca(x))];
+  const placa = imgs.length && ePlaca(imgs[0]) ? imgs[0] : null;
   const videos = (f || []).filter(x => /video/.test(x.mime || ""));
   return <div style={{ padding: "8px 0 4px" }}>
     {conc && <div className="meta" style={{ marginBottom: 6 }}>📋 Checklist assinado por <b>{conc.cliente_nome}</b> · {conc.satisfeito ? "satisfeito(a)" : "não marcou satisfeito"}{conc.assistencia ? " · 🛠 " + conc.assistencia_desc : ""}</div>}
-    {f === null ? <div className="hint">Buscando as fotos no Exact…</div> : erro && !imgs.length ? <div className="aviso-anexo">{erro}</div>
+    {(placa || f !== null) && <PlacaAnalise url={placa?.url} feliz={placa?.aprovado} motivo={placa?.motivo} em={placa?.em} abrir={() => setVer(0)} />}
+    {f === null && !imgs.length ? <div className="hint">Buscando as fotos no Exact…</div> : erro && !imgs.length ? <div className="aviso-anexo">{erro}</div>
       : !imgs.length && !videos.length ? <div className="aviso-anexo">Sem fotos nesta O.S.</div>
       : <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {imgs.map((x, i) => <button key={i} type="button" onClick={() => setVer(i)} title={x.nome} style={{ padding: 0, border: "none", background: "none", cursor: "zoom-in", textAlign: "left" }}>
+        {imgs.map((x, i) => x === placa ? null : <button key={i} type="button" onClick={() => setVer(i)} title={x.nome} style={{ padding: 0, border: "none", background: "none", cursor: "zoom-in", textAlign: "left" }}>
           <img src={x.url} loading="lazy" alt="" style={{ width: 150, height: 150, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)", display: "block" }} />
           <div style={{ fontSize: 11, width: 150, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--ink-soft)" }}>{x.nome}</div></button>)}
         {videos.map((x, i) => <video key={"v" + i} src={x.url} controls preload="none" style={{ width: 220, height: 150, borderRadius: 8, background: "#000" }} />)}
