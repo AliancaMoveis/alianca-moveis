@@ -550,7 +550,13 @@ export const A = {
   produtoSalvar: (p: Record<string, any>) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(p.codigo) : rpc<string>("produto_salvar", { p }),
   vendaConfLista: () => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(((window as any).__confMock || []) as any[]) : rpc<any[]>("venda_conf_lista", {}),
   vendaConfEditar: (numero: string, p: Record<string, any>) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(null) : rpc("venda_conf_editar", { p_numero: numero, p }),
-  vendaConfDecidir: (numero: string, acao: string, forcar = false) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(acao) : rpc<string>("venda_conf_decidir", forcar ? { p_numero: numero, p_acao: acao, p_forcar: true } : { p_numero: numero, p_acao: acao }),
+  vendaConfDecidir: async (numero: string, acao: string, forcar = false) => {
+    if ((import.meta as any).env?.VITE_MOCK) return acao;
+    if (!forcar) return rpc<string>("venda_conf_decidir", { p_numero: numero, p_acao: acao });
+    // banco ainda sem a versão com travas: a confirmação já foi feita na tela, segue pela versão antiga
+    try { return await rpc<string>("venda_conf_decidir", { p_numero: numero, p_acao: acao, p_forcar: true }); }
+    catch (e: any) { if (/p_forcar|function|schema cache/i.test(String(e?.message || ""))) return rpc<string>("venda_conf_decidir", { p_numero: numero, p_acao: acao }); throw e; }
+  },
   // vendas achadas pelas medidas (cliente visitado pelo consultor antes da venda) entram sozinhas na confirmação
   vendaConfDasMedidas: () => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(0) : rpc<number>("venda_conf_das_medidas", {}),
   exactChecklistLista: () => rpc<any[]>("exact_checklist_lista", {}),

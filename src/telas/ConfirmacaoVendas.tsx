@@ -37,7 +37,7 @@ function riscosDe(x: Item): Risco[] {
   if (/^\s*checklist/i.test(x.incluido_por || "")) r.push({ k: "CHECKLIST", grave: true, txt: "Incluída pelo checklist (" + x.incluido_por + ") — é pedido da fábrica, não é venda e não paga comissão" });
   if (/promiss/i.test(x.ex_situacao || "")) r.push({ k: "PROMISSORIA", grave: true, txt: "No Exact está \"" + x.ex_situacao + "\" — use 💳 Promissória para registrar o que ainda não foi pago" });
   if (/aguard/i.test(x.ex_situacao || "")) r.push({ k: "AGUARDANDO", grave: true, txt: "No Exact está \"" + x.ex_situacao + "\" — a venda ainda não foi efetivada no caixa" });
-  if (tot != null && rec != null && tot - (Number(x.ex_desc) || 0) - rec > 0.5) r.push({ k: "FALTA", grave: true, txt: "Faltam " + brl(tot - (Number(x.ex_desc) || 0) - rec) + " a receber no Exact — se for promissória, use 💳 Promissória" });
+  if (tot != null && rec != null && x.ex_desc != null && tot - Number(x.ex_desc) - rec > 0.5) r.push({ k: "FALTA", grave: true, txt: "Faltam " + brl(tot - (Number(x.ex_desc) || 0) - rec) + " a receber no Exact — se for promissória, use 💳 Promissória" });
   if (rec != null && Number(x.valor) > rec + 0.5) r.push({ k: "VALOR", grave: false, txt: "O valor a validar (" + brl(Number(x.valor)) + ") é maior que o recebido no Exact (" + brl(rec) + ")" });
   if (rec == null) r.push({ k: "SEMREL", grave: false, txt: "Sem o relatório do Exact — confira valor e situação no Exact" });
   return r;
