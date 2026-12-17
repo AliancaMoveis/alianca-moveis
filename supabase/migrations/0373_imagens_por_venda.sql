@@ -1,0 +1,4 @@
+-- 17/12/2026 — Imagens da montagem também para venda sem O.S. (checklist, medida, fábrica). Pedido do Bruno. Aplicada como mt_imagens_por_venda (texto completo no banco).
+-- mt_venda_arquivo guarda o arquivo na venda; os gatilhos mt_os_vimg_nova e mt_os_vimg_venda copiam para a O.S. quando ela nasce ou ganha a venda.
+-- O gatilho nunca derruba a sincronização do Exact (erro vira aviso). Vendas de dígito repetido ("1111111") ficam de fora; CPF diferente não recebe.
+-- mt_vimg_buscar, mt_vimg_lista, mt_vimg_add, mt_vimg_soltar. Acesso: pode_imagens_montagem().

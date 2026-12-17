@@ -26,6 +26,16 @@ async function rpc<T = any>(fn: string, args: Record<string, any> = {}): Promise
 }
 const nz = (v: any) => (v === "" || v === undefined ? null : v);
 
+/** imagem ou PDF extra da montagem: a imagem é reduzida, o PDF vai como está */
+async function prepararExtra(file: File): Promise<{ b: Blob; mime: string; ex: string; nome: string }> {
+  const ehPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  if (ehPdf && file.size > 20 * 1024 * 1024) throw new Error("PDF acima de 20 MB");
+  const b: Blob = ehPdf ? file : ((await comprimir(file)) || file);
+  const mime = ehPdf ? "application/pdf" : b.type && /^image\/(jpeg|png|webp)$/i.test(b.type) ? b.type : "image/jpeg";
+  const ex = ehPdf ? "pdf" : mime === "image/png" ? "png" : "jpg";
+  return { b, mime, ex, nome: (file.name || (ehPdf ? "arquivo" : "imagem")).replace(/\.[^.]+$/, "") + "." + ex };
+}
+
 /** nota fiscal: PDF e XML vão como estão; foto é reduzida */
 async function prepararNota(file: File): Promise<{ b: Blob; mime: string; ex: string }> {
   if (file.size > 20 * 1024 * 1024) throw new Error("Arquivo acima de 20 MB");
@@ -196,19 +206,26 @@ export const A = {
   mtAnexoOcultar: (os: number, chave: string, nome: string, ocultar: boolean) => rpc<string>("mt_anexo_ocultar", { p_os: os, p_chave: chave, p_nome: nome, p_ocultar: ocultar }),
   /** sobe uma imagem extra para a O.S. (reduzida, JPEG) e registra — aparece para o montador e no PDF da ficha */
   mtImgSubir: async (os: number, file: File) => {
-    const ehPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
-    if (ehPdf && file.size > 20 * 1024 * 1024) throw new Error("PDF acima de 20 MB");
-    const b: Blob = ehPdf ? file : ((await comprimir(file)) || file);
-    const mime = ehPdf ? "application/pdf" : b.type && /^image\/(jpeg|png|webp)$/i.test(b.type) ? b.type : "image/jpeg";
-    const ex = ehPdf ? "pdf" : mime === "image/png" ? "png" : "jpg";
-    const nome = (file.name || (ehPdf ? "arquivo" : "imagem")).replace(/\.[^.]+$/, "") + "." + ex;
+    const { b, mime, ex, nome } = await prepararExtra(file);
     const path = `extra/${os}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ex}`;
     const up = await sb.storage.from("montagem").upload(path, b, { contentType: mime, upsert: false });
     if (up.error) throw new Error("Não subiu a imagem: " + up.error.message);
     try { return await rpc<number>("mt_img_add", { p_os: os, p_path: path, p_nome: nome, p_mime: mime, p_bytes: b.size }); }
     catch (e) { await sb.storage.from("montagem").remove([path]); throw e; }
   },
-  mtImgApagarArquivo: (path: string) => sb.storage.from("montagem").remove([path]),
+  /** só apaga o arquivo guardado se nenhuma outra O.S. ainda usa (o mesmo arquivo pode ter vindo da venda) */
+  mtImgApagarArquivo: async (path: string) => { if (await rpc<boolean>("mt_vimg_soltar", { p_path: path })) await sb.storage.from("montagem").remove([path]); },
+  // venda que ainda não tem O.S. de montagem (checklist, medida, fábrica): o arquivo fica na venda e entra sozinho na O.S. quando ela nascer
+  mtVimgBuscar: (q: string) => rpc<any[]>("mt_vimg_buscar", { p_q: q }),
+  mtVimgLista: (venda: string) => rpc<any>("mt_vimg_lista", { p_venda: venda }),
+  mtVimgSubir: async (venda: string, file: File) => {
+    const { b, mime, ex, nome } = await prepararExtra(file);
+    const path = `extra/venda/${venda}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ex}`;
+    const up = await sb.storage.from("montagem").upload(path, b, { contentType: mime, upsert: false });
+    if (up.error) throw new Error("Não subiu o arquivo: " + up.error.message);
+    try { return await rpc<number>("mt_vimg_add", { p_venda: venda, p_path: path, p_nome: nome, p_mime: mime, p_bytes: b.size }); }
+    catch (e) { await sb.storage.from("montagem").remove([path]); throw e; }
+  },
   mtImgLinks: async (paths: string[]) => {
     if (!paths.length) return {} as Record<string, string>;
     const { data } = await sb.storage.from("montagem").createSignedUrls(paths, 60 * 60);
