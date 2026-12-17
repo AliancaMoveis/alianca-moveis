@@ -8,6 +8,7 @@
 // Só o que é dele (as funções do banco filtram pelo montador ligado ao usuário).
 // Próxima etapa: finalizar a montagem com fotos e GPS, e abrir assistência por aqui.
 import { EtapasFotos } from "../comp/EtapasMontagem";
+import { ChecklistPapel } from "../comp/ChecklistPapel";
 import { Aviso, Heroi, Numeros, Saudacao, Sec, plural } from "./pecas";
 import { PdfVisor } from "../comp/PdfVisor";
 import { ListagemPecas } from "../comp/ListagemPecas";
@@ -162,7 +163,7 @@ function Execucao({ os, mudou, info }: { os: number; mudou?: () => void; info?: 
   const [conc, setConc] = useState<any>(null);
   const [checklist, setChecklist] = useState(false);
   // etapas das fotos: null = todas feitas
-  const [falta, setFalta] = useState<string | null>("?"); const [nEt, setNEt] = useState(0);
+  const [falta, setFalta] = useState<string | null>("?"); const [nEt, setNEt] = useState(0); const [papel, setPapel] = useState(false);
   const subirEtapa = (f: File) => subirFoto(R.currentUserId, os, hojeIso(), f);
   const mudouEt = (x: string | null, n: number) => { setFalta(x); setNEt(n); };
   const lerConc = () => A.mtMinhaConclusao(os).then(c => setConc(c || null)).catch(() => {});
@@ -262,11 +263,13 @@ function Execucao({ os, mudou, info }: { os: number; mudou?: () => void; info?: 
         <EtapasFotos os={os} subir={subirEtapa} toast={toast} remover={p => A.mtFotoRemover(p)} mudou={mudouEt} />
         {falta !== null && !conc ? <div className="et-depois">Depois das fotos, o cliente assina a conferência e você finaliza.</div> : <div style={{ marginTop: 14, padding: 10, borderRadius: 12, border: "2px solid " + (conc ? "var(--st-concluida)" : "#d97706"), background: conc ? "var(--st-concluida-bg)" : "rgba(217,119,6,.08)" }}>
           <b>📋 Checklist de conclusão com o cliente</b>
-          {conc ? <div style={{ fontSize: 13.5, marginTop: 4 }}>✍️ Assinado por <b>{conc.cliente_nome}</b> às {horaLocal(conc.criado_em)}{conc.assistencia ? " · com assistência/pendência" : ""}
-            <button onClick={() => setChecklist(true)} style={{ marginLeft: 8, background: "none", border: "1px solid var(--line)", borderRadius: 8, padding: "3px 8px", cursor: "pointer" }}>refazer</button></div>
+          {conc ? <div style={{ fontSize: 13.5, marginTop: 4 }}>{conc.manual ? <>📄 Checklist em papel salvo</> : <>✍️ Assinado por <b>{conc.cliente_nome}</b></>} às {horaLocal(conc.criado_em)}{conc.assistencia ? " · com assistência/pendência" : ""}
+            <button onClick={() => setConc(null)} style={{ marginLeft: 8, background: "none", border: "1px solid var(--line)", borderRadius: 8, padding: "3px 8px", cursor: "pointer" }}>refazer</button></div>
+            : papel ? <ChecklistPapel os={os} cliente={info?.cliente || ""} subir={subirEtapa} toast={toast} salvo={() => { setPapel(false); lerConc(); }} cancelar={() => setPapel(false)} />
             : <>
               <div style={{ ...suave, fontSize: 12.5, margin: "4px 0 8px" }}>Confira os itens, assine e passe o celular para o cliente assinar e tirar a selfie. Sem isso não finaliza.</div>
               <button style={{ ...bt("#d97706"), width: "100%", minHeight: 50 }} onClick={() => setChecklist(true)}>Preencher e colher a assinatura do cliente</button>
+              <button style={{ ...bt("#d97706", false), width: "100%", minHeight: 50, marginTop: 8 }} onClick={() => setPapel(true)}>📄 O cliente assinou no papel</button>
             </>}
         </div>}
         <button style={{ ...grande(AZ), marginTop: 12, opacity: falta === null && conc ? 1 : .45 }} disabled={falta !== null || !conc} onClick={finalizar}>

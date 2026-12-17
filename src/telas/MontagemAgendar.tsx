@@ -1551,8 +1551,8 @@ function CartaoAnalise({ x, links, mudou }: { x: any; links: Record<string, stri
       : conc && <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 8, padding: 10, borderRadius: 10, background: probl.length || conc.assistencia ? "rgba(192,57,43,.07)" : "var(--st-concluida-bg)" }}>
         {selfie && <img src={selfie} alt="" style={{ width: 70, height: 88, objectFit: "cover", borderRadius: 8 }} />}
         <div className="meta" style={{ flex: 1 }}>
-          📋 <b>Checklist assinado por {conc.cliente_nome}</b> em {fmtDateTime(conc.criado_em)} · {conc.satisfeito ? "✅ satisfeito(a)" : "não marcou satisfeito"}{conc.ciente_pendencia ? " · ciente de pendência" : ""}<br />
-          {probl.length ? <span style={{ color: "#c0392b", fontWeight: 700 }}>⚠ {probl.map((p: any) => p.p.replace("?", "") + ": " + (p.r === "sim" ? "sim" : "não")).join(" · ")}</span> : "Todos os 13 itens conferidos sem problema"}
+          📋 <b>{conc.manual ? "Checklist em papel" : "Checklist assinado por " + conc.cliente_nome}</b> em {fmtDateTime(conc.criado_em)} {conc.manual ? "" : conc.satisfeito ? " · ✅ satisfeito(a)" : " · não marcou satisfeito"}{conc.ciente_pendencia ? " · ciente de pendência" : ""}<br />
+          {probl.length ? <span style={{ color: "#c0392b", fontWeight: 700 }}>⚠ {probl.map((p: any) => p.p.replace("?", "") + ": " + (p.r === "sim" ? "sim" : "não")).join(" · ")}</span> : conc.manual ? "Confira os itens e a assinatura na foto do papel" : "Todos os 13 itens conferidos sem problema"}
           {conc.assistencia && <><br /><span style={{ color: "#c0392b", fontWeight: 700 }}>🛠 Assistência: {conc.assistencia_desc}</span></>}
           {conc.obs && <><br />📝 {conc.obs}</>}
         </div>
@@ -1601,12 +1601,12 @@ export function FotosAnaliseOS({ os, exec }: { os: number; exec?: number }) {
   const ePlaca = (x: any) => x.etapa === "plaquinha" || (x.cat && ordemCat(x.cat) === 0);
   const todas = [...et.filter(x => x.url).map(x => ({ url: x.url, nome: ETAPAS[x.etapa]?.t || "", etapa: x.etapa, aprovado: x.aprovado, motivo: x.motivo, em: x.em, cat: "" })),
     ...(f || []).filter(x => !/video/.test(x.mime || "")).sort((x, y) => ordemCat(x.cat || "") - ordemCat(y.cat || "")).map(x => ({ url: x.url, cat: x.cat || "", nome: nomeCat(x.cat || "") + (x.produto ? " · " + x.produto : "") })),
-    ...anexos.filter((x: any) => !et.length || !/^[1-4]-(caixas|movel|plaquinha)/.test(x.nome || "")).map((x: any) => ({ url: x.url, cat: "", nome: "Anexo · " + (x.nome || "") }))] as any[];
+    ...anexos.filter((x: any) => !et.length || !/^([1-4]-(caixas|movel|plaquinha)|checklist-)/.test(x.nome || "")).map((x: any) => ({ url: x.url, cat: "", nome: "Anexo · " + (x.nome || "") }))] as any[];
   const imgs = [...todas.filter(ePlaca), ...todas.filter(x => !ePlaca(x))];
   const placa = imgs.length && ePlaca(imgs[0]) ? imgs[0] : null;
   const videos = (f || []).filter(x => /video/.test(x.mime || ""));
   return <div style={{ padding: "8px 0 4px" }}>
-    {conc && <div className="meta" style={{ marginBottom: 6 }}>📋 Checklist assinado por <b>{conc.cliente_nome}</b> · {conc.satisfeito ? "satisfeito(a)" : "não marcou satisfeito"}{conc.assistencia ? " · 🛠 " + conc.assistencia_desc : ""}</div>}
+    {conc && <div className="meta" style={{ marginBottom: 6 }}>{conc.manual ? <>📄 <b>Checklist em papel</b>: confira os itens e a assinatura na foto</> : <>📋 Checklist assinado por <b>{conc.cliente_nome}</b> · {conc.satisfeito ? "satisfeito(a)" : "não marcou satisfeito"}</>}{conc.assistencia ? " · 🛠 " + conc.assistencia_desc : ""}</div>}
     {(placa || f !== null) && <PlacaAnalise url={placa?.url} feliz={placa?.aprovado} motivo={placa?.motivo} em={placa?.em} abrir={() => setVer(0)} />}
     {f === null && !imgs.length ? <div className="hint">Buscando as fotos no Exact…</div> : erro && !imgs.length ? <div className="aviso-anexo">{erro}</div>
       : !imgs.length && !videos.length ? <div className="aviso-anexo">Sem fotos nesta O.S.</div>

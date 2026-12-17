@@ -9,7 +9,8 @@ export const ETAPAS: Record<string, { t: string; d: string; b: string }> = {
   fechada: { t: "Caixas fechadas", d: "Todas as caixas, antes de abrir.", b: "Fotografar as caixas" },
   aberta: { t: "Caixas abertas", d: "As peças para fora, na hora de montar.", b: "Fotografar as peças" },
   montado: { t: "Móvel montado", d: "De frente, do lado direito e do lado esquerdo. Em cada ambiente.", b: "Fotografar o móvel" },
-  plaquinha: { t: "Cliente com a plaquinha", d: "O cliente segurando a plaquinha na frente do móvel.", b: "Fotografar o cliente" },
+  plaquinha: { t: "Foto do cliente com a plaquinha", d: "O cliente segurando a plaquinha, na frente do móvel montado. O rosto e a plaquinha têm que aparecer.", b: "📷 Tirar a foto do cliente" },
+  checklist: { t: "Checklist assinado", d: "", b: "" },
 };
 export type FotoEtapa = { path: string; etapa: string; aprovado: boolean | null; motivo: string | null; em: string; enviada?: boolean };
 const hora = (s: string) => new Date(s).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -27,7 +28,7 @@ export async function linksFotos(paths: string[]): Promise<Record<string, string
 /** aplicativo do montador: etapas travadas na ordem */
 export function EtapasFotos({ os, subir, toast, remover, mudou, ajuste }: { os: number; subir: (f: File) => Promise<string>; toast: (t: string) => void; remover: (p: string) => Promise<any>; mudou: (falta: string | null, n: number) => void; ajuste?: boolean }) {
   const [d, setD] = useState<{ etapas: string[]; falta: string | null; fotos: FotoEtapa[] } | null>(null), [links, setLinks] = useState<Record<string, string>>({});
-  const [indo, setIndo] = useState(""), [feliz, setFeliz] = useState<boolean | null>(null), [motivo, setMotivo] = useState(""), [ver, setVer] = useState<{ l: FotoEtapa[]; i: number } | null>(null), [erro, setErro] = useState("");
+  const [indo, setIndo] = useState(""), [feliz, setFeliz] = useState<boolean | null>(null), [motivo, setMotivo] = useState(""), [tirada, setTirada] = useState<{ path: string; url: string } | null>(null), [ver, setVer] = useState<{ l: FotoEtapa[]; i: number } | null>(null), [erro, setErro] = useState("");
   const ler = async () => {
     const { data, error } = await sb.rpc("mt_minhas_etapas", { p_os: os });
     if (error || !data) { setErro("Não consegui abrir as etapas. Confira a internet."); return; }
@@ -39,13 +40,21 @@ export function EtapasFotos({ os, subir, toast, remover, mudou, ajuste }: { os: 
   const add = async (e: string, fl: FileList) => {
     setIndo(e);
     try {
-      for (const f of Array.from(e === "plaquinha" ? [fl[0]] : fl)) {
+      // plaquinha: a foto vem primeiro; só depois ele diz qual plaquinha aparece nela
+      if (e === "plaquinha") { const foto = fl[0], path = await subir(foto); setFeliz(null); setMotivo(""); setTirada({ path, url: URL.createObjectURL(foto) }); setIndo(""); return; }
+      for (const f of Array.from(fl)) {
         const p = await subir(f);
-        const { error } = await sb.rpc("mt_foto_etapa", { p_os: os, p_path: p, p_etapa: e, p_aprovado: e === "plaquinha" ? feliz : null, p_motivo: e === "plaquinha" && !feliz ? motivo : null });
+        const { error } = await sb.rpc("mt_foto_etapa", { p_os: os, p_path: p, p_etapa: e, p_aprovado: null, p_motivo: null });
         if (error) throw new Error(error.message);
       }
-      if (e === "plaquinha") { setFeliz(null); setMotivo(""); }
     } catch (x: any) { toast(x.message); }
+    await ler(); setIndo("");
+  };
+  const guardarPlaca = async () => {
+    if (!tirada) return;
+    setIndo("plaquinha");
+    const { error } = await sb.rpc("mt_foto_etapa", { p_os: os, p_path: tirada.path, p_etapa: "plaquinha", p_aprovado: feliz, p_motivo: feliz ? null : motivo });
+    if (error) toast(error.message); else { setTirada(null); setFeliz(null); setMotivo(""); }
     await ler(); setIndo("");
   };
   const tirar = async (p: string) => { if (!confirm("Apagar esta foto?")) return; try { await remover(p); await ler(); } catch (x: any) { toast(x.message); } };
@@ -55,18 +64,22 @@ export function EtapasFotos({ os, subir, toast, remover, mudou, ajuste }: { os: 
     const pronto = !placa || (feliz !== null && (feliz || motivo.trim().length >= 5));
     return <li key={e} className={"et" + (feita ? " ok" : livre ? " vez" : " trava")}>
       <div className="et-c"><i>{feita ? "✓" : i + 1}</i><div><b>{ETAPAS[e].t}</b><small>{livre ? ETAPAS[e].d : "Abre depois da etapa " + i + "."}</small></div></div>
-      {feita && <div className="et-fs">{fs.map((f, k) => <div key={f.path}>{links[f.path] ? <img src={links[f.path]} alt={ETAPAS[e].t} onClick={() => setVer({ l: fs, i: k })} /> : <span />}
+      {feita && <div className={"et-fs" + (placa ? " placa" : "")}>{fs.map((f, k) => <div key={f.path}>{links[f.path] ? <img src={links[f.path]} alt={ETAPAS[e].t} onClick={() => setVer({ l: fs, i: k })} /> : <span />}
         {!f.enviada && <button type="button" aria-label="Apagar esta foto" onClick={() => tirar(f.path)}>✕</button>}</div>)}</div>}
       {p && <div className={"et-sel " + (p.aprovado ? "sim" : "nao")}><Rosto feliz={!!p.aprovado} tam={30} /><span>{p.aprovado ? "Cliente feliz com o móvel" : "Cliente não está feliz: " + (p.motivo || "")}</span></div>}
       {livre && (!feita || !placa || ajuste) && <>
-        {placa && <div className="et-placas"><p>Qual plaquinha o cliente segurou?</p>
-          <button type="button" aria-pressed={feliz === true} className={"sim" + (feliz === true ? " on" : "")} onClick={() => setFeliz(true)}><Rosto feliz /><span>Estou feliz com meu móvel montado</span></button>
-          <button type="button" aria-pressed={feliz === false} className={"nao" + (feliz === false ? " on" : "")} onClick={() => setFeliz(false)}><Rosto feliz={false} /><span>Não estou feliz com meu móvel montado</span></button>
-          {feliz === false && <textarea rows={3} value={motivo} onChange={x => setMotivo(x.target.value)} placeholder="O que o cliente reclamou?" />}</div>}
-        {indo === e ? <div className="et-indo">Enviando a foto…</div>
-          : <label className={"et-bt" + (pronto ? "" : " off") + (feita ? " mais" : "")}>{feita ? "Mais uma foto" : ETAPAS[e].b}
-            <input type="file" accept="image/*" capture="environment" disabled={!pronto || !!indo} onChange={x => { if (x.target.files?.length) add(e, x.target.files); x.target.value = ""; }} /></label>}
-        {placa && !pronto && <small className="et-dica">{feliz === null ? "Primeiro marque qual plaquinha." : "Escreva o que o cliente reclamou."}</small>}
+        {placa && tirada && <>
+          <img className="et-grande" src={tirada.url} alt="Foto do cliente com a plaquinha" />
+          <div className="et-placas"><p>Qual plaquinha aparece na foto?</p>
+            <button type="button" aria-pressed={feliz === true} className={"sim" + (feliz === true ? " on" : "")} onClick={() => setFeliz(true)}><Rosto feliz /><span>Estou feliz com meu móvel montado</span></button>
+            <button type="button" aria-pressed={feliz === false} className={"nao" + (feliz === false ? " on" : "")} onClick={() => setFeliz(false)}><Rosto feliz={false} /><span>Não estou feliz com meu móvel montado</span></button>
+            {feliz === false && <textarea rows={3} value={motivo} onChange={x => setMotivo(x.target.value)} placeholder="O que o cliente reclamou?" />}</div>
+          <button type="button" className={"et-bt" + (pronto ? "" : " off")} disabled={!pronto || !!indo} onClick={guardarPlaca}>{indo === e ? "Salvando…" : "Salvar a foto do cliente"}</button>
+          {!pronto && <small className="et-dica">{feliz === null ? "Marque qual plaquinha o cliente está segurando." : "Escreva o que o cliente reclamou."}</small>}
+        </>}
+        {indo === e && !tirada ? <div className="et-indo">Enviando a foto…</div>
+          : <label className={"et-bt" + (feita || (placa && tirada) ? " mais" : "")}>{placa && (tirada || feita) ? "Tirar outra foto" : feita ? "Mais uma foto" : ETAPAS[e].b}
+            <input type="file" accept="image/*" capture="environment" disabled={!!indo} onChange={x => { if (x.target.files?.length) add(e, x.target.files); x.target.value = ""; }} /></label>}
       </>}
     </li>;
   })}{ver && <FotoViewer fotos={ver.l.map(f => ({ url: links[f.path] || "", nome: ETAPAS[f.etapa]?.t }))} inicio={ver.i} onFechar={() => setVer(null)} />}</ol>;
