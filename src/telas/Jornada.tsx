@@ -1,27 +1,40 @@
 // JORNADA DO CLIENTE — por COMPRA: a venda inicial, o checklist e a venda final contados juntos.
 // Dinheiro: só o que a loja tem de verdade. Custo de fábrica não existe em sistema nenhum, então
 // aqui não há lucro nem margem — número inventado seria pior que número nenhum.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
 import { fmtMoeda } from "../lib/regras";
 import JornadaProdutos from "../comp/JornadaProdutos";
+import { FotoViewer } from "../comp/Fotos";
 
 const dia = (s: any) => s ? new Date(String(s).length === 10 ? s + "T12:00" : s).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "";
 const diaH = (s: any) => s ? new Date(s).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 const n = (v: any) => Number(v || 0);
 const arr = (v: any): any[] => Array.isArray(v) ? v : [];
-const ms = (v: any) => new Date(v.data || 0).getTime();
+const ms = (v: any) => new Date(String(v.data || "").length === 10 ? v.data + "T12:00" : v.data || 0).getTime();
 const DIA = 864e5;
 const pct = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "%";
 /** no Tático a venda do checklist às vezes fica com recebido 1, −59 ou vazio: isso não é valor */
 const temRevertido = (v: any) => n(v?.valor_recebido) > 1;
 
-/** comissão do vendedor da loja: 2% do revertido (regra do Bruno, 16/12/2026). O pagamento é calculado no Tático. */
+/** comissão do vendedor da loja: 2% do revertido da VENDA INICIAL, para quem vendeu (regra do Bruno, 17/12/2026).
+ *  A venda final é lançada pelo projetista do checklist: ela não gera comissão de vendedor para ninguém. */
 const PCT_VENDEDOR = 2;
-const comVend = (v: any) => temRevertido(v) && !/cancel|devol/i.test(v.situacao || "") ? Math.round(n(v.valor_recebido) * PCT_VENDEDOR) / 100 : 0;
-/** vendas cujo revertido conta na compra: a final substitui a inicial (é o mesmo dinheiro lançado de novo); o complemento soma */
-const queContam = (c: { ini: any; fim: any; compl: boolean }) => (c.fim && c.compl ? [c.ini, c.fim] : [c.fim && temRevertido(c.fim) ? c.fim : c.ini]).filter(temRevertido);
+const comVend = (v: any) => temRevertido(v) && !/^checklist/i.test(v.x?.incluido_por || "") && !/cancel|devol/i.test(v.situacao || "") ? Math.round(n(v.valor_recebido) * PCT_VENDEDOR) / 100 : 0;
+/** o revertido da compra é o da venda inicial; o complemento soma; a final só vale quando a inicial não tem valor */
+const queContam = (c: { ini: any; fim: any; compl: boolean }) => (c.fim && c.compl ? [c.ini, c.fim] : [temRevertido(c.ini) ? c.ini : c.fim || c.ini]).filter(temRevertido);
+
+const doCk = (v: any) => /^checklist/i.test(v?.x?.incluido_por || "");
+const projetistaDe = (v: any) => { const t = String(v?.x?.incluido_por || "").replace(/^checklist[.\s]*/i, "").toLowerCase(); return t ? t[0].toUpperCase() + t.slice(1) : "checklist"; };
+/** comissão do projetista: sobre a economia real, nas faixas do checklist (igual a ck_recup_faixa no banco) */
+const faixaCk = (real: number) => real <= 499.99 ? 0 : real < 3000 ? 2 : 5;
+
+/** o relatório do Tático às vezes repete o bruto no revertido (ou vem zerado): aí vale o revertido do Exact */
+function acerta(v: any) {
+  const ex = n(v.x?.rev_exact), rec = n(v.valor_recebido);
+  return { ...v, x: v.x ? { ...v.x, os: v.x.os ? [...v.x.os] : null } : v.x, valor_recebido: ex > 1 && (rec <= 1 || rec > ex * 1.2) ? ex : v.valor_recebido };
+}
 
 /** a venda lançada no checklist é bem menor que a inicial: é um acréscimo, não o projeto refeito */
 const ehComplemento = (ini: any, fim: any) => !!fim && n(fim.valor_tabela) < n(ini.valor_tabela) * .4 && !ini.x?.checklist?.rec;
@@ -61,18 +74,67 @@ export function juntarCompras(vendas: any[]): Compra[] {
 function economia(ini: any, fim: any, ck: any) {
   const r = ck?.rec;
   if (r) return { informado: true, antes: n(r.valor_inicial), depois: n(r.valor_final), desc: n(r.desconto_pct) * 100, dif: n(r.valor_inicial) - n(r.valor_final), real: n(r.recuperado), comissao: n(r.comissao), faixa: n(r.faixa) * 100, status: r.status, quem: r.projetista, obs: r.obs, motivo: r.motivo };
-  const a = n(ini?.valor_tabela), b = n(fim?.valor_tabela);
+  // a conta do checklist é só do planejado: quando a venda tem linha pronta junto, o "antes" é o cupom do projeto
+  const bruto = n(ini?.valor_tabela), cup = n(ck?.cupom), a = cup > 1 && cup <= bruto ? cup : bruto, b = n(fim?.valor_tabela);
   if (!fim || !a || ehComplemento(ini, fim) || b > a * 2 || !temRevertido(ini)) return null;
-  const desc = (1 - n(ini.valor_recebido) / a) * 100;
-  return { informado: false, antes: a, depois: b, desc, dif: a - b, real: Math.max(0, Math.round((a - b) * (100 - desc)) / 100), comissao: 0, faixa: 0, status: "", quem: ck?.projetista, obs: "", motivo: "" };
+  const desc = (1 - n(ini.valor_recebido) / bruto) * 100, real = Math.max(0, Math.round((a - b) * (100 - desc)) / 100);
+  // com linha pronta misturada e sem o cupom separado, não dá para afirmar a comissão
+  const misturado = (!!ini.x?.linha_pronta && !(cup > 1 && cup < bruto - 1)) || !!fim.x?.linha_pronta, faixa = misturado ? 0 : faixaCk(real);
+  return { informado: false, antes: a, depois: b, desc, dif: a - b, real, comissao: Math.round(real * faixa) / 100, faixa, status: "calculada", quem: ck?.projetista, obs: "", motivo: "", misturado, fora: Math.max(0, bruto - a) };
 }
 
 type Custo = { k: string; nome: string; v: number; cor: string; obs?: string };
 type Et = { k: string; ico: string; nome: string; estado: "ok" | "andando" | "alerta" | "vazio"; quando?: any; custo?: number | null; rot?: string; resumo: string; corpo?: ReactNode };
 const ESTADO: Record<string, string> = { ok: "feito", andando: "em andamento", alerta: "atenção", vazio: "sem registro" };
-const ST_REC: Record<string, string> = { pendente: "aguardando o financeiro", aprovado: "aprovada", pago: "paga", recusada: "recusada" };
+const ST_REC: Record<string, string> = { calculada: "calculada pela regra, não lançada no 360", pendente: "aguardando o financeiro", aprovado: "aprovada", pago: "paga", recusada: "recusada" };
 const ETAPA_MED: Record<string, string> = { pendente: "pendente para medir", agendada: "com quem mede", realizada: "para conferir", validar: "para conferir", liberada: "aprovada", em_obra: "cliente em obra", cancelada: "cancelada", fora: "fora do quadro" };
 const OS_FEITA = /FINALIZED|APPROVED|ANALYSIS|SAIU/;
+
+/** o Exact guarda telefone, endereço e recado de agenda no mesmo campo: tira isso e deixa o que interessa */
+const limpaTexto = (t: any) => String(t || "").split(/\r?\n/).filter(l => !/^\s*(rua|bairro|cidade|estado|cep|endere[çc]o)\s*:/i.test(l)).join("\n")
+  .replace(/PROTOCOLADO NO SISTEMA ALIANÇA 360/gi, "").replace(/PROX\s*>.*$/gim, "").replace(/contatos? e endere[çc]o ok/gi, "")
+  .replace(/\(?\b\d{2}\)?\s*\d{4,5}[-\s]?\d{4,5}\b/g, "").replace(/-?\s*ligar\s*(\d+\s*min\w*\s*)?antes\s*-?/gi, "").replace(/[ \t]{2,}/g, " ").replace(/^[\s,.\-–]+|[\s,\-–]+$/g, "").replace(/\n\s*\n+/g, "\n");
+const semPonto = (t: any) => { const x = String(t || "").trim().replace(/\s+/g, " "); return /^[.\-\s]*$/.test(x) ? "" : x; };
+/** por que a assistência nasceu: o que o montador escreveu; na falta, o que a assistência lançou; na S.A., o recado da agenda */
+function motivosDe(x: any): { peca: string; motivo: string; fotos: number }[] {
+  const p = arr(x.pedidos).map(i => ({ peca: semPonto(i.peca), motivo: semPonto(i.motivo), fotos: n(i.fotos) })).filter(i => i.peca || i.motivo);
+  if (p.length) return p;
+  const t = arr(x.tatico).map(i => ({ peca: semPonto(i.nome), motivo: semPonto(limpaTexto(i.texto)), fotos: 0 })).filter(i => i.motivo);
+  if (t.length) return t;
+  const nota = semPonto(limpaTexto(x.notas));
+  return nota.length > 5 ? [{ peca: "", motivo: nota, fotos: 0 }] : [];
+}
+const PECA = /^item assist[êe]ncia\s*-\s*/i;
+const pecasDe = (x: any): string[] => [...new Set(arr(x.produtos).filter(p => PECA.test(p || "")).map(p => semPonto(p.replace(PECA, ""))))] as string[];
+const anotacoes = (x: any): string[] => arr(x.comentarios).map(t => semPonto(limpaTexto(String(t || "").replace(/^motivo do reagendamento:\s*/i, "")))).filter(t => t.length > 3);
+const motivoCurto = (x: any) => { const m = motivosDe(x), t = m[0]?.motivo || m[0]?.peca || pecasDe(x)[0] || ""; return t.length > 110 ? t.slice(0, 109).trimEnd() + "…" : t; };
+/** mão de obra: a O.S. filha tem valor; a S.A. é paga pelo adicional aprovado no Exact */
+const pagoAss = (x: any) => { const ad = arr(x.adicionais).reduce((t, a) => t + n(a.v), 0); return n(x.valor) ? n(x.valor) + ad : n(x.pago_exact) || ad; };
+/** o que esta O.S. montou, em português ("Promob 2193096" é código interno) */
+function oQueMontou(x: any): string {
+  const p = arr(x.produtos).map(semPonto).filter(t => t && !PECA.test(t)), proj = p.filter(t => /^promob/i.test(t)).length, lp = p.filter(t => !/^promob/i.test(t));
+  return [proj ? "Projeto planejado" + (proj > 1 ? " (" + proj + " projetos)" : "") : "", ...lp].filter(Boolean).join(" · ") || x.titulo;
+}
+
+async function exactMotivo(body: any) {
+  const { data, error } = await sb.functions.invoke("assist-motivo", { body });
+  if (error) { let m = "Não consegui ler o Exact agora"; try { m = (await (error as any).context?.json?.())?.erro || m; } catch { /* sem corpo */ } throw new Error(m); }
+  if (data?.erro) throw new Error(data.erro);
+  return data;
+}
+
+function FotosProblema({ os }: { os: number }) {
+  const { toast } = useApp() as any;
+  const [l, setL] = useState<{ url: string; nome?: string }[] | null>(null), [ver, setVer] = useState(false), [indo, setIndo] = useState(false);
+  async function abrir() {
+    if (l?.length) return setVer(true);
+    setIndo(true);
+    try { const r = await exactMotivo({ fotos: os }); setL(r.fotos || []); if (r.fotos?.length) setVer(true); else toast("O Exact não devolveu as fotos desta assistência"); } catch (e: any) { toast(e.message); }
+    setIndo(false);
+  }
+  return <><button className="btn ghost sm" disabled={indo} onClick={abrir}>{indo ? "Buscando as fotos…" : "📷 Ver as fotos do problema"}</button>
+    {ver && l && <FotoViewer fotos={l as any} onFechar={() => setVer(false)} />}</>;
+}
 
 const Ln = ({ k, children }: { k: ReactNode; children: ReactNode }) => children == null || children === "" || children === false ? null : <div className="jr-ln"><span>{k}</span><em>{children}</em></div>;
 
@@ -129,10 +191,10 @@ function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os
       <p className="jr-nota">{v ? "É o gasto do dia dividido pelas conversas do dia. A Meta não informa o custo por pessoa." : "O gasto dos anúncios no 360 começa em setembro de 2026."}</p></> }); }
 
   // ---------- venda inicial ----------
-  const vi = c.ini, contam = queContam(c);
-  contam.filter(comVend).forEach(v => C.push({ k: "vend" + v.numero, nome: "Comissão do vendedor", v: comVend(v), cor: "#1B7F79", obs: v.vendedor + " · " + pct(PCT_VENDEDOR) + " de " + fmtMoeda(n(v.valor_recebido)) + (c.fim ? (v === c.fim ? (c.compl ? " (complemento)" : " (venda final)") : " (venda inicial)") : "") }));
-  const lnVend = (v: any) => <Ln k="Comissão do vendedor">{comVend(v) ? contam.includes(v) ? <><b>{fmtMoeda(comVend(v))}</b>{" · " + pct(PCT_VENDEDOR) + " do revertido"}</> : fmtMoeda(comVend(v)) + " · não soma: vale a da venda final" : null}</Ln>;
-  const cVend = (v: any) => contam.includes(v) ? comVend(v) : 0;
+  const vi = c.ini;
+  [c.ini].filter(comVend).forEach(v => C.push({ k: "vend" + v.numero, nome: "Comissão do vendedor", v: comVend(v), cor: "#1B7F79", obs: v.vendedor + " · " + pct(PCT_VENDEDOR) + " de " + fmtMoeda(n(v.valor_recebido)) + (c.fim ? " (venda inicial)" : "") }));
+  const lnVend = (v: any) => <Ln k="Comissão do vendedor">{comVend(v) ? <><b>{fmtMoeda(comVend(v))}</b>{" · " + pct(PCT_VENDEDOR) + " do revertido"}</> : null}</Ln>;
+  const cVend = (v: any) => v === c.ini ? comVend(v) : 0;
   E.push({ k: "venda", ico: "💰", nome: "Venda inicial", estado: vi.situacao === "Efetivada" ? "ok" : "alerta", quando: vi.data, custo: cVend(vi), rot: fmtMoeda(n(vi.valor_tabela)), resumo: "nº " + vi.numero, corpo: <>
     <Ln k="Vendedor">{vi.vendedor}</Ln><Ln k="Situação">{vi.situacao}</Ln><Ln k="Valor bruto">{fmtMoeda(n(vi.valor_tabela))}</Ln>
     <Ln k="Revertido">{temRevertido(vi) ? fmtMoeda(n(vi.valor_recebido)) + (n(vi.valor_tabela) > n(vi.valor_recebido) ? " · desconto de " + pct((1 - n(vi.valor_recebido) / n(vi.valor_tabela)) * 100) : "") : null}</Ln>{lnVend(vi)}</> });
@@ -166,14 +228,15 @@ function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os
     <Ln k="Presença">{ck.confirmou ? "cliente confirmou em " + dia(ck.confirmou) : null}</Ln><Ln k="Ambientes">{arr(ck.ambientes).filter(Boolean).join(", ")}</Ln>
     <Ln k="Contrato">{ck.assinado ? "assinado em " + diaH(ck.assinado) : null}</Ln>
     <Ln k="Economia real">{e ? <b>{fmtMoeda(e.real)}{e.informado ? "" : " (estimada)"}</b> : "não informada pelo projetista"}</Ln>
-    <Ln k="Comissão">{e?.informado ? (e.comissao ? fmtMoeda(e.comissao) + " · " + (ST_REC[e.status] || e.status) : "não gerou comissão") : null}</Ln><Ln k="Obs. do projetista">{e?.obs}</Ln>
+    <Ln k="Comissão">{e && !(e as any).misturado ? (e.comissao ? fmtMoeda(e.comissao) + " · " + pct(e.faixa) + " da economia · " + (ST_REC[e.status] || e.status) : "não gerou: a economia ficou abaixo de R$ 500,00") : null}</Ln><Ln k="Obs. do projetista">{e?.obs}</Ln>
     {arr(ck.historico).length > 0 && <details className="jr-hist"><summary>Histórico do checklist ({arr(ck.historico).length})</summary>{arr(ck.historico).map((h, i) => <div key={i}><small>{diaH(h.em)} · {h.quem}</small><p>{h.texto}</p></div>)}</details>}</> }
     : { k: "checklist", ico: "✏️", nome: "Checklist", estado: "vazio", resumo: "não passou", corpo: <p className="jr-nota">Esta compra não passou pelo checklist do 360.</p> });
 
   // ---------- venda final ----------
   if (c.fim) E.push({ k: "final", ico: "🏁", nome: c.compl ? "Complemento" : "Venda final", estado: c.fim.situacao === "Efetivada" ? "ok" : "alerta", quando: c.fim.data, custo: cVend(c.fim), rot: fmtMoeda(n(c.fim.valor_tabela)), resumo: "nº " + c.fim.numero, corpo: <>
-    <Ln k="Vendedor">{c.fim.vendedor}</Ln><Ln k="Lançada por">{String(c.fim.x?.incluido_por || "").replace(/^checklist\./i, "checklist, ")}</Ln><Ln k="Situação">{c.fim.situacao}</Ln><Ln k="Valor bruto">{fmtMoeda(n(c.fim.valor_tabela))}</Ln>
-    <Ln k="Revertido">{temRevertido(c.fim) ? fmtMoeda(n(c.fim.valor_recebido)) : "sem valor no Tático"}</Ln>{lnVend(c.fim)}</> });
+    <Ln k="Lançada por">{doCk(c.fim) ? projetistaDe(c.fim) + " · projetista do checklist" : c.fim.vendedor}</Ln><Ln k="Situação">{c.fim.situacao}</Ln><Ln k="Valor bruto">{fmtMoeda(n(c.fim.valor_tabela))}</Ln>
+    <Ln k="Revertido">{temRevertido(c.fim) ? fmtMoeda(n(c.fim.valor_recebido)) : "sem valor no Tático"}</Ln>
+    <Ln k="Comissão">{doCk(c.fim) ? "a venda do checklist não gera comissão de vendedor" : null}</Ln></> });
 
   // ---------- entrega ----------
   const ent = junta(v => v.entrega), frete = vs.reduce((s, v) => s + n(v.x?.frete_tabela), 0);
@@ -183,27 +246,38 @@ function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os
     : { k: "entrega", ico: "🚚", nome: "Entrega", estado: "vazio", resumo: "sem romaneio", corpo: <p className="jr-nota">O romaneio do 360 não tem esta compra. A entrega pode ter acontecido por fora.</p> });
 
   // ---------- montagem ----------
-  const os = junta(v => v.x?.os), mont = os.filter((x: any) => !x.assist), ass = os.filter((x: any) => x.assist);
-  const cMont = mont.reduce((s: number, x: any) => s + n(x.valor), 0), cAd = os.reduce((s: number, x: any) => s + arr(x.adicionais).reduce((t, a) => t + n(a.v), 0), 0);
+  const os = junta(v => v.x?.os), mont = os.filter((x: any) => !x.assist), ass = os.filter((x: any) => x.assist).sort((a: any, b: any) => +new Date(a.criado) - +new Date(b.criado));
+  const cMont = mont.reduce((s: number, x: any) => s + n(x.valor), 0), cAd = mont.reduce((s: number, x: any) => s + arr(x.adicionais).reduce((t, a) => t + n(a.v), 0), 0);
   const prev = mont.filter((x: any) => !x.saiu && !OS_FEITA.test(x.status || ""));
   if (cMont) C.push({ k: "montagem", nome: "Montagem", v: cMont, cor: "#F0AE2B", obs: prev.length ? prev.length + " ainda não feita" + (prev.length > 1 ? "s" : "") : mont.length + " O.S." });
   if (cAd) C.push({ k: "adic", nome: "Adicionais do montador", v: cAd, cor: "#C9860F", obs: "aprovados" });
   E.push(mont.length ? { k: "montagem", ico: "🔧", nome: "Montagem", estado: prev.length ? "andando" : "ok", quando: mont[0].dia || mont[0].criado, custo: cMont + cAd, resumo: mont.length > 1 ? mont.length + " O.S." : mont[0].montador || "sem montador",
-    corpo: mont.map((x: any) => <div key={x.os} className="jr-bloco"><Ln k={x.titulo}><b>{fmtMoeda(n(x.valor))}</b></Ln><Ln k="Montador">{x.montador || "sem montador"}</Ln><Ln k="Dia">{x.dia ? dia(x.dia) + (prev.includes(x) ? " · marcada" : " · feita") : "sem data"}</Ln>
+    corpo: mont.map((x: any) => <div key={x.os} className="jr-bloco"><p className="jr-oque">{oQueMontou(x)}</p><Ln k={x.titulo.split(" ").slice(0, 2).join(" ")}><b>{fmtMoeda(n(x.valor))}</b></Ln>
+      <Ln k={prev.includes(x) ? "Montador" : "Quem montou"}>{x.montador || "sem montador"}</Ln>
+      <Ln k={prev.includes(x) ? "Marcada para" : "Montado em"}>{prev.includes(x) ? (x.dia ? dia(x.dia) : "sem data") : x.finalizada ? <><b>{dia(x.finalizada)}</b>{x.dia && dia(x.dia) !== dia(x.finalizada) ? " · começou em " + dia(x.dia) : ""}</> : x.dia ? dia(x.dia) : "sem data"}</Ln>
       {arr(x.adicionais).map((a, i) => <Ln key={i} k="Adicional">{fmtMoeda(n(a.v)) + " · " + a.o}</Ln>)}</div>) }
     : { k: "montagem", ico: "🔧", nome: "Montagem", estado: "vazio", resumo: "ainda sem O.S.", corpo: <p className="jr-nota">Nenhuma O.S. de montagem. O pedido ainda não chegou à montagem.</p> });
 
   // ---------- assistência: mão de obra + peça ----------
-  const cAss = ass.reduce((s: number, x: any) => s + n(x.valor), 0), cPeca = ass.reduce((s: number, x: any) => s + n(x.peca?.valor), 0), semPeca = ass.filter((x: any) => !x.peca).length;
-  if (cAss) C.push({ k: "assist", nome: "Assistência (montador)", v: cAss, cor: "#C2473D", obs: ass.length + " O.S." });
+  const cAss = ass.reduce((s: number, x: any) => s + pagoAss(x), 0), cPeca = ass.reduce((s: number, x: any) => s + n(x.peca?.valor), 0), semPeca = ass.filter((x: any) => !x.peca && !x.avulsa).length;
+  const rel = arr(d.relatos).filter((x: any) => vs.some(v => String(x.pedido || "").includes(v.numero)));
+  const relatos = rel.length > 0 && <div className="jr-bloco"><p className="jr-oque">O que o cliente relatou no call center</p>
+    {rel.map((x: any) => <div key={x.chamado} className="jr-rel"><small>{dia(x.em)} · {x.tipo === "assistencia" ? "pedido de assistência" : "retorno do montador"} · {x.chamado}</small><p>{limpaTexto(x.texto)}</p></div>)}</div>;
+  if (cAss) C.push({ k: "assist", nome: "Assistência (montador)", v: cAss, cor: "#C2473D", obs: ass.length + (ass.length > 1 ? " atendimentos" : " atendimento") });
   if (cPeca) C.push({ k: "peca", nome: "Peças da assistência", v: cPeca, cor: "#8C1F2B", obs: semPeca ? semPeca + " sem valor lançado" : "" });
   E.push(ass.length ? { k: "assist", ico: "🧩", nome: "Assistência", estado: "alerta", quando: ass[0].criado, custo: cAss + cPeca, resumo: ass.length + (ass.length > 1 ? " assistências" : " assistência"),
-    corpo: ass.map((x: any) => <div key={x.os} className="jr-bloco"><Ln k={x.titulo.replace(" (Assist. Téc.)", "")}>{x.montador || "sem montador"}{" · aberta em " + dia(x.criado)}</Ln>
-      <Ln k="Situação">{x.saiu || OS_FEITA.test(x.status || "") ? "resolvida" : /PARTS/.test(x.status || "") ? "esperando a peça" : "em aberto"}</Ln>
-      <Ln k="Nº no Tático">{x.assist_tec ? "assistência " + x.assist_tec : null}</Ln><Ln k="Paga ao montador"><b>{fmtMoeda(n(x.valor))}</b></Ln><Ln k="Valor da peça"><PecaValor o={x} pode={!!d.pode_lancar_peca} salvo={salvo} /></Ln>
-      {arr(x.pedidos).map((p, i) => <Ln key={i} k="Pedido">{[p.peca, p.motivo].filter((t: any) => t && !/^\.+$/.test(t.trim())).join(" · ")}</Ln>)}
-      <Ln k="Responsável">{x.classe || <span className="jr-falta">ainda não classificada</span>}<button className="jr-link" onClick={() => abrirAssist(x.os)}>abrir</button></Ln></div>) }
-    : { k: "assist", ico: "✅", nome: "Assistência", estado: mont.length && !prev.length ? "ok" : "vazio", resumo: "nenhuma", corpo: <p className="jr-nota">Nenhuma assistência até agora{mont.length && !prev.length ? "" : ": ainda não foi montado"}.</p> });
+    corpo: <>{ass.map((x: any) => { const feita = !!x.saiu || OS_FEITA.test(x.status || ""), m = motivosDe(x);
+      return <div key={x.os} className="jr-bloco">
+      <div className="jr-mot"><small>{x.avulsa ? "O que foi pedido" : "Motivo"}</small>
+        {m.length ? m.map((y, i) => <div key={i}>{y.peca && <b>{y.peca}</b>}{y.motivo && <p>{y.motivo}</p>}</div>) : <p className="jr-falta">{x.buscando ? "Buscando no Exact…" : "Ninguém escreveu o motivo no Exact."}</p>}
+        {m.some(y => y.fotos) && <FotosProblema os={x.os} />}</div>
+      <Ln k={x.avulsa || /^S\.A/.test(x.titulo) ? x.titulo.split(" ").slice(0, 2).join(" ") : "O.S. " + String(x.titulo.split(" ")[1] || x.os)}>{feita ? "resolvida" : /PARTS/.test(x.status || "") ? "esperando a peça" : "em aberto"}{" · aberta em " + dia(x.criado)}</Ln>
+      <Ln k="Peça trocada">{pecasDe(x).join(" · ")}</Ln>
+      <Ln k={feita ? "Quem resolveu" : "Montador"}>{(x.montador || "sem montador") + (feita && (x.finalizada || x.dia) ? " · " + dia(x.finalizada || x.dia) : !feita && x.dia ? " · marcado para " + dia(x.dia) : "")}</Ln>
+      <Ln k="Anotação">{anotacoes(x).join(" · ")}</Ln>
+      <Ln k="Nº no Tático">{x.assist_tec ? "assistência " + x.assist_tec : null}</Ln><Ln k="Paga ao montador"><b>{fmtMoeda(pagoAss(x))}</b></Ln>{!x.avulsa && <Ln k="Valor da peça"><PecaValor o={x} pode={!!d.pode_lancar_peca} salvo={salvo} /></Ln>}
+      {!x.avulsa && <Ln k="Responsável">{x.classe || <span className="jr-falta">ainda não classificada</span>}<button className="jr-link" onClick={() => abrirAssist(x.os)}>abrir</button></Ln>}</div>; })}{relatos}</> }
+    : { k: "assist", ico: rel.length ? "🧩" : "✅", nome: "Assistência", estado: rel.length ? "andando" : mont.length && !prev.length ? "ok" : "vazio", resumo: rel.length ? "relato sem O.S." : "nenhuma", corpo: relatos || <p className="jr-nota">Nenhuma assistência até agora{mont.length && !prev.length ? "" : ": ainda não foi montado"}.</p> });
 
   // ---------- pós-venda e avaliação ----------
   const pv = junta(v => v.posvenda), cPv = pv.reduce((s: number, p: any) => s + n(p.custo), 0), av = junta(v => v.avaliacao);
@@ -220,10 +294,11 @@ type Passo = { k: string; ico: string; nome: string };
 function estagio(c: Compra): { passos: Passo[]; atual: string; titulo: string; texto: string; tom: "ok" | "andando" | "alerta" | "vazio"; fim: boolean } {
   const junta = (f: (v: any) => any) => c.vendas.flatMap(v => arr(f(v)));
   const os = junta(v => v.x?.os).filter((x: any) => !/CANCEL/.test(x.status || "")), ent = junta(v => v.entrega), ck = c.ck;
-  const mont = os.filter((x: any) => !x.assist), ass = os.filter((x: any) => x.assist);
+  const mont = os.filter((x: any) => !x.assist), ass = os.filter((x: any) => x.assist).sort((a: any, b: any) => +new Date(a.criado) - +new Date(b.criado));
   const feita = (x: any) => !!x.saiu || OS_FEITA.test(x.status || "");
   const agendar = mont.filter((x: any) => !feita(x) && /PENDING_SCHEDULE/.test(x.status || "")), marcada = mont.filter((x: any) => !feita(x) && /PENDING$/.test(x.status || ""));
   const presa = mont.filter((x: any) => !feita(x) && !agendar.includes(x) && !marcada.includes(x)), assAb = ass.filter((x: any) => !feita(x));
+  const porque = (l: any[]) => { const t = l.map(motivoCurto).find(Boolean); return t ? " Motivo: " + (/…$/.test(t) ? t : t.replace(/[.\s]+$/, "") + ".") : ""; };
   const prontas = mont.filter(feita).length, parte = mont.length > 1 ? prontas + " de " + mont.length + " O.S. já montadas. " : "";
   const temAss = ass.length > 0 || presa.length > 0, comCk = !!ck || junta(v => v.x?.medidas).length > 0;
   const passos: Passo[] = [{ k: "venda", ico: "💰", nome: "Venda" }, ...(comCk ? [{ k: "ck", ico: "✏️", nome: "Medida e checklist" }] : []), { k: "fabrica", ico: "🏭", nome: "Compra e fábrica" }, { k: "entrega", ico: "🚚", nome: "Entrega" },
@@ -237,8 +312,8 @@ function estagio(c: Compra): { passos: Passo[]; atual: string; titulo: string; t
   if (agendar.length) return R("agendar", "Aguardando agendar a montagem", parte + "A O.S. foi aberta em " + dia(agendar[0].criado) + " e ainda não tem dia.");
   if (marcada.length) { const d = marcada.map((x: any) => x.dia).filter(Boolean).sort()[0], passou = d && new Date(d).getTime() < Date.now() - DIA;
     return R("marcada", passou ? "Montagem passou do dia e não foi finalizada" : "Aguardando a montagem marcada", parte + (d ? (passou ? "Estava marcada para " : "Marcada para ") + dia(d) : "Já tem montador, sem dia na agenda") + (marcada[0].montador ? " com " + marcada[0].montador : "") + ".", passou ? "alerta" : "andando"); }
-  if (assAb.length) return R("assist", mont.length ? "Finalizado, mas gerou assistência" : "Em assistência", assAb.length + (assAb.length > 1 ? " assistências em aberto" : " assistência em aberto") + (assAb.some((x: any) => /PARTS/.test(x.status || "")) ? ", esperando peça." : "."), "alerta");
-  if (mont.length) return temAss ? R("assist", "Finalizado. Teve assistência, já resolvida", "Montagem pronta e " + ass.length + (ass.length > 1 ? " assistências resolvidas." : " assistência resolvida."), "ok", true) : R("fim", "Finalizado", "Montagem pronta, sem assistência.", "ok", true);
+  if (assAb.length) return R("assist", mont.length ? "Finalizado, mas gerou assistência" : "Em assistência", assAb.length + (assAb.length > 1 ? " assistências em aberto" : " assistência em aberto") + (assAb.some((x: any) => /PARTS/.test(x.status || "")) ? ", esperando peça." : ".") + porque(assAb), "alerta");
+  if (mont.length) return temAss ? R("assist", "Finalizado. Teve assistência, já resolvida", "Montagem pronta e " + ass.length + (ass.length > 1 ? " assistências resolvidas." : " assistência resolvida.") + porque(ass), "ok", true) : R("fim", "Finalizado", "Montagem pronta, sem assistência.", "ok", true);
   if (ass.length) return R("assist", "Assistência resolvida", "A O.S. da montagem original não está no 360.", "ok", true);
   if (ent.some((x: any) => x.quando)) return R("agendar", "Entregue, aguardando a montagem", "Entregue em " + dia(ent.find((x: any) => x.quando).quando) + ". A O.S. de montagem ainda não foi aberta.");
   if (ent.length) return R("entrega", "Na entrega", "Já está em romaneio, ainda sem a confirmação de entregue.");
@@ -266,10 +341,10 @@ function anuncioDa(c: Compra, l: any[]) {
 }
 
 function Topo({ c }: { c: Compra }) {
-  const contam = queContam(c);
-  const V = ({ v, t }: { v: any; t: string }) => <div className="jr-vd"><span>{t}</span><b>nº {v.numero}</b><small>{dia(v.data)} · {v.vendedor}</small>
+  const V = ({ v, t }: { v: any; t: string }) => <div className="jr-vd"><span>{t}</span><b>nº {v.numero}</b><small>{dia(v.data)} · {doCk(v) ? "lançada por " + projetistaDe(v) + ", do checklist" : v.vendedor}</small>
     <div className="jr-vv"><div><i>Valor bruto</i><strong>{fmtMoeda(n(v.valor_tabela))}</strong></div><div><i>Revertido</i><strong>{temRevertido(v) ? fmtMoeda(n(v.valor_recebido)) : "sem valor"}</strong></div>
-      {comVend(v) > 0 && <div><i>Comissão do vendedor{contam.includes(v) ? " (" + pct(PCT_VENDEDOR) + ")" : ", não soma"}</i><strong style={contam.includes(v) ? undefined : { opacity: .65 }}>{fmtMoeda(comVend(v))}</strong></div>}</div></div>;
+      {v === c.ini && comVend(v) > 0 && <div><i>Comissão do vendedor ({pct(PCT_VENDEDOR)})</i><strong>{fmtMoeda(comVend(v))}</strong></div>}
+      {v === c.fim && c.eco && !(c.eco as any).misturado && <div><i>Comissão do checklist{c.eco.comissao ? " (" + pct(c.eco.faixa) + " da economia)" : ""}</i><strong>{c.eco.comissao ? fmtMoeda(c.eco.comissao) : "não gerou"}</strong></div>}</div></div>;
   return <div className="jr-topo"><V v={c.ini} t={c.fim ? "Venda inicial" : "Venda"} />
     <div className="jr-meio"><em>✏️</em><b>{c.ck ? (c.ck.projetista || "Checklist") : "Sem checklist"}</b><small>{c.ck ? (c.ck.realizado ? "checklist em " + dia(c.ck.realizado) : c.ck.assinado ? "assinado em " + dia(c.ck.assinado) : c.ck.agendado ? "marcado para " + dia(c.ck.agendado) : "a agendar") : ""}</small></div>
     {c.fim ? <V v={c.fim} t={c.compl ? "Complemento lançado no checklist" : "Venda final"} /> : <div className="jr-vd vazio"><span>Venda final</span><b>Ainda não existe</b><small>{c.ck ? "Aparece quando o projetista lançar a venda do projeto final." : "Só existe quando a compra passa pelo checklist."}</small></div>}
@@ -277,7 +352,7 @@ function Topo({ c }: { c: Compra }) {
 }
 
 function Economia({ c }: { c: Compra }) {
-  const e = c.eco;
+  const e = c.eco as any;
   if (!e) return <div className="jr-q"><h3>O que o checklist economizou</h3><p className="jr-nota">{!c.ck ? "Esta compra não passou pelo checklist." : c.compl ? "O projetista não informou a recuperação. O checklist lançou só um complemento de " + fmtMoeda(n(c.fim.valor_tabela)) + ", sem refazer a venda inicial." : c.fim ? "O projetista não informou a recuperação, e os valores das duas vendas são diferentes demais para estimar." : "Ainda sem valor: o projetista informa no fim do checklist."}</p></div>;
   const mx = Math.max(e.antes, e.depois, 1), subiu = e.dif < 0;
   const Barra = ({ t, v, cl }: { t: string; v: number; cl: string }) => <div className="jr-br"><span>{t}</span><div><i className={cl} style={{ width: Math.max(2, v / mx * 100) + "%" }} /></div><b>{fmtMoeda(v)}</b></div>;
@@ -287,16 +362,20 @@ function Economia({ c }: { c: Compra }) {
       <div><span>{subiu ? "Projeto aumentou" : "Diferença no bruto"}</span><b>{fmtMoeda(Math.abs(e.dif))}</b></div><u>−</u>
       <div><span>Desconto da venda</span><b>{pct(e.desc)}</b></div><u>=</u>
       <div className="forte"><span>Economia real, no revertido</span><b>{fmtMoeda(e.real)}</b></div></div>
-    <p className={"jr-com" + (e.comissao ? "" : " nao")}>{!e.informado ? "O projetista não informou a recuperação deste checklist, por isso não há comissão lançada."
+    {e.fora > 1 && <p className="jr-nota" style={{ marginBottom: 6 }}>Ficam fora da conta {fmtMoeda(e.fora)} de linha pronta: ela não passa pelo projeto.</p>}
+    <p className={"jr-com" + (e.comissao ? "" : " nao")}>{e.misturado ? "A venda tem linha pronta junto com o projeto e o 360 não tem o valor do cupom separado, então a comissão não dá para calcular aqui."
+      : !e.informado ? (e.comissao ? <>Pela regra, gera comissão de <b>{fmtMoeda(e.comissao)}</b> para {e.quem || "o projetista"} ({pct(e.faixa)} da economia). Ainda não foi lançada no 360.</>
+        : subiu ? "O projeto aumentou no checklist: não houve economia nem comissão." : <>Não gera comissão para {e.quem || "o projetista"}: pela regra, a economia precisa chegar a {fmtMoeda(500)}.</>)
       : e.comissao ? <>Gerou comissão de <b>{fmtMoeda(e.comissao)}</b> para {e.quem} ({pct(e.faixa)} da economia) · {ST_REC[e.status] || e.status}</>
       : subiu ? "O projeto aumentou no checklist: não houve economia nem comissão." : "Não gerou comissão: a economia ficou abaixo da faixa mínima."}</p>
+    <p className="jr-nota" style={{ marginTop: 6 }}>Regra: até {fmtMoeda(499.99)} não paga, de {fmtMoeda(500)} a {fmtMoeda(2999.99)} paga 2% e a partir de {fmtMoeda(3000)} paga 5%, sobre a economia real.</p>
   </div>;
 }
 
 function Custos({ l, c }: { l: Custo[]; c: Compra }) {
   const t = l.reduce((s, x) => s + x.v, 0), contam = queContam(c), base = contam.reduce((s, v) => s + n(v.valor_recebido), 0);
   return <div className="jr-q"><h3>O que esta compra consumiu</h3>
-    <div className="jr-tot"><b>{fmtMoeda(t)}</b>{base > 0 && t > 0 && <span>{pct(t / base * 100)} do revertido {contam.length > 1 ? "da venda e do complemento" : "da venda " + (contam[0] === c.fim ? "final" : "inicial")}</span>}</div>
+    <div className="jr-tot"><b>{fmtMoeda(t)}</b>{base > 0 && t > 0 && <span>{pct(t / base * 100)} do revertido {contam.length > 1 ? "da venda e do complemento" : "da venda" + (c.fim ? (contam[0] === c.fim ? " final" : " inicial") : "")}</span>}</div>
     {t > 0 ? <><div className="jr-pilha" aria-hidden="true">{l.map(x => <i key={x.k} style={{ flex: x.v, background: x.cor }} />)}</div>
       <ul className="jr-cst">{l.map(x => <li key={x.k}><i style={{ background: x.cor }} /><span>{x.nome}{x.obs && <small>{x.obs}</small>}</span><b>{fmtMoeda(x.v)}</b></li>)}</ul></> : <p className="jr-nota">Nenhum custo registrado até agora.</p>}
   </div>;
@@ -306,12 +385,21 @@ export function Jornada() {
   const { toast, irPara } = useApp() as any;
   const [leads, setLeads] = useState<any[]>([]);
   const [q, setQ] = useState(""), [d, setD] = useState<any>(null), [indo, setIndo] = useState(false), [sel, setSel] = useState(0);
-  const compras = useMemo(() => d?.achou ? juntarCompras(arr(d.vendas)) : [], [d]);
+  const compras = useMemo(() => {
+    if (!d?.achou) return [];
+    const l = juntarCompras(arr(d.vendas).map(acerta));
+    // a S.A. não diz de qual venda é: vai para a última compra já montada antes dela
+    arr(d.avulsas).filter((o: any) => !/CANCEL/.test(o.status || "")).forEach((o: any) => {
+      const t = new Date(o.criado).getTime(), antes = l.filter(c => ms(c.ini) <= t), alvo = antes.find(c => c.vendas.some(v => arr(v.x?.os).some((x: any) => !x.assist))) || antes[0];
+      if (alvo) alvo.ini.x = { ...alvo.ini.x, os: [...arr(alvo.ini.x?.os), o] };
+    });
+    return l;
+  }, [d]);
 
   async function buscar(e?: any) {
     e?.preventDefault?.();
     if (!q.trim()) return;
-    setIndo(true); setD(null); setLeads([]);
+    setIndo(true); setD(null); setLeads([]); pedidos.current.clear();
     const [{ data, error }, a] = await Promise.all([sb.rpc("jornada_compra", { p_busca: q.trim() }), sb.rpc("jornada_anuncio", { p_busca: q.trim() })]);
     setLeads(arr(a.data));
     setIndo(false);
@@ -323,7 +411,19 @@ export function Jornada() {
     const num = q.replace(/\D/g, ""), i = compras.findIndex(c => c.vendas.some(v => v.numero === num));
     const j = compras.findIndex(c => c.ck || c.vendas.some(v => arr(v.x?.os).length));
     setSel(i >= 0 ? i : Math.max(0, j));
-  }, [d]);
+  }, [d?.cliente]);
+  // o motivo é lido do Exact uma vez por compra aberta; o que já foi lido vem guardado do banco
+  const pedidos = useRef(new Set<number>());
+  const muda = (f: (o: any) => any) => setD((x: any) => x && ({ ...x, avulsas: x.avulsas && arr(x.avulsas).map(f), vendas: arr(x.vendas).map((v: any) => ({ ...v, x: v.x && { ...v.x, os: v.x.os?.map(f) || null } })) }));
+  useEffect(() => {
+    const ids = arr(compras[sel]?.vendas).flatMap(v => arr(v.x?.os)).filter((o: any) => o.assist && !pedidos.current.has(o.os)).map((o: any) => Number(o.os)).slice(0, 12);
+    if (!ids.length) return;
+    ids.forEach(i => pedidos.current.add(i));
+    const meu = (o: any) => ids.includes(Number(o.os));
+    muda(o => meu(o) ? { ...o, buscando: true } : o);
+    exactMotivo({ os: ids }).then(r => r.os || {}, () => ({})).then((r: any) => muda(o => { if (!meu(o)) return o; const x = r[o.os];
+      return { ...o, buscando: false, ...(x ? { pedidos: arr(x.pedidos).length ? x.pedidos : o.pedidos, tatico: arr(x.tatico).length ? x.tatico : o.tatico, finalizada: x.finalizada || o.finalizada } : {}) }; }));
+  }, [compras, sel]);
   const salvo = (os: number, p: any) => setD((x: any) => ({ ...x, vendas: x.vendas.map((v: any) => ({ ...v, x: { ...v.x, os: v.x?.os?.map((o: any) => o.os === os ? { ...o, peca: p } : o) || null } })) }));
 
   const c = compras[sel];
@@ -370,7 +470,7 @@ export function Jornada() {
         <p className="jr-nota">São do mesmo cliente e do mesmo período. As etapas e os custos delas já estão somados acima, mas o valor não é somado ao da venda inicial: muitas vezes é o mesmo dinheiro lançado de novo.</p>
         {outras.map(v => <div key={v.numero} className="jr-ov"><b>{v.numero}</b><span>{dia(v.data)} · {v.vendedor}</span><span>bruto {fmtMoeda(n(v.valor_tabela))}</span><span>revertido {temRevertido(v) ? fmtMoeda(n(v.valor_recebido)) : "—"}</span></div>)}</div>}
 
-      <p className="jr-rodape">Os valores são os que a loja tem em sistema. A comissão do vendedor é calculada aqui, {pct(PCT_VENDEDOR)} do revertido; quando há venda final, vale a da final, para não contar o mesmo dinheiro duas vezes. O custo de fábrica não existe em nenhum sistema, então esta tela não calcula lucro nem margem.</p>
+      <p className="jr-rodape">Os valores são os que a loja tem em sistema. A comissão do vendedor é {pct(PCT_VENDEDOR)} do revertido da venda inicial, para quem vendeu. A do projetista é sobre a economia real, pela regra do checklist. O custo de fábrica não existe em nenhum sistema, então esta tela não calcula lucro nem margem.</p>
     </>}
   </section>;
 }
@@ -434,6 +534,9 @@ const CSS = `
 .jr-ln{display:flex;gap:10px;font-size:13.5px;padding:3px 0;line-height:1.4}.jr-ln>span{color:var(--ink-soft);width:126px;flex:none}.jr-ln em{font-style:normal;flex:1;min-width:0;overflow-wrap:anywhere}
 .jr-bloco+.jr-bloco{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
 .jr-nota{font-size:13px;color:var(--ink-soft);margin:0;line-height:1.45}
+.jr-oque{margin:0 0 4px;font-size:14.5px;font-weight:700;line-height:1.35;color:var(--ink)}
+.jr-mot{background:color-mix(in srgb,var(--danger) 8%,transparent);border-left:4px solid var(--danger);border-radius:12px;padding:10px 12px;margin:0 0 9px}.jr-mot small{font-size:12.5px;font-weight:700;color:var(--danger)}.jr-mot b{display:block;font-size:14.5px;line-height:1.35}.jr-mot p{margin:1px 0 0;font-size:14px;line-height:1.45;overflow-wrap:anywhere}.jr-mot>div+div{margin-top:8px}.jr-mot .btn{margin-top:9px}
+.jr-rel+.jr-rel{margin-top:8px}.jr-rel small{font-size:12.5px;color:var(--ink-soft)}.jr-rel p{margin:1px 0 0;font-size:13.5px;line-height:1.45;white-space:pre-line}
 .jr-falta{color:var(--warn);font-weight:600}
 .jr-link{background:transparent;border:0;color:var(--primary);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:2px 0 2px 9px;text-decoration:underline}
 .jr-peca{display:flex;gap:6px;flex-wrap:wrap}.jr-peca input{flex:1 1 110px;min-width:0;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-size:13.5px}
