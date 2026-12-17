@@ -18,6 +18,10 @@ import { blobParaJpeg, pdfParaImagens, qrDataUrl } from "../lib/contratoUtil";
 import { contratoHtml, faltaNoTermo, termoVazio, type ContratoDados, type TermoAmb } from "../lib/contratoDoc";
 import TermoMaterial from "../comp/TermoMaterial";
 import VisualizadorPromob from "../comp/VerPromob3D";
+import { Arquivos as Arquivos3D } from "./Projeto3D";
+
+// Projeto 3D (DXF do Promob) obrigatório para finalizar o atendimento — começa na segunda, 21/12/2026
+export const PROJETO3D_DESDE = "2026-12-21";
 
 const DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 const NAO_INCLUSOS_PADRAO = ["Granito / pedra", "Eletrodomésticos", "Cuba", "Iluminação"];
@@ -684,7 +688,7 @@ function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: {
   const { R, setModal } = useApp() as any;
   const me = R?.me?.()?.nome ? primeiroNome(R.me().nome) : proj;
   const t0 = c.termo || {};
-  const [aba, setAba] = useState<"dados" | "venda" | "medicao" | "checklist" | "historico">(t0.iniciadoEm && !termoFinal(c) ? "checklist" : "dados");
+  const [aba, setAba] = useState<"dados" | "venda" | "medicao" | "checklist" | "historico" | "p3d">(t0.iniciadoEm && !termoFinal(c) ? "checklist" : "dados");
   const [arqs, setArqs] = useState<Arqs | null>(null);
   const [arqErro, setArqErro] = useState("");
   const setVer = (a: any, lista?: any[]) => setModal(<Visualizar a={a} c={c} lista={lista} onFechar={() => setModal(null)} />);
@@ -750,9 +754,15 @@ function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: {
   const tels = [c.telefone, c.telefone2].filter(Boolean);
   const nArqVenda = arqs ? arqs.venda.length : null, nMed = arqs ? arqs.medicao.length + arqs.m360.length : null;
   const reserva = c.etapa === "aguardando";
-  const podeRealizar = e3 && e4 && !e5;
+  // projeto 3D: a partir de PROJETO3D_DESDE, sem o DXF anexado não finaliza
+  const exige3d = hojeISO() >= PROJETO3D_DESDE;
+  const [n3d, setN3d] = useState<number | null>(null);
+  useEffect(() => { if (!exige3d) return; setN3d(null); A.promob3dContar(c.id).then(setN3d).catch(() => setN3d(0)); }, [c.id, exige3d]);
+  const tem3d = !exige3d || (n3d || 0) > 0;
+  const podeRealizar = e3 && e4 && !e5 && tem3d;
 
   async function marcarRealizado() {
+    if (e3 && e4 && !tem3d) { setAba("p3d"); toast("Anexe o projeto 3D (DXF do Promob) antes de finalizar"); return; }
     if (!podeRealizar) { setAba("checklist"); setEtapa(3); toast(!e3 ? "Gere o contrato para o cliente assinar" : "Falta o cliente assinar o contrato"); return; }
     if (!confirm(`Finalizar o atendimento de ${c.cliente} (checklist REALIZADO)?\n\nO checklist fica realizado no 360 e o contrato assinado fica guardado na ficha.`)) return;
     await salvar("realizado", {}, "Checklist realizado ✅");
@@ -793,6 +803,7 @@ function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: {
         <button className={"tab" + (aba === "venda" ? " on" : "")} onClick={() => setAba("venda")}>📁 Arquivos da venda{nArqVenda !== null && <span className="c">{nArqVenda}</span>}</button>
         <button className={"tab" + (aba === "medicao" ? " on" : "")} onClick={() => setAba("medicao")}>📐 Medição{nMed !== null && <span className="c">{nMed}</span>}</button>
         {!reserva && <button className={"tab" + (aba === "checklist" ? " on" : "")} onClick={() => setAba("checklist")}>✏️ Checklist<span className="c">{e5 ? "realizado" : "etapa " + etapaAtual + " de 5"}</span></button>}
+        {exige3d && !reserva && <button className={"tab" + (aba === "p3d" ? " on" : "")} onClick={() => setAba("p3d")}>🧊 Projeto 3D<span className="c" style={n3d === 0 ? { background: "#e4002b", color: "#fff" } : undefined}>{n3d === null ? "…" : n3d ? "✓ " + n3d : "falta"}</span></button>}
         <button className={"tab" + (aba === "historico" ? " on" : "")} onClick={() => setAba("historico")}>🕘 Histórico</button>
       </div>
 
@@ -876,7 +887,7 @@ function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: {
             {ct?.status === "assinado" && <ContratoAssinado ct={ct} toast={toast} />}
             {e5 ? <div className="note">✅ Checklist realizado em <b>{fmtDateTime(t0.finalizadoEm)}</b>{t0.finalizadoPor ? " por " + t0.finalizadoPor : ""}. O contrato assinado está guardado na ficha.</div>
               : <div className="imp"><div><b>{podeRealizar ? "Tudo pronto para finalizar" : "Ainda não dá para marcar realizado"}</b>
-                <div className="ck" style={{ marginTop: 6 }}>{[["Ambientes escritos e confirmados", e1], ["Conferência por ambiente preenchida", e2], ["Contrato gerado", e3], ["Contrato assinado pelo cliente", e4]].map(([t, ok]: any) => <label key={t}><i className={ok ? "" : "no"}>{ok ? "✓" : ""}</i> {t}</label>)}</div></div>
+                <div className="ck" style={{ marginTop: 6 }}>{[["Ambientes escritos e confirmados", e1], ["Conferência por ambiente preenchida", e2], ["Contrato gerado", e3], ["Contrato assinado pelo cliente", e4], ...(exige3d ? [["Projeto 3D (DXF) anexado", tem3d]] : [])].map(([t, ok]: any) => <label key={t}><i className={ok ? "" : "no"}>{ok ? "✓" : ""}</i> {t}</label>)}</div></div>
                 <button className="btn sm" style={podeRealizar ? { background: "#3f8f4f", color: "#fff", borderColor: "#3f8f4f" } : { opacity: .5 }} disabled={!podeRealizar || !!ocupado} onClick={marcarRealizado}>✅ Finalizar atendimento</button></div>}
             {/* os PDFs do cliente também aqui: é na finalização que se lembra de mandar, e continua valendo depois de finalizado */}
             {(t0.assinados || []).some((a: any) => a.online && a.path) && <DocsDoCliente c={c} t0={t0} ass={t0.assinados || []} arqs={arqs} toast={toast} recarregar={recarregar} />}
@@ -909,9 +920,9 @@ function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: {
             <div className="hint" style={{ marginTop: 6 }}>Libera sem nada em amarelo: material, espessura e o <b>nome</b> da cor de cada ambiente, e a ficha respondida (o “Não” precisa de observação).</div></div>}
           {(etapa === 3 || etapa === 4 || etapa === 5) && <>
             <div className="box"><h4>Antes de finalizar</h4><div className="ck">
-              <label><i className={e2 ? "" : "no"}>{e2 ? "✓" : ""}</i> Conferência preenchida</label><label><i className={e3 ? "" : "no"}>{e3 ? "✓" : ""}</i> Contrato gerado</label><label><i className={e4 ? "" : "no"}>{e4 ? "✓" : ""}</i> Contrato assinado pelo cliente</label></div>
+              <label><i className={e2 ? "" : "no"}>{e2 ? "✓" : ""}</i> Conferência preenchida</label><label><i className={e3 ? "" : "no"}>{e3 ? "✓" : ""}</i> Contrato gerado</label><label><i className={e4 ? "" : "no"}>{e4 ? "✓" : ""}</i> Contrato assinado pelo cliente</label>{exige3d && <label style={{ cursor: "pointer" }} onClick={() => setAba("p3d")}><i className={tem3d ? "" : "no"}>{tem3d ? "✓" : ""}</i> Projeto 3D anexado</label>}</div>
               {!e5 && <button className="btn sm" style={{ marginTop: 10, width: "100%", ...(podeRealizar ? { background: "#3f8f4f", color: "#fff", borderColor: "#3f8f4f" } : { opacity: .45 }) }} disabled={!podeRealizar || !!ocupado} onClick={marcarRealizado}>✅ Finalizar atendimento</button>}
-              {!e5 && <div style={{ fontSize: 11.5, color: "var(--pj-s)", marginTop: 6 }}>Libera quando o cliente assinar o contrato.</div>}</div>
+              {!e5 && <div style={{ fontSize: 11.5, color: "var(--pj-s)", marginTop: 6 }}>Libera quando o cliente assinar o contrato{exige3d ? " e o projeto 3D estiver anexado" : ""}.</div>}</div>
             <div className="box"><h4>Ao marcar realizado</h4><div className="pjhist">
               <div>• Checklist fica <b>realizado</b> no 360</div><div>• Contrato assinado (com selfie) guardado na ficha</div><div>• Ticket vai para <b>“Checklist concluído”</b> no Exact <span style={{ color: "#5b3c99", fontWeight: 700 }}>(rota a testar)</span></div><div>• Agendamento do Exact continua como histórico</div></div></div>
           </>}
@@ -919,6 +930,10 @@ function Ficha({ c, proj, recarregar, setSujo, toast, termoCarregado = true }: {
         </div>
       </div>}
 
+      {aba === "p3d" && <div className="body" style={{ gridTemplateColumns: "1fr" }}>
+        <div className="note">🧊 <b>Anexe o projeto 3D de cada .promob.</b> No Promob: <b>Arquivo → Exportar → Arquivo 3D</b> (peça por peça) e escolha o .dxf aqui. É o 3D que o montador vê no celular — sem ele não dá para finalizar o atendimento.</div>
+        <Arquivos3D alvo={{ id: c.id }} toast={toast} aoContar={setN3d} />
+      </div>}
       {aba === "historico" && <div className="body" style={{ gridTemplateColumns: "1fr" }}>
         <div><div className="sec">Histórico do checklist</div>
           <div className="pjhist" style={{ fontSize: 13 }}>{(c.historico || []).length ? (c.historico || []).map((h: any, i: number) => <div key={i}><b>{fmtDateTime(h.quando)}</b> · {h.texto}{h.quem && h.quem !== "—" ? <span style={{ color: "var(--pj-f)" }}> — {h.quem}</span> : ""}</div>) : <div>Sem registros.</div>}</div></div>

@@ -9,7 +9,7 @@ import { criarVisualizador } from "../lib/promob/visualizador";
 import { sb } from "../lib/supabase";
 
 // mesmo critério da função promob-ler: ambiente pelo tipo de módulo que ele tem
-const NAO_MOVEL = /^(default|geometria|prateleiras|acess[oó]rios|decore|pontos|portas de passagem|rodap|ilumina|luz|catalog|teto|piso|parede|janela|porta)/i;
+const NAO_MOVEL = /^(default|geometria|prateleiras|acess[oó]rios|decore|pontos|portas de passagem|rodap|ilumina|luz|catalog|teto|piso|parede|janela|porta|item \d)/i;
 function tituloAmbiente(a: any): string {
   const n = new Map<string, number>();
   for (const p of a?.pecas || []) {
@@ -21,7 +21,7 @@ function tituloAmbiente(a: any): string {
   }
   return [...n].sort((x, y) => y[1] - x[1]).slice(0, 3).map(x => x[0]).join(" + ");
 }
-type Arq = { ref: string; nome: string; em: string; venda: string; origem: "checklist" | "venda" | "360"; quem: string; final?: boolean; titulo?: string; vazio?: boolean };
+type Arq = { ref: string; nome: string; em: string; venda: string; origem: "checklist" | "venda" | "360" | "3d"; quem: string; final?: boolean; titulo?: string; vazio?: boolean; pecas?: number };
 type Info = { i: number; nome: string; codigo: string; grupo: string; largura: number; altura: number; profundidade: number; doChao: number; topo: number; abre: string; modulo: { i: number; nome: string } | null; caminho: { i: number; nome: string }[]; acabamento?: string; descricao?: string };
 type Medida = { total: number; vertical: number; horizontal: number };
 
@@ -34,7 +34,7 @@ const GRUPOS = [
 const ABRE: Record<string, string> = { Sliding: "de correr", Door: "de giro", Drawer: "gaveta" };
 const n = (v: number) => Math.round(v).toLocaleString("pt-BR");
 const dataHora = (s: string) => { const d = new Date(s); return isNaN(+d) ? "" : d.toLocaleDateString("pt-BR") + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); };
-const ORIGEM: Record<string, string> = { checklist: "final do checklist", "360": "subido no 360 pelo checklist", venda: "da venda (vendedor)" };
+const ORIGEM: Record<string, string> = { checklist: "final do checklist", "360": "subido no 360 pelo checklist", venda: "da venda (vendedor)", "3d": "projeto 3D (DXF do Promob)" };
 
 async function chamar(body: any) {
   const { data, error } = await sb.functions.invoke("promob-ler", { body });
@@ -43,7 +43,7 @@ async function chamar(body: any) {
   return data;
 }
 
-export default function VisualizadorPromob({ id, os, chamado, refInicial, onFechar }: { id?: string; os?: number; chamado?: string; refInicial?: string; onFechar: () => void }) {
+export default function VisualizadorPromob({ id, os, chamado, ck3d, refInicial, onFechar }: { id?: string; os?: number; chamado?: string; ck3d?: string; refInicial?: string; onFechar: () => void }) {
   const caixa = useRef<HTMLDivElement>(null);
   const viz = useRef<any>(null);
   const [arqs, setArqs] = useState<Arq[] | null>(null);
@@ -70,20 +70,20 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
   // 1) quais .promob existem (venda + vendas do checklist do mesmo cliente) — o final já vem marcado
   useEffect(() => {
     let vivo = true;
-    chamar({ acao: "lista", id, os, chamado }).then(d => {
+    chamar({ acao: "lista", id, os, chamado, ck3d }).then(d => {
       if (!vivo) return;
       const l: Arq[] = d.arquivos || [];
       setArqs(l);
       if (!refInicial) { const f = l.find(a => a.final) || l[0]; if (f) setRef(f.ref); }
     }).catch(e => vivo && setErro(e.message));
     return () => { vivo = false; };
-  }, [id, os, chamado]);
+  }, [id, os, chamado, ck3d]);
 
   // 2) lê o arquivo escolhido
   useEffect(() => {
     if (!ref) return;
     let vivo = true; setAbrindo(true); setCena(null); setErro(""); setAmb(0);
-    chamar({ acao: "abrir", id, os, chamado, ref }).then(d => {
+    chamar({ acao: "abrir", id, os, chamado, ck3d, ref }).then(d => {
       if (!vivo) return;
       setCena(d);
       const t = [...new Set((d?.ambientes || []).map(tituloAmbiente).filter(Boolean))].join(" · ");
@@ -124,7 +124,7 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
   const temFinal = !!arqs?.some(x => x.final);
   const legivel = (t?: string) => !!t && /[\p{L}\d]/u.test(t) ? t : "";
   // vários arquivos com o mesmo nome (ex.: AnexoOS_-.promob): mostra o que tem em cada um
-  const rotulo = (x: Arq, k: number) => (x.final ? "★ FINAL · " : x.origem === "venda" ? "vendedor · " : "checklist · ")
+  const rotulo = (x: Arq, k: number) => (x.origem === "3d" ? "🧊 PROJETO 3D · " : x.final ? "★ FINAL · " : x.origem === "venda" ? "vendedor · " : "checklist · ")
     + (x.titulo || (arqs!.filter(y => y.nome === x.nome).length > 1 ? `Arquivo ${arqs!.length - k} (abrir para ver)` : x.nome.replace(/\.promob$/i, "")))
     + (x.vazio ? " · sem desenho" : "") + (x.em ? " · " + dataHora(x.em) : "");
 
@@ -132,7 +132,7 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
     <style>{CSS}</style>
     <header>
       <div className="tt">
-        <h2>🧊 {legivel(a?.nome) || (a && tituloAmbiente(a)) || atual?.titulo || legivel(atual?.nome?.replace(/\.promob$/i, "").replace(/^AnexoOS_?-?$/i, "")) || "Projeto em 3D"}</h2>
+        <h2>🧊 {legivel(a?.nome) || (a && tituloAmbiente(a)) || atual?.titulo || legivel(atual?.nome?.replace(/\.(promob|dxf)$/i, "").replace(/^AnexoOS_?-?$/i, "")) || "Projeto em 3D"}</h2>
         <small>{[atual && ORIGEM[atual.origem], atual?.venda && "venda " + atual.venda, atual?.quem && atual.origem !== "venda" ? atual.quem.replace(/^checklist\./i, "") : "", atual?.em && dataHora(atual.em), cena?.info?.biblioteca].filter(Boolean).join(" · ")}</small>
       </div>
       {arqs && arqs.length > 1 && <select value={ref} onChange={e => setRef(e.target.value)} aria-label="Arquivo .promob">
@@ -148,7 +148,7 @@ export default function VisualizadorPromob({ id, os, chamado, refInicial, onFech
     {erro && <p className="aviso">{erro}</p>}
     {!erro && arqs && !arqs.length && <p className="aviso neutro">Nenhum arquivo .promob anexado nesta venda nem na venda do checklist.</p>}
     {!erro && (!arqs || abrindo) && <p className="aviso neutro">{!arqs ? "Procurando os arquivos .promob da venda…" : "Abrindo o projeto em 3D… (arquivo grande demora uns segundos na primeira vez)"}</p>}
-    {cena?.vazio && <p className="aviso">Este .promob não traz o desenho: tem só o cabeçalho e uma chave{cena.info?.bibliotecaId ? ` (biblioteca ${cena.info.bibliotecaId})` : ""}. O projeto ficou só na nuvem do Promob Connect (acontece com a Luciane) e o arquivo anexado é só a chave dele — por enquanto a Luciane não abre em 3D.</p>}
+    {cena?.vazio && <p className="aviso">Este .promob não traz o desenho: tem só o cabeçalho e uma chave{cena.info?.bibliotecaId ? ` (biblioteca ${cena.info.bibliotecaId})` : ""}. O projeto ficou só na nuvem do Promob Connect (acontece com a Luciane). {arqs?.some(x => x.origem === "3d") ? "Abra o PROJETO 3D na lista acima." : "Falta anexar o projeto 3D (DXF) deste cliente."}</p>}
 
     {a && <>
       <div className="barra">

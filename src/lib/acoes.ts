@@ -792,6 +792,8 @@ export const A = {
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.erro || "Não foi possível abrir o arquivo"); }
     return await r.blob();
   },
+  /** quantos projetos 3D (DXF do Promob) o checklist tem — trava "Finalizar atendimento" a partir de PROJETO3D_DESDE */
+  promob3dContar: async (id: string) => { const { data, error } = await sb.rpc("ck3d_contar", { p_id: id }); if (error) throw error; return Number(data) || 0; },
   /** sobe um arquivo do checklist (assinado, imagem, listagem, .promob): guarda no 360 e manda para o ticket do Exact quando cabe */
   ckSubir: async (id: string, finalidade: "assinado" | "imagem" | "arquivo" | "listagem" | "promob", file: File) => {
     const fd = new FormData(); fd.append("id", id); fd.append("finalidade", finalidade); fd.append("file", file, file.name);

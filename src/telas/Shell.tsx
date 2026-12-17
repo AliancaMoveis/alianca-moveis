@@ -40,6 +40,7 @@ import MontagemMeus from "./MontagemMeus";
 import AgendaVendedores from "./AgendaVendedores";
 import ControleVendedores from "./ControleVendedores";
 import VendedoresExact from "./VendedoresExact";
+import Projeto3D from "./Projeto3D";
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "../estado";
 import { inicial } from "../lib/regras";
@@ -253,6 +254,7 @@ export default function Shell() {
             {atual === "ck_validacoes" && <ValidacoesDoDia />}
             {atual === "ck_agenda_geral" && <AgendaGeralProjetista />}
             {atual === "projetista_ck" && <ProjetistaChecklist />}
+            {atual === "projeto3d" && <Projeto3D />}
             {atual === "cli_base" && <BaseClientes />}
             {atual === "cli_visitados" && <ClientesVisitados />}
             {atual === "mt_fila" && <MtFila />}

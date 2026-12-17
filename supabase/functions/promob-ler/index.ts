@@ -106,7 +106,7 @@ async function baixar(token: string, id: string): Promise<Uint8Array> {
   return new Uint8Array(await r.arrayBuffer());
 }
 
-type Arq = { ref: string; nome: string; em: string; venda: string; origem: "checklist" | "venda" | "360"; quem: string; final?: boolean; titulo?: string; vazio?: boolean };
+type Arq = { ref: string; nome: string; em: string; venda: string; origem: "checklist" | "venda" | "360" | "3d"; quem: string; final?: boolean; titulo?: string; vazio?: boolean; promob?: string; pecas?: number; chamado?: string };
 
 async function listar(adm: any, token: string, pedido: string, comTitulos = false): Promise<{ vendas: any[]; arquivos: Arq[] }> {
   const { data: vendas } = await adm.rpc("promob_vendas", { p_pedido: pedido });
@@ -131,16 +131,24 @@ async function listar(adm: any, token: string, pedido: string, comTitulos = fals
       arquivos.push({ ref: "ck:" + c.id + "/" + o.name, nome: String(o.name).replace(/^[0-9a-f-]{36}-/, ""), em: o.created_at || "", venda: "", origem: "360", quem: "checklist (360)" });
     }
   }
-  arquivos.sort((a, b) => String(b.em).localeCompare(String(a.em)));
-  const fin = arquivos.filter(a => a.origem !== "venda");
+  // projeto 3D (DXF do Promob convertido) anexado no checklist ou na tela "Adicionar projeto 3D"
+  const ids = (chs || []).map((c: any) => String(c.id));
+  const nums = vs.map((v: any) => String(v.numero));
+  const { data: d3 } = await adm.from("promob_3d").select("id,chamado_id,venda,promob_ref,promob_nome,nome,em,por_nome,pecas,titulo")
+    .is("apagado_em", null).or(`chamado_id.in.(${(ids.length ? ids : ["-"]).map(x => '"' + x + '"').join(",")}),venda.in.(${(nums.length ? nums : ["-"]).map(x => '"' + x + '"').join(",")})`);
+  for (const x of d3 || []) arquivos.push({ ref: "d3:" + x.id, nome: x.nome, em: x.em, venda: x.venda || "", origem: "3d", quem: x.por_nome || "",
+    titulo: x.titulo || (x.promob_nome ? String(x.promob_nome).replace(/\.promob$/i, "") : ""), promob: x.promob_ref || "", pecas: x.pecas || 0, chamado: x.chamado_id });
+  arquivos.sort((a, b) => (a.origem === "3d" ? 0 : 1) - (b.origem === "3d" ? 0 : 1) || String(b.em).localeCompare(String(a.em)));
+  const fin = arquivos.filter(a => a.origem !== "venda" && a.origem !== "3d");
   // o final é o último que o checklist subiu; vários ambientes subidos juntos (até 30 min) contam todos como finais
   const ultimo = fin[0]?.em ? new Date(fin[0].em).getTime() : 0;
   for (const a of fin) if (ultimo && ultimo - new Date(a.em).getTime() <= 30 * 60e3) a.final = true;
+  for (const a of arquivos) if (a.origem === "3d") a.final = true; // o 3D anexado é sempre projeto final
   // com projeto final do checklist, o do vendedor não aparece (nem na lista, nem para abrir)
-  if (arquivos.some(a => a.final)) arquivos = arquivos.filter(a => a.origem !== "venda");
+  if (arquivos.some(a => a.final && a.origem !== "3d")) arquivos = arquivos.filter(a => a.origem !== "venda");
   if (comTitulos) { // o que tem em cada arquivo (quando já foi lido uma vez); os ainda não lidos são preparados por trás
     const faltam: string[] = [];
-    await Promise.all(arquivos.map(async a => {
+    await Promise.all(arquivos.filter(a => a.origem !== "3d").map(async a => {
       const { data: t } = await adm.storage.from("checklist").download(chave(a.ref) + ".t2.json");
       if (t) { try { const j = JSON.parse(await t.text()); a.titulo = j.titulo || ""; a.vazio = !!j.vazio; } catch { /* */ } }
       else faltam.push(a.ref);
@@ -166,7 +174,7 @@ Deno.serve(async (req) => {
   if (!token) return json({ erro: "EXACT_TOKEN não configurado" }, 500);
   try {
     // ---------- quem pode e de qual venda ----------
-    let pedido = ""; let interno = false;
+    let pedido = ""; let interno = false; let quem = ""; let ck3d = ""; let uid = "";
     const seg = req.headers.get("x-exact-segredo");
     if (seg) {
       const { data: cfg } = await adm.from("exact_config").select("segredo").eq("id", 1).maybeSingle();
@@ -184,10 +192,14 @@ Deno.serve(async (req) => {
         const { data, error } = await usu.rpc("promob_venda_do_chamado", { p_id: String(b.chamado) });
         if (error) return json({ erro: error.message }, 403);
         pedido = String(data || "");
+      } else if (b.ck3d) { // tela "Adicionar projeto 3D" (estagiários, checklist, Gestão)
+        const { data: ctx, error } = await usu.rpc("ck3d_contexto", { p_id: String(b.ck3d) });
+        if (error) return json({ erro: error.message }, 403);
+        pedido = String(ctx?.pedido || ""); quem = String(ctx?.nome || ""); ck3d = String(ctx?.id || ""); uid = String(ctx?.usuario || "");
       } else {
         const { data: ctx, error } = await usu.rpc("ck_projetista_contexto", { p_id: String(b.id || "") });
         if (error) return json({ erro: error.message }, 403);
-        pedido = String(ctx?.pedido || "");
+        pedido = String(ctx?.pedido || ""); quem = String(ctx?.nome || ""); ck3d = String(ctx?.id || ""); uid = String(ctx?.usuario || "");
       }
       if (!pedido) return json({ erro: "Venda não encontrada" }, 404);
     }
@@ -197,11 +209,36 @@ Deno.serve(async (req) => {
       return json({ pedido, ...(await listar(adm, token, pedido, true)) });
     }
 
+    // ---------- projeto 3D: guardar a cena convertida no navegador (área do projetista ou tela "Adicionar projeto 3D") ----------
+    if (b.acao === "3d-salvar" || b.acao === "3d-apagar") {
+      if (!ck3d) return json({ erro: "Abra pelo checklist" }, 400);
+      if (b.acao === "3d-apagar") {
+        const { error } = await adm.from("promob_3d").update({ apagado_em: new Date().toISOString(), apagado_por: uid || null })
+          .eq("id", String(b.d3 || "")).eq("chamado_id", ck3d);
+        if (error) return json({ erro: error.message }, 500);
+        return json({ ok: true });
+      }
+      const cena = b.cena;
+      if (!cena || cena.origem !== "dxf" || !Array.isArray(cena.ambientes) || !cena.ambientes.length) return json({ erro: "Arquivo 3D inválido" }, 400);
+      const txt = JSON.stringify(cena);
+      if (txt.length > 8e6) return json({ erro: "Projeto 3D grande demais" }, 400);
+      const id = crypto.randomUUID(); const path = `${ck3d}/3d/${id}.json`;
+      const { error: eu } = await adm.storage.from("checklist").upload(path, new Blob([txt], { type: "application/json" }), { contentType: "application/json" });
+      if (eu) return json({ erro: "Não foi possível guardar o 3D (" + eu.message + ")" }, 500);
+      const pecas = cena.ambientes.reduce((s: number, a: any) => s + (a.pecas || []).filter((p: any) => !p.oculta).length, 0);
+      const linha = { id, chamado_id: ck3d, venda: pedido, promob_ref: b.promobRef ? String(b.promobRef) : null, promob_nome: b.promobNome ? String(b.promobNome) : null,
+        nome: String(b.nome || "projeto.dxf").slice(0, 200), path, pecas, faces: Number(cena.info?.faces) || null, bytes_dxf: Number(b.bytes) || null,
+        titulo: b.titulo ? String(b.titulo).slice(0, 200) : null, por: uid || null, por_nome: quem || null };
+      const { error } = await adm.from("promob_3d").insert(linha);
+      if (error) { await adm.storage.from("checklist").remove([path]); return json({ erro: error.message }, 500); }
+      return json({ ok: true, id, ref: "d3:" + id, pecas });
+    }
+
     // ---------- estudo (só interno): estrutura bruta do arquivo, para achar cores/materiais ----------
     if (interno && b.acao === "estudo") {
       if (b.venda) { // anexos da venda (nome, id, tamanho) e, com "texto", o começo/trechos de um anexo qualquer
         const r = await fetch(API + `/attachments-legacy/${b.venda}`, { headers: { Authorization: "Bearer " + token } });
-        return json(lista(await r.json().catch(() => [])).map((a: any) => ({ id: a.id, nome: a.originalFileName || a.fileName || a.name, em: a.createdAt, tam: a.size || a.fileSize })));
+        return json(lista(await r.json().catch(() => [])).map((a: any) => b.bruto ? a : ({ id: a.id, nome: a.originalFileName || a.fileName || a.name, em: a.createdAt, tam: a.size || a.fileSize })));
       }
       if (b.texto) {
         const t = new TextDecoder("utf-8").decode(await baixar(token, String(b.texto)));
@@ -224,7 +261,7 @@ Deno.serve(async (req) => {
     }
     // ---------- abrir ----------
     const ref = String(b.ref || (b.anexo ? "legacy:" + String(b.anexo).replace(/\D/g, "") : ""));
-    if (!/^(legacy:\d+|ck:[\w\-.\/ ]+)$/.test(ref) || ref.includes("..")) return json({ erro: "Arquivo inválido" }, 400);
+    if (!/^(legacy:\d+|ck:[\w\-.\/ ]+|d3:[0-9a-f-]{36})$/.test(ref) || ref.includes("..")) return json({ erro: "Arquivo inválido" }, 400);
     let venda: string | undefined;
     if (!interno || pedido) { // o arquivo tem que ser desta venda (ou das vendas do checklist do mesmo cliente)
       const { arquivos } = await listar(adm, token, pedido);
@@ -232,6 +269,13 @@ Deno.serve(async (req) => {
       if (!a) return json({ erro: "Arquivo não é desta venda" }, 403);
       venda = a.venda;
     } else if (b.venda) venda = String(b.venda);
+    if (ref.startsWith("d3:")) { // projeto 3D: a cena já foi convertida no navegador
+      const { data: x } = await adm.from("promob_3d").select("path").eq("id", ref.slice(3)).is("apagado_em", null).maybeSingle();
+      if (!x) return json({ erro: "Projeto 3D não encontrado" }, 404);
+      const { data: g } = await adm.storage.from("checklist").download(x.path);
+      if (!g) return json({ erro: "Projeto 3D não encontrado no 360" }, 404);
+      return new Response(await g.text(), { headers: { ...CORS, "Content-Type": "application/json" } });
+    }
     if (!b.refazer && !b.resumo) {
       const { data: g } = await adm.storage.from("checklist").download(chave(ref) + ".json");
       if (g) return new Response(await g.text(), { headers: { ...CORS, "Content-Type": "application/json", "x-promob-cache": "1" } });
