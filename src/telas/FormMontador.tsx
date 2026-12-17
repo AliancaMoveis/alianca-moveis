@@ -80,7 +80,7 @@ export default function FormMontador() {
 
       <section className="av-card"><div className="av-sec"><span className="av-sn">5</span><h2>Novo aplicativo do montador</h2></div>
         <p>Suas montagens, o projeto, as fotos e os pagamentos vão ficar num aplicativo novo. Veja no vídeo como funciona. O link e o seu acesso chegam depois, pelo WhatsApp.</p>
-        <video className="fm-video" controls playsInline preload="none" poster="/aplicativo-do-montador.jpg" src="/aplicativo-do-montador.mp4" />
+        <video className="fm-video" controls playsInline preload="none" poster="/aplicativo-do-montador.jpg?v=3" src="/aplicativo-do-montador.mp4?v=3" />
         <label className="av-chk"><input type="checkbox" checked={r.ciente_app} onChange={e => p({ ciente_app: e.target.checked })} /> Estou ciente de que vou passar a usar o novo aplicativo</label>
       </section>
 

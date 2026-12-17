@@ -201,7 +201,9 @@ function Execucao({ os, mudou, info }: { os: number; mudou?: () => void; info?: 
     setIndo("Pegando a localização…");
     const g = await pegarGps();
     setIndo("Registrando…");
-    try { await A.mtFinalizarMontagem(os, g, obs); toast("✅ Montagem finalizada"); await ler(); mudou?.(); }
+    try { await A.mtFinalizarMontagem(os, g, obs); toast("✅ Montagem finalizada"); await ler(); mudou?.();
+      // a tela encolhe ao finalizar: traz de volta para o resultado
+      setTimeout(() => document.querySelector(".mt-exec")?.scrollIntoView({ block: "center", behavior: "smooth" }), 350); }
     catch (e: any) { toast(e.message); } finally { setIndo(""); }
   };
   if (x === undefined) return null;
@@ -230,7 +232,7 @@ function Execucao({ os, mudou, info }: { os: number; mudou?: () => void; info?: 
     <div style={{ ...suave, fontSize: 12.5, textAlign: "center", marginTop: 6 }}>Aí segue o caminho normal: fotos e assinatura do cliente para finalizar.</div>
   </div>;
 
-  return <div style={{ ...card, padding: 14 }}>
+  return <div className="mt-exec" style={{ ...card, padding: 14 }}>
     {ehEntrega && jaRespondeu && <div style={{ background: ent.entrega.montou ? "var(--st-concluida-bg)" : "rgba(180,83,9,.10)", border: "2px solid " + (ent.entrega.montou ? "var(--st-concluida)" : "#b45309"), borderRadius: 12, padding: "8px 12px", marginBottom: 10, fontWeight: 800 }}>
       {ent.entrega.montou ? "🔧 Entregou e montou" : "📦 Peça entregue — a loja vai agendar a montagem"}
     </div>}
