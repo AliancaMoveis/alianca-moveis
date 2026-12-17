@@ -15,6 +15,7 @@ import { ListagemPecas } from "../comp/ListagemPecas";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A, comprimir } from "../lib/acoes";
+import { MeusExtras } from "../comp/Comprovantes";
 import { sb } from "../lib/supabase";
 import { ChecklistConclusao } from "./ChecklistConclusao";
 import { FotoViewer } from "../comp/Fotos";
@@ -337,6 +338,7 @@ function PedirAssistencia({ os, produtos }: { os: number; produtos: any[] }) {
 
 /** a ficha da O.S. por cima do app */
 export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () => void; mudou?: () => void }) {
+  const { R } = useApp() as any;
   const [d, setD] = useState<any>(null);
   const [erro, setErro] = useState("");
   const [foto, setFoto] = useState<number | null>(null);
@@ -438,6 +440,7 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
         <div style={card}>
           <b>💰 O que você recebe por esta O.S.</b>
           <div style={{ fontSize: 24, fontWeight: 900, marginTop: 4 }}>{moeda(d.valor)}</div>
+          <MeusExtras os={os} subir={f => subirArquivo(R.currentUserId, os, "comprovante", f)} />
         </div>
         <PedirAssistencia os={os} produtos={d.produtos || []} />
       </>}

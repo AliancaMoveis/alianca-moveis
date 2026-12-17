@@ -15,6 +15,7 @@ import { Kpi } from "./Dashboard";
 import { podeMontagemAgend } from "./MontagemAgend";
 import { Modal } from "../comp/Modal";
 import { A } from "../lib/acoes";
+import { VerAnexos } from "../comp/Comprovantes";
 import { pagaDia10 } from "../lib/montagemDia10";
 
 type Ef = { chave: string; os: string; montador: string; status: string; data_montagem: string; data_finalizacao: string | null; produtos: number; adicionais: number; total: number; origem?: string; descricao?: string | null; criado_por?: string | null; tipo?: string | null; aprovado_em?: string | null; aprovado_por?: string | null; nao_pagar_em?: string | null; nao_pagar_por?: string | null; nao_pagar_motivo?: string | null; nao_pagar_obs?: string | null; exact_pag_em?: string | null; exact_pag_erro?: string | null };
@@ -525,6 +526,9 @@ function msgNf(nome: string, de: string, ate: string, valor: number) {
   return `Olá${pn ? ", " + pn : ""}! Tudo bem?\n\nO fechamento da ${ehQ ? nomeMes(qz.ref) : "período de " + br(de) + " a " + br(ate)} está pronto e precisamos da *nota fiscal* para enviar ao financeiro.\n*Valor total da nota: ${fmtMoeda(valor)}*\n\nPor favor, emita a nota com o valor total e anexe no aplicativo do montador, no menu *Financeiro*. Se ainda não usa o aplicativo, envie para o e-mail contasapagar@aliancamoveis.com.br\n\nObrigada!`;
 }
 function Linha({ g, aberto, abrir, cadastro, temConta, vincular, dataDe, recarregar, sel, alternar, gest, nf, de, ate, recNf, descs = [], refQ = "", recDesc, podeDesc, quem, aoExact }: any) {
+  // comprovantes de reembolso das O.S. deste montador: só busca quando abre a linha
+  const [comps, setComps] = useState<Record<string, any[]>>({});
+  useEffect(() => { if (!aberto || MOCK) return; const os = Array.from(new Set((g.itens as Ef[]).map(e => e.os))); if (os.length) A.mtComprovantesPagamento(os).then(x => setComps(x || {})).catch(() => null); }, [aberto, g.itens.length]);
   const tDesc = r2(descs.reduce((s: number, d: Desc) => s + d.valor, 0));
   const [nd, setNd] = useState({ descricao: "", parcela: "", valor: "" });
   const addDesc = async () => { const v = Number(String(nd.valor).replace(/\./g, "").replace(",", ".")); if (!g.cad) { toast("Vincule o montador ao cadastro antes"); return; } if (!(v > 0)) { toast("Informe o valor do desconto"); return; } if (!nd.descricao.trim()) { toast("Descreva o desconto"); return; }
@@ -594,7 +598,7 @@ function Linha({ g, aberto, abrir, cadastro, temConta, vincular, dataDe, recarre
               : <><span className="vinda pend">⏳ Aguardando</span>
                   <small className="hint"> · <a href="#" style={{ color: "var(--danger)" }} onClick={x => { x.preventDefault(); naoPagarOs(e); }}>não pagar</a></small></>}</td>
           <td className="n" style={naoPaga(e) ? { textDecoration: "line-through", opacity: .55 } : undefined}>{fmtMoeda(e.produtos)}</td>
-          <td className="n" style={naoPaga(e) ? { textDecoration: "line-through", opacity: .55 } : undefined}>{e.adicionais ? fmtMoeda(e.adicionais) : "—"}</td>
+          <td className="n" style={naoPaga(e) ? { textDecoration: "line-through", opacity: .55 } : undefined}>{e.adicionais ? fmtMoeda(e.adicionais) : "—"}{(comps[e.os] || []).map((c: any, i: number) => <div key={i} className="nf-comp"><small>{c.descricao} · {fmtMoeda(Number(c.valor))}{c.status === "pendente" ? " · a aprovar" : ""}</small><VerAnexos paths={c.anexos} /></div>)}</td>
           <td className="n" style={naoPaga(e) ? { textDecoration: "line-through", opacity: .55 } : undefined}><b>{fmtMoeda(e.total)}</b></td></tr>)}</tbody></table>
     </td></tr>}
   </>;

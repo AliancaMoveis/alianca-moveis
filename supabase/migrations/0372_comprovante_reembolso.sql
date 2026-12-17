@@ -1,0 +1,4 @@
+-- 17/12/2026 — Comprovante para reembolso do montador. Aplicada como mt_comprovante_reembolso (texto completo no banco).
+-- Regra do Bruno: o montador não pede nada por conta própria. A loja libera na O.S. (mt_comprovante_liberar), ele anexa (mt_comprovante_enviar)
+-- e vira um adicional pendente, que só o gestor aprova. Vale até a O.S. ser aprovada para pagamento (_mt_os_paga).
+-- mt_adicionais_pendentes passou a trazer os anexos; mt_comprovantes_pagamento mostra os comprovantes na tela de pagamento.

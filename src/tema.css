@@ -376,3 +376,10 @@ main a:not(.btn):not([class]):not([style*="color"]),td a:not([class]):not([style
 /* nota fiscal dos montadores */
 .nf-arq{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.nf-ver{border-color:var(--primary);color:var(--primary);font-weight:700}
 .nf-topo{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px}.nf-topo label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--ink-soft)}.nf-topo :is(select,input){min-width:240px;min-height:40px}
+
+/* comprovante de reembolso no aplicativo do montador */
+.cx-extra{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;display:grid;gap:8px}.cx-extra p{display:flex;justify-content:space-between;gap:10px;margin:0;font-size:14px}
+.cx-comp{display:grid;gap:8px;background:var(--surface-2);border-radius:14px;padding:12px}.cx-comp small{color:var(--ink-soft)}.cx-comp label{display:grid;gap:4px;font-size:13.5px;font-weight:600}.cx-comp input{min-height:46px;font-size:16px;width:100%;box-sizing:border-box}
+.cx-comp>button{min-height:48px;border-radius:13px;font:inherit;font-weight:700;border:1.5px solid #006A3E;background:transparent;color:#006A3E}.cx-comp>button.pri{background:#006A3E;color:#fff}.cx-comp>button:disabled{opacity:.5}
+.cx-comp p button{border:0;background:none;color:#B3261E;font:inherit;font-weight:700;min-height:32px}.cx-comp .ok{color:#00693E;font-weight:700}.cx-comp .nao{color:#B3261E;font-weight:700}
+.nf-comp{display:grid;gap:4px;justify-items:end;margin-top:4px;max-width:260px;margin-left:auto;text-align:right}.nf-comp small{color:var(--ink-soft);white-space:normal}

@@ -7,6 +7,7 @@ import { A } from "../lib/acoes";
 import { sb } from "../lib/supabase";
 import { listarLanc, mudarLanc, podeAprovarFrete } from "../lib/fretes";
 import { agrupar, type Grupo } from "../telas/FretesLancamento";
+import { VerAnexos } from "../comp/Comprovantes";
 import { ValidarVenda } from "../comp/VendaValidar";
 import { TIPO_REEMBOLSO, fmtDate, fmtMoeda, itensPendentes, parseMoeda } from "../lib/regras";
 
@@ -97,7 +98,7 @@ export function Aprovar() {
       l={["O.S. " + x.numero + " · " + (x.montador || "—") + (x.finalizada ? " · " + fmtDate(x.finalizada) : ""), x.app ? x.app.fotos + " foto(s) no app" + (x.app.checklist ? " e conferência assinada" : "") : "", <button key="f" type="button" className="pc-link" onClick={() => setAbre(abre === "m" + x.os ? "" : "m" + x.os)}>{abre === "m" + x.os ? "Fechar as fotos" : "Ver as fotos"}</button>]}
       bts={bt(() => montar(x, true), () => montar(x, false), "m" + x.os)}>{abre === "m" + x.os && <Suspense fallback={<div className="pc-nada">Abrindo as fotos…</div>}><Fotos os={x.os} exec={x.app?.exec} /></Suspense>}</Cartao>),
     adic: F.adic.map((x: any) => <Cartao key={"a" + x.id} tipo="Adicional" v={fmtMoeda(Number(x.valor))} t={x.descricao || "Adicional"} l={[(x.cliente || "—") + " · O.S. " + x.numero, x.por ? "Lançado por " + x.por : ""]}
-      bts={bt(() => { if (confirm("Aprovar o adicional de " + fmtMoeda(Number(x.valor)) + "?")) fora("a" + x.id, () => A.mtAdicionalAprovar([x.id]), "Adicional aprovado"); }, () => { if (confirm("Recusar e tirar este adicional da O.S.?")) fora("a" + x.id, () => A.mtAdicionalExcluir(x.id), "Adicional recusado"); }, "a" + x.id)} />),
+      bts={bt(() => { if (confirm("Aprovar o adicional de " + fmtMoeda(Number(x.valor)) + "?")) fora("a" + x.id, () => A.mtAdicionalAprovar([x.id]), "Adicional aprovado"); }, () => { if (confirm("Recusar e tirar este adicional da O.S.?")) fora("a" + x.id, () => A.mtAdicionalExcluir(x.id), "Adicional recusado"); }, "a" + x.id)}><VerAnexos paths={x.anexos} /></Cartao>),
     frete: F.frete.map(g => <Cartao key={"f" + g.freteiro} tipo="Frete" v={fmtMoeda(g.pagar)} t={"Fretes de " + g.freteiro} l={[g.roms.length ? g.roms.length + " romaneio(s)" : "Total lançado", "Lançado por " + [...new Set(g.linhas.map(x => x.lancado_por).filter(Boolean))].join(", "), g.dif != null && Math.abs(g.dif) > 0.5 ? "⚠️ diferença de " + fmtMoeda(g.dif) + " entre romaneios e total" : ""]}
       bts={bt(() => frete(g, true), () => frete(g, false), "f" + g.freteiro, "Aprovar", "Devolver")} />),
   };

@@ -12,6 +12,7 @@
 // O.S. para FINALIZADO lá. Nada dispara pela Kommo.
 //
 // Cores, como ficou definido: projetado = roxo, linha pronta = verde.
+import { ComprovantesOS, VerAnexos } from "../comp/Comprovantes";
 import { SuporteDaOs } from "../comp/Suporte";
 import { createPortal } from "react-dom";
 import { ETAPAS, PlacaAnalise, nomeCat, ordemCat, useEtapasAnalise } from "../comp/EtapasMontagem";
@@ -1851,6 +1852,7 @@ function ValoresOS({ os, produtosFicha, mudou }: { os: number; produtosFicha: an
       <input value={val} onChange={e => setVal(e.target.value)} placeholder="R$ 0,00" style={{ width: 110, textAlign: "right" }} />
       <button className="btn sm" disabled={indo || !desc || !val} onClick={lancar}>Lançar adicional</button>
     </div>
+    <ComprovantesOS os={os} />
 
     {(v.ajustes || []).length > 0 && <>
       <h4 style={{ margin: "14px 0 6px" }}>🧾 Alterações de valor</h4>
@@ -1882,7 +1884,9 @@ export function MtAdicionais() {
       : <div className="list">{l.map((x: any) => <div key={x.id} className="cli-row" onClick={() => setFicha(x.os)}>
         {pode && <input type="checkbox" checked={sel.includes(x.id)} onClick={e => e.stopPropagation()} onChange={e => setSel(s => e.target.checked ? [...s, x.id] : s.filter(i => i !== x.id))} style={{ width: 20, height: 20, marginRight: 10 }} />}
         <div style={{ flex: 1 }}><div className="nome">{x.descricao} · {fmtMoeda(x.valor)}</div>
-          <div className="meta">{x.cliente} · O.S. {x.numero} · O.S. vale {fmtMoeda(x.valorOS)} · lançado por {x.por} em {fmtDateTime(x.em)}</div></div>
+          <div className="meta">{x.cliente} · O.S. {x.numero} · O.S. vale {fmtMoeda(x.valorOS)} · lançado por {x.por} em {fmtDateTime(x.em)}{x.liberadoPor ? " · liberado por " + x.liberadoPor : ""}</div>
+          <VerAnexos paths={x.anexos} /></div>
+        {pode && <button className="btn sm ghost" onClick={async e => { e.stopPropagation(); if (!confirm("Recusar e tirar este adicional da O.S.?")) return; try { await A.mtAdicionalExcluir(x.id); toast("Adicional recusado"); carregar(); } catch (er: any) { toast(er.message); } }}>Recusar</button>}
       </div>)}</div>}
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
   </section>;
