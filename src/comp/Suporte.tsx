@@ -12,6 +12,20 @@ import { useGravador } from "./gravador";
 import { TopoTela, useVoltar } from "../movel/voltar";
 
 const EV = "abrir-suporte", MUDOU = "suporte-mudou";
+/** atendimento na hora: segunda a sexta, horário comercial (8h às 18h de Brasília). Fora disso fica registrado para o próximo dia útil. */
+export function noHorarioSuporte(d = new Date()) {
+  const p = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short", hour: "numeric", hour12: false }).formatToParts(d);
+  const dia = (p.find(x => x.type === "weekday")?.value || "").toLowerCase(), h = Number(p.find(x => x.type === "hour")?.value);
+  return !/s[áa]b|dom/.test(dia) && h >= 8 && h < 18;
+}
+export function AvisoHorarioSuporte({ curto }: { curto?: boolean }) {
+  const ok = noHorarioSuporte();
+  return <div className={"sup-hora" + (ok ? "" : " fora")} role="note">
+    <b>{ok ? "🟢 Suporte atendendo agora" : "🕘 Fora do horário de atendimento"}</b>
+    {!curto && <span>Atendimento na hora de segunda a sexta, no horário comercial. {ok ? "No fim de semana, o pedido fica registrado e é respondido na segunda-feira." : "Pode enviar: o seu pedido fica registrado e é respondido no próximo dia útil (no fim de semana, na segunda-feira)."}</span>}
+  </div>;
+}
+
 export const abrirSuporte = (id: number) => window.dispatchEvent(new CustomEvent(EV, { detail: id }));
 const mudou = () => window.dispatchEvent(new Event(MUDOU));
 export const podeVerSuporte = (R: any) => R.mySetores().includes("posvenda") || R.ehGestao();
@@ -105,10 +119,11 @@ export function PedirSuporte({ os, d }: { os: number; d: any }) {
     } catch (e: any) { toast(e.message); } finally { setEnv(false); }
   };
   if (meu) return <button type="button" className="sup-cta aberto" onClick={() => abrirSuporte(meu.id)}><i>🛟</i><span><b>{meu.novasMontador ? nome + " respondeu" : meu.estado === "atendendo" ? nome + " está atendendo" : "Ajuda pedida, esperando resposta"}</b><small>Toque para abrir a conversa desta O.S.</small></span>{meu.novasMontador > 0 && <em>{meu.novasMontador}</em>}</button>;
-  if (!aberto) return <button type="button" className="sup-cta" onClick={() => setAberto(true)}><i>🛟</i><span><b>Preciso de ajuda agora</b><small>{contato?.telefone ? "Fale com " + nome + " pelo WhatsApp ou aqui no 360. Não abre assistência." : "Fala direto com o suporte pelo chat. Não abre assistência."}</small></span></button>;
+  if (!aberto) return <button type="button" className="sup-cta" onClick={() => setAberto(true)}><i>🛟</i><span><b>Preciso de ajuda agora</b><small>{noHorarioSuporte() ? (contato?.telefone ? "Fale com " + nome + " pelo WhatsApp ou aqui no 360. Não abre assistência." : "Fala direto com o suporte pelo chat. Não abre assistência.") : "Fora do horário: o pedido fica registrado e é respondido no próximo dia útil (seg. a sex., horário comercial)."}</small></span></button>;
   return <div className="sup-form">
     <h3>Ajuda agora · {d?.cliente || "O.S. " + os}</h3>
-    <p>{nome} recebe na hora. Isto não abre assistência: para pedir peça com retorno, use o botão de assistência no fim da O.S.</p>
+    <AvisoHorarioSuporte />
+    <p>{noHorarioSuporte() ? nome.charAt(0).toUpperCase() + nome.slice(1) + " recebe na hora." : nome.charAt(0).toUpperCase() + nome.slice(1) + " vê quando voltar o atendimento."} Isto não abre assistência: para pedir peça com retorno, use o botão de assistência no fim da O.S.</p>
     <label className="sup-l" htmlFor="sup-tx">O que está acontecendo? Escreva ou grave um áudio.</label>
     <textarea id="sup-tx" rows={4} value={tx} onChange={e => setTx(e.target.value)} placeholder="Ex.: a lateral do armário não encaixa na parede, sobra 3 cm" autoFocus />
     <div className="sup-l">Áudio, foto ou vídeo</div>{X.botoes}{X.previa}
@@ -125,7 +140,7 @@ export function MeusSuportes() {
   useEffect(() => { ler(); const t = setInterval(ler, 20000); window.addEventListener(MUDOU, ler); return () => { clearInterval(t); window.removeEventListener(MUDOU, ler); }; }, []);
   if (!l) return <div className="mv-vazio">{erro || "Carregando…"}</div>;
   const ab = l.filter(x => x.estado !== "resolvido"), fim = l.filter(x => x.estado === "resolvido");
-  return <><div className="mv-sec">🛟 Suporte na obra <i>{ab.length}</i></div>
+  return <><div className="mv-sec">🛟 Suporte na obra <i>{ab.length}</i></div><AvisoHorarioSuporte />
     {ab.length ? ab.map(x => <LinhaSup key={x.id} x={x} montador />) : <div className="mv-vazio">Nenhum pedido aberto. Para pedir ajuda, abra a O.S. e toque em “Preciso de ajuda agora”.</div>}
     {fim.length > 0 && <><div className="mv-sec">Resolvidos <i>{fim.length}</i></div>{fim.map(x => <LinhaSup key={x.id} x={x} montador />)}</>}</>;
 }

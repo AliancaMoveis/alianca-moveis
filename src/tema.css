@@ -383,3 +383,8 @@ main a:not(.btn):not([class]):not([style*="color"]),td a:not([class]):not([style
 .cx-comp>button{min-height:48px;border-radius:13px;font:inherit;font-weight:700;border:1.5px solid #006A3E;background:transparent;color:#006A3E}.cx-comp>button.pri{background:#006A3E;color:#fff}.cx-comp>button:disabled{opacity:.5}
 .cx-comp p button{border:0;background:none;color:#B3261E;font:inherit;font-weight:700;min-height:32px}.cx-comp .ok{color:#00693E;font-weight:700}.cx-comp .nao{color:#B3261E;font-weight:700}
 .nf-comp{display:grid;gap:4px;justify-items:end;margin-top:4px;max-width:260px;margin-left:auto;text-align:right}.nf-comp small{color:var(--ink-soft);white-space:normal}
+
+/* horário do suporte no aplicativo do montador */
+.sup-hora{display:grid;gap:3px;border-radius:14px;padding:10px 12px;margin:0 0 10px;background:#E6F4EC;color:#0B4A2E;font-size:13.5px;line-height:1.4}.sup-hora b{font-size:14px}
+.sup-hora.fora{background:#FFF1CF;color:#6B4400}
+:root[data-theme="dark"] .sup-hora{background:rgba(0,134,78,.18);color:var(--ink)}:root[data-theme="dark"] .sup-hora.fora{background:rgba(240,180,60,.16);color:var(--ink)}

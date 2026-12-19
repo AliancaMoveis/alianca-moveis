@@ -20,7 +20,7 @@ import { sb } from "../lib/supabase";
 import { ChecklistConclusao } from "./ChecklistConclusao";
 import { FotoViewer } from "../comp/Fotos";
 import { useVoltar, TopoTela } from "./voltar";
-import { PedirSuporte, abrirSuporte } from "../comp/Suporte";
+import { PedirSuporte, abrirSuporte, AvisoHorarioSuporte } from "../comp/Suporte";
 import { FalarComSetor, LinhasConversa, useConversasMontador } from "./ConversasMontador";
 import VisualizadorPromob from "../comp/VerPromob3D";
 
@@ -318,6 +318,7 @@ function PedirAssistencia({ os, produtos }: { os: number; produtos: any[] }) {
   if (!aberto) return <button style={{ ...bt("#b45309", false), width: "100%", marginBottom: 10 }} onClick={() => setAberto(true)}>🛠 Abrir assistência (peça ou retorno)</button>;
   return <div style={{ ...card, borderLeft: "4px solid #b45309" }}>
     <b>🛠 Abrir assistência</b>
+    <AvisoHorarioSuporte />
     <div className="mv-seg" style={{ marginTop: 8 }}>{([["peca", "Peça faltando"], ["avaria", "Avaria / defeito"], ["assistencia", "Outra assistência"]] as [any, string][]).map(([k, l]) =>
       <button key={k} className={tipo === k ? "on" : ""} onClick={() => setTipo(k)}>{l}</button>)}</div>
     <select value={produto} onChange={e => setProduto(e.target.value)} style={{ width: "100%", minHeight: 42, marginTop: 8 }}>

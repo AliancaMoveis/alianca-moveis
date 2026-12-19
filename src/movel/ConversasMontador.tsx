@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "../estado";
 import { chat, abrirChat, type Conversa } from "../lib/chat";
 import { SETORES_MONTADOR } from "../lib/chatMontador";
-import { MeusSuportes } from "../comp/Suporte";
+import { MeusSuportes, AvisoHorarioSuporte } from "../comp/Suporte";
 
 const quando = (iso: string) => { const d = new Date(iso), h = new Date(); return d.toDateString() === h.toDateString() ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }); };
 const MUDOU = "a360-chat-mont";
@@ -48,6 +48,6 @@ export function ConversasMontador() {
   return <>
     {l.length > 0 && <><div className="mv-sec">💬 Suas conversas <i>{l.length}</i></div><LinhasConversa l={l} eu={eu} /></>}
     <MeusSuportes />
-    <div className="mv-sec">Falar com um setor</div><EscolherSetor />
+    <div className="mv-sec">Falar com um setor</div><AvisoHorarioSuporte curto /><EscolherSetor />
   </>;
 }
