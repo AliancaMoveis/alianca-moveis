@@ -1,0 +1,5 @@
+-- 21/12/2026 — (aplicada como mt_evento_fechar_remanejado) _mt_evento_fechar também solta o agendamento do 360 quando o
+-- Exact REMANEJA a montagem (outro montador ou outro dia): agendamento ok no Exact, O.S. com evento ativo lido nesta rodada,
+-- e nenhum evento no montador+dias do 360 → vale o Exact; o agendamento do 360 sai e fica em exact_log 'mt-remanejado-no-exact'.
+-- Antes só soltava quando a O.S. ficava sem evento nenhum (caso O.S. 119706: o app do montador antigo seguia mostrando o cliente).
+-- Primeira execução manual em 21/12 soltou 12 agendamentos parados.
