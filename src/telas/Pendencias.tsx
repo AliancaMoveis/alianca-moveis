@@ -150,7 +150,14 @@ function VendasLote({ lista, linha }: { lista: any[]; linha: (c: any, cl: string
   const vendedorDe = (c: any) => c.atendenteId ? R.nomeUser(c.atendenteId) : (c.venda.vendedor || "—");
   const pessoas: Record<string, string> = {};
   lista.forEach((c: any) => { pessoas["v:" + vendedorDe(c)] = "Vendedor · " + vendedorDe(c); if (c.consultorId) pessoas["c:" + c.consultorId] = "Consultor · " + R.nomeUser(c.consultorId); if (c.venda.gerenteNome) pessoas["g:" + c.venda.gerenteNome] = "Gerente · " + c.venda.gerenteNome; });
-  const filtra = (c: any) => !quem || (quem.startsWith("v:") ? "v:" + vendedorDe(c) === quem : quem.startsWith("c:") ? "c:" + c.consultorId === quem : "g:" + c.venda.gerenteNome === quem);
+  // filtros: origem (consultor × marketing), consultor e período da venda
+  const [origem, setOrigem] = useState<"" | "consultor" | "marketing">(""); const [cons, setCons] = useState(""); const [de, setDe] = useState(""); const [ate, setAte] = useState("");
+  const dataDe = (c: any) => String(c.venda.dataVendaReal || c.venda.dataVenda || c.venda.quando || "").slice(0, 10);
+  const consultores = Array.from(new Set(lista.filter((c: any) => c.consultorId).map((c: any) => c.consultorId))) as string[];
+  const passaFiltros = (c: any, semCons = false) => (!origem || (origem === "consultor" ? !!c.consultorId : !c.consultorId))
+    && (semCons || !cons || c.consultorId === cons) && (!de || dataDe(c) >= de) && (!ate || dataDe(c) <= ate);
+  const filtra = (c: any) => passaFiltros(c) && (!quem || (quem.startsWith("v:") ? "v:" + vendedorDe(c) === quem : quem.startsWith("c:") ? "c:" + c.consultorId === quem : "g:" + c.venda.gerenteNome === quem));
+  const limpar = () => { setOrigem(""); setCons(""); setDe(""); setAte(""); setQuem(""); setSel({}); };
   const vis = lista.filter(filtra).sort((a: any, b: any) => String(a.venda.dataVenda || a.venda.quando).localeCompare(String(b.venda.dataVenda || b.venda.quando)));
   const marcados = vis.filter((c: any) => sel[c.id]);
   // valor a confirmar: soma dos lançamentos pendentes (vendas pagas + promissórias)
@@ -170,8 +177,17 @@ function VendasLote({ lista, linha }: { lista: any[]; linha: (c: any, cl: string
   return (
     <div className="ap-sec"><h3>Vendas pendentes de análise <span className="badge b-tratativa">{lista.length}</span></h3>
       <div className="sub">Confira em conjunto (por vendedor, consultor ou gerente), marque as conferidas e efetive de uma vez. Venda paga gera comissão; <b>promissória</b> vira valor pendente (comissão quando for paga). Para decidir nº a nº, use Validar.</div>
-      <div className="lote-bar">
-        <select value={quem} onChange={e => { setQuem(e.target.value); setSel({}); }}><option value="">Todas as pessoas ({lista.length})</option>{Object.entries(pessoas).sort((a, b) => a[1].localeCompare(b[1])).map(([k, l]) => <option key={k} value={k}>{l} ({lista.filter((c: any) => (k.startsWith("v:") ? "v:" + vendedorDe(c) === k : k.startsWith("c:") ? "c:" + c.consultorId === k : "g:" + c.venda.gerenteNome === k)).length})</option>)}</select>
+      <div className="lote-bar" style={{ flexWrap: "wrap" }}>
+        <select value={origem} onChange={e => { const v = e.target.value as any; setOrigem(v); if (v === "marketing") setCons(""); setSel({}); }}>
+          <option value="">Consultor e marketing ({lista.length})</option>
+          <option value="consultor">🧭 Só consultor ({lista.filter((c: any) => c.consultorId).length})</option>
+          <option value="marketing">📣 Só marketing ({lista.filter((c: any) => !c.consultorId).length})</option></select>
+        {origem !== "marketing" && <select value={cons} onChange={e => { setCons(e.target.value); setSel({}); }}><option value="">Todos os consultores</option>
+          {consultores.map(u => ({ u, n: R.nomeUser(u) })).sort((a, b) => a.n.localeCompare(b.n)).map(({ u, n }) => <option key={u} value={u}>{n} ({lista.filter((c: any) => c.consultorId === u && passaFiltros(c, true)).length})</option>)}</select>}
+        <label className="hint" style={{ display: "flex", gap: 4, alignItems: "center" }}>de <input type="date" value={de} onChange={e => { setDe(e.target.value); setSel({}); }} style={{ width: "auto" }} /></label>
+        <label className="hint" style={{ display: "flex", gap: 4, alignItems: "center" }}>até <input type="date" value={ate} onChange={e => { setAte(e.target.value); setSel({}); }} style={{ width: "auto" }} /></label>
+        {(origem || cons || de || ate || quem) && <button className="btn ghost sm" onClick={limpar}>✕ Limpar filtros</button>}
+        <select value={quem} onChange={e => { setQuem(e.target.value); setSel({}); }}><option value="">Todas as pessoas ({lista.filter((c: any) => passaFiltros(c)).length})</option>{Object.entries(pessoas).sort((a, b) => a[1].localeCompare(b[1])).map(([k, l]) => <option key={k} value={k}>{l} ({lista.filter((c: any) => passaFiltros(c) && (k.startsWith("v:") ? "v:" + vendedorDe(c) === k : k.startsWith("c:") ? "c:" + c.consultorId === k : "g:" + c.venda.gerenteNome === k)).length})</option>)}</select>
         <div className="lote-res"><b>{marcados.length}</b> marcada(s) · <b>{fmtMoeda(soma)}</b></div>
         <button className="btn primary sm" disabled={!marcados.length} onClick={() => agir("efetivada")}>✅ Efetivar marcadas</button>
         <button className="btn danger sm" disabled={!marcados.length} onClick={() => agir("cancelada")}>❌ Cancelar marcadas</button>
