@@ -12,7 +12,7 @@ import jpeg from "npm:jpeg-js@0.4.4";
 
 const API = "https://alianca-api.ddnsking.com/api";
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-exact-segredo", "Access-Control-Allow-Methods": "POST, OPTIONS" };
-const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
+const json = (d: any, s = 200) => { if (s >= 400) console.log("promob-ler", s, d?.erro || ""); return new Response(JSON.stringify(d), { status: s, headers: { ...CORS, "Content-Type": "application/json" } }); };
 const VERSAO = 5; // 4: peças com NORMAL (plano da parede); 5: acabamento/descrição pela listagem .xml
 declare const EdgeRuntime: any;
 const depois = (p: Promise<unknown>) => { try { EdgeRuntime.waitUntil(p.catch(() => {})); } catch { p.catch(() => {}); } };
@@ -204,6 +204,10 @@ Deno.serve(async (req) => {
       if (!pedido) return json({ erro: "Venda não encontrada" }, 404);
     }
 
+    if (b.acao === "3d-falha") { // o navegador recusou o DXF: fica no log para a gente ver o motivo
+      console.log("promob-ler 3d-falha", JSON.stringify({ quem, ck3d, pedido, nome: String(b.nome || "").slice(0, 200), bytes: b.bytes, erro: String(b.erro || "").slice(0, 500), info: b.info }));
+      return json({ ok: true });
+    }
     if (b.acao === "lista") {
       if (!pedido) return json({ erro: "Informe a venda" }, 400);
       return json({ pedido, ...(await listar(adm, token, pedido, true)) });
@@ -261,7 +265,7 @@ Deno.serve(async (req) => {
     }
     // ---------- abrir ----------
     const ref = String(b.ref || (b.anexo ? "legacy:" + String(b.anexo).replace(/\D/g, "") : ""));
-    if (!/^(legacy:\d+|ck:[\w\-.\/ ]+|d3:[0-9a-f-]{36})$/.test(ref) || ref.includes("..")) return json({ erro: "Arquivo inválido" }, 400);
+    if (!/^(legacy:\d+|ck:[^\\]+|d3:[0-9a-f-]{36})$/.test(ref) || ref.includes("..")) return json({ erro: "Arquivo inválido" }, 400);
     let venda: string | undefined;
     if (!interno || pedido) { // o arquivo tem que ser desta venda (ou das vendas do checklist do mesmo cliente)
       const { arquivos } = await listar(adm, token, pedido);
