@@ -1,6 +1,7 @@
 // Setor Checklist — fila de clientes a agendar (importada da planilha do sistema interno), WhatsApp com mensagem pronta e controle do resultado.
 // O agendamento oficial continua no sistema interno; aqui fica o controle de contato.
 import { Selo360 } from "../comp/Visita360";
+import ControleWhats from "../comp/ControleWhats";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
@@ -319,7 +320,7 @@ export default function Checklist({ aba = "agendar" }: { aba?: string }) {
       {aba !== "agenda" && <><div className="view-head"><div><h2>{(ABAS[aba] || ABAS.agendar)[0]}</h2>
         <p>{(ABAS[aba] || ABAS.agendar)[1]}</p></div>
         <div><input ref={arq} type="file" accept=".xlsx" multiple style={{ display: "none" }} onChange={e => importar(e.target.files)} />
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}><button className="btn ghost" onClick={() => setModal(<ModalHorarios />)}>⚙ Horários</button><button className="btn" onClick={() => setModal(<ModalIncluir />)}>＋ Incluir cliente</button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}><button className="btn ghost" onClick={() => setModal(<ControleWhatsCk />)}>📊 Mensagens enviadas no dia</button><button className="btn ghost" onClick={() => setModal(<ModalHorarios />)}>⚙ Horários</button><button className="btn" onClick={() => setModal(<ModalIncluir />)}>＋ Incluir cliente</button>
           <button className="btn primary" disabled={importando} onClick={() => escolher("agendar")}>{importando ? "Importando…" : "📥 Importar a agendar"}</button>
           <button className="btn primary" disabled={importando} onClick={() => escolher("agendados")} title="Pode escolher mais de um arquivo de uma vez (ex.: aguardando medição + aguardando checklist) — segure Ctrl e clique nos arquivos">📅 Importar agendados <small style={{ opacity: .8 }}>(1 ou mais arquivos)</small></button></div></div></div>
       <div className="kpis" style={{ marginTop: 6 }}>
@@ -2289,4 +2290,17 @@ export function ModalResultado({ c, inicial }: any) {
       <div style={{ display: "flex", gap: 8, marginTop: 14 }}><button className="btn primary" onClick={salvar}>{fechado ? "Reabrir" : "Salvar"}</button><button className="btn ghost" onClick={fechar}>Cancelar</button></div>
     </Modal>
   );
+}
+
+/* 📊 Mensagens do agendamento do checklist: o mesmo painel da montagem (comp/ControleWhats). */
+const MODELO_CK: Record<string, string> = { primeiro: "1º contato", retorno: "nova data", confirmacao: "confirmação de presença", texto: "mensagem livre", agenda_liberada: "aviso de agenda liberada" };
+function ControleWhatsCk() {
+  const { setModal, toast, abrirDetalhe } = useApp() as any;
+  const fechar = () => setModal(null);
+  const carregar = async (de: string, ate: string) => ((await A.ckWhatsControle(de, ate))?.envios || []).map((x: any) => ({ ...x, tipoTxt: MODELO_CK[x.modelo] || x.modelo }));
+  return <ControleWhats titulo="📊 Mensagens de agendamento do checklist" carregar={carregar} toast={toast} fechar={fechar}
+    abrir={(id: string) => { fechar(); abrirDetalhe(id); }}
+    cats={[["confirmou", "✅ Aceitaram", "#15803d"], ["outra_data", "🔁 Pediram nova data", "#b45309"], ["obra", "🏗 Ainda em obra", "#486356"],
+      ["outro", "💬 Escreveram outra coisa", "#dc2626"], ["aguardando", "📨 Aguardando resposta", "#2F86CC"], ["sem", "⏳ Não responderam", "#6b7280"]]}
+    nota="Contam as mensagens de 1º contato, nova data e confirmação de presença. A resposta vale para a mensagem enviada antes dela, mesmo que o cliente responda em outro dia. “Não responderam” = 24 h sem resposta. “Automáticas” = confirmação automática e aviso de agenda liberada." />;
 }
