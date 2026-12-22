@@ -1,0 +1,3 @@
+-- aplicada como ck_whatsapp_checklist (22/12/2026): _ck_wa_pode, ck_wa_lista, ck_wa_msgs, ck_wa_registro (funil 13550523),
+-- lc_pode_enviar aceita conversa do funil do checklist para quem é do setor Checklist ou da gestão (envio pelo chat-leads-enviar),
+-- policy lead_chat_checklist_ler.
