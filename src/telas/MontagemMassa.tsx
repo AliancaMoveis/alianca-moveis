@@ -50,6 +50,7 @@ export function MtMassa() {
   const [monts, setMonts] = useState<any[]>([]);
   const [mSel, setMSel] = useState<string[]>([]);
   const [qm, setQm] = useState("");
+  const [tipoM, setTipoM] = useState<"" | "pronta" | "projetado" | "ambos">("");   // que tipo de montador mostrar
   const [de, setDe] = useState(soma(hojeIso(), 1));
   const [ate, setAte] = useState(soma(hojeIso(), 6));
   const [hora, setHora] = useState("08:00");
@@ -64,7 +65,8 @@ export function MtMassa() {
   useEffect(() => { A.mtMontadores(undefined, undefined, classe).then(l => { setMonts(l || []); setMSel([]); }).catch(() => setMonts([])); }, [classe]);
 
   const horasSel = (fila || []).filter(o => sel.includes(o.id)).reduce((s, o) => s + Number(o.horas || 0), 0);
-  const montsVis = monts.filter(m => !qm.trim() || m.nome.toLowerCase().includes(qm.trim().toLowerCase()));
+  const montsVis = monts.filter(m => (!qm.trim() || m.nome.toLowerCase().includes(qm.trim().toLowerCase())) && (!tipoM || (m.monta || "ambos") === tipoM));
+  const nTipo = (t: string) => monts.filter(m => (m.monta || "ambos") === t).length;
   const diasPeriodo = Math.max(0, Math.round((+new Date(ate) - +new Date(de)) / 864e5) + 1);
   const capSel = monts.filter(m => mSel.includes(m.id)).reduce((s, m) => s + Number(m.horasDia || 10), 0) * diasPeriodo;
 
@@ -75,7 +77,7 @@ export function MtMassa() {
   const distribuir = async () => {
     if (!sel.length) { toast("Selecione as O.S."); return; }
     if (!mSel.length) { toast("Selecione os montadores"); return; }
-    setIndo("Distribuindo…"); setFeitos({});
+    setIndo("🧮 Montando a prévia… nada é agendado agora"); setFeitos({});
     try { setPrevia(((await A.mtDistribuir(sel, mSel, de, ate, hora)) || []).map((x: any) => ({ ...x, hora0: x.hora }))); setTimeout(() => document.getElementById("mt-massa-previa")?.scrollIntoView({ behavior: "smooth" }), 100); }
     catch (e: any) { toast(e.message); } finally { setIndo(""); }
   };
@@ -220,8 +222,17 @@ export function MtMassa() {
         <Passo n={2} ok={mSel.length > 0} t="Escolha os montadores" sub={classe ? "Só quem monta " + (CLS[classe] || classe).toLowerCase() : "A distribuição respeita o que cada um monta"} />
         <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
           <input placeholder="buscar montador" value={qm} onChange={e => setQm(e.target.value)} style={{ maxWidth: 240 }} />
-          <button className="btn sm" onClick={() => setMSel(mSel.length === monts.length ? [] : monts.map(m => m.id))}>{mSel.length === monts.length ? "Desmarcar todos" : `Todos (${monts.length})`}</button>
+          <button className="btn sm" onClick={() => { const ids = montsVis.map(m => m.id); const todos = ids.every(i => mSel.includes(i)); setMSel(todos ? mSel.filter(i => !ids.includes(i)) : [...new Set([...mSel, ...ids])]); }}>
+            {montsVis.length && montsVis.every(m => mSel.includes(m.id)) ? "Desmarcar estes" : `Marcar estes (${montsVis.length})`}</button>
+          {mSel.length > 0 && <button className="btn ghost sm" onClick={() => setMSel([])}>limpar ({mSel.length})</button>}
         </div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+          <Chip on={!tipoM} onClick={() => setTipoM("")}>Todos os tipos</Chip>
+          <Chip on={tipoM === "pronta"} cor={COR.pronta} onClick={() => setTipoM("pronta")}>📦 Só linha pronta ({nTipo("pronta")})</Chip>
+          <Chip on={tipoM === "projetado"} cor={COR.projetado} onClick={() => setTipoM("projetado")}>🪵 Só projetado ({nTipo("projetado")})</Chip>
+          <Chip on={tipoM === "ambos"} cor={COR.misto} onClick={() => setTipoM("ambos")}>🔁 Os dois — coringas ({nTipo("ambos")})</Chip>
+        </div>
+        <div className="hint" style={{ marginBottom: 8 }}>Linha pronta vai primeiro para quem monta <b>só linha pronta</b>; os coringas (os dois) só pegam linha pronta quando não sobra outro — assim ficam livres para projeto.</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 8, maxHeight: 360, overflowY: "auto", paddingRight: 4 }}>
           {montsVis.map(m => { const on = mSel.includes(m.id);
             return <button type="button" key={m.id} onClick={() => setMSel(s => on ? s.filter(y => y !== m.id) : [...s, m.id])}

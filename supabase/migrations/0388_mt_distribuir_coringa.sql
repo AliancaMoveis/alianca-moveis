@@ -1,0 +1,2 @@
+-- aplicada por SQL (22/12/2026): mt_distribuir penaliza (+60) linha pronta em montador que monta os dois (coringa),
+-- para a linha pronta ir primeiro para quem monta só linha pronta e os coringas ficarem livres para projeto.
