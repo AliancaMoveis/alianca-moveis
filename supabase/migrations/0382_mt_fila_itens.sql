@@ -1,0 +1,1 @@
+-- aplicada por SQL (22/12/2026): mt_fila devolve 'itens' (produtos da O.S. com quantidade, do bruto do Exact).

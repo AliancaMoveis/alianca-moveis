@@ -64,7 +64,11 @@ export function MtFila() {
   const [dur, setDur] = useState("");              // duração da montagem (mesmo filtro do agendamento em massa)
   const [fMont, setFMont] = useState("");        // aba "com montador": só as de um montador
   useEffect(() => { if (tipo !== "assist_mont") setFMont(""); }, [tipo]);
-  const lista = lista0 === null ? null : lista0.filter((o: any) => passaDuracao(o.horas, dur) && (!fMont || o.montador === fMont));
+  // 💰 filtro por valor pago ao montador (e ordem pelo maior valor)
+  const [vMin, setVMin] = useState(""), [vMax, setVMax] = useState(""), [porValor, setPorValor] = useState(false);
+  const lista1 = lista0 === null ? null : lista0.filter((o: any) => passaDuracao(o.horas, dur) && (!fMont || o.montador === fMont)
+    && (!vMin || Number(o.valor || 0) >= Number(vMin)) && (!vMax || Number(o.valor || 0) <= Number(vMax)));
+  const lista = lista1 && porValor ? [...lista1].sort((a: any, b: any) => Number(b.valor || 0) - Number(a.valor || 0)) : lista1;
   // montadores donos das assistências que voltaram (com quantas cada um)
   const montsFila: [string, number][] = tipo !== "assist_mont" || !lista0 ? [] : Object.entries(lista0.reduce((m: Record<string, number>, o: any) => { if (o.montador) m[o.montador] = (m[o.montador] || 0) + 1; return m; }, {}))
     .sort((a: any, b: any) => b[1] - a[1] || a[0].localeCompare(b[0])) as [string, number][];
@@ -171,6 +175,11 @@ export function MtFila() {
       <label className="hint" style={{ display: "flex", alignItems: "center", gap: 4 }}>até
         <input type="date" value={ate} onChange={e => setAte(e.target.value)} style={{ maxWidth: 150 }} /></label>
       {(de || ate) && <button className="btn ghost sm" onClick={() => { setDe(""); setAte(""); }}>limpar datas</button>}
+      <span className="hint" style={{ display: "flex", alignItems: "center", gap: 4 }}>💰 Valor de
+        <input type="number" min={0} step={10} placeholder="R$ mín." value={vMin} onChange={e => setVMin(e.target.value)} style={{ maxWidth: 95 }} /> a
+        <input type="number" min={0} step={10} placeholder="R$ máx." value={vMax} onChange={e => setVMax(e.target.value)} style={{ maxWidth: 95 }} /></span>
+      <button className={"btn sm" + (porValor ? " primary" : "")} onClick={() => setPorValor(v => !v)} title="ordena pelo valor pago ao montador">{porValor ? "✓ " : ""}Maior valor primeiro</button>
+      {(vMin || vMax) && <button className="btn ghost sm" onClick={() => { setVMin(""); setVMax(""); }}>limpar valor</button>}
       <button className="btn sm" onClick={atualizarDoExact}>↻ Atualizar do Exact agora</button>
     </div>
     {tipo === "assist_mont" && <div className="aviso-anexo" style={{ marginBottom: 10, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -207,9 +216,13 @@ export function MtFila() {
               {o.resposta && ["manual", "outra_data"].includes(o.etapa) && <div className="meta" style={{ color: "#b91c1c" }}>💬 “{String(o.resposta).slice(0, 140)}”</div>}
               <div className="meta">📍 {o.endereco || "sem endereço de entrega"}{o.conflito ? <b style={{ color: "#b45309" }}> · ⚠️ endereço do título diferente</b> : null}</div>
               {o.montador && o.tipo === "assistencia" && <div className="meta" style={{ fontWeight: 700, color: "#7c3aed" }}>🔧 Montador: {o.montador}{o.data_antiga ? <span style={{ fontWeight: 500, color: "var(--ink-faint)" }}> · data antiga {fmtDate(String(o.data_antiga).slice(0, 10))} (já passou — agendar de novo)</span> : null}</div>}
-              <div className="meta">{TIPO[o.tipo] || o.tipo} · ⏱ {o.horas} h{Number(o.horas) > 10 ? " (mais de um dia)" : ""} · 💰 {fmtMoeda(o.valor)} ao montador{o.indisponivel ? " · 🚫 indisponível no Exact" : ""}</div>
+              <div className="meta">{TIPO[o.tipo] || o.tipo} · ⏱ {o.horas} h{Number(o.horas) > 10 ? " (mais de um dia)" : ""}{o.indisponivel ? " · 🚫 indisponível no Exact" : ""}</div>
+              {(o.itens || []).length > 0 && <div className="meta" style={{ color: "var(--ink)" }} title={(o.itens || []).join("\n")}>🛋 {(o.itens || []).slice(0, 3).join(" · ")}{o.itens.length > 3 ? ` · +${o.itens.length - 3} item(ns)` : ""}</div>}
+              {o.oque && <div className="meta" style={{ color: "#7c3aed" }}>🧩 {o.oque}</div>}
             </div>
-            <div className="dir"><SeloClasse c={o.classe} /><div className="venda">{o.tel1 ? fmtTel(o.tel1) : ""}</div>
+            <div className="dir"><SeloClasse c={o.classe} />
+              <div style={{ fontSize: 17, fontWeight: 900, color: "#1F5E3F", marginTop: 4 }} title="valor pago ao montador">💰 {fmtMoeda(o.valor)}</div>
+              <div className="venda">{o.tel1 ? fmtTel(o.tel1) : ""}</div>
               {o.ultima_oferta && ["outra_data", "sem_resposta", "ligar", "manual", "a_agendar"].includes(o.etapa || "a_agendar") && <div className="hint" style={{ fontSize: 11.5, marginTop: 4, color: "#92400e" }}
                 title="última data oferecida pelo WhatsApp — não repita">já oferecido: <b>{(o.ultima_oferta.dias || []).map((d: string) => d.slice(8, 10) + "/" + d.slice(5, 7)).join(", ")}</b> com {String(o.ultima_oferta.montador || "").split(" ")[0]}{o.ofertas > 1 ? " · " + o.ofertas + " ofertas" : ""}</div>}
               {podeWhats && (o.ofertas > 0 || o.resposta_em) && <div style={{ marginTop: 6 }} onClick={e => e.stopPropagation()}><BotaoConversaMt os={o.id} cliente={o.cliente} respostaEm={o.resposta_em} rotulo="💬 Conversa" /></div>}
