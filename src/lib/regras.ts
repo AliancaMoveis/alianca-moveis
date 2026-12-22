@@ -1059,6 +1059,7 @@ export function criarRegras(state: Estado, currentUserId: string) {
     if (veCC) {
       if (podeCriarCC()) cc.push(["nova", "Nova solicitação"]);
       if (verTudo()) cc.push(["fila", "Acompanhamento"]); else if (gerCC) cc.push(["fila", "Solicitações da gerência"]); else if (temCC) cc.push(["fila", "Minha fila"]);
+      if (cc.length && (mySetores().includes("callcenter") || ehGestao())) cc.push(["mt_whats", "💬 WhatsApp (montagem)"]);
       if (cc.length) { cc.push(["consulta", "Consulta"]); if (podeTreinamento()) cc.push(["treino", "Treinamento"]); G.push({ g: "Call center", ic: "☎", itens: cc }); }
     }
     // menus por setor (o que vem do call center vira a fila do setor)
@@ -1100,7 +1101,7 @@ export function criarRegras(state: Estado, currentUserId: string) {
     }
     // 💬 Chat dos leads: as meninas do marketing respondem os clientes do WhatsApp do marketing por aqui; a supervisão controla a distribuição
     if (ehGestao() || mySetores().some((x: string) => ["marketing_operadora", "marketing_supervisao"].includes(x))) {
-      mk.unshift(["lead_chat", "💬 Chat dos leads"], ["lead_painel", "📊 Painel do chat"]);
+      mk.unshift(["lead_chat", "💬 WhatsApp (marketing)"], ["lead_painel", "📊 Painel do chat"]);
       if (ehGestao() || mySetores().includes("marketing_supervisao")) mk.splice(2, 0, ["lead_controle", "⚙ Controle do chat"]);
     }
     if (mk.length) { if (!cc.length && !soMeusClientes && !soSuporte) mk.push(["consulta", "Consulta"]); G.push({ g: temMkt && !temMarketing() && !ehGestao() ? "Minha operação" : "Marketing", ic: "◎", itens: mk }); }

@@ -1,0 +1,3 @@
+-- aplicada como wa_departamento + SQL (22/12/2026): lc_conversa.depto/depto_por/depto_em; _mt_wa_pode inclui call center;
+-- _wa_meu_depto, wa_depto (marcar assunto), mt_wa_enviar marca o depto de quem respondeu; mt_wa_lista/ck_wa_lista devolvem
+-- depto; wa_encaminhar marca o depto do setor; wa_nao_lidas (contagem verde no menu).

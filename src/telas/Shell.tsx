@@ -43,6 +43,7 @@ import ControleVendedores from "./ControleVendedores";
 import VendedoresExact from "./VendedoresExact";
 import Projeto3D from "./Projeto3D";
 import { useEffect, useMemo, useState } from "react";
+import { sb } from "../lib/supabase";
 import { useApp } from "../estado";
 import { inicial } from "../lib/regras";
 import { entrarComo, sair, simulacao, voltarGestao } from "../lib/teste";
@@ -90,7 +91,9 @@ import { menuRecolhido } from "../lib/preferencias";
 
 const DOTS: Record<string, string> = { definir: "dotDefinir", fila: "dotFila", direcionamento: "dotDirecionamento", aprovacoes: "dotAprovacoes", pendencias: "dotPendencias", md_callcenter: "dotMdCC", pv_clientes: "dotPvCli", pv_montadores: "dotPvMont", sup_abertos: "dotSup" };
 
-const temDot = (v: string) => !!DOTS[v] || /^st_.+_(fila|mim|cc)$/.test(v) || v === "jur_prazos";
+// 💬 itens de WhatsApp: em verde, com as conversas que têm mensagem não lida
+const WA = new Set(["mt_whats", "ck_whats", "lead_chat"]);
+const temDot = (v: string) => !!DOTS[v] || /^st_.+_(fila|mim|cc)$/.test(v) || v === "jur_prazos" || WA.has(v);
 export default function Shell() {
   const { R, st, view, irPara, detalheId, modal, setModal, toast } = useApp();
   const sim = simulacao();
@@ -123,8 +126,11 @@ export default function Shell() {
 
   const u = R.me()!;
   const nSup = useSuporteN();
+  const [waN, setWaN] = useState<any>({});
+  useEffect(() => { const ler = () => { if (!document.hidden) sb.rpc("wa_nao_lidas").then(({ data }: any) => data && setWaN(data), () => null); };
+    ler(); const t = setInterval(ler, 30000); return () => clearInterval(t); }, []);
   const contagens = useMemo(() => {
-    const n: Record<string, number> = {};
+    const n: Record<string, number> = { mt_whats: Number(waN.mt) || 0, ck_whats: Number(waN.ck) || 0, lead_chat: Number(waN.mk) || 0 };
     n.fila = R.state.chamados.filter(c => R.doCC(c) && R.naMinhaFila(c) && (c.status === "aberta" || c.status === "tratativa" || (c.status === "informar" && R.ehCallcenter()))).length;
     n.direcionamento = R.pendentesDirecionamento().length;
     { const hj = new Date(); const hoje = hj.getFullYear() + "-" + String(hj.getMonth() + 1).padStart(2, "0") + "-" + String(hj.getDate()).padStart(2, "0");
@@ -140,7 +146,7 @@ export default function Shell() {
     { const lim = new Date(); lim.setDate(lim.getDate() + 3); const li = lim.toISOString().slice(0, 10); n.jur_prazos = R.state.chamados.filter((c: any) => c.tipo === "juridico" && c.status !== "concluida" && R.podeVer(c) && (c.tratativa?.juridico?.prazo || "") && c.tratativa.juridico.prazo <= li).length; }
     n.md_callcenter = R.state.chamados.filter(c => c.tipo === "solicitacao_medida" && ["aberta", "tratativa"].includes(c.status) && R.podeVer(c)).length;
     return n;
-  }, [R, nSup]);
+  }, [R, nSup, waN]);
 
   const itemAtual = G.flatMap((gr: any) => gr.itens.map((it: string[]) => ({ g: gr.g, v: it[0], l: it[1] }))).find((x: any) => x.v === atual);
 
@@ -159,7 +165,7 @@ export default function Shell() {
           <div className="side-rolar" id="tabs">
             {G.map((gr: any) => {
               const aberto = abertos.has(gr.g);
-              const soma = gr.itens.reduce((t: number, [v]: string[]) => t + (temDot(v) && !v.endsWith("_mim") ? contagens[v] || 0 : 0), 0);
+              const soma = gr.itens.reduce((t: number, [v]: string[]) => t + (temDot(v) && !v.endsWith("_mim") && !WA.has(v) ? contagens[v] || 0 : 0), 0);
               return (
                 <div key={gr.g} className={"grupo" + (aberto ? " aberto" : "")} data-g={gr.g}>
                   <div className="gcab" onClick={() => clicarGrupo(gr.g)}>
@@ -170,8 +176,8 @@ export default function Shell() {
                   <div className="sub">
                     {gr.itens.map(([v, l]: string[]) => (
                       <div key={v} className={"it" + (v === atual ? " on" : "")} onClick={() => clicarItem(v, gr.g)}>
-                        <span className="pt"></span><span className="it-l">{semIcone(l)}</span>
-                        {temDot(v) && contagens[v] > 0 && <span className="dot" id={DOTS[v] || "dot_" + v} style={{ display: "inline-block" }}>{contagens[v]}</span>}
+                        <span className="pt" style={WA.has(v) ? { background: "#25D366" } : undefined}></span><span className="it-l" style={WA.has(v) ? { color: "#1AA06D", fontWeight: 800 } : undefined}>{semIcone(l)}</span>
+                        {temDot(v) && contagens[v] > 0 && <span className="dot" id={DOTS[v] || "dot_" + v} title={WA.has(v) ? "conversas com mensagem não lida" : undefined} style={{ display: "inline-block", ...(WA.has(v) ? { background: "#25D366", color: "#fff" } : {}) }}>{contagens[v]}</span>}
                       </div>
                     ))}
                   </div>

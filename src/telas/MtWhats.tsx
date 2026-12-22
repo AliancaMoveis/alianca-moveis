@@ -74,6 +74,8 @@ function Encaminhar({ conv, texto0, fechar, pronto }: { conv: any; texto0: strin
       </div></div></div>;
 }
 
+const DEPTO: Record<string, [string, string]> = { montagem: ["🧰 Montagem", "#7c3aed"], assistencia: ["🛠 Assistência", "#b45309"], callcenter: ["☎ Call center", "#2F86CC"], checklist: ["📋 Checklist", "#1F5E3F"] };
+
 export function MtWhats() { return <CaixaWhats />; }
 /** 💬 WhatsApp do checklist — o mesmo painel, nas conversas do número do checklist (funil Pós Venda Proj. / Checklist).
  *  A resposta sai pelo robô "360 mensagem livre", que responde no chat do próprio lead (número do checklist). */
@@ -110,7 +112,14 @@ function CaixaWhats({ ck }: { ck?: boolean }) {
   useEffect(() => { fim.current?.scrollIntoView({ block: "end" }); }, [msgs.length]);
 
   const conv = (lista || []).find(c => c.id === sel);
-  const vis = useMemo(() => (lista || []).filter(c => filtro === "nao_lidas" ? c.nao_lidas > 0 : filtro === "abertas" ? c.janela : true), [lista, filtro]);
+  // departamento: cada setor vê o que é dele + o que ainda não tem dono (dá para ver todas)
+  const [meu, setMeu] = useState<string | null>(null);
+  const [dep, setDep] = useState<string>("meu");
+  useEffect(() => { sb.rpc("_wa_meu_depto").then(({ data }: any) => setMeu(data || null)); }, []);
+  const passaDep = (c: any) => dep === "todas" ? true : dep === "meu" ? (!meu || !c.depto || c.depto === meu) : dep === "sem" ? !c.depto : c.depto === dep;
+  const vis = useMemo(() => (lista || []).filter(c => passaDep(c) && (filtro === "nao_lidas" ? c.nao_lidas > 0 : filtro === "abertas" ? c.janela : true)), [lista, filtro, dep, meu]);
+  const nDep = (k: string) => (lista || []).filter(c => k === "sem" ? !c.depto : c.depto === k).length;
+  const marcarDep = async (d: string) => { const { error } = await sb.rpc("wa_depto", { p_conversa: sel, p_depto: d }); if (error) toast(error.message); else { await lerMsgs(); lerLista(); } };
   const nNao = (lista || []).filter(c => c.nao_lidas > 0).length;
 
   const enviar = async (t: string) => {
@@ -163,6 +172,12 @@ function CaixaWhats({ ck }: { ck?: boolean }) {
           <button className={"chip" + (filtro === "nao_lidas" ? " on" : "")} onClick={() => setFiltro("nao_lidas")}>Não lidas{nNao ? " (" + nNao + ")" : ""}</button>
           <button className={"chip" + (filtro === "abertas" ? " on" : "")} onClick={() => setFiltro("abertas")}>Janela aberta</button>
         </div>
+        <select value={dep} onChange={e => setDep(e.target.value)} style={{ marginBottom: 6 }} title="De qual setor é o assunto">
+          {meu && <option value="meu">🏷 {DEPTO[meu]?.[0] || meu} + sem departamento</option>}
+          <option value="todas">Todos os departamentos ({(lista || []).length})</option>
+          <option value="sem">Sem departamento ({nDep("sem")})</option>
+          {Object.entries(DEPTO).map(([k, [t]]) => <option key={k} value={k}>{t} ({nDep(k)})</option>)}
+        </select>
         <div style={{ overflowY: "auto", flex: 1 }}>
           {lista === null ? <div className="hint">Carregando…</div> : !vis.length ? <div className="hint">Nenhuma conversa.</div>
             : vis.map(c => <div key={c.id} onClick={() => setSel(c.id)} style={{ padding: "8px 8px", borderRadius: 8, cursor: "pointer", background: c.id === sel ? "var(--st-concluida-bg)" : undefined, borderBottom: "1px solid var(--line-soft)" }}>
@@ -172,7 +187,7 @@ function CaixaWhats({ ck }: { ck?: boolean }) {
                 {c.nao_lidas > 0 && <span className="pill" style={{ background: "#1AA06D", color: "#fff" }}>{c.nao_lidas}</span>}
               </div>
               <div style={{ fontSize: 12, color: "var(--ink-soft)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.ultima_dir === "out" ? "↪ " : ""}{c.ultima_texto || "—"}</div>
-              <div style={{ fontSize: 11, marginTop: 2 }}>{c.janela ? <span style={{ color: "#1AA06D" }}>● janela aberta</span> : <span style={{ color: "#E07A1F" }}>● janela fechada</span>}
+              <div style={{ fontSize: 11, marginTop: 2 }}>{c.depto && <span style={{ fontWeight: 800, color: DEPTO[c.depto]?.[1], marginRight: 6 }}>{DEPTO[c.depto]?.[0] || c.depto}</span>}{c.janela ? <span style={{ color: "#1AA06D" }}>● janela aberta</span> : <span style={{ color: "#E07A1F" }}>● janela fechada</span>}
                 {(c.cks || []).slice(0, 1).map((k: any) => <span key={k.id} onClick={e => { e.stopPropagation(); abrirDetalhe?.(k.id); }} title="Abrir a ficha do checklist" style={{ marginLeft: 6, color: "#2F86CC", cursor: "pointer", textDecoration: "underline" }}>{k.pedido || k.id}{k.etapa ? " · " + k.etapa.replace("_", " ") : ""}</span>)}
                 {(c.oss || []).slice(0, 2).map((o: any) => <span key={o.id} onClick={e => { e.stopPropagation(); setFicha(Number(o.id)); }} title="Abrir a O.S." style={{ marginLeft: 6, color: "#2F86CC", cursor: "pointer", textDecoration: "underline" }}>O.S. {o.os}{o.etapa ? " · " + (ETAPA[o.etapa] || o.etapa) : ""}</span>)}</div>
             </div>)}
@@ -184,6 +199,8 @@ function CaixaWhats({ ck }: { ck?: boolean }) {
           <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--line)" }}>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><b>{conv.nome || tel(conv.telefone)}</b> <small style={{ color: "var(--ink-faint)" }}>{tel(conv.telefone)}</small>
               <span style={{ flex: 1 }} />
+              <select value={conv.depto || ""} onChange={e => marcarDep(e.target.value)} title="De qual setor é este assunto" style={{ maxWidth: 170, fontWeight: 700, color: DEPTO[conv.depto]?.[1] }}>
+                <option value="">🏷 Assunto: sem departamento</option>{Object.entries(DEPTO).map(([k, [t]]) => <option key={k} value={k}>{t}</option>)}</select>
               <button className="btn sm" title="O cliente pediu assistência, retorno, medida…? Abre a solicitação no setor certo" onClick={() => setEnc(msgs.filter(m => m.dir === "in" && m.texto).slice(-3).map(m => m.texto).join("\n"))}>↪ Encaminhar para setor</button></div>
             {(conv.oss || []).length > 0 && <div style={{ fontSize: 12, marginTop: 3 }}>{conv.oss.map((o: any) => <span key={o.id} className="pill" onClick={() => setFicha(Number(o.id))} title="Abrir a O.S. — agendar, remarcar, finalizar" style={{ marginRight: 6, cursor: "pointer", textDecoration: "underline" }}>📂 O.S. {o.os}{o.etapa ? " · " + (ETAPA[o.etapa] || o.etapa) : ""}{o.dias?.[0] ? " · " + o.dias[0].split("-").reverse().slice(0, 2).join("/") : ""}</span>)}</div>}
           </div>
