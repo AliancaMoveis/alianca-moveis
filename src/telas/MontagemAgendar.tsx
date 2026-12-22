@@ -1093,7 +1093,9 @@ export function MtMontadores() {
             <div className="nome" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{m.nome} <Nivel n={m.senioridade} />{!m.senioridade && <span className="hint" style={{ fontSize: 11 }}>sem senioridade no Exact</span>}{m.telefone ? <small style={{ color: "var(--ink-faint)" }}> · {fmtTel(m.telefone)}</small> : null}</div>
             <div className="meta">⏱ {m.horasDia} h/dia · {(m.dias || []).map((d: number) => DIAS_SEM[d]).join(", ")}{!m.temCap ? " (padrão)" : ""} · {m.agendadas} marcada(s) no 360</div>
             <div className="meta" style={{ marginTop: 4, color: (m.zonas || []).length ? "#155C9C" : "#b45309" }} title={(m.zonas || []).join("\n")}>
-              📍 {(m.zonas || []).length ? zonasTxt(m) : "sem região no Exact — entra em qualquer região"}{forms[m.id]?.respondido_em ? " (preferência dele)" : ""}</div>
+              📍 {(m.zonas || []).length ? zonasTxt(m) : "sem região no Exact — entra em qualquer região"}{m.regiaoObs ? " (definido pela gestão)" : forms[m.id]?.respondido_em ? " (preferência dele)" : ""}</div>
+            {(m.zonasProx || []).length > 0 && <div className="meta" style={{ marginTop: 2, color: "#6B8576" }}>↔ próximas: {m.zonasProx.join(", ")}</div>}
+            {m.regiaoObs && <div className="meta" style={{ marginTop: 2 }}>📝 {m.regiaoObs}</div>}
             <RespostaMont x={forms[m.id]} />
             {(m.bloqueios || []).length > 0 && <div className="meta">{m.bloqueios.map((b: any) => <span key={b.id} className="pill" style={{ marginRight: 6 }}>
               🚫 {fmtDate(b.de)}–{fmtDate(b.ate)} {b.motivo}

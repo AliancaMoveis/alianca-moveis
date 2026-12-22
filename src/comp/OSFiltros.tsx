@@ -25,8 +25,12 @@ export const atendeRegiao = (m: any, o: any): number | null => {
   const c = norm(o?.cidade), b = norm(o?.bairro);
   if (r.includes(c) || (b && r.includes(c + " / " + b))) return 2;
   if (!b && r.some(x => x.startsWith(c + " / "))) return 1;
+  // região PRÓXIMA (vizinha das que ele faz): entra depois de quem faz a região
+  const p: string[] = (m?.regioesProx || []).map(norm);
+  if (p.includes(c) || (b && p.includes(c + " / " + b)) || (!b && p.some(x => x.startsWith(c + " / ")))) return 1;
   return 0;
 };
+export const zonasProxTxt = (m: any) => (m?.zonasProx || []).join(", ");
 export const zonasTxt = (m: any) => (m?.zonas || []).map((z: string) => z.replace(/\s*\|\s*/g, " · ").toLowerCase().replace(/(^|\s)\S/g, (x: string) => x.toUpperCase()).replace(/\bCic\b/g, "CIC")).join(", ");
 // senioridade (Exact › Montadores): 1 Sênior, 2 Pleno, 3 Júnior. A O.S. exige um nível (o menor dos produtos;
 // projetado e misto = Sênior) e o montador só pega se o nível dele for igual ou maior.
