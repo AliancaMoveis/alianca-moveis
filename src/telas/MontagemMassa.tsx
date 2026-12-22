@@ -5,7 +5,7 @@
 // mesmo bairro  5) a prévia aparece como um quadro montador × dia  6) agenda e manda o WhatsApp de 10 em 10.
 // Cada O.S. entra no mesmo fluxo do agendamento individual: data reservada → cliente confirma → vai para o montador.
 // Sem <label>/<input type=checkbox>: o estilo global de formulário esticava os checkboxes e espremia o texto.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { fmtMoeda } from "../lib/regras";
@@ -57,6 +57,7 @@ export function MtMassa() {
   const [indo, setIndo] = useState("");
   const [feitos, setFeitos] = useState<Record<number, string>>({});
   const [vista, setVista] = useState<"lista" | "quadro">("lista");
+  const parar = useRef(false);
 
   useEffect(() => { A.mtPodeWhats().then(v => setPode(!!v)).catch(() => setPode(false)); }, []);
   useEffect(() => { setPrevia(null); }, [f.tipo, f.classe, f.cidade, f.bairro]);
@@ -109,7 +110,7 @@ export function MtMassa() {
       const oc = ocup[String(nomeM).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim() + "|" + grupo[0].dia] || [];
       horarios(grupo.map(x => Number(x.horas || 0)), oc.length ? "08:00" : base, oc).forEach((h, i) => { hora[grupo[i].os] = h; });
     });
-    return l.map(x => ({ ...x, hora: hora[x.os] || x.hora }));
+    return l.map(x => ({ ...x, hora: x.horaMan || hora[x.os] || x.hora }));
   }, [previa, ocup, monts]);
   const fora = (previa || []).filter(x => !x.ok);
   // dados da fila (valor ao montador, tipo) para a prévia em linha
@@ -117,8 +118,11 @@ export function MtMassa() {
   const diasPer = useMemo(() => { const l: string[] = []; for (let d = de; d <= ate && l.length < 31; d = soma(d, 1)) l.push(d); return l; }, [de, ate]);
   const montsSel = monts.filter(m => mSel.includes(m.id));
   // pode trocar à mão o montador ou o dia de uma linha antes de executar
-  const trocar = (os: number, campo: "montador" | "dia", v: string) => setPrevia(p => (p || []).map(x => x.os !== os ? x
-    : campo === "montador" ? { ...x, montador: v, montador_nome: monts.find(m => m.id === v)?.nome || x.montador_nome, hora0: "23:00" } : { ...x, dia: v, hora0: "23:00" }));
+  const trocar = (os: number, campo: "montador" | "dia" | "hora", v: string) => setPrevia(p => (p || []).map(x => x.os !== os ? x
+    : campo === "hora" ? { ...x, horaMan: v || undefined }
+    : campo === "montador" ? { ...x, montador: v, montador_nome: monts.find(m => m.id === v)?.nome || x.montador_nome, hora0: "23:00", horaMan: undefined } : { ...x, dia: v, hora0: "23:00", horaMan: undefined }));
+  // tira uma O.S. da prévia (volta para a fila, nada é marcado)
+  const tirar = (os: number) => setPrevia(p => (p || []).filter(x => x.os !== os));
   // horas por montador e dia, para avisar quando a troca passa da capacidade
   const carga = useMemo(() => { const c: Record<string, number> = {}; ok.forEach(x => { const k = x.montador + "|" + x.dia; c[k] = (c[k] || 0) + Number(x.horas || 0); }); return c; }, [previa]);
   const capDe = (mid: string) => Number(monts.find(m => m.id === mid)?.horasDia || 10);
@@ -143,18 +147,32 @@ export function MtMassa() {
     setIndo("gravando os tempos ajustados…");
     await gravarTempos(ajuste, errosT);
     if (errosT.length) toast(errosT[0]);
+    parar.current = false;
     for (let i = 0; i < ok.length; i++) {
       const x = ok[i];
-      if (feitos[x.os] === "ok") { res[x.os] = "ok"; continue; }
+      if (feitos[x.os] === "ok" || String(feitos[x.os] || "").startsWith("reservado")) { res[x.os] = feitos[x.os]; continue; }
+      if (parar.current) { setIndo(""); toast("Envio pausado — " + Object.values(res).filter(v => v === "ok").length + " feitos. Clique em confirmar de novo para continuar de onde parou."); return; }
       setIndo(`${i + 1} de ${ok.length} — ${x.cliente}`);
       try {
         const hr = ajuste?.[x.os]?.hora || x.hora;
-        if (whats) await A.mtAgendarWhats(x.os, x.montador, [x.dia], hr, "Agendamento em massa");
-        else await A.mtAgendar(x.os, x.montador, [x.dia], hr, false, "telefone", "Agendamento em massa");
-        res[x.os] = "ok";
+        if (whats) {
+          // um por vez: reserva a data na agenda, manda a mensagem e ESPERA a Kommo confirmar antes de ir para o próximo
+          await A.mtAgendarWhats(x.os, x.montador, [x.dia], hr, "Agendamento em massa");
+          res[x.os] = "enviando"; setFeitos({ ...res });
+          let st = "enviando", erro = "";
+          for (let t = 0; t < 20 && st === "enviando"; t++) {
+            await new Promise(r => setTimeout(r, 1500));
+            const sit: any = await A.mtWhatsSituacao(x.os).catch(() => null);
+            st = sit?.kommo || "enviando"; erro = sit?.kommo_erro || "";
+          }
+          res[x.os] = st === "enviado" ? "ok" : st === "falhou" ? "WhatsApp não saiu: " + (erro || "falhou") : "reservado — a Kommo ainda não confirmou o envio (confira na fila)";
+        } else {
+          await A.mtAgendar(x.os, x.montador, [x.dia], hr, false, "telefone", "Agendamento em massa");
+          res[x.os] = "ok";
+        }
       } catch (e: any) { res[x.os] = e.message || "erro"; }
       setFeitos({ ...res });
-      if ((i + 1) % 10 === 0 && i + 1 < ok.length) { setIndo(`Pausa entre lotes… (${i + 1} de ${ok.length})`); await new Promise(r => setTimeout(r, 4000)); }
+      await new Promise(r => setTimeout(r, whats ? 1200 : 300));   // respiro entre um cliente e outro
     }
     setIndo("");
     const nOk = Object.values(res).filter(v => v === "ok").length;
@@ -244,7 +262,8 @@ export function MtMassa() {
         <span style={{ flex: 1 }} />
         <button className="btn primary" disabled={!!indo || !ok.length} onClick={() => setConferir(true)} style={{ fontWeight: 800 }}>✔ Conferir e confirmar ({ok.length})</button>
       </div>
-      {indo && <div className="aviso-anexo" style={{ marginBottom: 8 }}>⏳ {indo}</div>}
+      {indo && <div className="aviso-anexo" style={{ marginBottom: 8, display: "flex", gap: 10, alignItems: "center" }}>⏳ {indo}
+        <span style={{ flex: 1 }} /><button className="btn sm" onClick={() => { parar.current = true; }}>⏸ Pausar o envio</button></div>}
       {ok.length > 0 && <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
         <Chip on={vista === "lista"} onClick={() => setVista("lista")}>☰ Lista — cliente → montador</Chip>
         <Chip on={vista === "quadro"} onClick={() => setVista("quadro")}>▦ Quadro por dia</Chip>
@@ -264,7 +283,10 @@ export function MtMassa() {
             const abaixo = m && !nivelOk(m, o);
             const foraReg = m && atendeRegiao(m, { cidade: o.cidade || x.cidade, bairro: o.bairro || x.bairro }) === 0;
             return <tr key={x.os} style={{ borderTop: "1px solid var(--line)", background: f === "ok" ? "#f0fdf4" : f ? "#fef2f2" : undefined }}>
-              <td style={{ padding: "7px 8px", fontWeight: 800, borderLeft: "4px solid " + (COR[x.classe] || "#6B8576") }}>{x.cliente}</td>
+              <td style={{ padding: "7px 8px", borderLeft: "4px solid " + (COR[x.classe] || "#6B8576"), maxWidth: 320 }}>
+                <span style={{ fontWeight: 800, cursor: "pointer", textDecoration: "underline dotted" }} onClick={() => setFicha(x.os)} title="abrir a O.S.">{x.cliente}</span>
+                {(o.itens || []).length > 0 && <div style={{ fontSize: 11.5, color: "var(--ink-soft)", fontWeight: 400 }} title={(o.itens || []).join("\n")}>🛋 {(o.itens || []).slice(0, 2).join(" · ")}{o.itens.length > 2 ? ` · +${o.itens.length - 2}` : ""}</div>}
+                {o.oque && <div style={{ fontSize: 11.5, color: "#7c3aed" }}>🧩 {o.oque}</div>}</td>
               <td className="hint">{o.externo || x.os}</td>
               <td><span style={{ fontSize: 11.5, fontWeight: 800, padding: "2px 8px", borderRadius: 999, color: "#fff", background: COR[x.classe] || "#6B8576" }}>{CLS[x.classe] || x.classe || "—"}</span></td>
               <td className="hint">{x.bairro}{o.cidade ? " · " + o.cidade : ""}</td>
@@ -275,17 +297,20 @@ export function MtMassa() {
                 {montsSel.map(mm => <option key={mm.id} value={mm.id}>{mm.nome}</option>)}</select></td>
               <td><select value={x.dia} disabled={!!indo || !!f} onChange={e => trocar(x.os, "dia", e.target.value)} style={{ maxWidth: 130 }}>
                 {diasPer.map(d => <option key={d} value={d}>{DSEM[new Date(d + "T12:00").getDay()]} {br(d)}</option>)}</select></td>
-              <td style={{ whiteSpace: "nowrap" }}><b>{x.hora}</b> <span className="hint">{periodo(x.hora)}</span></td>
+              <td style={{ whiteSpace: "nowrap" }}><input type="time" value={x.hora} disabled={!!indo || !!f} onChange={e => trocar(x.os, "hora", e.target.value)} style={{ width: 96, fontWeight: 800 }} title="mude o horário à mão" />
+                {x.horaMan && <span title="horário escolhido à mão" style={{ marginLeft: 3 }}>✋</span>} <span className="hint">{periodo(x.hora)}</span></td>
               <td style={{ fontSize: 12, minWidth: 120 }}>
-                {f ? <b style={{ color: f === "ok" ? "#16a34a" : "#dc2626" }}>{f === "ok" ? "✓ feito" : "✗ " + f}</b>
+                {f ? <b style={{ color: f === "ok" ? "#16a34a" : f === "enviando" ? "#2F86CC" : "#dc2626" }}>{f === "ok" ? "✓ reservado e enviado" : f === "enviando" ? "📨 enviando…" : "✗ " + f}</b>
                   : abaixo ? <b style={{ color: "#dc2626" }}>⚠️ pede {NIVEL[Number(o.nivel)]} — ele é {NIVEL[Number(m.senioridade)]}</b>
                   : naoMonta ? <b style={{ color: "#dc2626" }}>⚠️ não monta {CLS[x.classe]?.toLowerCase()}</b>
                   : passou ? <b style={{ color: "#b45309" }}>⚠️ passa de {capDe(x.montador)} h no dia</b>
                   : foraReg ? <b style={{ color: "#b45309" }} title={"Regiões dele: " + (m.zonas || []).join(", ")}>📍 fora da região dele</b> : null}
+                {!f && !indo && <button className="btn ghost sm" style={{ marginLeft: 4, padding: "0 6px" }} title="tirar da prévia (não agenda)" onClick={() => tirar(x.os)}>✕</button>}
               </td>
             </tr>; })}</tbody>
         </table>
-        <div className="hint" style={{ marginTop: 6 }}>Pode trocar o montador ou o dia de qualquer linha antes de executar. Ao trocar, os horários daquele montador e dia são refeitos sozinhos (um cliente depois do outro, pulando o almoço).</div>
+        <div className="hint" style={{ marginTop: 6 }}>Pode trocar o montador, o dia ou o <b>horário</b> de qualquer linha antes de executar, ou tirar a linha (✕). Ao trocar montador ou dia, os horários daquele montador e dia são refeitos sozinhos (um cliente depois do outro, pulando o almoço); o horário que você digitar à mão (✋) fica.
+          No envio pelo WhatsApp vai <b>um cliente por vez</b>: reserva a data na agenda, manda a mensagem e só passa para o próximo depois que a Kommo confirmar. Dá para pausar e continuar de onde parou.</div>
       </div>}
       {!ok.length ? <div className="aviso-anexo">Nenhuma O.S. coube nesses montadores e período.</div>
         : vista === "quadro" && <div style={{ overflowX: "auto" }}>
