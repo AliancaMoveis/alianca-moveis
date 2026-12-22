@@ -81,7 +81,7 @@ export default function Projeto3D() {
       <li><b>Escolha o cliente</b> na lista (os de montagem agendada vêm primeiro) e clique para abrir os .promob dele.</li>
       <li>No <b>Promob</b>, abra o projeto do cliente (o mesmo nome do .promob da lista).</li>
       <li>Vá em <b>Arquivo → Exportar → Arquivo 3D</b> e salve o <b>.dxf</b> do jeito aprovado (peça por peça), com o nome do cliente.</li>
-      <li>Aqui, clique em <b>⬆ Anexar projeto 3D</b> ao lado daquele .promob e escolha o .dxf. O 360 confere se o arquivo está certo.</li>
+      <li>Aqui, clique em <b>⬆ Anexar projeto 3D</b> ao lado daquele .promob e escolha o .dxf (pode escolher vários de uma vez). O 360 confere se o arquivo está certo.</li>
       <li>Clique em <b>Ver 3D</b> para conferir e passe para o próximo .promob. Cliente com vários .promob: um 3D para cada.</li>
     </ol>}
 
@@ -161,16 +161,25 @@ export function Arquivos({ alvo, cliente, toast, aoContar }: { alvo: Alvo; clien
   const soltos = tres.filter(t => !t.promob || !promobs.some(p => p.ref === t.promob));
 
   const escolher = (ref: string, nome: string) => { escolhido.current = { ref, nome }; input.current?.click(); };
-  const subir = async (f: File) => {
+  // vários .dxf de uma vez (um projeto pode ter mais de um arquivo 3D): sobem um por um
+  const subirVarios = async (fs: File[]) => {
+    const erros: string[] = []; let ok = 0;
+    for (let i = 0; i < fs.length; i++) { const r = await subir(fs[i], fs.length > 1 ? `(${i + 1} de ${fs.length}) ` : ""); if (r === true) ok++; else erros.push(r); }
+    if (fs.length > 1) toast(`${ok} de ${fs.length} projetos 3D anexados`);
+    if (erros.length) alert((fs.length > 1 ? "Não entrou:\n\n" : "") + erros.join("\n\n"));
+  };
+  const subir = async (f: File, pre = ""): Promise<true | string> => {
     const { ref, nome } = escolhido.current; const k = ref || "_";
-    setSubindo(s => ({ ...s, [k]: "Lendo o arquivo… 0%" }));
+    setSubindo(s => ({ ...s, [k]: pre + "Lendo o arquivo… 0%" }));
+    let res: true | string = true;
     try {
       const r = await anexar3d(alvo, f, { promobRef: ref || undefined, promobNome: nome || undefined, titulo: (nome || f.name).replace(/\.(promob|dxf)$/i, ""),
-        aoProgresso: p => setSubindo(s => ({ ...s, [k]: p >= 1 ? "Montando as peças…" : `Lendo o arquivo… ${Math.round(p * 100)}%` })) });
-      toast(`✓ Projeto 3D anexado: ${r.pecas} peças`);
+        aoProgresso: p => setSubindo(s => ({ ...s, [k]: pre + (p >= 1 ? "Montando as peças…" : `Lendo o arquivo… ${Math.round(p * 100)}%`) })) });
+      toast(`✓ ${f.name}: ${r.pecas} peças`);
       await carregar();
-    } catch (e: any) { toast(e.message); alert(e.message); }
+    } catch (e: any) { res = e.message || String(e); }
     setSubindo(s => { const x = { ...s }; delete x[k]; return x; });
+    return res;
   };
   const ver = (ref: string) => setModal(<VisualizadorPromob {...alvo} refInicial={ref} onFechar={() => setModal(null)} />);
   const remover = async (t: Arq) => {
@@ -185,11 +194,11 @@ export function Arquivos({ alvo, cliente, toast, aoContar }: { alvo: Alvo; clien
   const Botao = ({ refP, nome, temJa }: { refP: string; nome: string; temJa: boolean }) => {
     const st = subindo[refP || "_"];
     return st ? <span className="subindo">⏳ {st}</span>
-      : <button className={"btn " + (temJa ? "sec" : "pri")} onClick={() => escolher(refP, nome)}>⬆ {temJa ? "Anexar outro 3D" : "Anexar projeto 3D"}</button>;
+      : <button className={"btn " + (temJa ? "sec" : "pri")} onClick={() => escolher(refP, nome)}>⬆ {temJa ? "Anexar mais arquivos 3D" : "Anexar projeto 3D"}</button>;
   };
 
   return <div className="p3d"><style>{CSS}</style><div className="corpo">
-    <input ref={input} type="file" accept=".dxf" style={{ display: "none" }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) subir(f); }} />
+    <input ref={input} type="file" accept=".dxf" multiple style={{ display: "none" }} onChange={e => { const fs = Array.from(e.target.files || []); e.target.value = ""; if (fs.length) subirVarios(fs); }} />
     {erro && <div className="aviso">{erro}</div>}
     {!arqs && !erro && <div className="vazio">Buscando os .promob da venda no Exact…</div>}
     {arqs && <div className="conta"><b>{promobs.length} .promob</b> na venda final do checklist{promobs.length > 1 ? " — anexe um 3D para cada" : ""}
