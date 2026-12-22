@@ -520,7 +520,7 @@ export function ModalFinalizarCk({ c }: any) {
   const fechar = () => setModal(null);
   return (
     <Modal titulo={"Finalizar atendimento · " + c.cliente} onFechar={fechar}>
-      <p style={{ fontSize: 13, color: "var(--ink-soft)", marginTop: 0 }}>Encerra este atendimento{c.setor && /call center/i.test(c.setor) ? " aberto pelo call center" : ""}. Escreva o que foi resolvido / informado ao cliente — fica no histórico.</p>
+      <p style={{ fontSize: 13, color: "var(--ink-soft)", marginTop: 0 }}>{["realizado", "desistiu"].includes(c.tratativa?.checklist?.etapa) ? <>Encerra este atendimento.</> : <>Responde o pedido{c.setor && /call center/i.test(c.setor) ? " do call center" : ""} — <b>o checklist continua na agenda</b> como está (agendado não é desmarcado).</>} Escreva o que foi resolvido / informado ao cliente — fica no histórico.</p>
       <div className="field"><textarea value={tx} onChange={e => setTx(e.target.value)} placeholder="Ex.: checklist agendado para 04/11 às 11h com o Cleberson" autoFocus /></div>
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
         <button className="btn primary" disabled={tx.trim().length < 3} onClick={async () => { if (await executar(() => A.finalizarAtendimento(c.id, tx.trim()), "Atendimento finalizado")) fechar(); }}>✓ Finalizar atendimento</button>

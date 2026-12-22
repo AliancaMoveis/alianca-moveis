@@ -1,0 +1,5 @@
+-- aplicada como ck_pedido_callcenter_sem_apagar_agenda (22/12/2026):
+-- finalizar_atendimento num checklist em andamento só responde o pedido do call center (tratativa.checklist.ccAtendido);
+-- trigger ck_cc_agendado responde o pedido sozinho quando o checklist fica agendado;
+-- checklist_registrar 'reabrir' mantém agendamento futuro.
+-- + wa_enviados_anexos: policies storage anexos/wa_enviados/* para o 📎 da conversa de WhatsApp.

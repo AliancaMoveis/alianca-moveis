@@ -118,6 +118,28 @@ export function Conversa({ c, onFechar, onModelo, onJanela, ler, mandar, rodapeF
     finally { setEnviando(false); }
   }
 
+  // 📎 anexar (22/12/2026): o arquivo sobe para o 360 e vai ao cliente como link no WhatsApp (a Kommo só manda
+  // texto livre; é o mesmo jeito do contrato). O link vale 30 dias. O que estiver escrito vai junto, antes do link.
+  const arqRef = useRef<HTMLInputElement>(null);
+  async function anexar(f: File) {
+    if (f.size > 30 * 1024 * 1024) { toast("Arquivo grande demais (máximo 30 MB)"); return; }
+    setEnviando(true);
+    try {
+      const limpo = f.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.\-]+/g, "_").slice(-80) || "arquivo";
+      const path = `wa_enviados/${c.id}/${Date.now()}_${limpo}`;
+      const up = await sb.storage.from("anexos").upload(path, f, { contentType: f.type || undefined, upsert: false });
+      if (up.error) throw new Error("Não consegui subir o arquivo: " + up.error.message);
+      const { data, error } = await sb.storage.from("anexos").createSignedUrl(path, 30 * 24 * 3600);
+      if (error || !data?.signedUrl) throw new Error("Não consegui gerar o link do arquivo");
+      const msg = (texto.trim() ? texto.trim() + "\n\n" : "") + `📎 ${f.name}:\n${data.signedUrl}\n\n(Abra o link para ver ou baixar. O link vale 30 dias.)`;
+      if (mandar) await mandar(msg);
+      else await A.kommoMensagem({ chamado: c.id, cliente: c.cliente, telefone: c.telefone, pedido: c.pedido || null, texto: msg, por: R.me()?.nome || "", assunto: "conversa" });
+      setTexto(""); toast("Arquivo enviado");
+      await carregar(); recarregar?.();
+    } catch (e: any) { toast(e.message || "Não consegui enviar o arquivo"); }
+    finally { setEnviando(false); if (arqRef.current) arqRef.current.value = ""; }
+  }
+
   async function iniciarAgora() {
     if (!iniciar) return;
     setEnviando(true);
@@ -195,6 +217,10 @@ export function Conversa({ c, onFechar, onModelo, onJanela, ler, mandar, rodapeF
                 if (enterEnvia || e.ctrlKey || e.metaKey) { e.preventDefault(); enviar(); }
               }}
               style={{ flex: 1, resize: "none", border: "1px solid #D5D2C9", borderRadius: 12, padding: "8px 10px", font: "14px Inter,system-ui,sans-serif" }} />
+            <input ref={arqRef} type="file" hidden accept="image/*,application/pdf,video/*,audio/*,.doc,.docx,.xls,.xlsx,.dxf,.zip"
+              onChange={e => { const f = e.target.files?.[0]; if (f) anexar(f); }} />
+            <button className="btn" disabled={enviando} title="Anexar foto, PDF ou arquivo (vai como link para o cliente)"
+              onClick={() => arqRef.current?.click()}>📎</button>
             <button className="btn primary" disabled={enviando || !texto.trim()} onClick={enviar}>
               {enviando ? "Enviando…" : "Enviar"}
             </button>

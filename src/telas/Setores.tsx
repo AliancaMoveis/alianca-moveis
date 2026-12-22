@@ -13,7 +13,7 @@ const bate = (c: any, q: string) => { const t = tira(q.trim()); if (!t) return t
 export const paraMim = (c: any, eu: string) => (c.tratativa?.retorno?.atendenteId === eu) || c.atendenteId === eu || c.solicitanteId === eu || (c.transferencia?.status === "pendente" && c.transferencia?.para === eu);
 export function listaSetor(R: any, st: any, setor: string, aba: string) {
   const eu = R.currentUserId;
-  if (setor === "checklist" && aba === "cc") return st.chamados.filter((c: any) => c.tipo === "checklist" && /call center/i.test(c.setor || "") && c.status !== "concluida" && R.podeVer(c));
+  if (setor === "checklist" && aba === "cc") return st.chamados.filter((c: any) => c.tipo === "checklist" && /call center/i.test(c.setor || "") && c.status !== "concluida" && !c.tratativa?.checklist?.ccAtendido && R.podeVer(c));
   const doSetor = st.chamados.filter((c: any) => c.setorDestino === setor && R.podeVer(c) && !R.domMarketing(c));
   const aberto = (c: any) => !["concluida", "informar"].includes(c.status);
   if (aba === "mim") return doSetor.filter((c: any) => aberto(c) && paraMim(c, eu));

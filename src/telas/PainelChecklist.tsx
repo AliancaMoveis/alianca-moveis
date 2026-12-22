@@ -44,7 +44,7 @@ export default function PainelChecklist() {
   // pendentes (agora)
   const aAgendar = todos.filter((c: any) => grupoCk(c) === "agendar"), aguard = todos.filter((c: any) => grupoCk(c) === "aguardando");
   const futuros = todos.filter((c: any) => grupoCk(c) === "agendado" && diaAg(c) > hojeISO());
-  const pedidosCC = todos.filter((c: any) => /call center/i.test(c.setor || "") && c.status !== "concluida");
+  const pedidosCC = todos.filter((c: any) => /call center/i.test(c.setor || "") && c.status !== "concluida" && !c.tratativa?.checklist?.ccAtendido);
   const semContato = aAgendar.filter((c: any) => !(ck(c).contatos > 0));
   const ehHoje = dia === hojeISO();
   return (
