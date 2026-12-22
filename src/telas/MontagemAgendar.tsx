@@ -75,6 +75,7 @@ export function MtFila() {
   const [resumo, setResumo] = useState<any>(null);
   const [ficha, setFicha] = useState<number | null>(null);
   const [respostas, setRespostas] = useState(false);
+  const [controle, setControle] = useState(false);
   const [semMont, setSemMont] = useState(false);
   const [nSemMont, setNSemMont] = useState<number | null>(null);
   useEffect(() => { A.mtSemMontagem().then(r => setNSemMont((r || []).length)).catch(() => {}); }, [semMont]);
@@ -142,6 +143,7 @@ export function MtFila() {
     {<div className="chips" style={{ marginBottom: 10 }}>
       <span className="hint" style={{ alignSelf: "center" }}>📲 WhatsApp:</span>
       <button className="chip" style={{ color: "#15803d", fontWeight: 800, borderColor: "#86efac", background: "#f0fdf4" }} onClick={() => setRespostas(true)}>✅ Clientes que confirmaram</button>
+      <button className="chip" style={{ color: "#1d4ed8", fontWeight: 800, borderColor: "#bfdbfe", background: "#eff6ff" }} onClick={() => setControle(true)}>📊 Mensagens enviadas no dia</button>
       <button className="chip" style={{ color: "#486356", fontWeight: 800, borderColor: "#BFE0CE", background: "#F1F8F4" }} onClick={() => setSemMont(true)}>🚫 Não precisam da montagem{nSemMont ? <span className="n">{nSemMont}</span> : null}</button>
       {([["etapa:aguardando", "📨 Data a confirmar", wres.aguardando, "#2F86CC"], ["etapa:manual", "💬 Respondeu — atender", wres.manual, "#dc2626"], ["etapa:outra_data", "🔁 Pediu nova data", wres.outra_data, "#b45309"],
          ["etapa:sem_resposta", "⏳ Sem resposta", wres.sem_resposta, "#b45309"], ["etapa:ligar", "📞 Ligar para o cliente", wres.ligar, "#dc2626"]] as [string, string, number, string][])
@@ -235,6 +237,7 @@ export function MtFila() {
 
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
     {msg && <ModalMtWhats o={msg} toast={toast} fechar={() => setMsg(null)} abrirTicket={() => { setFicha(msg.id); setMsg(null); }} mudou={carregar} />}
+    {controle && <ControleWhats toast={toast} fechar={() => setControle(false)} abrir={(os: number) => setFicha(os)} />}
     {respostas && <RespostasWhats toast={toast} fechar={() => setRespostas(false)} abrir={(os: number) => setFicha(os)} />}
     {semMont && <SemMontagem toast={toast} fechar={() => setSemMont(false)} abrir={(os: number) => setFicha(os)} />}
   </section>;
@@ -283,6 +286,91 @@ function SemMontagem({ toast, fechar, abrir }: any) {
             </div>; })}
       </div>
       <div className="hint" style={{ padding: "8px 16px", borderTop: "1px solid var(--line)" }}>Essas O.S. já saíram da fila. Só acompanhamento — clicar no cliente abre a O.S.</div>
+    </div>
+  </div>, document.body);
+}
+
+/* 📊 Controle do operacional: quantas mensagens de agendamento saíram no dia, quem mandou e o que cada cliente
+   respondeu (a resposta conta para a mensagem anterior a ela na mesma O.S.). Só para ver — não muda nada. */
+const RES_CTRL: [string, string, string][] = [["confirmou", "✅ Aceitaram", "#15803d"], ["outra_data", "🔁 Pediram nova data", "#b45309"],
+  ["nao_precisa", "🚫 Negaram / não precisam", "#486356"], ["outro", "💬 Escreveram outra coisa", "#dc2626"],
+  ["aguardando", "📨 Aguardando resposta", "#2F86CC"], ["sem", "⏳ Não responderam", "#6b7280"]];
+function ControleWhats({ toast, fechar, abrir }: any) {
+  const h = hoje();
+  const menos = (n: number) => maisDias(h, -n);
+  const [de, setDe] = useState(h);
+  const [ate, setAte] = useState(h);
+  const [d, setD] = useState<any>(null);
+  const [quem, setQuem] = useState("");
+  const [res, setRes] = useState("");
+  useEffect(() => { setD(null); A.mtWhatsControle(de, ate).then(r => setD(r || {})).catch((e: any) => { toast(e.message); setD({}); }); }, [de, ate]);
+  const agora = Date.now();
+  const resultado = (x: any) => x.resposta === "ciente" ? "confirmou" : x.resposta ? x.resposta
+    : x.etapa === "aguardando" && x.prazo && +new Date(x.prazo) > agora ? "aguardando" : "sem";
+  const todos: any[] = (d?.envios || []).map((x: any) => ({ ...x, res: x.modelo === "oferta" && !x.falhou ? resultado(x) : "" }));
+  const manuais = todos.filter(x => !x.falhou && x.modelo !== "sem_resposta");
+  const ofertas = manuais.filter(x => x.modelo === "oferta");
+  const auto = todos.filter(x => !x.falhou && x.modelo === "sem_resposta").length;
+  const falhas = todos.filter(x => x.falhou).length;
+  const conta = (l: any[], k: string) => l.filter(x => x.res === k).length;
+  const respond = (l: any[]) => l.filter(x => ["confirmou", "outra_data", "nao_precisa", "outro"].includes(x.res)).length;
+  const pessoas = [...new Set(manuais.map(x => x.por))].sort((a, b) => manuais.filter(x => x.por === b).length - manuais.filter(x => x.por === a).length);
+  const dias = [...new Set(manuais.map(x => x.dia))].sort().reverse();
+  const vis = todos.filter(x => (!quem || x.por === quem) && (!res || (res === "falhou" ? x.falhou : x.res === res)));
+  const pct = (a: number, b: number) => b ? Math.round(a * 100 / b) + "%" : "—";
+  const th: any = { textAlign: "right", padding: "6px 8px", fontSize: 12, color: "var(--ink-faint)", fontWeight: 700, borderBottom: "1px solid var(--line)" };
+  const td: any = { textAlign: "right", padding: "6px 8px", borderBottom: "1px solid var(--line)", fontVariantNumeric: "tabular-nums" };
+  const Tabela = ({ titulo, linhas }: { titulo: string; linhas: [string, any[]][] }) => <div style={{ overflowX: "auto", marginTop: 12 }}>
+    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+      <thead><tr><th style={{ ...th, textAlign: "left" }}>{titulo}</th><th style={th}>Enviadas</th>{RES_CTRL.map(([k, t]) => <th key={k} style={th}>{t.replace(/^\S+ /, "")}</th>)}<th style={th}>Responderam</th></tr></thead>
+      <tbody>{linhas.map(([nome, l]) => { const of = l.filter(x => x.modelo === "oferta");
+        return <tr key={nome}><td style={{ ...td, textAlign: "left", fontWeight: 700 }}>{nome}</td><td style={{ ...td, fontWeight: 800 }}>{l.length}</td>
+          {RES_CTRL.map(([k, , c]) => <td key={k} style={{ ...td, color: conta(of, k) ? c : "var(--ink-faint)" }}>{conta(of, k)}</td>)}
+          <td style={td}>{respond(of)} <small style={{ color: "var(--ink-faint)" }}>({pct(respond(of), of.length)})</small></td></tr>; })}</tbody>
+    </table></div>;
+  return createPortal(<div onClick={fechar} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.5)", zIndex: 1100, display: "flex", justifyContent: "flex-end" }}>
+    <div onClick={e => e.stopPropagation()} style={{ width: "min(1000px, 100%)", height: "100%", background: "#fff", display: "flex", flexDirection: "column", boxShadow: "-10px 0 40px rgba(0,0,0,.25)" }}>
+      <div style={{ padding: 16, borderBottom: "1px solid var(--line)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ flex: 1, fontSize: 18, fontWeight: 900 }}>📊 Mensagens de agendamento enviadas</div>
+          <button className="btn sm ghost" onClick={fechar}>✕</button></div>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
+          {([["Hoje", h, h], ["Ontem", menos(1), menos(1)], ["7 dias", menos(6), h], ["30 dias", menos(29), h]] as [string, string, string][]).map(([t, a, b]) =>
+            <button key={t} className={"btn sm" + (de === a && ate === b ? " primary" : " ghost")} onClick={() => { setDe(a); setAte(b); }}>{t}</button>)}
+          <span className="hint">de</span><input type="date" value={de} onChange={e => setDe(e.target.value)} style={{ maxWidth: 150 }} />
+          <span className="hint">até</span><input type="date" value={ate} onChange={e => setAte(e.target.value)} style={{ maxWidth: 150 }} />
+        </div>
+      </div>
+      <div style={{ flex: 1, overflowY: "auto", padding: "12px 16px" }}>
+        {d === null ? <div className="hint">Carregando…</div> : <>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 8 }}>
+            {([["📲 Enviadas pela equipe", manuais.length, "#1d4ed8", ""], ...RES_CTRL.map(([k, t, c]) => [t, conta(ofertas, k), c, k]),
+               ["💬 Responderam", respond(ofertas), "#7c3aed", ""], ["🤖 Avisos automáticos", auto, "#6b7280", ""], ...(falhas ? [["⚠️ Não saíram", falhas, "#dc2626", "falhou"]] : [])] as [string, number, string, string][])
+              .map(([t, n, c, k]) => <button key={t} onClick={() => k && setRes(res === k ? "" : k)} style={{ textAlign: "left", border: "2px solid " + (res && res === k ? c : "var(--line)"), borderRadius: 10, padding: "8px 10px", background: "#fff", cursor: k ? "pointer" : "default" }}>
+                <div style={{ fontSize: 24, fontWeight: 900, color: c }}>{n}</div><div style={{ fontSize: 12.5, fontWeight: 700 }}>{t}</div>
+                {k && k !== "falhou" ? <div className="hint" style={{ fontSize: 11.5 }}>{pct(n, ofertas.length)} das ofertas</div> : null}</button>)}
+          </div>
+          <div className="hint" style={{ marginTop: 6 }}>A resposta conta para a mensagem enviada antes dela, mesmo que o cliente responda em outro dia. “Não responderam” = passou o prazo de 1 dia sem resposta. “Avisos automáticos” são as mensagens que o 360 manda sozinho quando o cliente não responde.</div>
+          {pessoas.length > 0 && <Tabela titulo="Quem enviou" linhas={pessoas.map(p => [p, manuais.filter(x => x.por === p)])} />}
+          {dias.length > 1 && <Tabela titulo="Dia" linhas={dias.map(dd => [fmtDate(dd), manuais.filter(x => x.dia === dd)])} />}
+          <div className="chips" style={{ marginTop: 14 }}>
+            <button className={"chip" + (!quem ? " on" : "")} onClick={() => setQuem("")}>Todos</button>
+            {[...new Set(todos.map(x => x.por))].map(p => <button key={p} className={"chip" + (quem === p ? " on" : "")} onClick={() => setQuem(quem === p ? "" : p)}>{p} <span className="n">{todos.filter(x => x.por === p).length}</span></button>)}
+            {res && <button className="chip on" onClick={() => setRes("")}>✕ {RES_CTRL.find(r => r[0] === res)?.[1] || "Não saíram"}</button>}
+          </div>
+          {!vis.length ? <div className="empty">Nenhuma mensagem no período.</div> : vis.map((x: any, i: number) => {
+            const r = RES_CTRL.find(z => z[0] === x.res);
+            return <div key={i} className="cli-row" style={{ display: "block", borderLeft: "4px solid " + (x.falhou ? "#dc2626" : r?.[2] || "#cbd5e1") }} onClick={() => abrir(x.os)}>
+              <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+                <span className="hint">{fmtDateTime(x.em)}</span>
+                <span className="nome" style={{ flex: 1 }}>{x.cliente || "—"} <small style={{ color: "var(--ink-faint)" }}>O.S. {x.externo || x.os}{x.venda ? " · venda " + x.venda : ""}</small></span>
+                <span className="hint">por <b>{x.por}</b>{x.modelo === "texto" ? " · mensagem livre" : x.modelo === "sem_resposta" ? " · aviso automático" : ""}</span></div>
+              <div className="meta" style={{ fontWeight: 700, color: x.falhou ? "#dc2626" : r?.[2] }}>
+                {x.falhou ? "⚠️ não saiu" + (x.erro ? ": " + String(x.erro).slice(0, 120) : "") : r ? r[1] + (x.resposta_em ? " · " + fmtDateTime(x.resposta_em) : "") : ""}</div>
+            </div>; })}
+        </>}
+      </div>
+      <div className="hint" style={{ padding: "8px 16px", borderTop: "1px solid var(--line)" }}>Só acompanhamento — clicar no cliente abre a O.S.</div>
     </div>
   </div>, document.body);
 }
