@@ -20,6 +20,7 @@ import { AcoesMont, RespostaMont, sitForm, useFormMont } from "../comp/FormMonta
 import { DURACOES, passaDuracao, zonasTxt, Nivel, NIVEL, horarios } from "../comp/OSFiltros";
 import { Conversa } from "../comp/Conversa";
 import { useEffect, useRef, useState } from "react";
+import { FecharAgendaMont } from "./MontagemQuadro";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import FotoTatico from "../comp/FotoTatico";
@@ -1307,6 +1308,7 @@ export function MtCalendario() {
   const celulas = Array.from({ length: 42 }, (_, i) => { const d = new Date(g0); d.setDate(g0.getDate() + i); return d; });
   const diasSemana = Array.from({ length: 7 }, (_, i) => { const d = new Date(seg); d.setDate(seg.getDate() + i); return d; });
 
+  const [fecharAg, setFecharAg] = useState(false);
   return <section className="view active" id="view-mt-calendario">
     <div className="view-head"><div><h2>📅 Agenda da montagem</h2>
       <p>A mesma agenda do Exact (Agenda de montagem e Calendário de lá), com o que foi agendado pelo 360 e pelo Exact. Agendar no 360 grava no Exact; o que é marcado no Exact aparece aqui em até 15 minutos.
@@ -1318,6 +1320,8 @@ export function MtCalendario() {
         <button className="btn sm" onClick={() => setRef(hoje())}>Hoje</button>
         <button className="btn sm" onClick={() => mover(1)}>›</button>
         <b style={{ fontSize: 16, marginLeft: 6, textTransform: "capitalize" }}>{titulo}</b>
+        <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setFecharAg(true)} title="Folga, férias, viagem, atestado, feriado">🔒 Fechar agenda de montador</button>
+        {fecharAg && <FecharAgendaMont monts={[]} onFechar={() => setFecharAg(false)} />}
         <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <select value={mont} onChange={e => setMont(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, width: "auto", maxWidth: 230 }}>
             <option value="">Todos os montadores</option>{nomes.map(n => <option key={n} value={n}>{n}</option>)}</select>

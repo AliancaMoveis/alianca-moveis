@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { FichaOS } from "./MontagemAgendar";
+import { Modal } from "../comp/Modal";
 import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, atendeRegiao, zonasTxt, Nivel, nivelOk, NIVEL, chaveCliente, gravarTempos, type AjusteAgenda } from "../comp/OSFiltros";
 
 const iso = (d: Date) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -35,6 +36,7 @@ export function MtQuadro() {
   const [ag360, setAg360] = useState<any[]>([]);
   const [cal, setCal] = useState<any[]>([]);
   const [cel, setCel] = useState<{ m: any; dia: string; livre: number } | null>(null);
+  const [fechar, setFechar] = useState<{ m: string } | null>(null);
   const fim = soma(ini, 6);
   const dias = useMemo(() => Array.from({ length: 7 }, (_, i) => soma(ini, i)), [ini]);
 
@@ -99,7 +101,9 @@ export function MtQuadro() {
       <div className="search" style={{ maxWidth: 240 }}><input placeholder="montador ou região" value={q} onChange={e => setQ(e.target.value)} /></div>
       <button className={"btn sm" + (soLivres ? " primary" : "")} onClick={() => setSoLivres(v => !v)}>{soLivres ? "✓ " : ""}Só quem tem dia vazio</button>
       <button className="btn sm ghost" onClick={carregar}>↻ Atualizar</button>
+      <button className="btn sm" onClick={() => setFechar({ m: "" })} title="Folga, férias, viagem, atestado, feriado">🔒 Fechar agenda</button>
     </div>
+    {fechar && <FecharAgendaMont monts={monts} inicial={fechar.m} onFechar={() => setFechar(null)} onSalvo={carregar} />}
 
     {livre === null ? <div className="empty">Montando o quadro…</div> : <div style={{ overflowX: "auto", border: "1px solid var(--line)", borderRadius: 12, background: "#fff" }}>
       <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 1000, fontSize: 12.5 }}>
@@ -115,6 +119,7 @@ export function MtQuadro() {
             {(m.zonas || []).length > 0 ? <div style={{ fontSize: 11, color: "#155C9C", maxWidth: 220 }} title={(m.zonas || []).join("\n")}>📍 {zonasTxt(m)}</div>
               : <div className="hint" style={{ fontSize: 11 }}>📍 sem região no Exact</div>}
             {diasVazios > 0 && <div style={{ fontSize: 11, fontWeight: 800, color: "#dc2626" }}>{diasVazios} dia(s) sem montagem</div>}
+            <button className="btn ghost sm" style={{ padding: "0 6px", fontSize: 11, marginTop: 2 }} onClick={() => setFechar({ m: m.id })}>🔒 fechar agenda</button>
           </td>
           {cels.map(c => {
             const passado = c.dia < hojeIso();
@@ -125,7 +130,7 @@ export function MtQuadro() {
             return <td key={c.dia} onClick={() => pode && setCel({ m, dia: c.dia, livre: c.livre })} title={pode ? "Clique para agendar para " + m.nome : ""}
               style={{ verticalAlign: "top", padding: 5, borderTop: "1px solid var(--line-soft)", borderLeft: "1px solid var(--line-soft)", background: bg, cursor: pode ? "pointer" : "default", opacity: passado ? .55 : 1 }}>
               {!c.trabalha ? <div className="hint" style={{ fontSize: 11 }}>folga</div>
-                : c.bloq ? <div className="hint" style={{ fontSize: 11 }}>🚫 bloqueado</div>
+                : c.bloq ? <div style={{ fontSize: 11, fontWeight: 800, color: "#8A2E13" }}>🔒 {(m.bloqueios || []).find((b: any) => b.de <= c.dia && b.ate >= c.dia)?.motivo || "agenda fechada"}</div>
                 : <>
                   <div style={{ height: 5, borderRadius: 999, background: "#DFF1E7", marginBottom: 4 }}>
                     <div style={{ height: "100%", width: Math.min(100, Math.round((cap - c.livre) / cap * 100)) + "%", borderRadius: 999, background: c.livre <= 0 ? "#16a34a" : "#f59e0b" }} /></div>
@@ -293,4 +298,75 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
       linhas={escolhidas.map((o, i) => ({ os: o.id, externo: o.externo, cliente: o.cliente, montador: m.nome, dia, hora: horas[i], horas: Number(o.horas || 0), bairro: [o.bairro, o.cidade].filter(Boolean).join(", "), valor: Number(o.valor || 0), oque: o.oque }))} />}
     {ficha !== null && <div onClick={e => e.stopPropagation()}><FichaOS os={ficha} fechar={() => setFicha(null)} mudou={() => { f.recarregar(); pronto(); }} /></div>}
   </div>, document.body);
+}
+
+
+/** 🔒 Fechar a agenda de um montador (ou de todos, num feriado) por um período: folga, férias, viagem, atestado.
+ *  Usa o bloqueio que a fila, o agendamento em massa, o quadro e as datas do WhatsApp já respeitam (mt_bloqueio).
+ *  Antes de salvar, avisa se ele já tem montagem marcada no período — o bloqueio não desmarca ninguém. */
+const MOTIVOS = ["Folga", "Férias", "Viagem", "Atestado", "Feriado"];
+export function FecharAgendaMont({ monts, inicial = "", onFechar, onSalvo }: { monts: any[]; inicial?: string; onFechar: () => void; onSalvo?: () => void }) {
+  const { toast } = useApp() as any;
+  const [m, setM] = useState(inicial);
+  const [de, setDe] = useState(hojeIso());
+  const [ate, setAte] = useState(hojeIso());
+  const [motivo, setMotivo] = useState("Folga");
+  const [obs, setObs] = useState("");
+  const [indo, setIndo] = useState(false);
+  const [lista, setLista] = useState<any[]>(monts);
+  const ler = async () => { try { setLista(await A.mtMontadores() || []); } catch { /* fica a lista que veio */ } };
+  useEffect(() => { ler(); }, []);
+  const mont = lista.find((x: any) => x.id === m);
+  const vigentes = (mont ? mont.bloqueios || [] : lista.flatMap((x: any) => x.bloqueios || []).filter((b: any, i: number, a: any[]) => a.findIndex(y => y.id === b.id) === i))
+    .filter((b: any) => b.ate >= hojeIso());
+  const salvar = async () => {
+    if (!de || !ate || ate < de) { toast("Período inválido"); return; }
+    if (!motivo.trim()) { toast("Diga o motivo"); return; }
+    setIndo(true);
+    try {
+      if (m) {
+        const [a, c] = await Promise.all([A.mtAgenda(de, ate, m).catch(() => []), A.mtCalendario(de, ate, null).catch(() => [])]);
+        const nomes = new Set<string>();
+        (a || []).filter((x: any) => ["aguardando", "agendado"].includes(x.etapa)).forEach((x: any) => nomes.add(String(x.cliente || x.os).split(" - ")[0] + " (" + (x.dias || []).map((d: string) => br(d)).join(", ") + ")"));
+        (c || []).filter((e: any) => norm(e.montadorNome) === norm(mont?.nome) && e.os).forEach((e: any) => nomes.add(String(e.cliente || e.descricao || e.os).split(" - ")[0] + " (" + br(e.de) + ")"));
+        if (nomes.size && !window.confirm(`${mont?.nome} já tem ${nomes.size} montagem(ns) nesse período:\n\n${[...nomes].slice(0, 12).join("\n")}\n\nFechar a agenda NÃO desmarca essas montagens — remaneje cada uma depois. Fechar mesmo assim?`)) { setIndo(false); return; }
+      } else if (!window.confirm("Fechar a agenda de TODOS os montadores de " + br(de) + " a " + br(ate) + "?")) { setIndo(false); return; }
+      await A.mtBloqueioAdd(m || null, de, ate, motivo.trim(), obs.trim());
+      toast("Agenda fechada ✓ " + (mont ? mont.nome : "todos") + " · " + br(de) + (ate !== de ? " a " + br(ate) : ""));
+      onSalvo?.(); await ler();
+    } catch (e: any) { toast(e.message); }
+    finally { setIndo(false); }
+  };
+  const remover = async (id: number) => {
+    if (!window.confirm("Reabrir a agenda nesse período?")) return;
+    try { await A.mtBloqueioRemover(id); toast("Agenda reaberta"); onSalvo?.(); await ler(); } catch (e: any) { toast(e.message); }
+  };
+  return <Modal titulo="🔒 Fechar agenda do montador" onFechar={onFechar}>
+    <p className="hint" style={{ marginTop: 0 }}>No período fechado ele some da fila, do agendamento em massa, do quadro e das datas oferecidas pelo WhatsApp.
+      Vale para o 360 — quem marcar direto no Exact não vê o bloqueio.</p>
+    <div className="field"><label>Montador</label>
+      <select value={m} onChange={e => setM(e.target.value)}>
+        <option value="">Todos os montadores (feriado)</option>
+        {lista.map((x: any) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+      </select></div>
+    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+      <div className="field"><label>De</label><input type="date" value={de} onChange={e => { setDe(e.target.value); if (ate < e.target.value) setAte(e.target.value); }} /></div>
+      <div className="field"><label>Até (inclusive)</label><input type="date" value={ate} min={de} onChange={e => setAte(e.target.value)} /></div>
+    </div>
+    <div className="field"><label>Motivo</label>
+      <div className="chips">{MOTIVOS.map(x => <button key={x} type="button" className={"chip" + (motivo === x ? " on" : "")} onClick={() => setMotivo(x)}>{x}</button>)}</div>
+      <input value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="ou escreva o motivo" style={{ marginTop: 6 }} /></div>
+    <div className="field"><label>Observação (opcional)</label><input value={obs} onChange={e => setObs(e.target.value)} /></div>
+    <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+      <button className="btn primary" disabled={indo} onClick={salvar}>{indo ? "Conferindo…" : "🔒 Fechar agenda"}</button>
+      <button className="btn ghost" onClick={onFechar}>Cancelar</button>
+    </div>
+    <h4 style={{ margin: "16px 0 6px" }}>Agenda fechada {mont ? "de " + mont.nome : "(todos)"} — de hoje em diante</h4>
+    {vigentes.length === 0 ? <div className="hint">Nenhum período fechado.</div>
+      : vigentes.map((b: any) => <div key={b.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "4px 0", borderBottom: "1px solid var(--line-soft)" }}>
+        <span>🔒 <b>{br(b.de)}{b.ate !== b.de ? " a " + br(b.ate) : ""}</b> · {b.motivo}{!mont ? " · " + (lista.filter((x: any) => (x.bloqueios || []).some((y: any) => y.id === b.id)).length > 1 ? "todos" : lista.find((x: any) => (x.bloqueios || []).some((y: any) => y.id === b.id))?.nome || "") : ""}</span>
+        <span style={{ flex: 1 }} />
+        <button className="btn ghost sm" onClick={() => remover(b.id)}>reabrir</button>
+      </div>)}
+  </Modal>;
 }

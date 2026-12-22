@@ -1107,7 +1107,7 @@ export function criarRegras(state: Estado, currentUserId: string) {
     if ((mySetores().includes("gerente_loja") || ehGestao()) && !oculto("vendedores")) G.push({ g: "Vendedores", ic: "👥", itens: [["agenda_vendedores", "Atendimentos dos vendedores"], ...(ehGestao() ? [["vend_exact", "🔗 Vendedores do Exact sem usuário"]] as [string, string][] : [["ctl_vendedores", "Controle dos vendedores (horários, almoço, férias)"]] as [string, string][])] });
     // Presença na loja fica dentro do menu "Loja" (para todos)
     // 🗺 Jornada do cliente: a vida do cliente ponta a ponta. Gestão e gerentes de loja.
-    if (ehGestao() || mySetores().includes("gerente_loja")) G.push({ g: "Jornada do cliente", ic: "🗺", itens: [["jornada", "Buscar um cliente"]] });
+    if (ehGestao() || mySetores().includes("gerente_loja") || temAcesso("jornada_cliente")) G.push({ g: "Jornada do cliente", ic: "🗺", itens: [["jornada", "Buscar um cliente"]] });
     if (veQualidade()) G.push({ g: "Qualidade", ic: "⭐", itens: [["qualidade", "Pesquisa de satisfação"]] });
     if (veAnuncios()) G.push({ g: "Anúncios", ic: "📣", itens: [["anuncios", "Meta e Google (Reportei)"], ["orquestrador", "Orquestrador"], ["orquestrador_visual", "Sala de operação"], ["orquestrador_lista", "Lista do Orquestrador"], ["galeria_anuncios", "Galeria"], ["treino_anuncios", "Treinamento"]] });
     // Consultores externos: setor próprio (o marketing gera a demanda, o consultor atende). Fica logo abaixo do Marketing.

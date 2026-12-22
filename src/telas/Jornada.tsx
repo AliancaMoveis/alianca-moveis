@@ -4,7 +4,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
-import { fmtMoeda } from "../lib/regras";
+import { fmtMoeda as fmtMoedaReal } from "../lib/regras";
+// 👁 valores (22/12/2026): só Gestão e gerente de loja recebem os números (o banco corta para os outros), e mesmo
+// para eles ficam escondidos até clicar no olhinho. Escondido, todo valor da tela vira "R$ •••".
+let OCULTA = true;
+const fmtMoeda = (v: number) => OCULTA ? "R$ •••" : fmtMoedaReal(v);
 import JornadaProdutos from "../comp/JornadaProdutos";
 import { FotoViewer } from "../comp/Fotos";
 
@@ -14,7 +18,7 @@ const n = (v: any) => Number(v || 0);
 const arr = (v: any): any[] => Array.isArray(v) ? v : [];
 const ms = (v: any) => new Date(String(v.data || "").length === 10 ? v.data + "T12:00" : v.data || 0).getTime();
 const DIA = 864e5;
-const pct = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "%";
+const pct = (v: number) => OCULTA ? "••%" : v.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "%";
 /** no Tático a venda do checklist às vezes fica com recebido 1, −59 ou vazio: isso não é valor */
 const temRevertido = (v: any) => n(v?.valor_recebido) > 1;
 
@@ -402,6 +406,9 @@ export function Jornada() {
   const { toast, irPara } = useApp() as any;
   const [leads, setLeads] = useState<any[]>([]);
   const [q, setQ] = useState(""), [d, setD] = useState<any>(null), [indo, setIndo] = useState(false), [sel, setSel] = useState(0);
+  const [ver, setVer] = useState(false);
+  const podeValores = !!d?.ver_valores;
+  OCULTA = !(podeValores && ver);
   const compras = useMemo(() => {
     if (!d?.achou) return [];
     const rs = arr(d.roms), comRom = (o: any) => o.assist_tec ? { ...o, rom: rs.filter((x: any) => x.assist === String(o.assist_tec)) } : o;
@@ -472,11 +479,14 @@ export function Jornada() {
       {compras.length > 1 && <div className="jr-sel" role="group" aria-label="Compras deste cliente">{compras.map((x, i) => <button key={x.ini.numero} className={i === sel ? "on" : ""} aria-pressed={i === sel} onClick={() => setSel(i)}>
         <b>{x.ini.numero}{x.fim ? " → " + x.fim.numero : ""}</b><small>{dia(x.ini.data)} · {x.ck ? "com checklist" : x.vendas.some(v => arr(v.x?.os).length) ? "com montagem" : "sem checklist"}</small></button>)}</div>}
 
+      {podeValores ? <div style={{ display: "flex", justifyContent: "flex-end", margin: "-4px 0 8px" }}>
+        <button className="btn sm" onClick={() => setVer(v => !v)} title="Os valores aparecem só para Gestão e gerentes">{ver ? "🙈 Esconder valores" : "👁 Ver valores"}</button></div>
+        : <p className="hint" style={{ margin: "-4px 0 8px" }}>🔒 Valores visíveis só para a Gestão e os gerentes. Aqui aparecem a etapa e o histórico do cliente.</p>}
       <Topo c={c} />
       <JornadaProdutos vendas={[...(c.fim ? [{ numero: String(c.fim.numero), rotulo: c.compl ? "Complemento" : "Venda final" }] : []), { numero: String(c.ini.numero), rotulo: "Venda inicial" }, ...outras.map(v => ({ numero: String(v.numero), rotulo: "Outra venda" }))].slice(0, 8)} />
       <Estagio c={c} />
       {M.avisos.map(a => <p key={a} className="jr-aviso">⚠️ {a}</p>)}
-      <div className="jr-duas"><Economia c={c} /><Custos l={M.custos} c={c} /></div>
+      {!OCULTA && <div className="jr-duas"><Economia c={c} /><Custos l={M.custos} c={c} /></div>}
 
       <nav className="jr-faixa" aria-label="Etapas da compra">{M.etapas.map(e => <button key={e.k} className={"e-" + e.estado} onClick={() => document.getElementById("jr-" + e.k)?.scrollIntoView({ behavior: "smooth", block: "center" })}>
         <span>{e.ico}</span><b>{e.nome}</b><small>{e.resumo}</small><em>{e.rot || (e.custo ? fmtMoeda(e.custo) : "—")}</em></button>)}</nav>
@@ -489,7 +499,7 @@ export function Jornada() {
         <p className="jr-nota">São do mesmo cliente e do mesmo período. As etapas e os custos delas já estão somados acima, mas o valor não é somado ao da venda inicial: muitas vezes é o mesmo dinheiro lançado de novo.</p>
         {outras.map(v => <div key={v.numero} className="jr-ov"><b>{v.numero}</b><span>{dia(v.data)} · {v.vendedor}</span><span>bruto {fmtMoeda(n(v.valor_tabela))}</span><span>revertido {temRevertido(v) ? fmtMoeda(n(v.valor_recebido)) : "—"}</span></div>)}</div>}
 
-      <p className="jr-rodape">Os valores são os que a loja tem em sistema. A comissão do vendedor é {pct(PCT_VENDEDOR)} do revertido da venda inicial, para quem vendeu. A do projetista é sobre a economia real, pela regra do checklist. O custo de fábrica não existe em nenhum sistema, então esta tela não calcula lucro nem margem.</p>
+      {!OCULTA && <p className="jr-rodape">Os valores são os que a loja tem em sistema. A comissão do vendedor é {pct(PCT_VENDEDOR)} do revertido da venda inicial, para quem vendeu. A do projetista é sobre a economia real, pela regra do checklist. O custo de fábrica não existe em nenhum sistema, então esta tela não calcula lucro nem margem.</p>}
     </>}
   </section>;
 }

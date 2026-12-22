@@ -1,0 +1,3 @@
+-- aplicada como jornada_sem_valores (22/12/2026): jornada_ver_valores(); guarda aceita o acesso 'jornada_cliente';
+-- jornada_cliente/jornada_compra viraram capas de _jornada_cliente_tudo/_jornada_compra_tudo (sem execute para
+-- authenticated) e tiram os valores (_jornada_sem_valores) de quem não é Gestão nem gerente de loja.

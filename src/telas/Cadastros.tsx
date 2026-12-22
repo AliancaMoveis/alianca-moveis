@@ -195,6 +195,7 @@ const ACESSOS_EXTRAS: [string, string, string][] = [
   ["posvenda_rapido", "⚡ Pós-venda rápido", "Ligar para o cliente que comprou linha pronta e confirmar produto e prazo"],
   ["projetista_checklist", "📋 Projetista do checklist", "A agenda de checklist dele (o nome do usuário precisa ser o mesmo da lista de projetistas), a listagem do Promob e o termo de ciência"],
   ["projeto_3d", "🧊 Projeto 3D (estagiários)", "Tela Adicionar projeto 3D: os checklists já realizados, os .promob de cada cliente e o botão para anexar o projeto 3D (DXF do Promob) que vai para o montador"],
+  ["jornada_cliente", "🗺 Jornada do cliente (sem valores)", "Busca o cliente e vê a etapa em que ele está e o histórico da compra. Os valores ficam só para Gestão e gerentes"],
   ["consulta_produto", "🏷 Consulta de produto", "Busca pelo nome, leitura do código de barras, imagens e fichas. Só consulta"],
   ["so_comissao_ck", "💵 Financeiro só da comissão do checklist", "Restringe: quem é do Financeiro e tem esta marca vê só a comissão do checklist"],
   ["crediario", "💳 Crediário", "Consulta e simulação do crediário"],
