@@ -65,7 +65,13 @@ export function MtMassa() {
   useEffect(() => { A.mtMontadores(undefined, undefined, classe).then(l => { setMonts(l || []); setMSel([]); }).catch(() => setMonts([])); }, [classe]);
 
   const horasSel = (fila || []).filter(o => sel.includes(o.id)).reduce((s, o) => s + Number(o.horas || 0), 0);
-  const montsVis = monts.filter(m => (!qm.trim() || m.nome.toLowerCase().includes(qm.trim().toLowerCase())) && (!tipoM || (m.monta || "ambos") === tipoM));
+  // quantas das O.S. marcadas cada montador atende (região dele ou próxima) — quem atende mais vem primeiro
+  const [soRegiao, setSoRegiao] = useState(true);
+  const osSel = (fila || []).filter(o => sel.includes(o.id));
+  const atende = (m: any) => osSel.filter(o => (atendeRegiao(m, { cidade: o.cidade, bairro: o.bairro }) ?? 2) > 0 && (!m.monta || m.monta === "ambos" || !o.classe || o.classe === "misto" || m.monta === o.classe)).length;
+  const montsVis = monts.filter(m => (!qm.trim() || m.nome.toLowerCase().includes(qm.trim().toLowerCase())) && (!tipoM || (m.monta || "ambos") === tipoM)
+      && (!soRegiao || !osSel.length || atende(m) > 0))
+    .sort((a, b) => osSel.length ? atende(b) - atende(a) || a.nome.localeCompare(b.nome) : 0);
   const nTipo = (t: string) => monts.filter(m => (m.monta || "ambos") === t).length;
   const diasPeriodo = Math.max(0, Math.round((+new Date(ate) - +new Date(de)) / 864e5) + 1);
   const capSel = monts.filter(m => mSel.includes(m.id)).reduce((s, m) => s + Number(m.horasDia || 10), 0) * diasPeriodo;
@@ -106,7 +112,8 @@ export function MtMassa() {
     l.forEach(x => { (g[x.montador + "|" + x.dia] = g[x.montador + "|" + x.dia] || []).push(x); });
     const hora: Record<number, string> = {};
     Object.values(g).forEach(grupo => {
-      grupo.sort((a, b) => String(a.hora0 || a.hora).localeCompare(String(b.hora0 || b.hora)));
+      // rota: no mesmo dia, clientes da mesma cidade/bairro um atrás do outro (menos deslocamento)
+      grupo.sort((a, b) => String(a.cidade || "").localeCompare(String(b.cidade || "")) || String(a.bairro || "").localeCompare(String(b.bairro || "")) || String(a.hora0 || a.hora).localeCompare(String(b.hora0 || b.hora)));
       const base = grupo.reduce((m, x) => String(x.hora0 || x.hora) < m ? String(x.hora0 || x.hora) : m, "23:59");
       const nomeM = monts.find(m => m.id === grupo[0].montador)?.nome || grupo[0].montador_nome || "";
       const oc = ocup[String(nomeM).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim() + "|" + grupo[0].dia] || [];
@@ -231,6 +238,7 @@ export function MtMassa() {
           <Chip on={tipoM === "pronta"} cor={COR.pronta} onClick={() => setTipoM("pronta")}>📦 Só linha pronta ({nTipo("pronta")})</Chip>
           <Chip on={tipoM === "projetado"} cor={COR.projetado} onClick={() => setTipoM("projetado")}>🪵 Só projetado ({nTipo("projetado")})</Chip>
           <Chip on={tipoM === "ambos"} cor={COR.misto} onClick={() => setTipoM("ambos")}>🔁 Os dois — coringas ({nTipo("ambos")})</Chip>
+          {sel.length > 0 && <Chip on={soRegiao} onClick={() => setSoRegiao(v => !v)}>📍 Só quem faz a região das O.S. marcadas</Chip>}
         </div>
         <div className="hint" style={{ marginBottom: 8 }}>Linha pronta vai primeiro para quem monta <b>só linha pronta</b>; os coringas (os dois) só pegam linha pronta quando não sobra outro — assim ficam livres para projeto.</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 8, maxHeight: 360, overflowY: "auto", paddingRight: 4 }}>
@@ -242,6 +250,7 @@ export function MtMassa() {
               <span style={{ minWidth: 0 }}>
                 <span style={{ display: "flex", gap: 4, alignItems: "center", fontWeight: 800, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.nome} <Nivel n={m.senioridade} curto /></span>
                 <span style={{ display: "block", fontSize: 11.5, color: "var(--ink-faint)" }}>{m.horasDia} h/dia · {m.monta === "projetado" ? "🪵 projetado" : m.monta === "pronta" ? "📦 linha pronta" : "os dois"}</span>
+                {osSel.length > 0 && <span style={{ display: "block", fontSize: 11.5, fontWeight: 800, color: atende(m) ? "#1F5E3F" : "#b45309" }}>{atende(m) ? `faz ${atende(m)} de ${osSel.length} marcadas` : "fora da região das marcadas"}</span>}
                 <span style={{ display: "block", fontSize: 11, color: (m.zonas || []).length ? "#155C9C" : "var(--ink-faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
                   title={(m.zonas || []).join("\n")}>📍 {(m.zonas || []).length ? zonasTxt(m) : "sem região no Exact"}</span>
               </span>
