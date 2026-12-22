@@ -20,10 +20,11 @@ import TermoMaterial from "../comp/TermoMaterial";
 import VisualizadorPromob from "../comp/VerPromob3D";
 import { Arquivos as Arquivos3D } from "./Projeto3D";
 
-// Projeto 3D (DXF do Promob) obrigatório para finalizar o atendimento — começa na segunda, 21/12/2026
+// Projeto 3D (DXF do Promob) obrigatório para finalizar o atendimento — a aba existe desde 21/12/2026
 export const PROJETO3D_DESDE = "2026-12-21";
-// trava do "Finalizar atendimento" sem 3D: desligada até o Bruno ensinar a equipe (a aba aparece, mas não obriga)
-export const PROJETO3D_OBRIGATORIO = false;
+// trava do "Marcar realizado" sem 3D: LIGADA a partir de 22/12/2026 (pedido do Bruno). Assinar o contrato continua livre;
+// finalizar só com o DXF anexado.
+export const PROJETO3D_OBRIGATORIO = true;
 
 const DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 const NAO_INCLUSOS_PADRAO = ["Granito / pedra", "Eletrodomésticos", "Cuba", "Iluminação"];

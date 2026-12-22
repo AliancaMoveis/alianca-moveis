@@ -1,0 +1,2 @@
+-- aplicada por SQL (22/12/2026): ck_projetista_salvar recusa 'realizado' sem projeto 3D (promob_3d) a partir de 22/12/2026.
+-- Assinar o contrato continua livre. No front, PROJETO3D_OBRIGATORIO = true.
