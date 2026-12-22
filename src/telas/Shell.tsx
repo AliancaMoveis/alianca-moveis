@@ -1,4 +1,5 @@
 import { NotifPC } from "../comp/NotifPC";
+import { MtWhats } from "./MtWhats";
 import SuporteMontagem, { useSuporteN } from "../comp/Suporte";
 import { MtAvulsos } from "../comp/AvulsoNovo";
 import { MtMassa } from "./MontagemMassa";
@@ -268,6 +269,7 @@ export default function Shell() {
             {atual === "mt_quadro" && <MtQuadro />}
             {atual === "mt_analise" && <MtAnalise />}
             {atual === "mt_imagens" && <ImagensMontagem />}
+            {atual === "mt_whats" && <MtWhats />}
             {(atual === "sup_abertos" || atual === "sup_resolvidos") && <SuporteMontagem key={atual} resolvidos={atual === "sup_resolvidos"} />}
             {atual === "mt_motivo" && <AssistMotivo />}
             {atual === "mt_erros" && <AssistErros />}

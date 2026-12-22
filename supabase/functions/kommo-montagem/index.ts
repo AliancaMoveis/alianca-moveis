@@ -16,6 +16,7 @@
 //   cc_abrir  — { chamado, por } → lead da conversa + robô do modelo aprovado (abre a janela quando o cliente responde)
 //   cc_texto  — { chamado, texto, por } → texto livre (dentro das 24h)
 //   cc_docs   — { chamado, por } → contrato/imagens do checklist em link, dentro das 24h
+//   wa_texto  — { conversa, msg, lead, texto, por } → resposta da caixa "💬 WhatsApp da montagem" (texto livre, dentro das 24h)
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const FUNIL = 14858467, FONTE = 23072764;
@@ -224,6 +225,15 @@ Deno.serve(async (req) => {
       }
       const rv = await kommo(`/api/v4/chats/templates/${id}/review`, { method: "POST", body: JSON.stringify({}) });
       return json({ ok: true, id, revisao: rv.st, d: JSON.stringify(rv.d).slice(0, 600) });
+    }
+    // 💬 WhatsApp da montagem (caixa de conversas do 360): texto livre no lead da conversa, pelo robô DA MONTAGEM
+    if (b.acao === "wa_texto") {
+      const lead = Number(b.lead || 0), msg = String(b.msg || ""), texto = String(b.texto || "");
+      let e: string | null = !lead ? "conversa sem lead na Kommo" : !texto.trim() ? "mensagem vazia" : null;
+      if (!e) e = await textoLivre(lead, { os: "" }, texto);
+      if (msg) await db.from("lc_mensagem").update(e ? { status: "falhou", erro: e } : { status: "ok", erro: null }).eq("id", msg);
+      if (!e && b.conversa) await db.from("lc_conversa").update({ ultima_em: new Date().toISOString(), ultima_dir: "out", nao_lidas: 0, ultima_texto: texto.slice(0, 140) }).eq("id", String(b.conversa));
+      return json({ ok: !e, erro: e });
     }
     if (b.acao === "cc_abrir" || b.acao === "cc_texto" || b.acao === "cc_docs") {
       const chamado = String(b.chamado || ""); const por = String(b.por || "");

@@ -1174,8 +1174,9 @@ export function MtCalendario() {
     const todos = l.length >= (todosMont || []).length && (todosMont || []).length > 1;
     const itens = todos ? [{ ...l[0], montador: "Todos os montadores" }] : (mont ? l.filter(b => b.montador === mont) : l);
     return <>{itens.map(b => <div key={b.id + b.montador} title={`${b.montador} · agenda fechada de ${fmtDate(b.de)} a ${fmtDate(b.ate)} — ${b.motivo}`}
-      style={{ fontSize: 11, fontWeight: 800, color: "#8A2E13", background: RISCO, border: "1px dashed #C98A6B", borderRadius: 6, padding: "2px 5px", marginBottom: 3, textDecoration: "line-through", textDecorationColor: "rgba(138,46,19,.45)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-      🔒 {mont && !todos ? "" : String(b.montador).split(" ")[0] + " · "}{b.motivo}</div>)}</>;
+      style={{ fontSize: 11, fontWeight: 800, color: "#8A2E13", background: RISCO, border: "1px dashed #C98A6B", borderRadius: 6, padding: "2px 5px", marginBottom: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+      <span style={{ textDecoration: "line-through", textDecorationColor: "rgba(138,46,19,.45)" }}>🔒 {mont && !todos ? "" : String(b.montador).split(" ")[0] + " · "}{b.motivo}</span>
+      <div style={{ fontWeight: 600, fontSize: 10.5 }}>{b.de === b.ate ? "dia " + fmtDate(b.de) : "de " + fmtDate(b.de).slice(0, 5) + " a " + fmtDate(b.ate).slice(0, 5)}</div></div>)}</>;
   };
   // dia inteiro fechado para o montador filtrado (ou para todos): o dia todo fica riscado
   const fechadoTodo = (dia: string) => { const l = bloqDia(dia); return l.length > 0 && (mont ? l.some(b => b.montador === mont) : l.length >= (todosMont || []).length && (todosMont || []).length > 1); };

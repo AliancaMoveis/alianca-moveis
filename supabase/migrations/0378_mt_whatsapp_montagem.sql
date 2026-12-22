@@ -1,0 +1,3 @@
+-- aplicada como mt_whatsapp_montagem (22/12/2026): _mt_wa_pode, mt_wa_lista, mt_wa_msgs, mt_wa_enviar
+-- (lc_conversa do funil MONTAGEM 14858467; envio via kommo-montagem acao wa_texto, robô da montagem) e
+-- policy lead_chat_montagem_ler (mídia do cliente no balde lead-chat).

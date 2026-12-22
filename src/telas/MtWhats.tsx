@@ -1,0 +1,141 @@
+// 💬 WhatsApp da montagem — as conversas do número da montagem (funil MONTAGEM na Kommo) dentro do 360,
+// como o Chat dos leads do marketing. As mensagens chegam pelo webhook da Kommo (lc_conversa / lc_mensagem);
+// a resposta sai pelo robô de texto livre DA MONTAGEM (kommo-montagem · wa_texto), só dentro da janela de 24 h.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useApp } from "../estado";
+import { sb } from "../lib/supabase";
+
+const hm = (s: string) => { if (!s) return ""; const d = new Date(s); const hoje = new Date().toDateString() === d.toDateString();
+  return hoje ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); };
+const tel = (t: string) => { const d = String(t || "").replace(/\D/g, "").replace(/^55/, ""); return d.length >= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : t; };
+const ETAPA: Record<string, string> = { agendado: "✅ agendada", aguardando: "⏳ aguardando cliente", manual: "✋ tratar na mão", outra_data: "🔄 pediu outra data", sem_resposta: "📵 sem resposta", a_agendar: "na fila", cancelado: "cancelada" };
+
+function Anexo({ a }: { a: any }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => { let vivo = true;
+    if (a?.path) sb.storage.from("lead-chat").createSignedUrl(a.path, 3600).then(({ data }) => { if (vivo) setUrl(data?.signedUrl || null); });
+    return () => { vivo = false; }; }, [a?.path]);
+  if (!a?.path) return null;
+  if (!url) return <div style={{ fontSize: 12, opacity: .7 }}>📎 carregando…</div>;
+  const m = String(a.mime || "");
+  return m.startsWith("image/") ? <a href={url} target="_blank" rel="noreferrer"><img src={url} style={{ maxWidth: 240, maxHeight: 240, borderRadius: 8, display: "block", marginBottom: 4 }} /></a>
+    : m.startsWith("audio/") ? <audio controls src={url} style={{ maxWidth: 260 }} />
+    : m.startsWith("video/") ? <video controls src={url} style={{ maxWidth: 260, borderRadius: 8 }} />
+    : <a href={url} target="_blank" rel="noreferrer">📎 {a.nome || "arquivo"}</a>;
+}
+
+export function MtWhats() {
+  const { toast } = useApp() as any;
+  const [lista, setLista] = useState<any[] | null>(null);
+  const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState<"" | "nao_lidas" | "abertas">("");
+  const [sel, setSel] = useState<string>("");
+  const [msgs, setMsgs] = useState<any[]>([]);
+  const [texto, setTexto] = useState("");
+  const [indo, setIndo] = useState(false);
+  const fim = useRef<HTMLDivElement>(null);
+  const arq = useRef<HTMLInputElement>(null);
+
+  const lerLista = async () => {
+    const { data, error } = await sb.rpc("mt_wa_lista", { p_busca: busca.trim() });
+    if (error) { toast(error.message); setLista([]); return; }
+    setLista((data as any[]) || []);
+  };
+  useEffect(() => { lerLista(); const t = setInterval(() => { if (!document.hidden) lerLista(); }, 15000); return () => clearInterval(t); }, [busca]);
+  const lerMsgs = async (id = sel) => {
+    if (!id) return;
+    const { data, error } = await sb.rpc("mt_wa_msgs", { p_id: id });
+    if (error) { toast(error.message); return; }
+    setMsgs(m => { const n = (data as any[]) || []; return JSON.stringify(n.map(x => [x.id, x.status])) === JSON.stringify(m.map(x => [x.id, x.status])) ? m : n; });
+  };
+  useEffect(() => { setMsgs([]); lerMsgs(sel); const t = setInterval(() => { if (!document.hidden) lerMsgs(sel); }, 4000); return () => clearInterval(t); }, [sel]);
+  useEffect(() => { fim.current?.scrollIntoView({ block: "end" }); }, [msgs.length]);
+
+  const conv = (lista || []).find(c => c.id === sel);
+  const vis = useMemo(() => (lista || []).filter(c => filtro === "nao_lidas" ? c.nao_lidas > 0 : filtro === "abertas" ? c.janela : true), [lista, filtro]);
+  const nNao = (lista || []).filter(c => c.nao_lidas > 0).length;
+
+  const enviar = async (t: string) => {
+    if (!sel || !t.trim()) return;
+    setIndo(true);
+    try {
+      const { error } = await sb.rpc("mt_wa_enviar", { p_id: sel, p_texto: t.trim() });
+      if (error) throw error;
+      setTexto(""); await lerMsgs(); lerLista();
+    } catch (e: any) { toast(e.message || "Não consegui enviar"); }
+    finally { setIndo(false); }
+  };
+  const anexar = async (f: File) => {
+    if (f.size > 30 * 1024 * 1024) { toast("Arquivo grande demais (máximo 30 MB)"); return; }
+    setIndo(true);
+    try {
+      const limpo = f.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.\-]+/g, "_").slice(-80) || "arquivo";
+      const path = `wa_enviados/mt_${sel}/${Date.now()}_${limpo}`;
+      const up = await sb.storage.from("anexos").upload(path, f, { contentType: f.type || undefined, upsert: false });
+      if (up.error) throw new Error("Não consegui subir o arquivo: " + up.error.message);
+      const { data } = await sb.storage.from("anexos").createSignedUrl(path, 30 * 24 * 3600);
+      if (!data?.signedUrl) throw new Error("Não consegui gerar o link do arquivo");
+      setIndo(false);
+      await enviar((texto.trim() ? texto.trim() + "\n\n" : "") + `📎 ${f.name}:\n${data.signedUrl}\n\n(Abra o link para ver ou baixar. O link vale 30 dias.)`);
+    } catch (e: any) { toast(e.message); setIndo(false); }
+    finally { if (arq.current) arq.current.value = ""; }
+  };
+
+  return <section className="view active">
+    <div className="view-head"><div><h2>💬 WhatsApp da montagem</h2>
+      <p className="hint">As conversas do número da montagem (3316-9063). Responda por aqui dentro de 24 h da última mensagem do cliente; depois disso só vale modelo aprovado (Reservar e enviar / Iniciar conversa).</p></div></div>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, 340px) 1fr", gap: 12, height: "calc(100vh - 210px)", minHeight: 460 }}>
+      <div className="panel" style={{ padding: 8, display: "flex", flexDirection: "column", minHeight: 0 }}>
+        <input placeholder="Nome ou telefone" value={busca} onChange={e => setBusca(e.target.value)} style={{ marginBottom: 6 }} />
+        <div className="chips" style={{ marginBottom: 6 }}>
+          <button className={"chip" + (filtro === "" ? " on" : "")} onClick={() => setFiltro("")}>Todas</button>
+          <button className={"chip" + (filtro === "nao_lidas" ? " on" : "")} onClick={() => setFiltro("nao_lidas")}>Não lidas{nNao ? " (" + nNao + ")" : ""}</button>
+          <button className={"chip" + (filtro === "abertas" ? " on" : "")} onClick={() => setFiltro("abertas")}>Janela aberta</button>
+        </div>
+        <div style={{ overflowY: "auto", flex: 1 }}>
+          {lista === null ? <div className="hint">Carregando…</div> : !vis.length ? <div className="hint">Nenhuma conversa.</div>
+            : vis.map(c => <div key={c.id} onClick={() => setSel(c.id)} style={{ padding: "8px 8px", borderRadius: 8, cursor: "pointer", background: c.id === sel ? "var(--st-concluida-bg)" : undefined, borderBottom: "1px solid var(--line-soft)" }}>
+              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <b style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.nome || tel(c.telefone)}</b>
+                <small style={{ color: "var(--ink-faint)" }}>{hm(c.ultima_em)}</small>
+                {c.nao_lidas > 0 && <span className="pill" style={{ background: "#1AA06D", color: "#fff" }}>{c.nao_lidas}</span>}
+              </div>
+              <div style={{ fontSize: 12, color: "var(--ink-soft)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.ultima_dir === "out" ? "↪ " : ""}{c.ultima_texto || "—"}</div>
+              <div style={{ fontSize: 11, marginTop: 2 }}>{c.janela ? <span style={{ color: "#1AA06D" }}>● janela aberta</span> : <span style={{ color: "#E07A1F" }}>● janela fechada</span>}
+                {(c.oss || []).slice(0, 2).map((o: any) => <span key={o.id} style={{ marginLeft: 6, color: "var(--ink-faint)" }}>O.S. {o.os}{o.etapa ? " · " + (ETAPA[o.etapa] || o.etapa) : ""}</span>)}</div>
+            </div>)}
+        </div>
+      </div>
+
+      <div className="panel" style={{ padding: 0, display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }}>
+        {!conv ? <div className="empty" style={{ margin: "auto" }}>Escolha uma conversa</div> : <>
+          <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--line)" }}>
+            <b>{conv.nome || tel(conv.telefone)}</b> <small style={{ color: "var(--ink-faint)" }}>{tel(conv.telefone)}</small>
+            {(conv.oss || []).length > 0 && <div style={{ fontSize: 12, marginTop: 3 }}>{conv.oss.map((o: any) => <span key={o.id} className="pill" style={{ marginRight: 6 }}>O.S. {o.os}{o.etapa ? " · " + (ETAPA[o.etapa] || o.etapa) : ""}{o.dias?.[0] ? " · " + o.dias[0].split("-").reverse().slice(0, 2).join("/") : ""}</span>)}</div>}
+          </div>
+          <div style={{ flex: 1, overflowY: "auto", padding: 12, background: "#EFEAE2" }}>
+            {msgs.map(m => <div key={m.id} style={{ display: "flex", justifyContent: m.dir === "out" ? "flex-end" : "flex-start", marginBottom: 6 }}>
+              <div style={{ maxWidth: "75%", background: m.dir === "out" ? "#D9FDD3" : "#fff", borderRadius: 10, padding: "6px 9px", boxShadow: "0 1px 1px rgba(0,0,0,.08)", whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 14 }}>
+                {m.anexo && <Anexo a={m.anexo} />}
+                {m.texto}
+                <div style={{ fontSize: 10.5, color: "#667781", textAlign: "right", marginTop: 2 }}>
+                  {m.dir === "out" && m.autor ? m.autor + " · " : ""}{hm(m.em)}{m.status === "enviando" ? " · enviando…" : m.status === "falhou" ? " · ❌ " + (m.erro || "falhou") : ""}</div>
+              </div>
+            </div>)}
+            <div ref={fim} />
+          </div>
+          {conv.janela ? <div style={{ borderTop: "1px solid var(--line)", padding: 10, display: "flex", gap: 8, alignItems: "flex-end", background: "#fff" }}>
+            <input ref={arq} type="file" hidden onChange={e => { const f = e.target.files?.[0]; if (f) anexar(f); }} />
+            <button className="btn" disabled={indo} title="Anexar foto, PDF ou arquivo (vai como link)" onClick={() => arq.current?.click()}>📎</button>
+            <textarea rows={2} value={texto} disabled={indo} onChange={e => setTexto(e.target.value)} placeholder="Escreva para o cliente… (Enter envia, Shift+Enter quebra linha)"
+              onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(texto); } }}
+              style={{ flex: 1, resize: "none", border: "1px solid #D5D2C9", borderRadius: 12, padding: "8px 10px", font: "14px Inter,system-ui,sans-serif" }} />
+            <button className="btn primary" disabled={indo || !texto.trim()} onClick={() => enviar(texto)}>{indo ? "Enviando…" : "Enviar"}</button>
+          </div>
+            : <div style={{ borderTop: "1px solid var(--line)", padding: 10, fontSize: 12.5, color: "#486356", background: "#fff" }}>
+              Janela de 24 h fechada{conv.ultima_entrada_em ? ` — o cliente escreveu por último em ${hm(conv.ultima_entrada_em)}` : ""}. Para falar com ele, mande um modelo aprovado: <b>Reservar e enviar pelo WhatsApp</b> (na ficha da O.S.) ou <b>Iniciar conversa</b> (Conversa 360).</div>}
+        </>}
+      </div>
+    </div>
+  </section>;
+}
