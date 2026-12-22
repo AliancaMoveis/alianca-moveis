@@ -121,6 +121,7 @@ export function prepararPecas(amb) {
       if (p.obra === "parede") p.eixoFino = d[0] < d[1] ? 0 : 1;
     }
   }
+  marcarPortasDxf(P, porI, L);
   // nome para gente: o Promob guarda o código do catálogo ou um identificador interno
   for (const p of P) {
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(p.nome);
@@ -130,6 +131,36 @@ export function prepararPecas(amb) {
     if (p.desc) p.rotulo = p.desc.replace(/\s*\(D\.R\.[^)]*\)/i, "");
   }
   return { P, porI };
+}
+
+/** DXF do Promob: as peças não dizem o que são. Porta/frente = chapa em pé na face aberta do módulo (a do lado
+ *  contrário à parede), cobrindo boa parte dela. Assim "Portas e frentes" e o "Tirar" funcionam como no .promob. */
+function marcarPortasDxf(P, porI, L) {
+  const dxf = P.some(p => /^Item \d+$/.test(p.camada || "")) && !P.some(p => p.codigo);
+  if (!dxf) return;
+  const itens = new Map();
+  for (const p of P) if (p.desenhar && p.grupo === "caixa" && p.pai != null) { const l = itens.get(p.pai) || []; l.push(p); itens.set(p.pai, l); }
+  for (const [pai, filhos] of itens) {
+    const it = porI.get(pai); if (!it || filhos.length < 3) continue;
+    const mn = [0, 1, 2].map(k => Math.min(...filhos.map(f => f.caixa.mn[k]))), mx = [0, 1, 2].map(k => Math.max(...filhos.map(f => f.caixa.mx[k])));
+    const ext = [mx[0] - mn[0], mx[1] - mn[1]];
+    // eixo da profundidade: o horizontal em que o módulo encosta numa parede (o mais raso, se encosta nos dois)
+    const enc = [0, 1].map(k => Math.min(mn[k] - L.min[k], L.max[k] - mx[k]));
+    let eixos = [0, 1].filter(k => enc[k] <= 150);
+    if (!eixos.length) eixos = [0, 1];
+    const k = eixos.length === 1 ? eixos[0] : (ext[0] <= ext[1] ? 0 : 1);
+    // lado aberto: longe da parede (ou virado para o meio do ambiente)
+    const frenteMax = (mn[k] - L.min[k]) < (L.max[k] - mx[k]) ? true : (mn[k] - L.min[k]) > (L.max[k] - mx[k]) ? false : (mn[k] + mx[k]) / 2 < (L.min[k] + L.max[k]) / 2;
+    const o = 1 - k; const areaFace = Math.max(ext[o], 1) * Math.max(mx[2] - mn[2], 1);
+    for (const f of filhos) {
+      const d = [0, 1, 2].map(j => f.caixa.mx[j] - f.caixa.mn[j]);
+      if (d[k] > 60 || d[k] > Math.min(d[o], d[2])) continue;           // não é chapa virada para a frente
+      const naFrente = frenteMax ? mx[k] - f.caixa.mx[k] <= 45 : f.caixa.mn[k] - mn[k] <= 45;
+      if (!naFrente || (mx[k] - mn[k]) < 150) continue;                   // módulo sem profundidade: é painel
+      if (d[o] * d[2] < 0.04 * areaFace || d[o] < 150 || d[2] < 100) continue; // tira travessa, testeira fina
+      f.grupo = "frente";
+    }
+  }
 }
 
 export function criarVisualizador(el, amb, op) {
@@ -288,6 +319,7 @@ export function criarVisualizador(el, amb, op) {
       acabamento: p.acab || "", descricao: p.desc || "",
     };
   };
+  let mostrandoFora = false;
   const fantasma = new THREE.MeshLambertMaterial({ color: 0xbdb8b0, transparent: true, opacity: 0.1, depthWrite: false });
   const fantasmaA = new THREE.LineBasicMaterial({ color: 0x9a948b, transparent: true, opacity: 0.25 });
   let acabDestaque = "";
@@ -446,8 +478,15 @@ export function criarVisualizador(el, amb, op) {
         largura: tam(r)[0], altura: tam(r)[2], profundidade: tam(r)[1], pecas: P.filter(p => p.raiz === r.i && p.desenhar).length }));
     },
     vista, selecionar: (i) => selecionar(i, true),
+    // tirar a peça escolhida (porta, frente, gaveta) para ver dentro — e recolocar todas
+    tirar(i) {
+      const alvo = i ?? sel?.i; if (alvo == null) return 0;
+      for (const p of P) if (p.obj && (p.i === alvo || ehDescendente(p.i, alvo))) { p.obj.visible = false; p.tirada = true; }
+      selecionar(null); desenhar(); return P.filter(p => p.tirada).length;
+    },
+    recolocar() { for (const p of P) if (p.tirada) { p.tirada = false; if (p.obj) p.obj.visible = !p.fora || mostrandoFora; } desenhar(); },
     subir: () => { if (sel && sel.pai != null) selecionar(sel.pai, false); },
-    mostrar(grupo, sim) { if (grupo === "paredes") grupoParede.visible = sim; else if (grupo === "fora") { for (const p of P) if (p.obj && p.fora) p.obj.visible = sim; } else if (grupos[grupo]) grupos[grupo].visible = sim; desenhar(); },
+    mostrar(grupo, sim) { if (grupo === "paredes") grupoParede.visible = sim; else if (grupo === "fora") { mostrandoFora = sim; for (const p of P) if (p.obj && p.fora && !p.tirada) p.obj.visible = sim; } else if (grupos[grupo]) grupos[grupo].visible = sim; desenhar(); },
     medir(sim) { medindo = sim; ponto1 = null; ren.domElement.style.cursor = sim ? "crosshair" : ""; },
     limparMedidas() { limparGrupo(trena, "trena"); medidas.length = 0; ponto1 = null; op.aoMedir?.({ etapa: 0, lista: [] }); },
     desenhar, camera: cam, controles: ctl, renderer: ren,

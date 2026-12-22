@@ -58,6 +58,7 @@ export default function VisualizadorPromob({ id, os, chamado, ck3d, refInicial, 
   const [medindo, setMedindo] = useState(false);
   const [medidas, setMedidas] = useState<Medida[]>([]);
   const [dica, setDica] = useState("");
+  const [tiradas, setTiradas] = useState(0);
   const [modulos, setModulos] = useState<any[]>([]);
   const [acabs, setAcabs] = useState<{ nome: string; n: number; cor: string; vidro: boolean }[]>([]);
   const [acabSel, setAcabSel] = useState("");
@@ -111,7 +112,7 @@ export default function VisualizadorPromob({ id, os, chamado, ck3d, refInicial, 
     setModulos(v.modulos().filter((m: any) => m.pecas > 0).sort((x: any, y: any) => x.abertura - y.abertura || x.fora - y.fora || y.largura - x.largura));
     setFora(v.pecas.filter((p: any) => p.desenhar && p.fora).length);
     setAcabs(v.acabamentos?.() || []); setAcabSel("");
-    setSel(null); setMedidas([]); setVista(inicial); setMedindo(false); setDica("");
+    setSel(null); setTiradas(0); setMedidas([]); setVista(inicial); setMedindo(false); setDica("");
     return () => { v.destruir(); viz.current = null; };
   }, [cena, amb]);
 
@@ -166,7 +167,11 @@ export default function VisualizadorPromob({ id, os, chamado, ck3d, refInicial, 
     </>}
     <div className="corpo" style={{ display: a ? undefined : "none" }}>
       <div className="v3d" ref={caixa}>{dica && <div className="dica">{dica}</div>}
-        <button className="mostrapainel" onClick={() => setPainel(p => !p)}>{painel ? "Esconder medidas" : "Ver medidas"}</button></div>
+        <button className="mostrapainel" onClick={() => setPainel(p => !p)}>{painel ? "Esconder medidas" : "Ver medidas"}</button>
+        <div className="tirar">
+          {sel && <button onClick={() => setTiradas(viz.current?.tirar(sel.i) || 0)}>🚪 Tirar esta peça (ver dentro)</button>}
+          {tiradas > 0 && <button className="sec" onClick={() => { viz.current?.recolocar(); setTiradas(0); }}>↩ Recolocar {tiradas === 1 ? "a peça tirada" : `as ${tiradas} peças tiradas`}</button>}
+        </div></div>
       {painel && <aside>
         <section>{sel ? <>
           <h3>{sel.nome}</h3>
@@ -176,8 +181,9 @@ export default function VisualizadorPromob({ id, os, chamado, ck3d, refInicial, 
             <dt>Do chão</dt><dd>{n(sel.doChao)} mm até {n(sel.topo)} mm</dd>
             {sel.codigo && <><dt>Código</dt><dd>{sel.codigo}</dd></>}
             {sel.modulo && sel.modulo.i !== sel.i && <><dt>Módulo</dt><dd>{sel.modulo.nome}</dd></>}</dl>
+          <button className="tirarp" onClick={() => setTiradas(viz.current?.tirar(sel.i) || 0)}>🚪 Tirar esta peça para ver dentro</button>
           <div className="cam">{sel.caminho.map(c => <button key={c.i} onClick={() => viz.current?.selecionar(c.i)}>{c.nome}</button>)}</div>
-        </> : <><h3>Peça</h3><p className="vazio">Toque numa peça para ver as medidas. Toque de novo para pegar o conjunto (gaveta → módulo).</p></>}</section>
+        </> : <><h3>Peça</h3><p className="vazio">Toque numa peça para ver as medidas. Toque de novo para pegar o conjunto (gaveta → módulo). Para ver dentro, toque na porta e em “Tirar esta peça” — ou desligue “Portas e frentes”.</p></>}</section>
         <section><h3>Medidas da trena</h3>{medidas.length ? <>
           {medidas.map((m, k) => <div className="med" key={k}><span>{k + 1}ª · horiz. {n(m.horizontal)} · vert. {n(m.vertical)}</span><b>{n(m.total)} mm</b></div>)}
           <button className="lnk" onClick={() => viz.current?.limparMedidas()}>Apagar medidas</button></>
@@ -210,6 +216,10 @@ const CSS = `.pmb .acabs{padding-top:0}.pmb .acabs .rot{font-size:12px;font-weig
 .pmb .corpo{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;border-top:2px solid #111;min-height:0}
 .pmb .v3d{position:relative;background:#f7f6f3;min-height:300px;overflow:hidden}
 .pmb .dica{position:absolute;left:10px;bottom:10px;z-index:2;background:#fff;border:2px solid #111;border-radius:8px;padding:6px 10px;font-size:13px;pointer-events:none;max-width:calc(100% - 20px)}
+.pmb .tirar{position:absolute;left:10px;top:10px;z-index:2;display:flex;flex-direction:column;gap:6px;align-items:flex-start;max-width:calc(100% - 140px)}
+.pmb .tirar button,.pmb .tirarp{border:2px solid #111;background:#ffd84d;border-radius:8px;min-height:38px;padding:0 12px;font-weight:800;font-size:13px;cursor:pointer;color:#111}
+.pmb .tirar button.sec{background:#fff}
+.pmb .tirarp{width:100%;margin:8px 0}
 .pmb .mostrapainel{position:absolute;right:10px;top:10px;z-index:2;border:2px solid #111;background:#fff;border-radius:8px;min-height:36px;padding:0 10px;font-weight:600;font-size:13px;cursor:pointer;color:#111}
 .pmb aside{width:330px;border-left:2px solid #111;overflow:auto}.pmb aside section{padding:12px 14px;border-bottom:1px solid #e3e3e3}
 .pmb h3{margin:0 0 8px;font-size:15px;font-weight:800}.pmb .vazio{color:#5d5d5d;font-size:14px;margin:0}
