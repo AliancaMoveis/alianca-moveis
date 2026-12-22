@@ -1,0 +1,3 @@
+-- aplicada como mt_montador_regiao_gestor (22/12/2026): tabela mt_montador_regiao (regiões definidas pela gestão,
+-- com obs) e _mt_zonas com prioridade gestão > formulário do montador > zonas do Exact.
+-- Dados lançados por SQL em 22/12 a partir do que o Bruno ditou (41 montadores); Lucas de Mello inativado.
