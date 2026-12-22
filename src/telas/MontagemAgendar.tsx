@@ -1161,7 +1161,24 @@ export function MtCalendario() {
   const [alvo, setAlvo] = useState("");
   const [movendo, setMovendo] = useState(false);
   const [todosMont, setTodosMont] = useState<any[]>([]);
-  useEffect(() => { A.mtMontadores().then(l => setTodosMont(l || [])).catch(() => setTodosMont([])); }, []);
+  const lerMont = () => A.mtMontadores().then(l => setTodosMont(l || [])).catch(() => setTodosMont([]));
+  useEffect(() => { lerMont(); }, []);
+  // 🔒 agenda fechada (folga, férias, viagem…): riscada na agenda, como no checklist
+  const bloqDia = (dia: string, nomeM?: string) => (todosMont || []).flatMap((m: any) => (m.bloqueios || [])
+    .filter((b: any) => b.de <= dia && b.ate >= dia && (!nomeM || m.nome === nomeM)).map((b: any) => ({ id: b.id, montador: m.nome, motivo: b.motivo, de: b.de, ate: b.ate })));
+  const RISCO = "repeating-linear-gradient(135deg, rgba(138,46,19,.10) 0 6px, transparent 6px 12px)";
+  const Bloq = ({ dia, nomeM }: { dia: string; nomeM?: string }) => {
+    const l = bloqDia(dia, nomeM);
+    if (!l.length) return null;
+    // feriado (todos): uma faixa só
+    const todos = l.length >= (todosMont || []).length && (todosMont || []).length > 1;
+    const itens = todos ? [{ ...l[0], montador: "Todos os montadores" }] : (mont ? l.filter(b => b.montador === mont) : l);
+    return <>{itens.map(b => <div key={b.id + b.montador} title={`${b.montador} · agenda fechada de ${fmtDate(b.de)} a ${fmtDate(b.ate)} — ${b.motivo}`}
+      style={{ fontSize: 11, fontWeight: 800, color: "#8A2E13", background: RISCO, border: "1px dashed #C98A6B", borderRadius: 6, padding: "2px 5px", marginBottom: 3, textDecoration: "line-through", textDecorationColor: "rgba(138,46,19,.45)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+      🔒 {mont && !todos ? "" : String(b.montador).split(" ")[0] + " · "}{b.motivo}</div>)}</>;
+  };
+  // dia inteiro fechado para o montador filtrado (ou para todos): o dia todo fica riscado
+  const fechadoTodo = (dia: string) => { const l = bloqDia(dia); return l.length > 0 && (mont ? l.some(b => b.montador === mont) : l.length >= (todosMont || []).length && (todosMont || []).length > 1); };
 
   // período visível: o mês inteiro com as semanas das pontas; a semana; o dia
   const r = dataDe(ref);
@@ -1324,7 +1341,7 @@ export function MtCalendario() {
         <button className="btn sm" onClick={() => mover(1)}>›</button>
         <b style={{ fontSize: 16, marginLeft: 6, textTransform: "capitalize" }}>{titulo}</b>
         <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setFecharAg(true)} title="Folga, férias, viagem, atestado, feriado">🔒 Fechar agenda de montador</button>
-        {fecharAg && <FecharAgendaMont monts={[]} onFechar={() => setFecharAg(false)} />}
+        {fecharAg && <FecharAgendaMont monts={todosMont} inicial={todosMont.find((m: any) => m.nome === mont)?.id || ""} onFechar={() => setFecharAg(false)} onSalvo={lerMont} />}
         <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <select value={mont} onChange={e => setMont(e.target.value)} style={{ padding: "6px 8px", borderRadius: 8, width: "auto", maxWidth: 230 }}>
             <option value="">Todos os montadores</option>{nomes.map(n => <option key={n} value={n}>{n}</option>)}</select>
@@ -1373,12 +1390,13 @@ export function MtCalendario() {
 
       {exact === null ? <div className="empty">Carregando a agenda…</div>
       : modo === "lista" ? (() => {
-        const dias = Object.keys(porDia).filter(d => d >= de && d <= ate).sort();
+        const dias = Array.from(new Set([...Object.keys(porDia), ...Array.from({ length: 14 }, (_, k) => maisDias(de, k)).filter(d => bloqDia(d).length)])).filter(d => d >= de && d <= ate).sort();
         if (!dias.length) return <div className="empty"><div className="big">Nada nestes 14 dias</div>Use ‹ › para andar no tempo.</div>;
         return <div>{dias.map(d => <div key={d} style={{ marginBottom: 12 }}>
           <div style={{ fontWeight: 900, padding: "6px 2px", borderBottom: "2px solid var(--line)", color: d === hojeIso ? "var(--st-concluida)" : undefined }}>
-            {d === hojeIso ? "Hoje · " : ""}{NOME_DIA[dataDe(d).getDay()]}, {fmtDate(d)} <span className="pill">{porDia[d].length}</span></div>
-          {porDia[d].map(e => { const c = corEv(e); const clicavel = e.ficha && e.os;
+            {d === hojeIso ? "Hoje · " : ""}{NOME_DIA[dataDe(d).getDay()]}, {fmtDate(d)} <span className="pill">{(porDia[d] || []).length}</span></div>
+          <div style={{ marginTop: 4 }}><Bloq dia={d} /></div>
+          {(porDia[d] || []).map(e => { const c = corEv(e); const clicavel = e.ficha && e.os;
             return <div key={e.key} className="cli-row" onClick={() => clicavel && setFicha(Number(e.os))} style={{ cursor: clicavel ? "pointer" : "default", borderLeft: "5px " + (e.origem === "360" || e.etapa === "aguardando" ? "dashed " : "solid ") + c.borda, opacity: e.est === "finalizada" ? .65 : 1 }}>
               <div style={{ minWidth: 92, fontWeight: 800 }}>{e.hora || "dia todo"}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -1389,16 +1407,18 @@ export function MtCalendario() {
         </div>)}</div>;
       })()
       : modo === "dia" ? (
-        !(porDia[ref] || []).length ? <div className="empty"><div className="big">Nada neste dia</div>{resumo?.eventos ? "Nenhum montador com agenda." : "O calendário do Exact ainda não foi lido: toque em “Atualizar do Exact agora”."}</div>
+        !(porDia[ref] || []).length && !bloqDia(ref).length ? <div className="empty"><div className="big">Nada neste dia</div>{resumo?.eventos ? "Nenhum montador com agenda." : "O calendário do Exact ainda não foi lido: toque em “Atualizar do Exact agora”."}</div>
         : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 10 }}>
-          {Array.from(new Set((porDia[ref] || []).map(e => e.montador))).map(m => <div key={m} className="panel" style={{ padding: 10, ...realce(ref, m) }} {...soltar(ref, m)}>
-            <h3 style={{ margin: "0 0 6px", fontSize: 14 }}>🔧 {m}</h3>{(porDia[ref] || []).filter(e => e.montador === m).map(e => <Chip key={e.key} e={e} />)}</div>)}
+          {Array.from(new Set([...(porDia[ref] || []).map(e => e.montador), ...bloqDia(ref).map(b => b.montador)])).filter(m => !mont || m === mont).map(m => { const fb = bloqDia(ref, m).length > 0;
+            return <div key={m} className="panel" style={{ padding: 10, ...(fb ? { background: RISCO, borderStyle: "dashed" } : {}), ...realce(ref, m) }} {...soltar(ref, m)}>
+            <h3 style={{ margin: "0 0 6px", fontSize: 14, ...(fb ? { textDecoration: "line-through", color: "#8A2E13" } : {}) }}>🔧 {m}</h3><Bloq dia={ref} nomeM={m} />{(porDia[ref] || []).filter(e => e.montador === m).map(e => <Chip key={e.key} e={e} />)}</div>; })}
         </div>)
       : modo === "semana" ? (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", border: "1px solid var(--line)", borderRadius: 10, overflow: "hidden" }}>
           {diasSemana.map(d => { const i = iso(d); return <div key={i} style={{ ...th, color: i === hojeIso ? "var(--st-concluida)" : undefined }}>{DIAS_SEM[d.getDay()]}<div style={{ fontSize: 11, fontWeight: 400 }}>{fmtDate(i)}</div></div>; })}
           {diasSemana.map(d => { const i = iso(d), l = porDia[i] || [];
-            return <div key={i} onClick={() => { setRef(i); setModo("dia"); }} {...soltar(i)} style={{ minHeight: 220, padding: 5, borderLeft: "1px solid var(--line-soft)", cursor: "pointer", background: i === hojeIso ? "var(--st-concluida-bg)" : undefined, ...realce(i) }}>
+            return <div key={i} onClick={() => { setRef(i); setModo("dia"); }} {...soltar(i)} style={{ minHeight: 220, padding: 5, borderLeft: "1px solid var(--line-soft)", cursor: "pointer", background: fechadoTodo(i) ? RISCO : i === hojeIso ? "var(--st-concluida-bg)" : undefined, ...realce(i) }}>
+              <Bloq dia={i} />
               {l.length > 0 && <div className="hint" style={{ marginBottom: 4 }}>{l.length} marcação(ões)</div>}
               {l.map(e => <Chip key={e.key} e={e} compacto />)}
             </div>; })}
@@ -1407,8 +1427,9 @@ export function MtCalendario() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", border: "1px solid var(--line)", borderRadius: 10, overflow: "hidden" }}>
           {["seg", "ter", "qua", "qui", "sex", "sáb", "dom"].map(n => <div key={n} style={th}>{n}</div>)}
           {celulas.map(d => { const i = iso(d), l = porDia[i] || [], fora = d.getMonth() !== r.getMonth();
-            return <div key={i} onClick={() => { setRef(i); setModo("semana"); }} {...soltar(i)} style={{ minHeight: 100, padding: 5, borderTop: "1px solid var(--line-soft)", borderLeft: "1px solid var(--line-soft)", cursor: "pointer", opacity: fora ? .5 : 1, background: i === hojeIso ? "var(--st-concluida-bg)" : undefined, ...realce(i) }}>
+            return <div key={i} onClick={() => { setRef(i); setModo("semana"); }} {...soltar(i)} style={{ minHeight: 100, padding: 5, borderTop: "1px solid var(--line-soft)", borderLeft: "1px solid var(--line-soft)", cursor: "pointer", opacity: fora ? .5 : 1, background: fechadoTodo(i) ? RISCO : i === hojeIso ? "var(--st-concluida-bg)" : undefined, ...realce(i) }}>
               <div style={{ fontWeight: 700, fontSize: 12.5, marginBottom: 3, display: "flex", justifyContent: "space-between" }}><span>{d.getDate()}</span>{l.length > 0 && <span className="pill">{l.length}</span>}</div>
+              <Bloq dia={i} />
               {l.slice(0, 4).map(e => <Chip key={e.key} e={e} compacto />)}
               {l.length > 4 && <div style={{ fontSize: 11, color: "var(--ink-faint)" }}>+{l.length - 4} — clique para ver</div>}
             </div>; })}
