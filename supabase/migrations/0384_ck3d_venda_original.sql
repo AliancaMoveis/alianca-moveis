@@ -1,0 +1,2 @@
+-- aplicada por SQL (22/12/2026): ck3d_lista devolve vendaOrig {numero, vendedor, projetou (Incluído por do Exact), data}
+-- da venda inicial (pedido do checklist), para achar o projeto original na pasta.

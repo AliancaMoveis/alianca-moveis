@@ -10,7 +10,8 @@ import { anexar3d, apagar3d, baixarPromob, listarArquivos, type Alvo } from "../
 import VisualizadorPromob from "../comp/VerPromob3D";
 
 type Ck = { id: string; cliente: string; telefone: string; pedido: string; quando: string; projetista: string | null; vendas: string[];
-  os: number | null; osStatus: string | null; montador: string | null; situacao: string; n3d: number; ultimo3d: string | null };
+  os: number | null; osStatus: string | null; montador: string | null; situacao: string; n3d: number; ultimo3d: string | null;
+  vendaOrig?: { numero: string; vendedor: string | null; projetou: string | null; data: string | null } | null };
 type Arq = { ref: string; nome: string; em: string; venda: string; origem: string; quem: string; final?: boolean; titulo?: string; vazio?: boolean; promob?: string; pecas?: number };
 
 const SIT: Record<string, [string, string, string, number]> = { // rótulo, cor do texto, fundo, prioridade (menor = mais urgente)
@@ -50,7 +51,7 @@ export default function Projeto3D() {
     if (filtro === "faltam") l = l.filter(c => !c.n3d || c.id === aberto); else if (filtro === "com") l = l.filter(c => c.n3d > 0 || c.id === aberto);
     l = sit ? l.filter(c => c.situacao === sit) : l.filter(c => !atras(c));
     const q = semAcento(busca.trim());
-    if (q) l = l.filter(c => semAcento([c.cliente, c.pedido, ...(c.vendas || []), c.projetista || "", c.montador || "", c.telefone || ""].join(" ")).includes(q));
+    if (q) l = l.filter(c => semAcento([c.cliente, c.pedido, ...(c.vendas || []), c.projetista || "", c.montador || "", c.telefone || "", c.vendaOrig?.vendedor || ""].join(" ")).includes(q));
     if (ordem === "urgente") l = [...l].sort((a, b) => (SIT[a.situacao]?.[3] ?? 9) - (SIT[b.situacao]?.[3] ?? 9) || String(b.quando).localeCompare(String(a.quando)));
     return l;
   }, [lista, filtro, sit, busca, ordem, aberto]);
@@ -84,7 +85,7 @@ export default function Projeto3D() {
 
     <div className="filtros">
       <div className="seg">{([["faltam", "Faltam 3D"], ["com", "Com 3D"], ["todos", "Todos"]] as const).map(([k, t]) => <button key={k} aria-pressed={filtro === k} onClick={() => setFiltro(k)}>{t}</button>)}</div>
-      <input className="busca" placeholder="🔎 Cliente, venda, telefone, projetista…" value={busca} onChange={e => setBusca(e.target.value)} />
+      <input className="busca" placeholder="🔎 Cliente, venda, telefone, vendedor, projetista…" value={busca} onChange={e => setBusca(e.target.value)} />
       <select value={ordem} onChange={e => setOrdem(e.target.value as any)} aria-label="Ordem">
         <option value="urgente">Mais urgentes primeiro</option><option value="data">Data do checklist (mais novo)</option></select>
     </div>
@@ -110,7 +111,11 @@ function Linha({ c, aberto, onAbrir, toast, marcar3d }: { c: Ck; aberto: boolean
   return <div className={"linha" + (aberto ? " aberta" : "") + (c.n3d ? " tem" : "")}>
     <button className="cab" onClick={onAbrir} aria-expanded={aberto}>
       <span className="data">{dataBR(c.quando)}<small>checklist</small></span>
-      <span className="cli"><b>{c.cliente} <span role="button" tabIndex={0} className="copiar" title="Copiar o nome do cliente (para salvar o .dxf com ele)" onClick={e => { e.stopPropagation(); copiar(c.cliente, toast); }}>📋 copiar nome</span></b><small>{["venda " + [...new Set([c.pedido, ...(c.vendas || [])].filter(Boolean))].join(", "), c.projetista && "projetista " + c.projetista].filter(Boolean).join(" · ")}</small></span>
+      <span className="cli"><b>{c.cliente} <span role="button" tabIndex={0} className="copiar" title="Copiar o nome do cliente (para salvar o .dxf com ele)" onClick={e => { e.stopPropagation(); copiar(c.cliente, toast); }}>📋 copiar nome</span></b><small>{["venda " + [...new Set([c.pedido, ...(c.vendas || [])].filter(Boolean))].join(", "), c.projetista && "projetista do checklist " + c.projetista].filter(Boolean).join(" · ")}</small>
+        {c.vendaOrig && <small className="orig" title="Para achar o projeto original na pasta">📁 <b>{c.cliente}</b> · vendedor <b>{c.vendaOrig.vendedor || "—"}</b>
+          {c.vendaOrig.projetou && !/^vendas\d*$/i.test(c.vendaOrig.projetou) ? <> · projeto de <b>{c.vendaOrig.projetou}</b></> : null}
+          · venda {c.vendaOrig.numero} de <b>{c.vendaOrig.data ? dataBR(c.vendaOrig.data) : "—"}</b>
+          {c.vendaOrig.vendedor && <span role="button" tabIndex={0} className="copiar" title="Copiar o nome do vendedor" onClick={e => { e.stopPropagation(); copiar(String(c.vendaOrig!.vendedor), toast); }}> 📋</span>}</small>}</span>
       <span className="sit" style={{ color: s[1], background: s[2] }}>{s[0]}{c.montador && c.situacao !== "fabrica" ? <small>{c.montador}</small> : null}</span>
       <span className={"d3 " + (c.n3d ? "sim" : "nao")}>{c.n3d ? `✓ ${c.n3d} projeto${c.n3d > 1 ? "s" : ""} 3D` : "Sem 3D"}</span>
       <span className="seta">{aberto ? "▲" : "▼"}</span>
@@ -212,6 +217,7 @@ const CSS = `
 .p3d .cab{width:100%;display:grid;grid-template-columns:72px minmax(0,1fr) auto auto 20px;gap:12px;align-items:center;padding:10px 12px;border:0;background:none;text-align:left;cursor:pointer;color:#111;font:inherit}
 .p3d .cab .data{font-weight:800;font-size:15px;display:grid}.p3d .cab small{font-weight:500;font-size:12px;color:#666}
 .p3d .cab .cli{display:grid;min-width:0}.p3d .cab .cli b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p3d .cab .cli small.orig{color:#155C9C;white-space:normal}.p3d .cab .cli small.orig b{font-size:12px;white-space:normal}
 .p3d .cab .sit{border-radius:8px;padding:5px 10px;font-weight:700;font-size:13px;display:grid;white-space:nowrap}.p3d .cab .sit small{color:inherit;opacity:.8}
 .p3d .cab .d3{border-radius:999px;padding:5px 11px;font-weight:800;font-size:13px;white-space:nowrap}.p3d .d3.sim{background:#e3f4e7;color:#2f6f3c}.p3d .d3.nao{background:#fff1f3;color:#c2002a}
 .p3d .corpo{border-top:2px solid #eee;padding:10px 12px 12px;display:grid;gap:8px;background:#fafafa;border-radius:0 0 10px 10px}
