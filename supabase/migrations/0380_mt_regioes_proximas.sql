@@ -1,0 +1,6 @@
+-- PENDENTE (22/12/2026): regiões PRÓXIMAS do montador (vizinhas das que ele faz), com prioridade menor no _mt_atende.
+-- A aplicação ficou esperando a confirmação do Bruno. Sem DROP: create or replace trigger.
+-- Conteúdo: tabela mt_regiao_vizinha (vizinhança das 18 regiões), colunas regioes_prox/sem_prox em mt_montador_regiao,
+-- _mt_calc_prox (vizinha de 2+ regiões dele; quem tem 1-2 regiões ganha as vizinhas; nunca litoral/interior),
+-- trigger que recalcula, _mt_zonas_prox, _mt_atende (2 faz · 1 próxima · 0 fora), mt_montadores com zonasProx/regioesProx/regiaoObs,
+-- sem_prox: Jean Fagundes e Elizeu Teixeira sem Campo Largo; Enilson só Almirante Tamandaré.
