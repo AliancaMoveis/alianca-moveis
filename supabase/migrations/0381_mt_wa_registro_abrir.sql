@@ -1,0 +1,2 @@
+-- aplicada por SQL (22/12/2026): mt_wa_registro (quem falou com o cliente pelo número da montagem) e
+-- mt_wa_abrir (modelo "Iniciar conversa" no lead da conversa; kommo-montagem acao wa_abrir, robô abrir da montagem).

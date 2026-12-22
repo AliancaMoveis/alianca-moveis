@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
+import { FichaOS } from "./MontagemAgendar";
 
 const hm = (s: string) => { if (!s) return ""; const d = new Date(s); const hoje = new Date().toDateString() === d.toDateString();
   return hoje ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); };
@@ -24,8 +25,36 @@ function Anexo({ a }: { a: any }) {
     : <a href={url} target="_blank" rel="noreferrer">📎 {a.nome || "arquivo"}</a>;
 }
 
-export function MtWhats() {
+/** 📋 Registro: toda mensagem que saiu pelo número da montagem, com quem mandou (login de cada uma no 360) */
+function Registro() {
   const { toast } = useApp() as any;
+  const hoje = new Date().toISOString().slice(0, 10);
+  const [de, setDe] = useState(hoje), [ate, setAte] = useState(hoje), [quem, setQuem] = useState("");
+  const [l, setL] = useState<any[] | null>(null);
+  const ler = async () => { setL(null); const { data, error } = await sb.rpc("mt_wa_registro", { p_de: de, p_ate: ate, p_quem: "" }); if (error) { toast(error.message); setL([]); } else setL((data as any[]) || []); };
+  useEffect(() => { ler(); }, [de, ate]);
+  const pessoas = Array.from(new Set((l || []).map(x => x.quem))).sort();
+  const vis = (l || []).filter(x => !quem || x.quem === quem);
+  return <div className="panel" style={{ padding: 12 }}>
+    <div className="toolbar" style={{ alignItems: "center" }}>
+      <label className="hint">De <input type="date" value={de} onChange={e => setDe(e.target.value)} /></label>
+      <label className="hint">até <input type="date" value={ate} onChange={e => setAte(e.target.value)} /></label>
+      <select value={quem} onChange={e => setQuem(e.target.value)} style={{ maxWidth: 220 }}><option value="">Todas as pessoas</option>{pessoas.map(p => <option key={p}>{p}</option>)}</select>
+      <span className="hint">{l === null ? "carregando…" : vis.length + " mensagem(ns)"}{!quem && l ? " · " + pessoas.map(p => p + ": " + l.filter(x => x.quem === p).length).join(" · ") : ""}</span>
+    </div>
+    <div style={{ maxHeight: "calc(100vh - 300px)", overflowY: "auto" }}>
+      {vis.map((x, i) => <div key={i} className="cli-row" style={{ display: "block", cursor: "default" }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}><b>✍ {x.quem}</b><span className="hint">{hm(x.em)} · para <b>{x.cliente}</b> {tel(x.telefone)}</span>{x.status === "falhou" && <span style={{ color: "#b91c1c" }}>❌ não enviada{x.erro ? ": " + x.erro : ""}</span>}</div>
+        <div style={{ fontSize: 13, whiteSpace: "pre-wrap", marginTop: 3 }}>{x.texto || (x.tipo !== "text" ? "📎 arquivo" : "—")}</div>
+      </div>)}
+    </div>
+  </div>;
+}
+
+export function MtWhats() {
+  const { toast, R } = useApp() as any;
+  const [aba, setAba] = useState<"conversas" | "registro">("conversas");
+  const [ficha, setFicha] = useState<number | null>(null);
   const [lista, setLista] = useState<any[] | null>(null);
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<"" | "nao_lidas" | "abertas">("");
@@ -83,8 +112,15 @@ export function MtWhats() {
 
   return <section className="view active">
     <div className="view-head"><div><h2>💬 WhatsApp da montagem</h2>
-      <p className="hint">As conversas do número da montagem (3316-9063). Responda por aqui dentro de 24 h da última mensagem do cliente; depois disso só vale modelo aprovado (Reservar e enviar / Iniciar conversa).</p></div></div>
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, 340px) 1fr", gap: 12, height: "calc(100vh - 210px)", minHeight: 460 }}>
+      <p className="hint">As conversas do número da montagem (3316-9063). Responda por aqui dentro de 24 h da última mensagem do cliente; depois disso só vale modelo aprovado (Reservar e enviar / Iniciar conversa).
+        Cada mensagem fica registrada com o login de quem mandou.</p></div></div>
+    <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
+      <button className={"btn sm" + (aba === "conversas" ? " primary" : "")} onClick={() => setAba("conversas")}>💬 Conversas</button>
+      <button className={"btn sm" + (aba === "registro" ? " primary" : "")} onClick={() => setAba("registro")}>📋 Quem falou com o cliente</button>
+      <span style={{ flex: 1 }} />
+      <span className="pill" title="As mensagens que você mandar ficam registradas com este nome">👤 Respondendo como <b>{R?.me?.()?.nome || "—"}</b></span>
+    </div>
+    {aba === "registro" ? <Registro /> : <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, 340px) 1fr", gap: 12, height: "calc(100vh - 210px)", minHeight: 460 }}>
       <div className="panel" style={{ padding: 8, display: "flex", flexDirection: "column", minHeight: 0 }}>
         <input placeholder="Nome ou telefone" value={busca} onChange={e => setBusca(e.target.value)} style={{ marginBottom: 6 }} />
         <div className="chips" style={{ marginBottom: 6 }}>
@@ -102,7 +138,7 @@ export function MtWhats() {
               </div>
               <div style={{ fontSize: 12, color: "var(--ink-soft)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.ultima_dir === "out" ? "↪ " : ""}{c.ultima_texto || "—"}</div>
               <div style={{ fontSize: 11, marginTop: 2 }}>{c.janela ? <span style={{ color: "#1AA06D" }}>● janela aberta</span> : <span style={{ color: "#E07A1F" }}>● janela fechada</span>}
-                {(c.oss || []).slice(0, 2).map((o: any) => <span key={o.id} style={{ marginLeft: 6, color: "var(--ink-faint)" }}>O.S. {o.os}{o.etapa ? " · " + (ETAPA[o.etapa] || o.etapa) : ""}</span>)}</div>
+                {(c.oss || []).slice(0, 2).map((o: any) => <span key={o.id} onClick={e => { e.stopPropagation(); setFicha(Number(o.id)); }} title="Abrir a O.S." style={{ marginLeft: 6, color: "#2F86CC", cursor: "pointer", textDecoration: "underline" }}>O.S. {o.os}{o.etapa ? " · " + (ETAPA[o.etapa] || o.etapa) : ""}</span>)}</div>
             </div>)}
         </div>
       </div>
@@ -111,15 +147,16 @@ export function MtWhats() {
         {!conv ? <div className="empty" style={{ margin: "auto" }}>Escolha uma conversa</div> : <>
           <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--line)" }}>
             <b>{conv.nome || tel(conv.telefone)}</b> <small style={{ color: "var(--ink-faint)" }}>{tel(conv.telefone)}</small>
-            {(conv.oss || []).length > 0 && <div style={{ fontSize: 12, marginTop: 3 }}>{conv.oss.map((o: any) => <span key={o.id} className="pill" style={{ marginRight: 6 }}>O.S. {o.os}{o.etapa ? " · " + (ETAPA[o.etapa] || o.etapa) : ""}{o.dias?.[0] ? " · " + o.dias[0].split("-").reverse().slice(0, 2).join("/") : ""}</span>)}</div>}
+            {(conv.oss || []).length > 0 && <div style={{ fontSize: 12, marginTop: 3 }}>{conv.oss.map((o: any) => <span key={o.id} className="pill" onClick={() => setFicha(Number(o.id))} title="Abrir a O.S. — agendar, remarcar, finalizar" style={{ marginRight: 6, cursor: "pointer", textDecoration: "underline" }}>📂 O.S. {o.os}{o.etapa ? " · " + (ETAPA[o.etapa] || o.etapa) : ""}{o.dias?.[0] ? " · " + o.dias[0].split("-").reverse().slice(0, 2).join("/") : ""}</span>)}</div>}
           </div>
+          {!(conv.oss || []).length && <div className="hint" style={{ padding: "4px 14px" }}>Não achei O.S. com o telefone deste cliente — busque em Montagem › Buscar cliente.</div>}
           <div style={{ flex: 1, overflowY: "auto", padding: 12, background: "#EFEAE2" }}>
             {msgs.map(m => <div key={m.id} style={{ display: "flex", justifyContent: m.dir === "out" ? "flex-end" : "flex-start", marginBottom: 6 }}>
               <div style={{ maxWidth: "75%", background: m.dir === "out" ? "#D9FDD3" : "#fff", borderRadius: 10, padding: "6px 9px", boxShadow: "0 1px 1px rgba(0,0,0,.08)", whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 14 }}>
                 {m.anexo && <Anexo a={m.anexo} />}
                 {m.texto}
                 <div style={{ fontSize: 10.5, color: "#667781", textAlign: "right", marginTop: 2 }}>
-                  {m.dir === "out" && m.autor ? m.autor + " · " : ""}{hm(m.em)}{m.status === "enviando" ? " · enviando…" : m.status === "falhou" ? " · ❌ " + (m.erro || "falhou") : ""}</div>
+                  {m.dir === "out" ? <b style={{ color: "#1F5E3F" }}>✍ {m.autor || "Kommo / automático"}</b> : null}{m.dir === "out" ? " · " : ""}{hm(m.em)}{m.status === "enviando" ? " · enviando…" : m.status === "falhou" ? " · ❌ " + (m.erro || "falhou") : ""}</div>
               </div>
             </div>)}
             <div ref={fim} />
@@ -133,9 +170,17 @@ export function MtWhats() {
             <button className="btn primary" disabled={indo || !texto.trim()} onClick={() => enviar(texto)}>{indo ? "Enviando…" : "Enviar"}</button>
           </div>
             : <div style={{ borderTop: "1px solid var(--line)", padding: 10, fontSize: 12.5, color: "#486356", background: "#fff" }}>
-              Janela de 24 h fechada{conv.ultima_entrada_em ? ` — o cliente escreveu por último em ${hm(conv.ultima_entrada_em)}` : ""}. Para falar com ele, mande um modelo aprovado: <b>Reservar e enviar pelo WhatsApp</b> (na ficha da O.S.) ou <b>Iniciar conversa</b> (Conversa 360).</div>}
+              Janela de 24 h fechada{conv.ultima_entrada_em ? ` — o cliente escreveu por último em ${hm(conv.ultima_entrada_em)}` : ""}. Para abrir a janela, mande o modelo aprovado — quando ele responder, dá para escrever livre:
+              <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <button className="btn sm" disabled={indo} style={{ background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }}
+                  onClick={async () => { setIndo(true); try { const { error } = await sb.rpc("mt_wa_abrir", { p_id: sel }); if (error) throw error;
+                    toast("📨 Enviado: \"Podemos dar continuidade na conversa?\" — quando o cliente responder, a janela abre"); await lerMsgs(); lerLista(); }
+                    catch (e: any) { toast(e.message); } finally { setIndo(false); } }}>📨 Iniciar conversa (abrir janela)</button>
+                <span className="hint">“Olá! Aqui é da Aliança Móveis. Podemos dar continuidade na conversa?”</span>
+              </div></div>}
         </>}
       </div>
-    </div>
+    </div>}
+    {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={() => null} />}
   </section>;
 }

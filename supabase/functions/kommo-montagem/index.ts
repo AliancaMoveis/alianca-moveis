@@ -16,6 +16,7 @@
 //   cc_abrir  — { chamado, por } → lead da conversa + robô do modelo aprovado (abre a janela quando o cliente responde)
 //   cc_texto  — { chamado, texto, por } → texto livre (dentro das 24h)
 //   cc_docs   — { chamado, por } → contrato/imagens do checklist em link, dentro das 24h
+//   wa_abrir  — { conversa, msg, lead } → modelo aprovado "Iniciar conversa" (janela fechada) no lead da conversa
 //   wa_texto  — { conversa, msg, lead, texto, por } → resposta da caixa "💬 WhatsApp da montagem" (texto livre, dentro das 24h)
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -233,6 +234,16 @@ Deno.serve(async (req) => {
       if (!e) e = await textoLivre(lead, { os: "" }, texto);
       if (msg) await db.from("lc_mensagem").update(e ? { status: "falhou", erro: e } : { status: "ok", erro: null }).eq("id", msg);
       if (!e && b.conversa) await db.from("lc_conversa").update({ ultima_em: new Date().toISOString(), ultima_dir: "out", nao_lidas: 0, ultima_texto: texto.slice(0, 140) }).eq("id", String(b.conversa));
+      return json({ ok: !e, erro: e });
+    }
+    // janela fechada: modelo aprovado "Conversa 360 - Iniciar conversa" no lead da conversa (robô "abrir" da montagem)
+    if (b.acao === "wa_abrir") {
+      const lead = Number(b.lead || 0), msg = String(b.msg || "");
+      const bots = (await cfg("mt_kommo_bots")) || {};
+      let e: string | null = !lead ? "conversa sem lead na Kommo" : !Number(bots.abrir) ? "o robô \"Iniciar conversa\" da montagem não está ligado" : null;
+      if (!e) { const run = await rodar(Number(bots.abrir), lead); if (!(run.st >= 200 && run.st < 300)) e = `a Kommo recusou o disparo (${run.st})`; }
+      if (msg) await db.from("lc_mensagem").update(e ? { status: "falhou", erro: e } : { status: "ok", erro: null }).eq("id", msg);
+      if (!e && b.conversa) await db.from("lc_conversa").update({ ultima_em: new Date().toISOString(), ultima_dir: "out", ultima_texto: CC_TEXTO_ABRIR.slice(0, 140) }).eq("id", String(b.conversa));
       return json({ ok: !e, erro: e });
     }
     if (b.acao === "cc_abrir" || b.acao === "cc_texto" || b.acao === "cc_docs") {
