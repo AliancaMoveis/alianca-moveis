@@ -1,0 +1,3 @@
+-- aplicada como ck3d_leitura (22/12/2026) + SQL: tabela ck3d_leitura (quantos .promob finais cada checklist tem e quantos
+-- o 360 abre em 3D — Casa Brasileira abre, Luciane precisa do DXF), ck3d_revisar_pendentes, _ck3d_revisar (dispara
+-- promob-ler acao "revisar", um por vez no Exact). ck3d_lista devolve montagemData, leitura e fechamento (ambientes do termo).

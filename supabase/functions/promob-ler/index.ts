@@ -204,6 +204,34 @@ Deno.serve(async (req) => {
       if (!pedido) return json({ erro: "Venda não encontrada" }, 404);
     }
 
+    // ---------- revisão automática (interno): para cada checklist pendente, conta os .promob finais e quantos abrem em 3D ----------
+    // Um por vez (o Exact aguenta poucas conexões); roda por trás e devolve na hora.
+    if (interno && b.acao === "revisar") {
+      const { data: pend } = await adm.rpc("ck3d_revisar_pendentes", { p_limite: Number(b.limite) || 25 });
+      const lst: any[] = Array.isArray(pend) ? pend : [];
+      depois((async () => {
+        for (const k of lst) {
+          try {
+            const { arquivos } = await listar(adm, token, String(k.pedido), false);
+            const doCk = arquivos.filter(a => a.origem !== "3d" && a.origem !== "venda");
+            const fins = doCk.some(a => a.final) ? doCk.filter(a => a.final) : doCk;
+            let leg = 0, vaz = 0; const nomes: any[] = [];
+            for (const a of fins) {
+              let vazio: boolean | null = null, titulo = "";
+              const { data: t } = await adm.storage.from("checklist").download(chave(a.ref) + ".t2.json");
+              if (t) { try { const j = JSON.parse(await t.text()); vazio = !!j.vazio; titulo = j.titulo || ""; } catch { /* */ } }
+              if (vazio === null) { try { const { cena } = await lerEGuardar(adm, token, a.ref, a.venda); vazio = !!cena?.vazio; titulo = tituloCena(cena); } catch { /* não abriu */ } }
+              if (vazio === false) leg++; else if (vazio === true) vaz++;
+              nomes.push({ nome: a.nome, titulo, abre: vazio === false });
+            }
+            await adm.from("ck3d_leitura").upsert({ chamado_id: k.id, promobs: fins.length, legiveis: leg, vazios: vaz, nomes, erro: null, revisado_em: new Date().toISOString() });
+          } catch (e) {
+            await adm.from("ck3d_leitura").upsert({ chamado_id: k.id, erro: String((e as Error).message || e).slice(0, 300), revisado_em: new Date().toISOString() });
+          }
+        }
+      })());
+      return json({ ok: true, fila: lst.length });
+    }
     if (b.acao === "3d-falha") { // o navegador recusou o DXF: fica no log para a gente ver o motivo
       console.log("promob-ler 3d-falha", JSON.stringify({ quem, ck3d, pedido, nome: String(b.nome || "").slice(0, 200), bytes: b.bytes, erro: String(b.erro || "").slice(0, 500), info: b.info }));
       return json({ ok: true });

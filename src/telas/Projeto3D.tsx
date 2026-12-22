@@ -11,7 +11,12 @@ import VisualizadorPromob from "../comp/VerPromob3D";
 
 type Ck = { id: string; cliente: string; telefone: string; pedido: string; quando: string; projetista: string | null; vendas: string[];
   os: number | null; osStatus: string | null; montador: string | null; situacao: string; n3d: number; ultimo3d: string | null;
-  vendaOrig?: { numero: string; vendedor: string | null; projetou: string | null; data: string | null } | null };
+  vendaOrig?: { numero: string; vendedor: string | null; projetou: string | null; data: string | null } | null; montagemData?: string | null;
+  leitura?: { promobs: number; legiveis: number; vazios: number; revisado_em: string; erro?: string | null; nomes?: any[] } | null;
+  fechamento?: { ambientes: string[] | null; finalizado: string | null; assinado: string | null; realizado: string | null } | null };
+/** já tem acesso ao 3D: DXF anexado, ou todos os .promob finais abrem no 3D (Casa Brasileira) */
+const abre3d = (c: Ck) => !c.n3d && !!c.leitura && !c.leitura.erro && c.leitura.promobs > 0 && c.leitura.legiveis === c.leitura.promobs;
+const tem3d = (c: Ck) => c.n3d > 0 || abre3d(c);
 type Arq = { ref: string; nome: string; em: string; venda: string; origem: string; quem: string; final?: boolean; titulo?: string; vazio?: boolean; promob?: string; pecas?: number };
 
 const SIT: Record<string, [string, string, string, number]> = { // rótulo, cor do texto, fundo, prioridade (menor = mais urgente)
@@ -34,7 +39,8 @@ export default function Projeto3D() {
   const [filtro, setFiltro] = useState<"faltam" | "com" | "todos">("faltam");
   const [sit, setSit] = useState("");
   const [busca, setBusca] = useState("");
-  const [ordem, setOrdem] = useState<"urgente" | "data">("urgente");
+  const [ordem, setOrdem] = useState<"urgente" | "data" | "montagem">("urgente");
+  const [projs, setProjs] = useState<string[]>([]);   // grupo de projetistas
   const [aberto, setAberto] = useState("");
   const [comoFazer, setComoFazer] = useState(() => { try { return localStorage.getItem("p3d_como") !== "0"; } catch { return true; } });
 
@@ -44,20 +50,23 @@ export default function Projeto3D() {
   // montado e cancelado ficam em segundo plano: fora do placar e da lista, a não ser que o chip seja escolhido
   const atras = (c: Ck) => c.situacao === "montado" || c.situacao === "cancelada";
   const ativos = (lista || []).filter(c => !atras(c));
-  const tot = ativos.length, com = ativos.filter(c => c.n3d > 0).length;
+  const tot = ativos.length, com = ativos.filter(tem3d).length, casaB = ativos.filter(abre3d).length;
   const vis = useMemo(() => {
     let l = lista || [];
     // o cliente aberto fica na lista mesmo depois de ganhar o 3D (ele ainda pode ter outros .promob para fazer)
-    if (filtro === "faltam") l = l.filter(c => !c.n3d || c.id === aberto); else if (filtro === "com") l = l.filter(c => c.n3d > 0 || c.id === aberto);
+    if (filtro === "faltam") l = l.filter(c => !tem3d(c) || c.id === aberto); else if (filtro === "com") l = l.filter(c => tem3d(c) || c.id === aberto);
     l = sit ? l.filter(c => c.situacao === sit) : l.filter(c => !atras(c));
+    if (projs.length) l = l.filter(c => projs.includes(c.projetista || "—"));
     const q = semAcento(busca.trim());
     if (q) l = l.filter(c => semAcento([c.cliente, c.pedido, ...(c.vendas || []), c.projetista || "", c.montador || "", c.telefone || "", c.vendaOrig?.vendedor || ""].join(" ")).includes(q));
+    if (ordem === "montagem") l = [...l].sort((a, b) => String(a.montagemData || "9999").localeCompare(String(b.montagemData || "9999")) || String(b.quando).localeCompare(String(a.quando)));
     if (ordem === "urgente") l = [...l].sort((a, b) => (SIT[a.situacao]?.[3] ?? 9) - (SIT[b.situacao]?.[3] ?? 9) || String(b.quando).localeCompare(String(a.quando)));
     return l;
-  }, [lista, filtro, sit, busca, ordem, aberto]);
-  const porSit = useMemo(() => { const m: Record<string, number> = {}; for (const c of lista || []) if (filtro === "todos" || (filtro === "faltam" ? !c.n3d : c.n3d > 0)) m[c.situacao] = (m[c.situacao] || 0) + 1; return m; }, [lista, filtro]);
+  }, [lista, filtro, sit, busca, ordem, aberto, projs]);
+  const listaProj = useMemo(() => { const m: Record<string, number> = {}; for (const c of lista || []) if (!atras(c) && !tem3d(c)) m[c.projetista || "—"] = (m[c.projetista || "—"] || 0) + 1; return Object.entries(m).sort((a, b) => b[1] - a[1]); }, [lista]);
+  const porSit = useMemo(() => { const m: Record<string, number> = {}; for (const c of lista || []) if (filtro === "todos" || (filtro === "faltam" ? !tem3d(c) : tem3d(c))) m[c.situacao] = (m[c.situacao] || 0) + 1; return m; }, [lista, filtro]);
   const [limite, setLimite] = useState(60);
-  useEffect(() => setLimite(60), [filtro, sit, busca, ordem]);
+  useEffect(() => setLimite(60), [filtro, sit, busca, ordem, projs]);
 
   const marcar3d = (id: string, n: number) => setLista(l => l && l.map(c => c.id === id ? { ...c, n3d: n } : c));
 
@@ -78,7 +87,7 @@ export default function Projeto3D() {
 
     <div className="placar">
       <div><b>{tot}</b><span>checklists em fábrica ou montagem</span></div>
-      <div className="ok"><b>{com}</b><span>com projeto 3D</span></div>
+      <div className="ok"><b>{com}</b><span>com 3D{casaB ? ` (${casaB} já abrem — Casa Brasileira)` : ""}</span></div>
       <div className="falta"><b>{tot - com}</b><span>faltam</span></div>
       <div className="barra"><i style={{ width: tot ? (com / tot) * 100 + "%" : 0 }} /><small>{tot ? Math.round((com / tot) * 100) : 0}% feito</small></div>
     </div>
@@ -87,7 +96,11 @@ export default function Projeto3D() {
       <div className="seg">{([["faltam", "Faltam 3D"], ["com", "Com 3D"], ["todos", "Todos"]] as const).map(([k, t]) => <button key={k} aria-pressed={filtro === k} onClick={() => setFiltro(k)}>{t}</button>)}</div>
       <input className="busca" placeholder="🔎 Cliente, venda, telefone, vendedor, projetista…" value={busca} onChange={e => setBusca(e.target.value)} />
       <select value={ordem} onChange={e => setOrdem(e.target.value as any)} aria-label="Ordem">
-        <option value="urgente">Mais urgentes primeiro</option><option value="data">Data do checklist (mais novo)</option></select>
+        <option value="urgente">Mais urgentes primeiro</option><option value="montagem">📅 Próxima montagem primeiro</option><option value="data">Data do checklist (mais novo)</option></select>
+    </div>
+    <div className="chips"><span style={{ alignSelf: "center", fontSize: 13, fontWeight: 700 }}>👷 Projetistas:</span>
+      <button className="chip" aria-pressed={!projs.length} onClick={() => setProjs([])}>Todos</button>
+      {listaProj.map(([n, q]) => <button key={n} className="chip" aria-pressed={projs.includes(n)} onClick={() => setProjs(p => p.includes(n) ? p.filter(x => x !== n) : [...p, n])}>{n} <small>({q} sem 3D)</small></button>)}
     </div>
     <div className="chips">
       <button className="chip" aria-pressed={!sit} onClick={() => setSit("")}>Em fábrica e montagem</button>
@@ -112,12 +125,14 @@ function Linha({ c, aberto, onAbrir, toast, marcar3d }: { c: Ck; aberto: boolean
     <button className="cab" onClick={onAbrir} aria-expanded={aberto}>
       <span className="data">{dataBR(c.quando)}<small>checklist</small></span>
       <span className="cli"><b>{c.cliente} <span role="button" tabIndex={0} className="copiar" title="Copiar o nome do cliente (para salvar o .dxf com ele)" onClick={e => { e.stopPropagation(); copiar(c.cliente, toast); }}>📋 copiar nome</span></b><small>{["venda " + [...new Set([c.pedido, ...(c.vendas || [])].filter(Boolean))].join(", "), c.projetista && "projetista do checklist " + c.projetista].filter(Boolean).join(" · ")}</small>
+        {c.fechamento && (c.fechamento.ambientes || []).length > 0 && <small className="orig" style={{ color: "#486356" }}>🧾 Fechamento: <b>{c.fechamento.ambientes!.length} ambiente{c.fechamento.ambientes!.length > 1 ? "s" : ""}</b> ({c.fechamento.ambientes!.join(", ")}){c.leitura && !c.leitura.erro ? <> · <b>{c.leitura.promobs} .promob</b></> : null}{c.fechamento.finalizado ? " · finalizado " + dataBR(c.fechamento.finalizado) : ""}{c.fechamento.assinado ? " · contrato assinado" : ""}</small>}
         {c.vendaOrig && <small className="orig" title="Para achar o projeto original na pasta">📁 <b>{c.cliente}</b> · vendedor <b>{c.vendaOrig.vendedor || "—"}</b>
           {c.vendaOrig.projetou && !/^vendas\d*$/i.test(c.vendaOrig.projetou) ? <> · projeto de <b>{c.vendaOrig.projetou}</b></> : null}
           · venda {c.vendaOrig.numero} de <b>{c.vendaOrig.data ? dataBR(c.vendaOrig.data) : "—"}</b>
           {c.vendaOrig.vendedor && <span role="button" tabIndex={0} className="copiar" title="Copiar o nome do vendedor" onClick={e => { e.stopPropagation(); copiar(String(c.vendaOrig!.vendedor), toast); }}> 📋</span>}</small>}</span>
-      <span className="sit" style={{ color: s[1], background: s[2] }}>{s[0]}{c.montador && c.situacao !== "fabrica" ? <small>{c.montador}</small> : null}</span>
-      <span className={"d3 " + (c.n3d ? "sim" : "nao")}>{c.n3d ? `✓ ${c.n3d} projeto${c.n3d > 1 ? "s" : ""} 3D` : "Sem 3D"}</span>
+      <span className="sit" style={{ color: s[1], background: s[2] }}>{s[0]}{c.montagemData ? <small>📅 montagem {dataBR(c.montagemData)}</small> : null}{c.montador && c.situacao !== "fabrica" ? <small>{c.montador}</small> : null}</span>
+      <span className={"d3 " + (tem3d(c) ? "sim" : "nao")}>{c.n3d ? `✓ ${c.n3d} projeto${c.n3d > 1 ? "s" : ""} 3D` : abre3d(c) ? "✓ abre no 3D (Casa Brasileira)" : "Sem 3D"}
+        {c.leitura && !c.leitura.erro ? <small style={{ display: "block", fontWeight: 500 }}>{c.leitura.promobs} .promob{c.leitura.vazios ? ` · ${c.leitura.vazios} precisa(m) do DXF` : ""}</small> : null}</span>
       <span className="seta">{aberto ? "▲" : "▼"}</span>
     </button>
     {aberto && <Arquivos alvo={{ ck3d: c.id }} cliente={c.cliente} toast={toast} aoContar={n => marcar3d(c.id, n)} />}
