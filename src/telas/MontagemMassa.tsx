@@ -62,7 +62,7 @@ export function MtMassa() {
 
   useEffect(() => { A.mtPodeWhats().then(v => setPode(!!v)).catch(() => setPode(false)); }, []);
   useEffect(() => { setPrevia(null); }, [f.tipo, f.classe, f.cidade, f.bairro]);
-  useEffect(() => { A.mtMontadores(undefined, undefined, classe).then(l => { setMonts(l || []); setMSel([]); }).catch(() => setMonts([])); }, [classe]);
+  useEffect(() => { A.mtMontadores(undefined, undefined, classe).then(l => { setMonts((l || []).filter((m: any) => !/\(assist|estofador/i.test(m.nome))); setMSel([]); }).catch(() => setMonts([])); }, [classe]);
 
   const horasSel = (fila || []).filter(o => sel.includes(o.id)).reduce((s, o) => s + Number(o.horas || 0), 0);
   // quantas das O.S. marcadas cada montador atende (região dele ou próxima) — quem atende mais vem primeiro

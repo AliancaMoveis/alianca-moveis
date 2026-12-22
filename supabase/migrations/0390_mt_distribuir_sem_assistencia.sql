@@ -1,0 +1,1 @@
+-- aplicada por SQL (22/12/2026): mt_distribuir ignora montadores de assistência ("(Assistência)") e o estofador.
