@@ -1070,6 +1070,8 @@ export function criarRegras(state: Estado, currentUserId: string) {
         : [["st_" + id + "_mim", "Para mim"], ["st_" + id + "_fila", "Fila do setor"], ["st_" + id + "_resolvidos", "Resolvidos"]];
       // agendadoras da montagem: os próprios agendamentos do Exact no ciclo 26 → 25
       if (id === "montagem") it.push(["montagem_meus", "📅 Agendamentos pessoais"]);
+      // assistência: o WhatsApp da montagem (mesmo número), para falar com o cliente e encaminhar
+      if (id === "assistencia") it.push(["mt_whats", "💬 WhatsApp (montagem)"]);
       if (abrirNoSetor) { it.push(["nova", "Abrir solicitação"]); abrirNoSetor = false; }
       if (consultaNoSetor) { it.push(["consulta", "Consulta"]); consultaNoSetor = false; }
       // montagem: este grupo é o que vem do call center; o agendamento fica no grupo "Montagem" logo abaixo

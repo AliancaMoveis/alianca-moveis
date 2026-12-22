@@ -1,0 +1,2 @@
+-- aplicada como wa_encaminhar (22/12/2026): _mt_wa_pode inclui o setor Assistência; wa_encaminhar(conversa, tipo, texto, obs)
+-- abre a solicitação no setor escolhido com os dados da O.S./checklist do telefone e marca na conversa quem encaminhou.

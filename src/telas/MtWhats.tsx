@@ -51,6 +51,29 @@ function Registro({ ck }: { ck?: boolean }) {
   </div>;
 }
 
+const DESTINOS: [string, string][] = [["assistencia", "🛠 Assistência (O.S. de assistência)"], ["retorno_montador", "🔧 Retorno do montador"], ["vistoria", "🔎 Vistoria"],
+  ["montagem", "🧰 Montagem (ainda não agendada)"], ["checklist", "📋 Checklist"], ["posvenda", "📞 Pós-venda projetados"], ["solicitacao_medida", "📏 Medidas"],
+  ["entrega", "🚚 Previsão de entrega"], ["previsao_assistencia", "⏳ Previsão de assistência"], ["prazo_fabrica", "🏭 Prazo de fábrica"], ["outros", "☎ Outros (call center)"]];
+/** ↪ Encaminhar: a mensagem do cliente vira solicitação no setor certo, já com os dados da O.S. / checklist dele */
+function Encaminhar({ conv, texto0, fechar, pronto }: { conv: any; texto0: string; fechar: () => void; pronto: (id: string) => void }) {
+  const { toast } = useApp() as any;
+  const [tipo, setTipo] = useState("assistencia"), [texto, setTexto] = useState(texto0), [obs, setObs] = useState(""), [indo, setIndo] = useState(false);
+  const ir = async () => {
+    setIndo(true);
+    try { const { data, error } = await sb.rpc("wa_encaminhar", { p_conversa: conv.id, p_tipo: tipo, p_texto: texto, p_obs: obs }); if (error) throw error; pronto(String(data)); }
+    catch (e: any) { toast(e.message); } finally { setIndo(false); }
+  };
+  return <div className="overlay on" onMouseDown={e => { if (e.target === e.currentTarget) fechar(); }}>
+    <div className="modal"><div className="mh"><div className="tid">↪ Encaminhar {conv.nome || tel(conv.telefone)}</div><button className="x" onClick={fechar}>&times;</button></div>
+      <div className="mb">
+        <p className="hint" style={{ marginTop: 0 }}>Vira uma solicitação no setor escolhido, com o nome, CPF, venda e produto da O.S. ou do checklist deste telefone. O setor trata e responde pelo 360.</p>
+        <div className="field"><label>Para onde</label><select value={tipo} onChange={e => setTipo(e.target.value)}>{DESTINOS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
+        <div className="field"><label>O que o cliente pediu</label><textarea rows={4} value={texto} onChange={e => setTexto(e.target.value)} /></div>
+        <div className="field"><label>Observação para o setor (opcional)</label><input value={obs} onChange={e => setObs(e.target.value)} placeholder="Ex.: porta do roupeiro desalinhada, cliente pede para depois das 14h" /></div>
+        <div style={{ display: "flex", gap: 8 }}><button className="btn primary" disabled={indo} onClick={ir}>{indo ? "Encaminhando…" : "↪ Encaminhar"}</button><button className="btn ghost" onClick={fechar}>Cancelar</button></div>
+      </div></div></div>;
+}
+
 export function MtWhats() { return <CaixaWhats />; }
 /** 💬 WhatsApp do checklist — o mesmo painel, nas conversas do número do checklist (funil Pós Venda Proj. / Checklist).
  *  A resposta sai pelo robô "360 mensagem livre", que responde no chat do próprio lead (número do checklist). */
@@ -60,6 +83,7 @@ function CaixaWhats({ ck }: { ck?: boolean }) {
   const { toast, R, abrirDetalhe } = useApp() as any;
   const [aba, setAba] = useState<"conversas" | "registro">("conversas");
   const [ficha, setFicha] = useState<number | null>(null);
+  const [enc, setEnc] = useState<string | null>(null);   // texto para encaminhar
   const [lista, setLista] = useState<any[] | null>(null);
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<"" | "nao_lidas" | "abertas">("");
@@ -158,17 +182,21 @@ function CaixaWhats({ ck }: { ck?: boolean }) {
       <div className="panel" style={{ padding: 0, display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }}>
         {!conv ? <div className="empty" style={{ margin: "auto" }}>Escolha uma conversa</div> : <>
           <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--line)" }}>
-            <b>{conv.nome || tel(conv.telefone)}</b> <small style={{ color: "var(--ink-faint)" }}>{tel(conv.telefone)}</small>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><b>{conv.nome || tel(conv.telefone)}</b> <small style={{ color: "var(--ink-faint)" }}>{tel(conv.telefone)}</small>
+              <span style={{ flex: 1 }} />
+              <button className="btn sm" title="O cliente pediu assistência, retorno, medida…? Abre a solicitação no setor certo" onClick={() => setEnc(msgs.filter(m => m.dir === "in" && m.texto).slice(-3).map(m => m.texto).join("\n"))}>↪ Encaminhar para setor</button></div>
             {(conv.oss || []).length > 0 && <div style={{ fontSize: 12, marginTop: 3 }}>{conv.oss.map((o: any) => <span key={o.id} className="pill" onClick={() => setFicha(Number(o.id))} title="Abrir a O.S. — agendar, remarcar, finalizar" style={{ marginRight: 6, cursor: "pointer", textDecoration: "underline" }}>📂 O.S. {o.os}{o.etapa ? " · " + (ETAPA[o.etapa] || o.etapa) : ""}{o.dias?.[0] ? " · " + o.dias[0].split("-").reverse().slice(0, 2).join("/") : ""}</span>)}</div>}
           </div>
           {ck ? ((conv.cks || []).length > 0 ? <div style={{ fontSize: 12, padding: "4px 14px" }}>{conv.cks.map((k: any) => <span key={k.id} className="pill" onClick={() => abrirDetalhe?.(k.id)} title="Abrir a ficha do checklist — agendar, remarcar, registrar" style={{ marginRight: 6, cursor: "pointer", textDecoration: "underline" }}>📂 {k.id}{k.pedido ? " · venda " + k.pedido : ""}{k.etapa ? " · " + k.etapa.replace("_", " ") : ""}{k.agendadoPara ? " · " + String(k.agendadoPara).slice(8, 10) + "/" + String(k.agendadoPara).slice(5, 7) + (k.projetista ? " " + k.projetista : "") : ""}</span>)}</div>
               : <div className="hint" style={{ padding: "4px 14px" }}>Não achei checklist com o telefone deste cliente.</div>)
             : !(conv.oss || []).length && <div className="hint" style={{ padding: "4px 14px" }}>Não achei O.S. com o telefone deste cliente — busque em Montagem › Buscar cliente.</div>}
           <div style={{ flex: 1, overflowY: "auto", padding: 12, background: "#EFEAE2" }}>
-            {msgs.map(m => <div key={m.id} style={{ display: "flex", justifyContent: m.dir === "out" ? "flex-end" : "flex-start", marginBottom: 6 }}>
+            {msgs.map(m => m.dir === "sys" ? <div key={m.id} style={{ textAlign: "center", fontSize: 12, color: "#486356", margin: "6px 0" }}><span style={{ background: "#FFF6D6", borderRadius: 8, padding: "3px 10px" }}>{m.texto} · {hm(m.em)}</span></div>
+              : <div key={m.id} style={{ display: "flex", justifyContent: m.dir === "out" ? "flex-end" : "flex-start", marginBottom: 6 }}>
               <div style={{ maxWidth: "75%", background: m.dir === "out" ? "#D9FDD3" : "#fff", borderRadius: 10, padding: "6px 9px", boxShadow: "0 1px 1px rgba(0,0,0,.08)", whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 14 }}>
                 {m.anexo && <Anexo a={m.anexo} />}
                 {m.texto}
+                {m.dir === "in" && m.texto && <button className="lnk" style={{ display: "block", fontSize: 11, color: "#2F86CC", background: "none", border: 0, padding: 0, marginTop: 2, cursor: "pointer" }} onClick={() => setEnc(m.texto)}>↪ encaminhar esta mensagem</button>}
                 <div style={{ fontSize: 10.5, color: "#667781", textAlign: "right", marginTop: 2 }}>
                   {m.dir === "out" ? <b style={{ color: "#1F5E3F" }}>✍ {m.autor || "Kommo / automático"}</b> : null}{m.dir === "out" ? " · " : ""}{hm(m.em)}{m.status === "enviando" ? " · enviando…" : m.status === "falhou" ? " · ❌ " + (m.erro || "falhou") : ""}</div>
               </div>
@@ -197,5 +225,6 @@ function CaixaWhats({ ck }: { ck?: boolean }) {
       </div>
     </div>}
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={() => null} />}
+    {enc !== null && conv && <Encaminhar conv={conv} texto0={enc} fechar={() => setEnc(null)} pronto={id => { setEnc(null); toast("↪ Encaminhado — " + id); lerMsgs(); abrirDetalhe?.(id); }} />}
   </section>;
 }
