@@ -229,6 +229,10 @@ Deno.serve(async (req) => {
             await adm.from("ck3d_leitura").upsert({ chamado_id: k.id, erro: String((e as Error).message || e).slice(0, 300), revisado_em: new Date().toISOString() });
           }
         }
+        // ainda tem fila: chama a próxima rodada (uma de cada vez, até 40 rodadas)
+        const lim = Number(b.limite) || 25, rod = Number(b.rodada) || 0;
+        if (lst.length >= lim && rod < 40) await fetch(URL_ + "/functions/v1/promob-ler", { method: "POST",
+          headers: { "Content-Type": "application/json", "x-exact-segredo": String(seg) }, body: JSON.stringify({ acao: "revisar", limite: lim, rodada: rod + 1 }) }).catch(() => {});
       })());
       return json({ ok: true, fila: lst.length });
     }
