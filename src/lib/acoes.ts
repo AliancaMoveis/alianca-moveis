@@ -146,6 +146,9 @@ export const A = {
   mtPodeWhats: () => rpc<boolean>("mt_pode_whats"),
   mtAgendarWhats: (os: number, montador: string, dias: string[], hora = "08:00", obs = "") =>
     rpc<any>("mt_agendar_whats", { p_os: os, p_montador: montador, p_dias: dias, p_hora: hora, p_obs: obs }),
+  /** O.S. juntas do mesmo cliente: a mensagem sai só da principal (1º dia); as outras confirmam junto quando ela confirmar */
+  mtAgendarWhatsVarias: (os: number, extras: number[], montador: string, dias: string[], hora = "08:00", obs = "") =>
+    rpc<any>("mt_agendar_whats_varias", { p_os: os, p_extras: extras, p_montador: montador, p_dias: dias, p_hora: hora, p_obs: obs }),
   mtWhatsSituacao: (os: number) => rpc<any>("mt_whats_situacao", { p_os: os }),
   mtWhatsResumo: () => rpc<any>("mt_whats_resumo"),
   mtWhatsAtendido: (os: number, acao: "confirmar" | "fila") => rpc<void>("mt_whats_atendido", { p_os: os, p_acao: acao }),

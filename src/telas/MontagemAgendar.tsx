@@ -832,10 +832,13 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className="btn primary sm" disabled={!escolha || indo} onClick={() => marcar(false)}>✅ Agendar</button>
           <button className="btn sm" disabled={!escolha || indo} onClick={() => marcar(true)}>⏳ Reservar e aguardar o cliente confirmar</button>
-          {podeWhats && <button className="btn sm" disabled={!escolha || indo || juntas.length > 0} title={juntas.length ? "Com O.S. juntas, por enquanto agende por telefone" : "Trava a data na agenda (o montador ainda não vê) e manda a mensagem pelo WhatsApp da montagem"}
+          {podeWhats && <button className="btn sm" disabled={!escolha || indo} title={juntas.length ? "Manda ao cliente a mensagem normal do 1º dia; as " + juntas.length + " O.S. juntas ficam reservadas e entram na agenda do montador quando o cliente confirmar" : "Trava a data na agenda (o montador ainda não vê) e manda a mensagem pelo WhatsApp da montagem"}
             style={{ background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }}
             onClick={async () => { if (!mont || !escolha) return; setIndo(true);
-              try { await A.mtAgendarWhats(os.id, mont, escolha.dias, hora, obs); toast("📲 Data reservada e mensagem enviada pelo WhatsApp da montagem"); pronto(); }
+              try {
+                if (juntas.length) { await A.mtAgendarWhatsVarias(os.id, juntas, mont, escolha.dias, hora, obs); toast("📲 Mensagem enviada (1º dia) e " + (juntas.length + 1) + " O.S. reservadas — confirmam juntas quando o cliente responder"); }
+                else { await A.mtAgendarWhats(os.id, mont, escolha.dias, hora, obs); toast("📲 Data reservada e mensagem enviada pelo WhatsApp da montagem"); }
+                pronto(); }
               catch (e: any) { toast(e.message); } finally { setIndo(false); } }}>📲 Reservar e enviar pelo WhatsApp</button>}
         </div>
       </>}

@@ -1,0 +1,3 @@
+-- aplicada como mt_agendar_whats_varias (22/12/2026): coluna mt_agendamento.junto_de; RPC mt_agendar_whats_varias
+-- (mensagem só da principal, juntas reservadas); trigger mt_juntas_seguem: principal agendada → juntas agendadas;
+-- principal saiu da reserva → juntas voltam para a fila.
