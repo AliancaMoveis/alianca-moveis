@@ -8,6 +8,8 @@ import { fmtDate, fmtDateTime } from "../lib/regras";
 export type EnvioWhats = {
   em: string; dia: string; por: string; falhou?: boolean; erro?: string | null; auto?: boolean;
   id: any; cliente?: string; ref?: string; oferta?: boolean; res?: string | null; resposta_em?: string | null; tipoTxt?: string;
+  /** situação ATUAL (bem visível): [texto, cor, detalhe] — ex.: ["✅ AGENDADO", "#15803d", "05/01 às 08:00 · Adriel"] */
+  situacao?: [string, string, string?]; respTexto?: string | null;
 };
 type Cat = [string, string, string]; // chave, nome, cor
 
@@ -91,9 +93,13 @@ export default function ControleWhats({ titulo, carregar, cats, nota, toast, fec
               <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
                 <span className="hint">{fmtDateTime(x.em)}</span>
                 <span className="nome" style={{ flex: 1 }}>{x.cliente || "—"} <small style={{ color: "var(--ink-faint)" }}>{x.ref}</small></span>
-                <span className="hint">por <b>{x.por}</b>{x.tipoTxt ? " · " + x.tipoTxt : ""}</span></div>
+                <span className="hint">por <b>{x.por}</b>{x.tipoTxt ? " · " + x.tipoTxt : ""}</span>
+                {x.situacao && <span style={{ fontSize: 14, fontWeight: 900, padding: "4px 12px", borderRadius: 999, color: "#fff", background: x.situacao[1], whiteSpace: "nowrap" }}
+                  title={x.situacao[2] || ""}>{x.situacao[0]}</span>}</div>
+              {x.situacao?.[2] && <div className="hint" style={{ textAlign: "right", fontWeight: 700, color: x.situacao[1] }}>{x.situacao[2]}</div>}
               <div className="meta" style={{ fontWeight: 700, color: x.falhou ? "#dc2626" : r?.[2] }}>
-                {x.falhou ? "⚠️ não saiu" + (x.erro ? ": " + String(x.erro).slice(0, 120) : "") : r ? r[1] + (x.resposta_em ? " · " + fmtDateTime(x.resposta_em) : "") : ""}</div>
+                {x.falhou ? "⚠️ não saiu" + (x.erro ? ": " + String(x.erro).slice(0, 120) : "") : r ? r[1] + (x.resposta_em ? " · " + fmtDateTime(x.resposta_em) : "") : ""}
+                {x.respTexto && !x.falhou && <span style={{ fontWeight: 400, color: "var(--ink-soft)" }}> — “{x.respTexto}”</span>}</div>
             </div>; })}
         </>}
       </div>

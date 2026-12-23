@@ -299,7 +299,17 @@ function ControleWhatsMont({ toast, fechar, abrir }: any) {
       const oferta = x.modelo === "oferta" && !x.falhou;
       const res = !oferta ? "" : x.resposta === "ciente" ? "confirmou" : x.resposta ? x.resposta
         : x.etapa === "aguardando" && x.prazo && +new Date(x.prazo) > agora ? "aguardando" : "sem";
-      return { ...x, id: x.os, ref: "O.S. " + (x.externo || x.os) + (x.venda ? " · venda " + x.venda : ""), oferta, res, auto: x.modelo === "sem_resposta",
+      const dd = (Array.isArray(x.dias) && x.dias[0]) ? fmtDate(x.dias[0]) + (x.hora ? " às " + x.hora : "") + (x.montador ? " · " + x.montador : "") : "";
+      const situacao: [string, string, string?] | undefined =
+        ["ASSEMBLE_WAITING_ANALYSIS", "ASSEMBLE_APPROVED", "ASSEMBLE_PAYMENT_APPROVED"].includes(x.statusOS) || x.etapa === "realizado" ? ["✔ MONTADO", "#486356"]
+        : x.etapa === "agendado" ? ["✅ AGENDADO", "#15803d", dd]
+        : x.etapa === "aguardando" ? ["⏳ AGUARDANDO O CLIENTE", "#2F86CC", "data reservada: " + dd]
+        : x.etapa === "manual" ? ["💬 ATENDER — RESPONDER O CLIENTE", "#dc2626", "data reservada: " + dd]
+        : x.etapa === "outra_data" ? ["🔁 QUER OUTRA DATA", "#b45309"]
+        : x.etapa === "ligar" || x.etapa === "sem_resposta" ? ["📞 LIGAR", "#7c3aed"]
+        : x.etapa === "cancelado" || x.etapa === "nao_precisa" ? ["🚫 NÃO PRECISA", "#6b7280"]
+        : x.etapa ? ["↩ NA FILA — AGENDAR DE NOVO", "#92400e"] : undefined;
+      return { ...x, id: x.os, ref: "O.S. " + (x.externo || x.os) + (x.venda ? " · venda " + x.venda : ""), oferta, res, situacao, auto: x.modelo === "sem_resposta",
         tipoTxt: x.modelo === "texto" ? "mensagem livre" : x.modelo === "sem_resposta" ? "aviso automático" : "" };
     });
   };

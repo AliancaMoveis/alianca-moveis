@@ -11,3 +11,5 @@
 --   e se o cliente novo fica longe da rota (região diferente e não vizinha) — aviso e confirmação no agendamento manual.
 -- * mt_distribuir: rota — no mesmo dia, mesma região −15, vizinha −6, região distante +45 (num dia que já tem cliente).
 -- * exact-assemble v14: PDF guardado sem orientação (versão antiga) é apagado e baixado de novo já marcado.
+-- * mt_whats_controle: devolve também dias, hora, montador, texto da resposta e status da O.S. — o painel mostra a
+--   SITUAÇÃO ATUAL de cada cliente (AGENDADO / AGUARDANDO / ATENDER / NA FILA / MONTADO) bem grande.
