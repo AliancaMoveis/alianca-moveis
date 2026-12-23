@@ -280,6 +280,7 @@ export const A = {
   mtValorAlterar: (os: number, frp: number, valor: number, motivo: string) => rpc<any>("mt_valor_alterar", { p_os: os, p_frp: frp, p_valor: valor, p_motivo: motivo }),
   mtMassaVerificar: (oss: number[]) => rpc<any>("mt_massa_verificar", { p_oss: oss }),
   mtExactEnviar: (os: number) => rpc<any>("mt_exact_enviar", { p_os: os }),
+  mtDiaMontador: (montador: string, dia: string, os: number) => rpc<any>("mt_dia_montador", { p_montador: montador, p_dia: dia, p_os: os }),
   mtMassaInfo: (oss: number[]) => rpc<Record<string, any>>("mt_massa_info", { p_oss: oss }),
   mtValorRecalcular: (os: number, itens: { frp: number; valor: number; conta?: string }[], motivo: string) => rpc<any>("mt_valor_recalcular", { p_os: os, p_itens: itens, p_motivo: motivo }),
   mtAdicionalLancar: (os: number, desc: string, valor: number) => rpc<any>("mt_adicional_lancar", { p_os: os, p_desc: desc, p_valor: valor }),

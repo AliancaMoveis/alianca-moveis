@@ -778,6 +778,13 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
   const horasJuntas = Number(os.horas || 0) + irmas.filter(x => juntas.includes(x.id)).reduce((s, x) => s + Number(x.horas || 0), 0);
   const nomeMont = (monts || []).find((m: any) => String(m.id) === String(mont))?.nome || "";
   const ocupA = useHoraLivre(nomeMont, escolha?.inicio || "", horasJuntas, os.id, setHora);
+  // o que o montador já tem NESSE dia e se o cliente novo fica na rota (mesma região ou vizinha)
+  const [diaM, setDiaM] = useState<any>(null);
+  useEffect(() => { setDiaM(null); if (!mont || !escolha?.inicio) return;
+    A.mtDiaMontador(String(mont), escolha.inicio, os.id).then(setDiaM).catch(() => setDiaM(null)); }, [mont, escolha?.inicio, os.id]);
+  const rotaOk = () => !diaM?.longe || confirm(`⚠️ ${diaM.montador} já tem agenda em ${fmtDate(diaM.dia)}:\n`
+    + (diaM.itens || []).map((x: any) => `• ${x.hora || ""} ${x.cliente} — ${x.bairro}${x.regiao ? " (" + x.regiao + ")" : ""}`).join("\n")
+    + `\n\nEste cliente fica em ${diaM.regiaoNova || "outra região"} — LONGE da rota dele nesse dia.\n\nQuer agendar mesmo assim?`);
 
   useEffect(() => { A.mtMontadores(undefined, undefined, os.classe || "").then(setMonts).catch(() => setMonts([])); }, [os.classe]);
   useEffect(() => {
@@ -798,6 +805,7 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
 
   const marcar = async (aguardando: boolean) => {
     if (!mont || !escolha) { toast("Escolha o montador e a data"); return; }
+    if (!rotaOk()) return;
     setIndo(true);
     try {
       const r = juntas.length ? await A.mtAgendarVarias(os.id, juntas, mont, escolha.dias, hora, aguardando, canal, obs)
@@ -849,6 +857,11 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
       </select>
     </div>
     <OcupadoNoDia ocup={ocupA} nome={nomeMont} />
+    {diaM && (diaM.itens || []).length > 0 && <div className="card" style={{ padding: 10, margin: "8px 0", borderLeft: "4px solid " + (diaM.longe ? "#dc2626" : "#16a34a"), background: diaM.longe ? "#fef2f2" : "#f0fdf4" }}>
+      <b style={{ color: diaM.longe ? "#b91c1c" : "#15803d" }}>{diaM.longe ? "⚠️ Fica longe da rota" : "✓ Na rota"} — {diaM.montador} já tem {diaM.itens.length} cliente{diaM.itens.length > 1 ? "s" : ""} nesse dia</b>
+      {diaM.itens.map((x: any) => <div key={String(x.os) + x.hora} style={{ fontSize: 12.5 }}>• {x.hora} {x.cliente} — {x.bairro}{x.cidade ? ", " + x.cidade : ""}{x.regiao ? " · " + x.regiao : ""}{x.etapa === "aguardando" || x.etapa === "manual" ? " (pré-agendado)" : ""}</div>)}
+      <div className="hint">Este cliente: {diaM.regiaoNova || "região não identificada"}.{diaM.longe ? " Ao agendar, o 360 pergunta se quer mesmo assim." : ""}</div>
+    </div>}
     {monts !== null && !monts.length && <div className="aviso-anexo">Nenhum montador ativo monta <b>{CLASSE[os.classe] || "esta classe"}</b>. Ajuste em Montadores.</div>}
     {!mont ? <div className="hint">A lista traz só quem monta <b>{CLASSE[os.classe] || "esta classe"}</b>. A data já desconta o que ele tem marcado, os dias que não trabalha e os bloqueios.</div>
       : ops === null ? <div className="hint">Procurando datas…</div>
@@ -869,7 +882,7 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
           <button className="btn sm" disabled={!escolha || indo} onClick={() => marcar(true)}>⏳ Reservar e aguardar o cliente confirmar</button>
           {podeWhats && <button className="btn sm" disabled={!escolha || indo} title={juntas.length ? "Manda ao cliente a mensagem normal do 1º dia; as " + juntas.length + " O.S. juntas ficam reservadas e entram na agenda do montador quando o cliente confirmar" : "Trava a data na agenda (o montador ainda não vê) e manda a mensagem pelo WhatsApp da montagem"}
             style={{ background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }}
-            onClick={async () => { if (!mont || !escolha) return; setIndo(true);
+            onClick={async () => { if (!mont || !escolha) return; if (!rotaOk()) return; setIndo(true);
               try {
                 if (juntas.length) { await A.mtAgendarWhatsVarias(os.id, juntas, mont, escolha.dias, hora, obs); toast("📲 Mensagem enviada (1º dia) e " + (juntas.length + 1) + " O.S. reservadas — confirmam juntas quando o cliente responder"); }
                 else { await A.mtAgendarWhats(os.id, mont, escolha.dias, hora, obs); toast("📲 Data reservada e mensagem enviada pelo WhatsApp da montagem"); }

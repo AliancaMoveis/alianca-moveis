@@ -7,3 +7,7 @@
 -- * mt_massa_info(p_oss): espera em dias, outras O.S. da mesma venda e valor sugerido (Exact ÷ recebido × 65%), só gestão vê valor.
 -- * mt_massa_verificar(p_oss): conferência depois do envio em massa; reserva cuja mensagem não saiu (kommo falhou,
 --   sem resposta) volta para a fila (a_agendar). Devolve etapa/kommo/exact por O.S.
+-- * _mt_regiao_de(cidade, bairro) → região (mt_form_regiao). mt_dia_montador(montador, dia, os): o que ele já tem no dia
+--   e se o cliente novo fica longe da rota (região diferente e não vizinha) — aviso e confirmação no agendamento manual.
+-- * mt_distribuir: rota — no mesmo dia, mesma região −15, vizinha −6, região distante +45 (num dia que já tem cliente).
+-- * exact-assemble v14: PDF guardado sem orientação (versão antiga) é apagado e baixado de novo já marcado.

@@ -172,9 +172,12 @@ Deno.serve(async (req: Request) => {
 
       // se algo entrou no bucket antes da trava existir, sai agora
       const permitido = new Set(uteis.map((x) => x.id));
-      const { data: guardados } = await sb.from("mt_arquivo").select("legacy_id, bucket, path, origem").eq("os_id", os);
+      const { data: guardados0 } = await sb.from("mt_arquivo").select("legacy_id, bucket, path, origem, mime, orient").eq("os_id", os);
+      // PDF guardado sem a orientação (versão antiga) não serve: sai e, se for desenho, é baixado de novo já marcado
+      const semOrient = (r: any) => r.origem !== "360" && r.mime === "application/pdf" && r.orient !== "landscape";
       // as imagens extras que o suporte subiu no 360 (origem 360) não estão no Exact — nunca saem daqui
-      const sobrando = (guardados || []).filter((r: any) => r.origem !== "360" && !permitido.has(Number(r.legacy_id)));
+      const sobrando = (guardados0 || []).filter((r: any) => r.origem !== "360" && (!permitido.has(Number(r.legacy_id)) || semOrient(r)));
+      const guardados = (guardados0 || []).filter((r: any) => !sobrando.includes(r));
       for (const r of sobrando) {
         await sb.storage.from(r.bucket || BUCKET).remove([r.path]);
         await sb.from("mt_arquivo").delete().eq("os_id", os).eq("legacy_id", r.legacy_id);
