@@ -23,7 +23,7 @@ import { Conversa } from "../comp/Conversa";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FecharAgendaMont } from "./MontagemQuadro";
 import { useApp } from "../estado";
-import { A } from "../lib/acoes";
+import { A, agendarComConfirma } from "../lib/acoes";
 import FotoTatico from "../comp/FotoTatico";
 import { fmtDate, fmtDateTime, fmtMoeda } from "../lib/regras";
 import { interpretar, cabe, horaDoPedido, brData } from "../lib/interpretarResposta";
@@ -847,8 +847,10 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
     if (!rotaOk()) return;
     setIndo(true);
     try {
-      const r = juntas.length ? await A.mtAgendarVarias(os.id, juntas, mont, escolha.dias, hora, aguardando, canal, obs)
-        : await A.mtAgendar(os.id, mont, escolha.dias, hora, aguardando, canal, obs);
+      const r: any = juntas.length
+        ? await agendarComConfirma(() => A.mtAgendarVarias(os.id, juntas, mont, escolha.dias, hora, aguardando, canal, obs), () => A.mtAgendarVariasForcar(os.id, juntas, mont, escolha.dias, hora, aguardando, canal, obs || "Agendado mesmo assim"))
+        : await agendarComConfirma(() => A.mtAgendar(os.id, mont, escolha.dias, hora, aguardando, canal, obs), () => A.mtAgendarForcar(os.id, mont, escolha.dias, hora, aguardando, canal, obs || "Agendado mesmo assim"));
+      if (!r) return;
       const mais = juntas.length ? " + " + juntas.length + " O.S. junto" : "";
       toast(aguardando ? "Data reservada" + mais + " — aguardando o cliente confirmar" : "Montagem agendada ✓ (" + r.montador + ")" + mais); pronto();
     } catch (e: any) { toast(e.message); } finally { setIndo(false); }
@@ -950,8 +952,8 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
             style={{ background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }}
             onClick={async () => { if (!mont || !escolha) return; if (!rotaOk()) return; setIndo(true);
               try {
-                if (juntas.length) { await A.mtAgendarWhatsVarias(os.id, juntas, mont, escolha.dias, hora, obs); toast("📲 Mensagem enviada (1º dia) e " + (juntas.length + 1) + " O.S. reservadas — confirmam juntas quando o cliente responder"); }
-                else { await A.mtAgendarWhats(os.id, mont, escolha.dias, hora, obs); toast("📲 Data reservada e mensagem enviada pelo WhatsApp da montagem"); }
+                if (juntas.length) { if (!await agendarComConfirma(() => A.mtAgendarWhatsVarias(os.id, juntas, mont, escolha.dias, hora, obs), () => A.mtAgendarWhatsVariasForcar(os.id, juntas, mont, escolha.dias, hora, obs || "Agendado mesmo assim"))) return; toast("📲 Mensagem enviada (1º dia) e " + (juntas.length + 1) + " O.S. reservadas — confirmam juntas quando o cliente responder"); }
+                else { if (!await agendarComConfirma(() => A.mtAgendarWhats(os.id, mont, escolha.dias, hora, obs), () => A.mtAgendarWhatsForcar(os.id, mont, escolha.dias, hora, obs || "Agendado mesmo assim"))) return; toast("📲 Data reservada e mensagem enviada pelo WhatsApp da montagem"); }
                 pronto(); }
               catch (e: any) { toast(e.message); } finally { setIndo(false); } }}>📲 Reservar e enviar pelo WhatsApp</button>}
         </div>

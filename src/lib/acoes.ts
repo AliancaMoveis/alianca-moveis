@@ -287,6 +287,8 @@ export const A = {
   mtWhatsResolvido: (os: number) => rpc<void>("mt_whats_resolvido", { p_os: os }),
   mtAgendarForcar: (os: number, montador: string, dias: string[], hora: string, aguardando: boolean, canal: string, obs: string) => rpc<any>("mt_agendar_forcar", { p_os: os, p_montador: montador, p_dias: dias, p_hora: hora, p_aguardando: aguardando, p_canal: canal, p_obs: obs }),
   mtAgendarWhatsForcar: (os: number, montador: string, dias: string[], hora: string, obs: string) => rpc<any>("mt_agendar_whats_forcar", { p_os: os, p_montador: montador, p_dias: dias, p_hora: hora, p_obs: obs }),
+  mtAgendarVariasForcar: (os: number, extras: number[], montador: string, dias: string[], hora: string, aguardando: boolean, canal: string, obs: string) => rpc<any>("mt_agendar_varias_forcar", { p_os: os, p_extras: extras, p_montador: montador, p_dias: dias, p_hora: hora, p_aguardando: aguardando, p_canal: canal, p_obs: obs }),
+  mtAgendarWhatsVariasForcar: (os: number, extras: number[], montador: string, dias: string[], hora: string, obs: string) => rpc<any>("mt_agendar_whats_varias_forcar", { p_os: os, p_extras: extras, p_montador: montador, p_dias: dias, p_hora: hora, p_obs: obs }),
   mtMassaInfo: (oss: number[]) => rpc<Record<string, any>>("mt_massa_info", { p_oss: oss }),
   mtValorRecalcular: (os: number, itens: { frp: number; valor: number; conta?: string }[], motivo: string) => rpc<any>("mt_valor_recalcular", { p_os: os, p_itens: itens, p_motivo: motivo }),
   mtAdicionalLancar: (os: number, desc: string, valor: number) => rpc<any>("mt_adicional_lancar", { p_os: os, p_desc: desc, p_valor: valor }),
@@ -1154,4 +1156,17 @@ export async function enviarFotos(chamadoId: string, arquivos: { nome: string; b
     itens.push({ tipo: "img", nome: a.nome || nomeLimpo, storage_path: path });
   }
   return itens;
+}
+
+/** Agendamento da montagem nunca bloqueia por regra (classe do montador, agenda cheia, dia não útil, bloqueio, dias seguidos):
+ *  mostra o motivo e pergunta "você confirma?"; confirmando, agenda mesmo assim. Erro de verdade (sem acesso, sem telefone…) continua erro. */
+const REGRA_AGENDA = /monta só|monta projetado|e esta O\.S\. é|h livres|não é dia de trabalho|está bloqueado|precisam ser seguidos|precisa de .* dia|não cabem|escolha .* dia\(s\)/i;
+export async function agendarComConfirma<T>(normal: () => Promise<T>, forcado: () => Promise<T>): Promise<T | null> {
+  try { return await normal(); }
+  catch (e: any) {
+    const msg = String(e?.message || e);
+    if (!REGRA_AGENDA.test(msg)) throw e;
+    if (!confirm("⚠️ " + msg + ".\n\nVocê confirma agendar mesmo assim?")) return null;
+    return await forcado();
+  }
 }

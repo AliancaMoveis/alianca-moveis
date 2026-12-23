@@ -46,3 +46,6 @@
 -- * Reginaldo Rezende volta para "só projetado". mt_distribuir: exceção — linha pronta de um cliente que já tem montagem
 --   marcada (ou projetado na mesma distribuição) vai com o MESMO montador e dia, mesmo ele sendo só projetado ('excecao');
 --   só nesse sentido. Projetados são distribuídos antes da linha pronta. A prévia agenda essas com mt_agendar(_whats)_forcar.
+-- * Agendamento da montagem nunca bloqueia por regra: mt_agendar_varias também respeita mt.forcar; wrappers
+--   mt_agendar_varias_forcar / mt_agendar_whats_varias_forcar. No front, agendarComConfirma(): erro de regra → "Você confirma
+--   agendar mesmo assim?" → agenda forçado (manual, várias O.S. juntas, WhatsApp e massa).

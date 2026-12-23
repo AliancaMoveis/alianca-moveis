@@ -7,7 +7,7 @@
 // Sem <label>/<input type=checkbox>: o estilo global de formulário esticava os checkboxes e espremia o texto.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
-import { A } from "../lib/acoes";
+import { A, agendarComConfirma } from "../lib/acoes";
 import { fmtMoeda } from "../lib/regras";
 import { FichaOS } from "./MontagemAgendar";
 import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, periodo, atendeRegiao, zonasTxt, Nivel, nivelOk, NIVEL, gravarTempos, type AjusteAgenda } from "../comp/OSFiltros";
@@ -231,9 +231,9 @@ export function MtMassa() {
         const hr = ajuste?.[x.os]?.hora || x.hora;
         if (whats) {
           // um por vez: reserva a data na agenda, manda a mensagem e ESPERA a Kommo confirmar antes de ir para o próximo
-          if (x.juntos?.length) await A.mtAgendarWhatsVarias(x.os, x.juntos, x.montador, [x.dia], hr, "Agendamento em massa (mesmo cliente)");
+          if (x.juntos?.length) { if (!await agendarComConfirma(() => A.mtAgendarWhatsVarias(x.os, x.juntos, x.montador, [x.dia], hr, "Agendamento em massa (mesmo cliente)"), () => A.mtAgendarWhatsVariasForcar(x.os, x.juntos, x.montador, [x.dia], hr, "Agendamento em massa (mesmo cliente) — confirmado mesmo assim"))) throw new Error("não agendado (você não confirmou)"); }
           else if (x.excecao) await A.mtAgendarWhatsForcar(x.os, x.montador, [x.dia], hr, "Agendamento em massa — linha pronta com o montador do projetado do mesmo cliente");
-          else await A.mtAgendarWhats(x.os, x.montador, [x.dia], hr, "Agendamento em massa");
+          else if (!await agendarComConfirma(() => A.mtAgendarWhats(x.os, x.montador, [x.dia], hr, "Agendamento em massa"), () => A.mtAgendarWhatsForcar(x.os, x.montador, [x.dia], hr, "Agendamento em massa — confirmado mesmo assim"))) throw new Error("não agendado (você não confirmou)");
           res[x.os] = "enviando"; setFeitos({ ...res });
           let st = "enviando", erro = "";
           for (let t = 0; t < 20 && st === "enviando"; t++) {
@@ -243,9 +243,9 @@ export function MtMassa() {
           }
           res[x.os] = st === "enviado" ? "ok" : st === "falhou" ? "WhatsApp não saiu: " + (erro || "falhou") : "reservado — a Kommo ainda não confirmou o envio (confira na fila)";
         } else {
-          if (x.juntos?.length) await A.mtAgendarVarias(x.os, x.juntos, x.montador, [x.dia], hr, false, "telefone", "Agendamento em massa (mesmo cliente)");
+          if (x.juntos?.length) { if (!await agendarComConfirma(() => A.mtAgendarVarias(x.os, x.juntos, x.montador, [x.dia], hr, false, "telefone", "Agendamento em massa (mesmo cliente)"), () => A.mtAgendarVariasForcar(x.os, x.juntos, x.montador, [x.dia], hr, false, "telefone", "Agendamento em massa (mesmo cliente) — confirmado mesmo assim"))) throw new Error("não agendado (você não confirmou)"); }
           else if (x.excecao) await A.mtAgendarForcar(x.os, x.montador, [x.dia], hr, false, "telefone", "Agendamento em massa — linha pronta com o montador do projetado do mesmo cliente");
-          else await A.mtAgendar(x.os, x.montador, [x.dia], hr, false, "telefone", "Agendamento em massa");
+          else if (!await agendarComConfirma(() => A.mtAgendar(x.os, x.montador, [x.dia], hr, false, "telefone", "Agendamento em massa"), () => A.mtAgendarForcar(x.os, x.montador, [x.dia], hr, false, "telefone", "Agendamento em massa — confirmado mesmo assim"))) throw new Error("não agendado (você não confirmou)");
           res[x.os] = "ok";
         }
       } catch (e: any) { res[x.os] = e.message || "erro"; }
