@@ -1,0 +1,7 @@
+-- aplicada por SQL (23/12/2026):
+-- * exact-assemble tinha voltado para uma versão antiga (sem a TRAVA DO ORÇAMENTO) no deploy de 19/12 — redeploy v13
+--   com a trava + regra nova: O.S. só de linha pronta não traz os arquivos do projeto da venda. Limpeza das O.S. afetadas
+--   rodando a própria função (apaga do bucket e da tabela).
+-- * mt_img_lista / mt_arquivos: nunca devolvem PDF que não seja paisagem nem arquivos do Exact em O.S. de linha pronta.
+-- * mt_distribuir: conta 1 h de intervalo entre clientes do mesmo montador no dia (o Exact exige; o dia passava das 20 h).
+-- * mt_massa_info(p_oss): espera em dias, outras O.S. da mesma venda e valor sugerido (Exact ÷ recebido × 65%), só gestão vê valor.

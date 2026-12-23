@@ -57,6 +57,11 @@ export function MtMassa() {
   const [previa, setPrevia] = useState<any[] | null>(null);
   const [indo, setIndo] = useState("");
   const [feitos, setFeitos] = useState<Record<number, string>>({});
+  // por O.S. da prévia: dias de espera, outras O.S. da mesma venda e o valor sugerido (regra dos 35%)
+  const [info, setInfo] = useState<Record<string, any>>({});
+  const [valNovo, setValNovo] = useState<Record<number, number>>({});   // valor já reajustado nesta tela
+  const [aprovar, setAprovar] = useState<number[]>([]);                  // linhas marcadas para aplicar o sugerido
+  const [soBaixo, setSoBaixo] = useState(false);                         // só as que pagam menos de R$ 45
   const [vista, setVista] = useState<"lista" | "quadro">("lista");
   const parar = useRef(false);
 
@@ -84,7 +89,7 @@ export function MtMassa() {
     if (!sel.length) { toast("Selecione as O.S."); return; }
     if (!mSel.length) { toast("Selecione os montadores"); return; }
     setIndo("🧮 Montando a prévia… nada é agendado agora"); setFeitos({});
-    try { setPrevia(((await A.mtDistribuir(sel, mSel, de, ate, hora)) || []).map((x: any) => ({ ...x, hora0: x.hora }))); setTimeout(() => document.getElementById("mt-massa-previa")?.scrollIntoView({ behavior: "smooth" }), 100); }
+    try { setPrevia(((await A.mtDistribuir(sel, mSel, de, ate, hora)) || []).map((x: any) => ({ ...x, hora0: x.hora }))); setValNovo({}); setAprovar([]); setTimeout(() => document.getElementById("mt-massa-previa")?.scrollIntoView({ behavior: "smooth" }), 100); }
     catch (e: any) { toast(e.message); } finally { setIndo(""); }
   };
 
@@ -135,7 +140,30 @@ export function MtMassa() {
   // horas por montador e dia, para avisar quando a troca passa da capacidade
   const carga = useMemo(() => { const c: Record<string, number> = {}; ok.forEach(x => { const k = x.montador + "|" + x.dia; c[k] = (c[k] || 0) + Number(x.horas || 0); }); return c; }, [previa]);
   const capDe = (mid: string) => Number(monts.find(m => m.id === mid)?.horasDia || 10);
-  const totalPagar = ok.reduce((s, x) => s + Number(porOS[x.os]?.valor || 0), 0);
+  const valorDe = (os: number) => valNovo[os] ?? Number(porOS[os]?.valor || 0);
+  const totalPagar = ok.reduce((s, x) => s + valorDe(x.os), 0);
+  const chaveOk = ok.map(x => x.os).sort().join(",");
+  useEffect(() => { if (!chaveOk) return; A.mtMassaInfo(chaveOk.split(",").map(Number)).then(r => setInfo(r || {})).catch(() => setInfo({})); }, [chaveOk]);
+  const sugDe = (os: number) => { const v = info[os]?.valor; if (!v || v.sugerido == null || valNovo[os] != null) return null;
+    return Number(v.sugerido) > Number(v.atual || 0) + 0.5 ? Number(v.sugerido) : null; };
+  const comSug = ok.filter(x => sugDe(x.os) != null).map(x => x.os);
+  const BAIXO = 45;
+  const nBaixo = ok.filter(x => valorDe(x.os) < BAIXO).length;
+  const aplicarSug = async (lista: number[]) => {
+    const l = lista.filter(os => sugDe(os) != null);
+    if (!l.length) { toast("Nenhuma linha com valor sugerido marcada"); return; }
+    const tot = l.reduce((s, os) => s + (sugDe(os) || 0), 0);
+    if (!confirm(`Aplicar o valor sugerido em ${l.length} O.S.?\nTotal passa a ${fmtMoeda(tot)} (regra: 35% de desconto aceitável sobre o preço cheio).\nVai para o Exact.`)) return;
+    let feitosN = 0; const erros: string[] = [];
+    for (const os of l) {
+      setIndo(`💰 Reajustando valores… ${feitosN + 1}/${l.length}`);
+      try { await A.mtValorRecalcular(os, info[os].valor.itens, "Recálculo na distribuição em massa: venda com desconto fora do padrão — 35% de desconto aceitável");
+        setValNovo(v => ({ ...v, [os]: Number(info[os].valor.sugerido) })); feitosN++; }
+      catch (e: any) { erros.push((porOS[os]?.externo || os) + ": " + e.message); }
+    }
+    setIndo(""); setAprovar([]);
+    toast(`💰 ${feitosN} valor(es) reajustado(s)` + (erros.length ? ` · ${erros.length} com erro: ${erros[0]}` : ""));
+  };
   // quadro: linhas = montador, colunas = dias do período
   const quadro = useMemo(() => {
     const dias: string[] = []; for (let d = de; d <= ate && dias.length < 31; d = soma(d, 1)) dias.push(d);
@@ -288,6 +316,10 @@ export function MtMassa() {
         <Chip on={vista === "lista"} onClick={() => setVista("lista")}>☰ Lista — cliente → montador</Chip>
         <Chip on={vista === "quadro"} onClick={() => setVista("quadro")}>▦ Quadro por dia</Chip>
         <span className="hint" style={{ marginLeft: 8 }}>Total a pagar aos montadores: <b>{fmtMoeda(totalPagar)}</b></span>
+        {nBaixo > 0 && <Chip on={soBaixo} onClick={() => setSoBaixo(v => !v)}>🔴 Abaixo de R$ {BAIXO} ({nBaixo})</Chip>}
+        {comSug.length > 0 && <>
+          <button className="btn sm ghost" disabled={!!indo} onClick={() => setAprovar(a => a.length === comSug.length ? [] : comSug)}>{aprovar.length === comSug.length ? "Desmarcar" : "Marcar"} todos os sugeridos ({comSug.length})</button>
+          <button className="btn sm" disabled={!!indo || !aprovar.length} onClick={() => aplicarSug(aprovar)}>💰 Aplicar valor sugerido {aprovar.length ? "(" + aprovar.length + ")" : ""}</button></>}
       </div>}
       {ok.length > 0 && vista === "lista" && <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
@@ -295,7 +327,7 @@ export function MtMassa() {
             <th style={{ padding: "6px 8px" }}>Cliente</th><th>O.S.</th><th>Tipo</th><th>Bairro</th><th style={{ textAlign: "right" }}>Horas</th>
             <th style={{ textAlign: "right", paddingRight: 12 }}>Pago ao montador</th><th></th><th>Montador</th><th>Dia</th><th>Hora</th><th></th>
           </tr></thead>
-          <tbody>{[...ok].sort((a, b) => (a.montador_nome || "").localeCompare(b.montador_nome || "") || String(a.dia).localeCompare(String(b.dia)) || String(a.hora).localeCompare(String(b.hora))).map(x => {
+          <tbody>{[...ok].filter(x => !soBaixo || valorDe(x.os) < BAIXO).sort((a, b) => (a.montador_nome || "").localeCompare(b.montador_nome || "") || String(a.dia).localeCompare(String(b.dia)) || String(a.hora).localeCompare(String(b.hora))).map(x => {
             const o = porOS[x.os] || {}; const f = feitos[x.os];
             const passou = (carga[x.montador + "|" + x.dia] || 0) > capDe(x.montador);
             const m = monts.find(y => y.id === x.montador);
@@ -306,12 +338,24 @@ export function MtMassa() {
               <td style={{ padding: "7px 8px", borderLeft: "4px solid " + (COR[x.classe] || "#6B8576"), maxWidth: 320 }}>
                 <span style={{ fontWeight: 800, cursor: "pointer", textDecoration: "underline dotted" }} onClick={() => setFicha(x.os)} title="abrir a O.S.">{x.cliente}</span>
                 {(o.itens || []).length > 0 && <div style={{ fontSize: 11.5, color: "var(--ink-soft)", fontWeight: 400 }} title={(o.itens || []).join("\n")}>🛋 {(o.itens || []).slice(0, 2).join(" · ")}{o.itens.length > 2 ? ` · +${o.itens.length - 2}` : ""}</div>}
-                {o.oque && <div style={{ fontSize: 11.5, color: "#7c3aed" }}>🧩 {o.oque}</div>}</td>
+                {o.oque && <div style={{ fontSize: 11.5, color: "#7c3aed" }}>🧩 {o.oque}</div>}
+                {(() => { const i = info[x.os]; if (!i) return null; const irm = (i.mesmaVenda || []) as any[];
+                  const naPrevia = irm.filter(s => ok.some(y => y.os === s.os));
+                  return <div style={{ fontSize: 11.5, marginTop: 2 }}>
+                    <span style={{ color: i.espera > 30 ? "#dc2626" : i.espera > 15 ? "#b45309" : "var(--ink-soft)", fontWeight: i.espera > 15 ? 800 : 400 }}>⏳ {i.espera} dia{i.espera === 1 ? "" : "s"} esperando</span>
+                    {irm.length > 0 && <div style={{ color: "#2F86CC" }} title="outras O.S. da mesma venda">🔗 mesma venda: {irm.map(s => `O.S. ${s.externo || s.os} (${CLS[s.classe] || s.classe || "?"} · ${naPrevia.includes(s) ? "nesta prévia" : s.situacao}${s.dia && s.situacao !== "montada" ? " " + br(s.dia) : ""})`).join(" · ")}</div>}
+                  </div>; })()}</td>
               <td className="hint">{o.externo || x.os}</td>
               <td><span style={{ fontSize: 11.5, fontWeight: 800, padding: "2px 8px", borderRadius: 999, color: "#fff", background: COR[x.classe] || "#6B8576" }}>{CLS[x.classe] || x.classe || "—"}</span></td>
               <td className="hint">{x.bairro}{o.cidade ? " · " + o.cidade : ""}</td>
               <td style={{ textAlign: "right" }}>{x.horas} h</td>
-              <td style={{ textAlign: "right", fontWeight: 800, paddingRight: 12 }}>{fmtMoeda(o.valor || 0)}</td>
+              <td style={{ textAlign: "right", fontWeight: 800, paddingRight: 12, whiteSpace: "nowrap" }}>
+                <span style={{ color: valorDe(x.os) < BAIXO ? "#dc2626" : undefined }} title={valorDe(x.os) < BAIXO ? "abaixo de R$ " + BAIXO + " — atenção" : ""}>{valorDe(x.os) < BAIXO ? "🔴 " : ""}{fmtMoeda(valorDe(x.os))}</span>
+                {valNovo[x.os] != null && <div style={{ fontSize: 11, color: "#16a34a" }}>✓ reajustado</div>}
+                {sugDe(x.os) != null && <label style={{ display: "flex", gap: 4, alignItems: "center", justifyContent: "flex-end", fontSize: 12, color: "#16a34a", cursor: "pointer", marginTop: 2 }}
+                  title={(info[x.os].valor.itens || []).map((t: any) => t.conta).join("\n")}>
+                  <input type="checkbox" disabled={!!indo} checked={aprovar.includes(x.os)} onChange={e => setAprovar(a => e.target.checked ? [...a, x.os] : a.filter(y => y !== x.os))} />
+                  sugerido {fmtMoeda(sugDe(x.os)!)}</label>}</td>
               <td style={{ fontSize: 18, color: AZUL, fontWeight: 900 }}>→</td>
               <td><select value={x.montador} disabled={!!indo || !!f} onChange={e => trocar(x.os, "montador", e.target.value)} style={{ maxWidth: 190, fontWeight: 700 }}>
                 {montsSel.map(mm => <option key={mm.id} value={mm.id}>{mm.nome}</option>)}</select></td>
@@ -324,6 +368,7 @@ export function MtMassa() {
                   : abaixo ? <b style={{ color: "#dc2626" }}>⚠️ pede {NIVEL[Number(o.nivel)]} — ele é {NIVEL[Number(m.senioridade)]}</b>
                   : naoMonta ? <b style={{ color: "#dc2626" }}>⚠️ não monta {CLS[x.classe]?.toLowerCase()}</b>
                   : passou ? <b style={{ color: "#b45309" }}>⚠️ passa de {capDe(x.montador)} h no dia</b>
+                  : String(x.hora) >= "18:00" ? <b style={{ color: "#b45309" }}>⚠️ começa {x.hora} — passa do horário</b>
                   : foraReg ? <b style={{ color: "#b45309" }} title={"Regiões dele: " + (m.zonas || []).join(", ")}>📍 fora da região dele</b> : null}
                 {!f && !indo && <button className="btn ghost sm" style={{ marginLeft: 4, padding: "0 6px" }} title="tirar da prévia (não agenda)" onClick={() => tirar(x.os)}>✕</button>}
               </td>
@@ -363,7 +408,7 @@ export function MtMassa() {
     </div>}
     {conferir && <ConfirmarAgendamentos podeWhats={!!pode} fechar={() => setConferir(null)} confirmar={executar}
       linhas={ok.filter(x => feitos[x.os] !== "ok").map(x => ({ os: x.os, externo: porOS[x.os]?.externo, cliente: x.cliente, montador: x.montador_nome, dia: x.dia, hora: x.hora, horas: Number(x.horas || 0),
-        bairro: [x.bairro, porOS[x.os]?.cidade].filter(Boolean).join(", "), valor: Number(porOS[x.os]?.valor || 0), oque: porOS[x.os]?.oque }))} />}
+        bairro: [x.bairro, porOS[x.os]?.cidade].filter(Boolean).join(", "), valor: valorDe(x.os), oque: porOS[x.os]?.oque }))} />}
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={() => f.recarregar()} />}
   </section>;
 }

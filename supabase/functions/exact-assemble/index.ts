@@ -38,7 +38,7 @@
 // Cabeçalho: x-exact-segredo (exact_config.segredo). A chave do Exact fica no segredo EXACT_TOKEN.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const API = "https://alianca-api.ddnsking.com/api";
+const API = "https://api-alianca.codr.software/api";
 const BUCKET = "montagem";
 const TETO = 20 * 1024 * 1024; // por arquivo; acima disso fica só no Exact
 const FONTE = /\.(promob|skp|dwg|dxf|3ds|max|zip|rar|7z|exe|xml)$/i;
@@ -143,7 +143,7 @@ Deno.serve(async (req: Request) => {
     if (b.acao === "arquivos") {
       const os = Number(b.os) || 0;
       if (!os) return json({ erro: "informe a O.S." }, 400);
-      const { data: o } = await sb.from("mt_os").select("venda").eq("id", os).maybeSingle();
+      const { data: o } = await sb.from("mt_os").select("venda, classe").eq("id", os).maybeSingle();
       if (!o) return json({ erro: "O.S. não encontrada" }, 404);
       const venda = String(o.venda || "").trim();
       if (!venda) return json({ ok: true, os, venda: "", total: 0, imagens: [], outros: [], fonte: [], orcamento: [], faltam: 0, aviso: "O.S. sem número de venda no Exact" });
@@ -164,7 +164,11 @@ Deno.serve(async (req: Request) => {
       // TRAVA: PDF em retrato é orçamento. Só o nome aparece; nunca o arquivo.
       const orcamento = doExact.filter((x) => !FONTE.test(x.nome) && ehPdfNome(x.nome) && x.orient !== "landscape")
         .map((x) => ({ id: x.id, nome: x.nome }));
-      const uteis = doExact.filter((x) => !FONTE.test(x.nome) && liberado(x));
+      // 23/12/2026 — O.S. só de LINHA PRONTA: os arquivos da venda no Exact são do projeto (a parte projetada da
+      // mesma venda, que é outra O.S.). Não entram aqui; o montador da linha pronta vê só as imagens do produto
+      // que o 360 tem (área de produtos da venda, origem "360").
+      const soPronta = String(o.classe || "") === "pronta";
+      const uteis = soPronta ? [] : doExact.filter((x) => !FONTE.test(x.nome) && liberado(x));
 
       // se algo entrou no bucket antes da trava existir, sai agora
       const permitido = new Set(uteis.map((x) => x.id));
