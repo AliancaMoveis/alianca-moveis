@@ -130,7 +130,12 @@ Deno.serve(async (req: Request) => {
         }
       }
       // medidas do 360 (fotos/planta anexadas no chamado de medidas da venda)
-      const ids: string[] = Array.isArray(ctx.medidas) ? ctx.medidas : [];
+      const ids: string[] = Array.isArray(ctx.medidas) ? [...ctx.medidas] : [];
+      // medida aprovada pelas fotos da visita do consultor (vínculo automático ou feito à mão): as fotos da visita entram aqui
+      if (ids.length) {
+        const { data: ms } = await adm.from("chamados").select("tratativa").in("id", ids);
+        for (const m of (ms || [])) { const v = (m as any).tratativa?.medida?.visita360; if (v && !ids.includes(v)) ids.push(v); }
+      }
       let m360: any[] = [];
       if (ids.length) {
         const { data: an } = await adm.from("anexos").select("id,chamado_id,tipo,nome,url,storage_path,criado_em").in("chamado_id", ids).order("criado_em");
