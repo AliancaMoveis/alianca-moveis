@@ -232,6 +232,7 @@ export function MtMassa() {
         if (whats) {
           // um por vez: reserva a data na agenda, manda a mensagem e ESPERA a Kommo confirmar antes de ir para o próximo
           if (x.juntos?.length) await A.mtAgendarWhatsVarias(x.os, x.juntos, x.montador, [x.dia], hr, "Agendamento em massa (mesmo cliente)");
+          else if (x.excecao) await A.mtAgendarWhatsForcar(x.os, x.montador, [x.dia], hr, "Agendamento em massa — linha pronta com o montador do projetado do mesmo cliente");
           else await A.mtAgendarWhats(x.os, x.montador, [x.dia], hr, "Agendamento em massa");
           res[x.os] = "enviando"; setFeitos({ ...res });
           let st = "enviando", erro = "";
@@ -243,6 +244,7 @@ export function MtMassa() {
           res[x.os] = st === "enviado" ? "ok" : st === "falhou" ? "WhatsApp não saiu: " + (erro || "falhou") : "reservado — a Kommo ainda não confirmou o envio (confira na fila)";
         } else {
           if (x.juntos?.length) await A.mtAgendarVarias(x.os, x.juntos, x.montador, [x.dia], hr, false, "telefone", "Agendamento em massa (mesmo cliente)");
+          else if (x.excecao) await A.mtAgendarForcar(x.os, x.montador, [x.dia], hr, false, "telefone", "Agendamento em massa — linha pronta com o montador do projetado do mesmo cliente");
           else await A.mtAgendar(x.os, x.montador, [x.dia], hr, false, "telefone", "Agendamento em massa");
           res[x.os] = "ok";
         }
@@ -439,6 +441,7 @@ export function MtMassa() {
                   📌 fixar {fmtMoeda(FIXO)}</label>}</td>
               <td style={{ fontSize: 18, color: AZUL, fontWeight: 900 }}>→</td>
               <td><select value={x.montador} disabled={!!indo || !!f} onChange={e => trocar(x.os, "montador", e.target.value)} style={{ maxWidth: 190, fontWeight: 700 }}>
+                {!montsSel.some(mm => mm.id === x.montador) && <option value={x.montador}>{x.montador_nome}</option>}
                 {montsSel.map(mm => <option key={mm.id} value={mm.id}>{mm.nome}</option>)}</select></td>
               <td><select value={x.dia} disabled={!!indo || !!f} onChange={e => trocar(x.os, "dia", e.target.value)} style={{ maxWidth: 130 }}>
                 {diasPer.map(d => <option key={d} value={d}>{DSEM[new Date(d + "T12:00").getDay()]} {br(d)}</option>)}</select></td>
@@ -447,6 +450,7 @@ export function MtMassa() {
               <td style={{ fontSize: 12, minWidth: 120 }}>
                 {f ? <b style={{ color: f === "ok" ? "#16a34a" : f === "enviando" ? "#2F86CC" : "#dc2626" }}>{f === "ok" ? "✓ reservado e enviado" : f === "enviando" ? "📨 enviando…" : "✗ " + f}</b>
                   : abaixo ? <b style={{ color: "#dc2626" }}>⚠️ pede {NIVEL[Number(o.nivel)]} — ele é {NIVEL[Number(m.senioridade)]}</b>
+                  : x.excecao && x.montador === (previa || []).find(p => p.os === x.os)?.montador ? <b style={{ color: "#7c3aed" }} title="O mesmo cliente tem projetado com este montador: a linha pronta vai junto, como exceção">🔗 junto do projetado do cliente (exceção)</b>
                   : naoMonta ? <b style={{ color: "#dc2626" }}>⚠️ não monta {CLS[x.classe]?.toLowerCase()}</b>
                   : passou ? <b style={{ color: "#b45309" }}>⚠️ passa de {capDe(x.montador)} h no dia</b>
                   : String(x.hora) >= "18:00" ? <b style={{ color: "#b45309" }}>⚠️ começa {x.hora} — passa do horário</b>

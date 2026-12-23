@@ -43,3 +43,6 @@
 -- * "Agendar mesmo assim": mt_agendar respeita o GUC mt.forcar (sem checar classe, dia útil, bloqueio, horas livres, dias
 --   seguidos) e registra no histórico. mt_agendar_forcar / mt_agendar_whats_forcar ligam o GUC. A tela mostra todos os
 --   montadores (quem não monta a classe vem no fim com ⚠️) e, sem data livre, pede confirmação com dia e hora.
+-- * Reginaldo Rezende volta para "só projetado". mt_distribuir: exceção — linha pronta de um cliente que já tem montagem
+--   marcada (ou projetado na mesma distribuição) vai com o MESMO montador e dia, mesmo ele sendo só projetado ('excecao');
+--   só nesse sentido. Projetados são distribuídos antes da linha pronta. A prévia agenda essas com mt_agendar(_whats)_forcar.
