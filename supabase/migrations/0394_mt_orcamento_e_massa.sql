@@ -37,3 +37,6 @@
 --   abertura do ticket, antes de existir); wa_msg_anexado(msgs, chamado|'nao'). Arquivos do cliente vão para os anexos do ticket.
 -- * Acesso "montagem_massa" (usuario_acessos): libera o agendamento em massa e o envio pelo WhatsApp da montagem
 --   (_mt_pode_massa, _mt_pode_whats). Dado à Jaqueline em 23/12/2026. Valores continuam só com mt_valor_editores.
+-- * _wa_depto_auto reescrita (regra do Bruno, 23/12): pedido de data no 360 → montagem; ticket/O.S. de assistência → assistência;
+--   ticket da montagem → montagem; ticket do call center para outro setor aberto a partir de 23/12 → call center; resto → montagem.
+--   Sem palavra-chave. Trigger chamados_wa_depto reclassifica a conversa quando um ticket é aberto ou muda de setor.

@@ -127,8 +127,10 @@ function acaoDe(c: any, ck: boolean): Acao {
   const sit = o?.etapa ? SIT[o.etapa] : o ? (o.tipo === "assistencia" ? ["🛠 ASSISTÊNCIA", "#c23b3b"] as [string, string] : o.indisponivel ? ["🏗 INDISPONÍVEL", "#92400e"] as [string, string] : ["↩ NA FILA", "#92400e"] as [string, string]) : undefined;
   const quando = o?.dias?.[0] && ["agendado", "aguardando", "manual"].includes(o.etapa) ? dm(o.dias[0]) + (o.hora ? " " + o.hora : "") + (o.montador ? " · " + o.montador : "") : "";
   const as = txt ? assunto(txt) : null;
-  if (c.depto === "assistencia" || (as === "assistencia" && naoLida)) return { sit, quando, acao: o?.tipo === "assistencia" ? "🛠 Assistência em andamento — ver a O.S. e responder" : "🛠 Pedido de assistência — encaminhar para a assistência", chave: "assistencia", cor: "#c23b3b" };
-  if (c.depto === "callcenter" || (as === "callcenter" && naoLida)) return { sit, quando, acao: "☎ Assunto do call center (entrega, financeiro, cancelamento) — responder ou encaminhar", chave: "callcenter", cor: "#2F86CC" };
+  if (c.depto === "assistencia") return { sit, quando, acao: naoLida ? "🛠 Cliente da assistência escreveu — ler e responder" : "🛠 Assistência — acompanhar a O.S. / ticket", chave: "assistencia", cor: "#c23b3b" };
+  if (c.depto === "callcenter") return { sit, quando, acao: naoLida ? "☎ Cliente do call center escreveu — ler e responder" : "☎ Call center — acompanhar o ticket", chave: "callcenter", cor: "#2F86CC" };
+  // na montagem, mas falando de defeito / peça: sugere encaminhar
+  if (as === "assistencia" && naoLida) return { sit, quando, acao: "🛠 Fala de defeito / peça — ler e, se for, ↪ encaminhar para a assistência", chave: "atender", cor: "#dc2626" };
   if (txt && (naoLida || ["manual", "outra_data"].includes(o?.etapa))) {
     const p = interpretar(txt, new Date(), o?.dias?.[0] || null);
     if (p.tipo === "aceitou" && o?.etapa === "manual") return { sit, quando, acao: "✅ Aceitou escrevendo — confirmar a data e mandar a confirmação", chave: "confirmar", cor: "#15803d", resumo: p.resumo };
