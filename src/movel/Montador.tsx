@@ -59,6 +59,43 @@ function Telefones({ o }: { o: any }) {
   </div>;
 }
 
+/** 🗺 Rota do dia: o montador escolhe os clientes e o Maps abre com as paradas NA ORDEM DOS HORÁRIOS MARCADOS
+ *  pela loja (ele não reordena nem muda horário — o que foi combinado com o cliente vale). Sai de onde ele está. */
+const MAX_PARADAS = 9;
+function RotaDoDia({ l }: { l: any[] }) {
+  const comEnd = [...l].filter(x => x.endereco).sort((a, b) => String(a.inicio || "").localeCompare(String(b.inicio || "")));
+  const [aberto, setAberto] = useState(false);
+  const [fora, setFora] = useState<Set<string>>(() => new Set(comEnd.filter(x => x.finalizado).map(x => String(x.os))));
+  if (!comEnd.length) return null;
+  const escolhidos = comEnd.filter(x => !fora.has(String(x.os))).slice(0, MAX_PARADAS + 1);
+  const url = () => {
+    const end = escolhidos.map(x => encodeURIComponent(x.endereco));
+    const dest = end[end.length - 1], meio = end.slice(0, -1);
+    return "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + dest + (meio.length ? "&waypoints=" + meio.join("%7C") : "");
+  };
+  const troca = (k: string) => setFora(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  if (!aberto) return <button type="button" onClick={() => setAberto(true)} style={{ ...card, width: "100%", textAlign: "left", cursor: "pointer", display: "flex", gap: 10, alignItems: "center", fontWeight: 800, fontSize: 15, color: "var(--ink)" }}>
+    <span style={{ fontSize: 22 }}>🗺</span><span style={{ flex: 1 }}>Montar a rota do dia<div style={{ ...suave, fontSize: 12, fontWeight: 600 }}>{plural(comEnd.length, "cliente", "clientes")} na ordem dos horários marcados</div></span><span>›</span></button>;
+  return <div style={{ ...card, border: "2px solid var(--primary)" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}><b style={{ flex: 1, fontSize: 15.5 }}>🗺 Rota do dia</b>
+      <button type="button" onClick={() => setAberto(false)} style={{ border: 0, background: "none", fontSize: 18, cursor: "pointer", color: "var(--ink-faint)" }}>✕</button></div>
+    <div style={{ ...suave, fontSize: 12.5, margin: "4px 0 8px" }}>Marque os clientes que entram na rota. A ordem é a dos <b>horários marcados pela loja</b> — o horário combinado com o cliente não muda.</div>
+    {comEnd.map((x, i) => { const k = String(x.os), on = !fora.has(k), n = escolhidos.indexOf(x);
+      return <label key={k + "-" + i} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "8px 0", borderTop: i ? "1px solid var(--line)" : 0, cursor: "pointer", opacity: on ? 1 : .55 }}>
+        <input type="checkbox" checked={on} onChange={() => troca(k)} style={{ width: 22, height: 22, marginTop: 2 }} />
+        <span style={{ minWidth: 26, height: 26, borderRadius: 13, background: on && n >= 0 ? "var(--primary)" : "var(--line)", color: "#fff", fontWeight: 900, display: "grid", placeItems: "center", fontSize: 13 }}>{on && n >= 0 ? n + 1 : "–"}</span>
+        <span style={{ flex: 1 }}><b style={{ color: "var(--primary)" }}>{hora(x.inicio)}{x.fim ? "–" + hora(x.fim) : ""}</b> · <b>{x.cliente}</b>{x.finalizado ? " ✅" : ""}
+          <div style={{ fontSize: 13, lineHeight: 1.3 }}>📍 {x.endereco}</div></span>
+      </label>; })}
+    {l.length > comEnd.length && <div style={{ ...suave, fontSize: 12, marginTop: 4 }}>{plural(l.length - comEnd.length, "cliente sem endereço ficou", "clientes sem endereço ficaram")} de fora.</div>}
+    {comEnd.filter(x => !fora.has(String(x.os))).length > MAX_PARADAS + 1 && <div style={{ fontSize: 12.5, color: "#b45309", fontWeight: 700, marginTop: 4 }}>O Maps aceita até {MAX_PARADAS + 1} paradas: entram as {MAX_PARADAS + 1} primeiras pelo horário.</div>}
+    <a href={escolhidos.length ? url() : undefined} target="_blank" rel="noopener noreferrer" onClick={e => { if (!escolhidos.length) e.preventDefault(); }}
+      style={{ ...bt(AZ), display: "flex", justifyContent: "center", alignItems: "center", minHeight: 48, marginTop: 10, fontSize: 15.5, opacity: escolhidos.length ? 1 : .5 }}>
+      🧭 Abrir rota no Maps ({plural(escolhidos.length, "parada", "paradas")})</a>
+    <div style={{ ...suave, fontSize: 11.5, marginTop: 6, textAlign: "center" }}>Sai de onde você está agora. Chegue no horário de cada cliente — se for atrasar, avise a loja.</div>
+  </div>;
+}
+
 function Rota({ endereco }: { endereco: string }) {
   if (!endereco) return null;
   const q = encodeURIComponent(endereco);
@@ -612,6 +649,7 @@ export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
         <div className="mv-sec" style={{ textTransform: "none", fontSize: 14 }}>
           <span style={{ textTransform: "capitalize" }}>{nomeDia(dia)}</span> · {dataBR(dia)} <i>{porDia[dia].length} · {porDia[dia].reduce((s, x) => s + Number(x.horas || 0), 0)} h</i>
         </div>
+        <RotaDoDia l={porDia[dia]} />
         {porDia[dia].map((x: any, i: number) => <div key={x.os + "-" + i} style={{ ...card, borderLeft: "5px solid " + (COR[x.classe] || "var(--ink-faint)"), cursor: x.temFicha ? "pointer" : "default" }}
           onClick={() => { if (x.temFicha) abrir(x.os); else toast("O 360 ainda não tem a ficha desta O.S. — veja no Exact."); }}>
           <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
