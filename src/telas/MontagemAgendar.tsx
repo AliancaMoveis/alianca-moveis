@@ -934,7 +934,13 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
           {ops.map((o: any, i: number) => <button key={i} className={"chip" + (escolha && escolha.inicio === o.inicio ? " on" : "")} onClick={() => { setEscolha(o); setAuto(false); }}>
             {faixa(o.dias)}<span className="n">{DIAS_SEM[new Date(o.inicio + "T12:00").getDay()]}</span></button>)}
         </div>
-        {escolha && auto && de && escolha.inicio !== de && <div className="aviso-anexo" style={{ marginBottom: 8 }}>⚠️ {fmtDate(de)} não está livre para este montador — marquei o primeiro dia livre depois dela.</div>}
+        {escolha && auto && de && escolha.inicio !== de && <div className="aviso-anexo" style={{ marginBottom: 8 }}>⚠️ {fmtDate(de)} não está livre para este montador (a agenda dele já está cheia nesse dia) — marquei o primeiro dia livre depois dela.
+          <button className="btn sm" style={{ marginLeft: 8, background: "#b45309", borderColor: "#b45309", color: "#fff", fontWeight: 800 }} disabled={indo}
+            onClick={async () => { const nm = (monts || []).find((m: any) => m.id === mont)?.nome || "o montador";
+              if (!confirm(`${nm} não tem horário livre em ${fmtDate(de)}.\n\nQuer agendar mesmo assim em ${fmtDate(de)} às ${hora}?`)) return;
+              if (!rotaOk()) return; setIndo(true);
+              try { await A.mtAgendarForcar(os.id, mont, [de], hora, false, canal, obs || "Agendado mesmo assim"); toast("✅ Agendado mesmo assim em " + fmtDate(de)); pronto(); }
+              catch (e: any) { toast(e.message); } finally { setIndo(false); } }}>Agendar mesmo assim em {fmtDate(de)}</button></div>}
         {escolha && <div className="hint" style={{ marginBottom: 8 }}>Data: <b>{escolha.dias.map((d: string) => fmtDate(d)).join(" · ")}</b></div>}
         <input placeholder="Observação para o montador (opcional)" value={obs} onChange={e => setObs(e.target.value)} style={{ marginBottom: 8 }} />
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
