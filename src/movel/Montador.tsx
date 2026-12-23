@@ -453,7 +453,29 @@ export function FichaMontador({ os, fechar, mudou }: { os: number; fechar: () =>
 }
 
 /* ═══════════════ 📅 AGENDA */
+/** montagens de dias que já passaram e continuam abertas (status agendada no Exact e sem finalizar no app):
+ *  ficam no topo da agenda e no painel até o montador finalizar — antes só apareciam clicando no dia do calendário */
+const DIAS_ATRASO = 60;
+function useAtrasadas() {
+  const [l, setL] = useState<any[]>([]);
+  useEffect(() => {
+    const f = () => { const h = hojeIso(), ini = new Date(h + "T12:00"); ini.setDate(ini.getDate() - DIAS_ATRASO); const ontem = new Date(h + "T12:00"); ontem.setDate(ontem.getDate() - 1);
+      A.mtMinhasMontagens(ini.toISOString().slice(0, 10), ontem.toISOString().slice(0, 10)).then((d: any) => {
+        const vistos = new Set<number>(), out: any[] = [];
+        // a mais recente primeiro; a mesma O.S. em vários dias aparece uma vez só (no último dia marcado)
+        [...(d?.itens || [])].sort((a: any, b: any) => String(b.dia).localeCompare(String(a.dia)))
+          .forEach((x: any) => { if (x.finalizado || x.status !== "ASSEMBLE_PENDING" || vistos.has(x.os)) return; vistos.add(x.os); out.push(x); });
+        setL(out.sort((a: any, b: any) => String(a.dia).localeCompare(String(b.dia))));
+      }).catch(() => {}); };
+    f(); const t = setInterval(f, 5 * 60e3); window.addEventListener("mt-execucao", f);
+    return () => { clearInterval(t); window.removeEventListener("mt-execucao", f); };
+  }, []);
+  return l;
+}
+const diasAtras = (dia: string) => Math.round((+new Date(hojeIso() + "T12:00") - +new Date(String(dia).slice(0, 10) + "T12:00")) / 864e5);
+
 export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
+  const atrasadas = useAtrasadas();
   const { toast } = useApp() as any;
   const [modo, setModo] = useState<"lista" | "mes">("lista");
   const [dias, setDias] = useState(7);
@@ -553,6 +575,22 @@ export function MontAgenda({ abrir }: { abrir: (os: number) => void }) {
   return <div style={{ padding: "4px 2px" }}>
     <Saudacao resumo={!d ? "Carregando suas montagens…" : faltam.length ? plural(faltam.length, "montagem hoje", "montagens hoje") + (horas ? ", " + String(horas).replace(".", ",") + " h no total." : ".") : deHoje.length ? "Tudo feito por hoje. 👏" : "Nada marcado para hoje."} />
     {devol.length > 0 && <Aviso tom="verm" ic="↩️" t={plural(devol.length, "montagem devolvida", "montagens devolvidas") + " para ajuste"} s={devol[0].cliente + ": " + (devol[0].motivo || "veja o que falta")} on={() => abrir(devol[0].os)} />}
+    {atrasadas.length > 0 && <div style={{ marginBottom: 10 }}>
+      <div className="mv-sec" style={{ color: "#c0392b" }}>⏰ Montagens que passaram e não foram finalizadas <i>{atrasadas.length}</i></div>
+      {atrasadas.map((x: any) => <div key={"at" + x.os} style={{ ...card, borderLeft: "5px solid #c0392b", background: "rgba(192,57,43,.05)", cursor: x.temFicha ? "pointer" : "default" }}
+        onClick={() => { if (x.temFicha) abrir(x.os); else toast("O 360 ainda não tem a ficha desta O.S. — veja no Exact."); }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+          <b style={{ fontSize: 14.5, color: "#c0392b" }}>Era {nomeDia(x.dia)}, {dataBR(x.dia)}{x.inicio ? " · " + hora(x.inicio) : ""}</b>
+          <span style={{ ...suave, fontSize: 12 }}>O.S. {x.numero} · há {plural(diasAtras(x.dia), "dia", "dias")}</span>
+        </div>
+        {x.iniciado ? <div style={{ fontSize: 12.5, fontWeight: 900, color: "#b45309", marginTop: 4 }}>🔧 Iniciada e ainda não finalizada</div> : <div style={{ fontSize: 12.5, fontWeight: 800, color: "#c0392b", marginTop: 4 }}>Não finalizada no app — toque para abrir e finalizar</div>}
+        <div style={{ fontSize: 17, fontWeight: 900, marginTop: 4 }}>{x.cliente}</div>
+        <div style={{ fontSize: 14, marginTop: 4, lineHeight: 1.35 }}>📍 {x.endereco || "—"}</div>
+        {x.tipo && x.tipo !== "normal" && <div style={{ fontSize: 12, fontWeight: 800, color: "#a67c00", marginTop: 4 }}>🛠 {x.tipo === "assistencia" ? "Assistência" : "Avulsa"}</div>}
+        <Telefones o={x} />
+      </div>)}
+      <div style={{ ...suave, fontSize: 12 }}>Se a montagem já foi feita, abra e finalize com as fotos. Se não foi feita, fale com a loja para reagendar.</div>
+    </div>}
     {recentes.length > 0 && <div style={{ marginBottom: 10 }}><div className="mv-sec">💬 Suas conversas <i>{recentes.length}</i></div><LinhasConversa l={recentes} eu={conv.eu} /></div>}
     {sup.map(x => <Aviso key={x.id} tom={x.novasMontador ? "verm" : "ouro"} ic="🛟" t={x.novasMontador ? "O suporte respondeu" : x.estado === "atendendo" ? "Suporte em atendimento" : "Ajuda pedida, esperando resposta"} s={x.cliente + " · O.S. " + x.numero} on={() => abrirSuporte(x.id)} />)}
     {agora && <Heroi des="armario" rot={(agora.iniciado ? "Em andamento" : "Agora") + " · " + hora(agora.inicio) + (agora.fim ? " às " + hora(agora.fim) : "")} t={agora.cliente} s={<>O.S. {agora.numero}{agora.horas ? " · " + agora.horas + " h" : ""}<br />{agora.endereco || "sem endereço"}</>}
@@ -740,6 +778,7 @@ export function MontPainel({ ir }: { ir: (aba: string) => void }) {
   const [d, setD] = useState<any>(null);
   const [erro, setErro] = useState("");
   useEffect(() => { A.mtMeuPainel().then(setD).catch((e: any) => setErro(e.message)); }, []);
+  const atrasadas = useAtrasadas();
   if (erro) return <div style={card}>{erro}</div>;
   if (!d) return <div style={card}>Carregando seu painel…</div>;
   if (!d.montador) return <div style={card}>Seu usuário ainda não está ligado a um montador. Fale com a Gestão.</div>;
@@ -751,6 +790,7 @@ export function MontPainel({ ir }: { ir: (aba: string) => void }) {
   const dif = Number(d.mes.valor) - Number(d.mesAnterior.valor);
   const ST: Record<string, string> = { ASSEMBLE_PENDING_SCHEDULE: "voltou para você · a agendar", ASSEMBLE_WAITING_PARTS: "aguardando peça", ASSEMBLE_TECHNICAL_ASSISTANCE: "com a assistência técnica", ASSEMBLE_PENDING: "agendada" };
   return <div style={{ padding: "4px 2px" }}>
+    {atrasadas.length > 0 && <Aviso tom="verm" ic="⏰" t={plural(atrasadas.length, "montagem passou e não foi finalizada", "montagens passaram e não foram finalizadas")} s={atrasadas[0].cliente + " · era " + dataBR(atrasadas[0].dia) + " — toque para ver na agenda"} on={() => ir("magenda")} />}
     <div className="mv-sec">Hoje</div>
     {g([k(d.hoje.total - d.hoje.andamento - d.hoje.finalizadas, "a fazer", "var(--primary)", undefined, () => ir("magenda")),
         k(d.hoje.andamento, "🔧 em andamento", "#b45309"), k(d.hoje.finalizadas, "✅ finalizadas", "var(--st-concluida)"), k(d.aFazer.os, "na agenda daqui pra frente", "var(--ink)", moeda(d.aFazer.valor))])}
