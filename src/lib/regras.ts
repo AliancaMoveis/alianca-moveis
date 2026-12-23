@@ -1059,7 +1059,7 @@ export function criarRegras(state: Estado, currentUserId: string) {
     if (veCC) {
       if (podeCriarCC()) cc.push(["nova", "Nova solicitação"]);
       if (verTudo()) cc.push(["fila", "Acompanhamento"]); else if (gerCC) cc.push(["fila", "Solicitações da gerência"]); else if (temCC) cc.push(["fila", "Minha fila"]);
-      if (cc.length && (mySetores().includes("callcenter") || ehGestao())) cc.push(["mt_whats", "💬 WhatsApp (montagem)"]);
+      if (cc.length && (mySetores().includes("callcenter") || ehGestao())) cc.push(["cc_whats", "💬 WhatsApp do call center"]);
       if (cc.length) { cc.push(["consulta", "Consulta"]); if (podeTreinamento()) cc.push(["treino", "Treinamento"]); G.push({ g: "Call center", ic: "☎", itens: cc }); }
     }
     // menus por setor (o que vem do call center vira a fila do setor)
@@ -1072,7 +1072,7 @@ export function criarRegras(state: Estado, currentUserId: string) {
       // agendadoras da montagem: os próprios agendamentos do Exact no ciclo 26 → 25
       if (id === "montagem") it.push(["montagem_meus", "📅 Agendamentos pessoais"]);
       // assistência: o WhatsApp da montagem (mesmo número), para falar com o cliente e encaminhar
-      if (id === "assistencia") it.push(["mt_whats", "💬 WhatsApp (montagem)"]);
+      if (id === "assistencia") it.push(["as_whats", "💬 WhatsApp da assistência"], ["mt_motivo", "🧩 Assistências: motivo"], ["mt_erros", "⚠️ Assistências: o que está errado"], ["mt_entregas", "📦 Entregas de assistência"]);
       if (abrirNoSetor) { it.push(["nova", "Abrir solicitação"]); abrirNoSetor = false; }
       if (consultaNoSetor) { it.push(["consulta", "Consulta"]); consultaNoSetor = false; }
       // montagem: este grupo é o que vem do call center; o agendamento fica no grupo "Montagem" logo abaixo
@@ -1152,19 +1152,25 @@ export function criarRegras(state: Estado, currentUserId: string) {
     // Montagem: só acompanhamento dos agendamentos do Exact (agendadoras e montadores) — só a Gestão
     if (mySetores().includes("gestao")) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Montagem", ic: "🔧", itens: [
       // agendamento dentro do 360 (Gestão com o acesso "montagem_360"): tudo, inclusive aprovar adicionais e capacidade dos montadores.
-      ...(temAcesso("montagem_360") ? [["mt_buscar", "🔎 Buscar cliente"], ["mt_fila", "🔧 Fila a agendar"], ["mt_massa", "📦 Agendamento em massa"], ["mt_avulso", "➕ Montagem avulsa"], ...(!mySetores().includes("montagem") ? [["st_montagem_fila", "☎ Solicitações do call center"], ["st_montagem_resolvidos", "☎ Solicitações resolvidas"]] : []), ["mt_whats", "💬 WhatsApp da montagem"], ["mt_agenda", "📅 Agenda da montagem"], ["mt_quadro", "👷 Agenda dos montadores"], ["mt_analise", "🔍 Análise de montagens"], ["mt_motivo", "🧩 Assistências: motivo"], ["mt_erros", "⚠️ Assistências: o que está errado"], ["mt_entregas", "📦 Entregas de assistência"], ["mt_adicionais", "➕ Adicionais a aprovar"], ["mt_finalizados", "✅ Tickets finalizados"], ["mt_montadores", "🧰 Montadores e capacidade"]] as [string, string][] : []),
+      ...(temAcesso("montagem_360") ? [["mt_buscar", "🔎 Buscar cliente"], ["mt_fila", "🔧 Fila a agendar"], ["mt_massa", "📦 Agendamento em massa"], ["mt_avulso", "➕ Montagem avulsa"], ...(!mySetores().includes("montagem") ? [["st_montagem_fila", "☎ Solicitações do call center"], ["st_montagem_resolvidos", "☎ Solicitações resolvidas"]] : []), ["mt_whats", "💬 WhatsApp da montagem"], ["mt_agenda", "📅 Agenda da montagem"], ["mt_quadro", "👷 Agenda dos montadores"], ["mt_analise", "🔍 Análise de montagens"], ["mt_adicionais", "➕ Adicionais a aprovar"], ["mt_finalizados", "✅ Tickets finalizados"], ["mt_montadores", "🧰 Montadores e capacidade"]] as [string, string][] : []),
       ["montagem_agend", "Agendamentos"], ["montagem_pag", "Montagens efetivadas e pagamento"]] });
     // equipe da montagem (setor "montagem") e quem tem o acesso "montagem_equipe" (Vânia e Salete): agendam pelo 360.
     // Sem "Adicionais a aprovar" (aprovação é do gestor — elas lançam o adicional dentro da ficha da O.S.), sem montadores e sem pagamento.
     else if (mySetores().includes("montagem") || temAcesso("montagem_360") || temAcesso("montagem_equipe")) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Montagem", ic: "🔧", itens: [
       ["mt_buscar", "🔎 Buscar cliente"], ["mt_fila", "🔧 Fila a agendar"], ["mt_avulso", "➕ Montagem avulsa"],
       ...(!mySetores().includes("montagem") ? [["st_montagem_fila", "☎ Solicitações do call center"], ["st_montagem_resolvidos", "☎ Solicitações resolvidas"]] as [string, string][] : []),
-      ["mt_whats", "💬 WhatsApp da montagem"], ["mt_agenda", "📅 Agenda da montagem"], ["mt_quadro", "👷 Agenda dos montadores"], ["mt_analise", "🔍 Análise de montagens"], ["mt_motivo", "🧩 Assistências: motivo"], ["mt_erros", "⚠️ Assistências: o que está errado"], ["mt_entregas", "📦 Entregas de assistência"], ["mt_finalizados", "✅ Tickets finalizados"], ["montagem_agend", "Agendamentos"]] });
+      ["mt_whats", "💬 WhatsApp da montagem"], ["mt_agenda", "📅 Agenda da montagem"], ["mt_quadro", "👷 Agenda dos montadores"], ["mt_analise", "🔍 Análise de montagens"], ["mt_finalizados", "✅ Tickets finalizados"], ["montagem_agend", "Agendamentos"]] });
     // acesso extra "montagem" (ex.: Patrícia do controle): só montagens efetivadas e pagamento — os agendamentos do Exact ficam com a Gestão
     // acesso "montagem_analise" (ex.: Patrícia do controle): só a Análise de montagens — aprova e devolve as fotos, sem agendar
     else if (temAcesso("montagem") || temAcesso("montagem_analise")) G.splice(G.findIndex(g => g.g === "Gestão") >= 0 ? G.findIndex(g => g.g === "Gestão") : G.length, 0, { g: "Montagem", ic: "🔧", itens: [
       ...(temAcesso("montagem_analise") ? [["mt_analise", "🔍 Análise de montagens"]] as [string, string][] : []),
       ...(temAcesso("montagem") ? [["montagem_pag", "Montagens efetivadas e pagamento"]] as [string, string][] : [])] });
+    // 🛠 Assistência separada da montagem (23/12/2026): WhatsApp da assistência (mesmo número da montagem, só o que é
+    // de assistência) e as telas de assistência. Quem já tem o grupo do setor "Assistência" recebe tudo lá.
+    if (G.some(g => g.g === "Montagem" && g.itens.some((x: any) => x[0] === "mt_fila")) && !G.some(g => g.g === "Assistência")) {
+      const im = G.findIndex(g => g.g === "Montagem");
+      G.splice(im + 1, 0, { g: "Assistência", ic: "🛠", itens: [["as_whats", "💬 WhatsApp da assistência"], ["mt_motivo", "🧩 Assistências: motivo"], ["mt_erros", "⚠️ Assistências: o que está errado"], ["mt_entregas", "📦 Entregas de assistência"]] });
+    }
     // Imagens da montagem (Suporte Checklist, Vânia, Gestão, quem tem o acesso): sobe imagens que faltaram e tira as erradas
     if (temAcesso("imagens_montagem") || ehGestao()) { const gm = G.find(g => g.g === "Montagem");
       if (gm) gm.itens.push(["mt_imagens", "🖼 Imagens da montagem"]); else G.push({ g: "Montagem", ic: "🔧", itens: [["mt_imagens", "🖼 Imagens da montagem"]] }); }

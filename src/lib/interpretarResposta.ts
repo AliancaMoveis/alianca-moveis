@@ -93,3 +93,12 @@ export function cabe(p: Pedido, inicio: string): boolean {
 }
 /** hora sugerida pelo pedido */
 export const horaDoPedido = (p: Pedido, atual?: string) => p.aPartirHora || (p.periodo === "tarde" ? "13:00" : p.periodo === "manha" ? "08:00" : atual || "08:00");
+
+/** de que assunto é a mensagem — para separar montagem / assistência / call center */
+export function assunto(texto: string): "assistencia" | "callcenter" | "montagem" | null {
+  const t = String(texto || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (/(quebr|defeit|assistenc|garantia|\bpeca|faltand|faltou|faltam|riscad|amassad|torto|torta|solt[ao]|caiu|descasc|estufad|manchad|trincad|lascad|nao fecha|nao abre|dobradica|corredica|puxador|desnivel|vistoria)/.test(t)) return "assistencia";
+  if (/(montar|montagem|montador|agend|remarc|outra data|uma data)/.test(t)) return "montagem";
+  if (/(entrega|previsao|quando (vai )?cheg|nao chegou|vai chegar|nota fiscal|boleto|pagamento|parcela|estorno|reembolso|devolu|cancelamento|cancelar a compra|transportadora|frete)/.test(t)) return "callcenter";
+  return null;
+}

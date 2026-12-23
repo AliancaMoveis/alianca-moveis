@@ -1,5 +1,5 @@
 import { NotifPC } from "../comp/NotifPC";
-import { MtWhats, CkWhats } from "./MtWhats";
+import { MtWhats, CkWhats, AsWhats, CcWhats } from "./MtWhats";
 import SuporteMontagem, { useSuporteN } from "../comp/Suporte";
 import { MtAvulsos } from "../comp/AvulsoNovo";
 import { MtMassa } from "./MontagemMassa";
@@ -92,7 +92,7 @@ import { menuRecolhido } from "../lib/preferencias";
 const DOTS: Record<string, string> = { definir: "dotDefinir", fila: "dotFila", direcionamento: "dotDirecionamento", aprovacoes: "dotAprovacoes", pendencias: "dotPendencias", md_callcenter: "dotMdCC", pv_clientes: "dotPvCli", pv_montadores: "dotPvMont", sup_abertos: "dotSup" };
 
 // 💬 itens de WhatsApp: em verde, com as conversas que têm mensagem não lida
-const WA = new Set(["mt_whats", "ck_whats", "lead_chat"]);
+const WA = new Set(["mt_whats", "ck_whats", "lead_chat", "as_whats", "cc_whats"]);
 const temDot = (v: string) => !!DOTS[v] || /^st_.+_(fila|mim|cc)$/.test(v) || v === "jur_prazos" || WA.has(v);
 export default function Shell() {
   const { R, st, view, irPara, detalheId, modal, setModal, toast } = useApp();
@@ -130,7 +130,7 @@ export default function Shell() {
   useEffect(() => { const ler = () => { if (!document.hidden) sb.rpc("wa_nao_lidas").then(({ data }: any) => data && setWaN(data), () => null); };
     ler(); const t = setInterval(ler, 30000); return () => clearInterval(t); }, []);
   const contagens = useMemo(() => {
-    const n: Record<string, number> = { mt_whats: Number(waN.mt) || 0, ck_whats: Number(waN.ck) || 0, lead_chat: Number(waN.mk) || 0 };
+    const n: Record<string, number> = { mt_whats: Number(waN.mtm ?? waN.mt) || 0, as_whats: Number(waN.as) || 0, cc_whats: Number(waN.cc) || 0, ck_whats: Number(waN.ck) || 0, lead_chat: Number(waN.mk) || 0 };
     n.fila = R.state.chamados.filter(c => R.doCC(c) && R.naMinhaFila(c) && (c.status === "aberta" || c.status === "tratativa" || (c.status === "informar" && R.ehCallcenter()))).length;
     n.direcionamento = R.pendentesDirecionamento().length;
     { const hj = new Date(); const hoje = hj.getFullYear() + "-" + String(hj.getMonth() + 1).padStart(2, "0") + "-" + String(hj.getDate()).padStart(2, "0");
@@ -276,6 +276,8 @@ export default function Shell() {
             {atual === "mt_analise" && <MtAnalise />}
             {atual === "mt_imagens" && <ImagensMontagem />}
             {atual === "mt_whats" && <MtWhats />}
+            {atual === "as_whats" && <AsWhats />}
+            {atual === "cc_whats" && <CcWhats />}
             {atual === "ck_whats" && <CkWhats />}
             {(atual === "sup_abertos" || atual === "sup_resolvidos") && <SuporteMontagem key={atual} resolvidos={atual === "sup_resolvidos"} />}
             {atual === "mt_motivo" && <AssistMotivo />}

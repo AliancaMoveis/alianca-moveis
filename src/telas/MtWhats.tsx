@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
 import { FichaOS, AcaoRespostaOS } from "./MontagemAgendar";
-import { interpretar } from "../lib/interpretarResposta";
+import { interpretar, assunto } from "../lib/interpretarResposta";
 
 const hm = (s: string) => { if (!s) return ""; const d = new Date(s); const hoje = new Date().toDateString() === d.toDateString();
   return hoje ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); };
@@ -81,12 +81,75 @@ function Encaminhar({ conv, texto0, fechar, pronto }: { conv: any; texto0: strin
 
 const DEPTO: Record<string, [string, string]> = { montagem: ["🧰 Montagem", "#7c3aed"], assistencia: ["🛠 Assistência", "#b45309"], callcenter: ["☎ Call center", "#2F86CC"], checklist: ["📋 Checklist", "#1F5E3F"] };
 
-export function MtWhats() { return <CaixaWhats />; }
+export function MtWhats() { return <CaixaWhats area="montagem" />; }
+/** 🛠 WhatsApp da assistência — o mesmo número da montagem, só o que é de assistência */
+export function AsWhats() { return <CaixaWhats area="assistencia" />; }
+/** ☎ WhatsApp do call center — o mesmo número da montagem, só o que é do call center (entrega, financeiro, cancelamento…) */
+export function CcWhats() { return <CaixaWhats area="callcenter" />; }
 /** 💬 WhatsApp do checklist — o mesmo painel, nas conversas do número do checklist (funil Pós Venda Proj. / Checklist).
  *  A resposta sai pelo robô "360 mensagem livre", que responde no chat do próprio lead (número do checklist). */
-export function CkWhats() { return <CaixaWhats ck />; }
+export function CkWhats() { return <CaixaWhats area="checklist" />; }
 
-function CaixaWhats({ ck }: { ck?: boolean }) {
+// situação do checklist (etapa da tratativa)
+const SIT_CK: Record<string, [string, string]> = { agendado: ["✅ AGENDADO", "#15803d"], aguardando: ["⏳ AGUARDANDO", "#2F86CC"], em_obras: ["🏗 EM OBRAS", "#92400e"],
+  realizado: ["✔ REALIZADO", "#486356"], desistiu: ["🚫 DESISTIU", "#6b7280"], sem_retorno: ["📵 SEM RETORNO", "#6b7280"], sem_resposta: ["📵 SEM RESPOSTA", "#6b7280"],
+  a_contatar: ["📞 CONTATAR", "#7c3aed"], outra_data: ["🔁 NOVA DATA", "#b45309"], espera: ["⏸ ESPERA", "#6b7280"] };
+type Acao = { sit?: [string, string]; quando?: string; acao: string; chave: string; cor: string; resumo?: string };
+const ACOES: [string, string, string][] = [["atender", "💬 Atender", "#dc2626"], ["confirmar", "✅ Confirmar data", "#15803d"], ["nova_data", "📅 Nova data", "#b45309"],
+  ["obra", "🏗 Em obra", "#92400e"], ["assistencia", "🛠 Assistência", "#c23b3b"], ["callcenter", "☎ Call center", "#2F86CC"], ["aguardando", "⏳ Aguardando cliente", "#64748b"], ["ok", "✔ Sem pendência", "#94a3b8"]];
+const dm = (d?: string) => d ? d.split("-").reverse().slice(0, 2).join("/") : "";
+
+/** o que fazer com esta conversa: situação + leitura da última mensagem do cliente */
+function acaoDe(c: any, ck: boolean): Acao {
+  const naoLida = c.nao_lidas > 0 && c.ultima_dir === "in";
+  const txt = c.ultima_dir === "in" ? String(c.ultima_texto || "") : "";
+  if (ck) {
+    const k = (c.cks || [])[0];
+    const sit = k?.etapa ? SIT_CK[k.etapa] || [String(k.etapa).toUpperCase(), "#64748b"] as [string, string] : undefined;
+    const quando = k?.agendadoPara ? dm(String(k.agendadoPara).slice(0, 10)) + (k.projetista ? " · " + k.projetista : "") : "";
+    if (txt && naoLida) {
+      const p = interpretar(txt, new Date(), k?.agendadoPara ? String(k.agendadoPara).slice(0, 10) : null);
+      if (p.tipo === "aceitou") return { sit, quando, acao: "✅ Cliente aceitou — confirmar na ficha do checklist", chave: "confirmar", cor: "#15803d", resumo: p.resumo };
+      if (p.tipo === "outra_data") return { sit, quando, acao: "📅 Remarcar na ficha — " + p.resumo.replace(/^🔁 Quer outra data · ?/, ""), chave: "nova_data", cor: "#b45309", resumo: p.resumo };
+      if (p.tipo === "obra") return { sit, quando, acao: "🏗 Marcar em obras na ficha", chave: "obra", cor: "#92400e", resumo: p.resumo };
+      if (p.tipo === "nao_precisa") return { sit, quando, acao: "🚫 Conferir: diz que não precisa", chave: "atender", cor: "#dc2626", resumo: p.resumo };
+      return { sit, quando, acao: "💬 Ler e responder", chave: "atender", cor: "#dc2626" };
+    }
+    if (!k) return { acao: "🔎 Sem checklist com este telefone — conferir", chave: naoLida ? "atender" : "ok", cor: "#64748b" };
+    if (k.etapa === "aguardando") return { sit, quando, acao: "⏳ Esperar o cliente responder", chave: "aguardando", cor: "#64748b" };
+    if (["a_contatar", "sem_retorno", "sem_resposta", "outra_data"].includes(k.etapa)) return { sit, quando, acao: "📞 Entrar em contato e agendar", chave: "nova_data", cor: "#b45309" };
+    return { sit, quando, acao: "Nada pendente", chave: "ok", cor: "#94a3b8" };
+  }
+  // número da montagem
+  const oss = (c.oss || []) as any[];
+  const o = oss.find(x => ["manual", "outra_data", "aguardando", "ligar", "sem_resposta"].includes(x.etapa)) || oss[0];
+  const sit = o?.etapa ? SIT[o.etapa] : o ? (o.tipo === "assistencia" ? ["🛠 ASSISTÊNCIA", "#c23b3b"] as [string, string] : o.indisponivel ? ["🏗 INDISPONÍVEL", "#92400e"] as [string, string] : ["↩ NA FILA", "#92400e"] as [string, string]) : undefined;
+  const quando = o?.dias?.[0] && ["agendado", "aguardando", "manual"].includes(o.etapa) ? dm(o.dias[0]) + (o.hora ? " " + o.hora : "") + (o.montador ? " · " + o.montador : "") : "";
+  const as = txt ? assunto(txt) : null;
+  if (c.depto === "assistencia" || (as === "assistencia" && naoLida)) return { sit, quando, acao: o?.tipo === "assistencia" ? "🛠 Assistência em andamento — ver a O.S. e responder" : "🛠 Pedido de assistência — encaminhar para a assistência", chave: "assistencia", cor: "#c23b3b" };
+  if (c.depto === "callcenter" || (as === "callcenter" && naoLida)) return { sit, quando, acao: "☎ Assunto do call center (entrega, financeiro, cancelamento) — responder ou encaminhar", chave: "callcenter", cor: "#2F86CC" };
+  if (txt && (naoLida || ["manual", "outra_data"].includes(o?.etapa))) {
+    const p = interpretar(txt, new Date(), o?.dias?.[0] || null);
+    if (p.tipo === "aceitou" && o?.etapa === "manual") return { sit, quando, acao: "✅ Aceitou escrevendo — confirmar a data e mandar a confirmação", chave: "confirmar", cor: "#15803d", resumo: p.resumo };
+    if (p.tipo === "outra_data") return { sit, quando, acao: "📅 Oferecer nova data — " + p.resumo.replace(/^🔁 Quer outra data · ?/, ""), chave: "nova_data", cor: "#b45309", resumo: p.resumo };
+    if (p.tipo === "obra") return { sit, quando, acao: "🏗 Local não está pronto — mandar para Em obra / acompanhar", chave: "obra", cor: "#92400e", resumo: p.resumo };
+    if (p.tipo === "nao_precisa") return { sit, quando, acao: "🚫 Diz que não precisa — conferir e marcar", chave: "atender", cor: "#dc2626", resumo: p.resumo };
+    if (o?.etapa === "agendado" && p.tipo === "aceitou") return { sit, quando, acao: "✔ Já está agendado — só agradecer", chave: "ok", cor: "#94a3b8", resumo: p.resumo };
+    return { sit, quando, acao: o?.etapa === "agendado" ? "👀 Escreveu depois de agendado — ler" : "💬 Ler e responder", chave: "atender", cor: "#dc2626" };
+  }
+  if (o?.etapa === "outra_data") return { sit, quando, acao: "📅 Oferecer nova data", chave: "nova_data", cor: "#b45309" };
+  if (o?.etapa === "aguardando") return { sit, quando, acao: "⏳ Esperar o cliente responder", chave: "aguardando", cor: "#64748b" };
+  if (!o) return { acao: naoLida ? "🔎 Sem O.S. com este telefone — ler e encaminhar" : "Sem O.S. com este telefone", chave: naoLida ? "atender" : "ok", cor: "#64748b" };
+  return { sit, quando, acao: "Nada pendente", chave: "ok", cor: "#94a3b8" };
+}
+
+const TITULO: Record<string, [string, string]> = { montagem: ["🧰 WhatsApp da montagem", "As conversas do número da montagem (3316-9063) que são de agendamento de montagem."],
+  assistencia: ["🛠 WhatsApp da assistência", "O mesmo número da montagem (3316-9063) — só as conversas de assistência (defeito, peça, retorno, garantia)."],
+  callcenter: ["☎ WhatsApp do call center", "O mesmo número da montagem (3316-9063) — só o que é do call center (entrega, financeiro, cancelamento, reembolso)."],
+  checklist: ["📋 WhatsApp do checklist", "As conversas do número do checklist (funil Pós Venda Proj. / Checklist)."] };
+
+function CaixaWhats({ area }: { area: "montagem" | "assistencia" | "callcenter" | "checklist" }) {
+  const ck = area === "checklist";
   const { toast, R, abrirDetalhe } = useApp() as any;
   const [aba, setAba] = useState<"conversas" | "registro">("conversas");
   const [ficha, setFicha] = useState<number | null>(null);
@@ -118,14 +181,16 @@ function CaixaWhats({ ck }: { ck?: boolean }) {
 
   const conv = (lista || []).find(c => c.id === sel);
   // departamento: cada setor vê o que é dele + o que ainda não tem dono (dá para ver todas)
-  const [meu, setMeu] = useState<string | null>(null);
-  const [dep, setDep] = useState<string>("meu");
-  useEffect(() => { sb.rpc("_wa_meu_depto").then(({ data }: any) => setMeu(data || null)); }, []);
-  const passaDep = (c: any) => dep === "todas" ? true : dep === "meu" ? (!meu || !c.depto || c.depto === meu) : dep === "sem" ? !c.depto : c.depto === dep;
-  const vis = useMemo(() => (lista || []).filter(c => passaDep(c) && (filtro === "nao_lidas" ? c.nao_lidas > 0 : filtro === "abertas" ? c.janela : true)), [lista, filtro, dep, meu]);
+  const [dep, setDep] = useState<string>(ck ? "todas" : area);
+  const [acaoF, setAcaoF] = useState("");
+  const passaDep = (c: any) => ck || dep === "todas" ? true : dep === "sem" ? !c.depto : dep === "montagem" ? (c.depto === "montagem" || !c.depto) : c.depto === dep;
+  const comAcao = useMemo(() => (lista || []).map(c => ({ ...c, _a: acaoDe(c, ck) })), [lista, ck]);
+  const doDep = comAcao.filter(passaDep);
+  const vis = useMemo(() => doDep.filter(c => (!acaoF || c._a.chave === acaoF) && (filtro === "nao_lidas" ? c.nao_lidas > 0 : filtro === "abertas" ? c.janela : true)), [comAcao, filtro, dep, acaoF]);
   const nDep = (k: string) => (lista || []).filter(c => k === "sem" ? !c.depto : c.depto === k).length;
   const marcarDep = async (d: string) => { const { error } = await sb.rpc("wa_depto", { p_conversa: sel, p_depto: d }); if (error) toast(error.message); else { await lerMsgs(); lerLista(); } };
-  const nNao = (lista || []).filter(c => c.nao_lidas > 0).length;
+  const nNao = doDep.filter(c => c.nao_lidas > 0).length;
+  const nDepN = (k: string) => (lista || []).filter(c => k === "todas" ? true : k === "sem" ? !c.depto : k === "montagem" ? (c.depto === "montagem" || !c.depto) : c.depto === k);
 
   const enviar = async (t: string) => {
     if (!sel || !t.trim()) return;
@@ -160,8 +225,8 @@ function CaixaWhats({ ck }: { ck?: boolean }) {
   };
 
   return <section className="view active">
-    <div className="view-head"><div><h2>💬 WhatsApp {ck ? "do checklist" : "da montagem"}</h2>
-      <p className="hint">{ck ? "As conversas do número do checklist (funil Pós Venda Proj. / Checklist)." : "As conversas do número da montagem (3316-9063)."} Responda por aqui dentro de 24 h da última mensagem do cliente; depois disso só vale modelo aprovado{ck ? " (pela ficha do checklist)." : " (Reservar e enviar / Iniciar conversa)."}
+    <div className="view-head"><div><h2>{TITULO[area][0]}</h2>
+      <p className="hint">{TITULO[area][1]} O 360 separa sozinho pelo assunto e pela O.S. do cliente (dá para mudar na conversa). Responda por aqui dentro de 24 h da última mensagem do cliente; depois disso só vale modelo aprovado{ck ? " (pela ficha do checklist)." : " (Reservar e enviar / Iniciar conversa)."}
         Cada mensagem fica registrada com o login de quem mandou.</p></div></div>
     <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
       <button className={"btn sm" + (aba === "conversas" ? " primary" : "")} onClick={() => setAba("conversas")}>💬 Conversas</button>
@@ -169,7 +234,18 @@ function CaixaWhats({ ck }: { ck?: boolean }) {
       <span style={{ flex: 1 }} />
       <span className="pill" title="As mensagens que você mandar ficam registradas com este nome">👤 Respondendo como <b>{R?.me?.()?.nome || "—"}</b></span>
     </div>
-    {aba === "registro" ? <Registro ck={ck} /> : <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, 340px) 1fr", gap: 12, height: "calc(100vh - 210px)", minHeight: 460 }}>
+    {aba === "conversas" && !ck && <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+      {([["montagem", "🧰 Montagem", "#7c3aed"], ["assistencia", "🛠 Assistência", "#c23b3b"], ["callcenter", "☎ Call center", "#2F86CC"], ["todas", "Todas", "#486356"]] as [string, string, string][]).map(([k, t, c]) => {
+        const l = nDepN(k); const nl = l.filter(x => x.nao_lidas > 0).length;
+        return <button key={k} onClick={() => { setDep(k); setAcaoF(""); }} style={{ padding: "8px 16px", borderRadius: 12, border: "2px solid " + c, background: dep === k ? c : "#fff", color: dep === k ? "#fff" : c, fontWeight: 900, fontSize: 15, cursor: "pointer" }}>
+          {t} <span style={{ opacity: .85, fontWeight: 700 }}>{l.length}</span>{nl > 0 && <span style={{ marginLeft: 6, background: dep === k ? "#fff" : "#1AA06D", color: dep === k ? c : "#fff", borderRadius: 999, padding: "0 7px", fontSize: 12 }}>{nl} não lidas</span>}</button>; })}
+    </div>}
+    {aba === "conversas" && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 6, marginBottom: 10 }}>
+      {ACOES.map(([k, t, c]) => { const n = doDep.filter(x => x._a.chave === k).length; const nl = doDep.filter(x => x._a.chave === k && x.nao_lidas > 0).length;
+        return <button key={k} onClick={() => setAcaoF(acaoF === k ? "" : k)} style={{ textAlign: "left", padding: "6px 10px", borderRadius: 10, border: "2px solid " + c, background: acaoF === k ? c : "#fff", color: acaoF === k ? "#fff" : c, cursor: "pointer", opacity: n ? 1 : .5 }}>
+          <div style={{ fontSize: 22, fontWeight: 900, lineHeight: 1.1 }}>{n}</div><div style={{ fontWeight: 800, fontSize: 12 }}>{t}</div>{nl > 0 && <div style={{ fontSize: 10.5 }}>{nl} não lida{nl > 1 ? "s" : ""}</div>}</button>; })}
+    </div>}
+    {aba === "registro" ? <Registro ck={ck} /> : <div style={{ display: "grid", gridTemplateColumns: "minmax(380px, 470px) 1fr", gap: 12, height: "calc(100vh - 210px)", minHeight: 460 }}>
       <div className="panel" style={{ padding: 8, display: "flex", flexDirection: "column", minHeight: 0 }}>
         <input placeholder="Nome ou telefone" value={busca} onChange={e => setBusca(e.target.value)} style={{ marginBottom: 6 }} />
         <div className="chips" style={{ marginBottom: 6 }}>
@@ -177,12 +253,7 @@ function CaixaWhats({ ck }: { ck?: boolean }) {
           <button className={"chip" + (filtro === "nao_lidas" ? " on" : "")} onClick={() => setFiltro("nao_lidas")}>Não lidas{nNao ? " (" + nNao + ")" : ""}</button>
           <button className={"chip" + (filtro === "abertas" ? " on" : "")} onClick={() => setFiltro("abertas")}>Janela aberta</button>
         </div>
-        <select value={dep} onChange={e => setDep(e.target.value)} style={{ marginBottom: 6 }} title="De qual setor é o assunto">
-          {meu && <option value="meu">🏷 {DEPTO[meu]?.[0] || meu} + sem departamento</option>}
-          <option value="todas">Todos os departamentos ({(lista || []).length})</option>
-          <option value="sem">Sem departamento ({nDep("sem")})</option>
-          {Object.entries(DEPTO).map(([k, [t]]) => <option key={k} value={k}>{t} ({nDep(k)})</option>)}
-        </select>
+
         <div style={{ overflowY: "auto", flex: 1 }}>
           {lista === null ? <div className="hint">Carregando…</div> : !vis.length ? <div className="hint">Nenhuma conversa.</div>
             : vis.map(c => <div key={c.id} onClick={() => setSel(c.id)} style={{ padding: "8px 8px", borderRadius: 8, cursor: "pointer", background: c.id === sel ? "var(--st-concluida-bg)" : undefined, borderBottom: "1px solid var(--line-soft)" }}>
@@ -191,12 +262,13 @@ function CaixaWhats({ ck }: { ck?: boolean }) {
                 <small style={{ color: "var(--ink-faint)" }}>{hm(c.ultima_em)}</small>
                 {c.nao_lidas > 0 && <span className="pill" style={{ background: "#1AA06D", color: "#fff" }}>{c.nao_lidas}</span>}
               </div>
-              {(() => { const o = (c.oss || [])[0]; const st = o?.etapa && SIT[o.etapa]; if (!st) return null;
-                const ler = c.ultima_dir === "in" && c.ultima_texto && ["manual", "outra_data", "aguardando"].includes(o.etapa) ? interpretar(c.ultima_texto, new Date(), o.dias?.[0] || null) : null;
-                return <div style={{ display: "flex", gap: 6, alignItems: "center", margin: "3px 0" }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 900, padding: "2px 9px", borderRadius: 999, color: "#fff", background: st[1], whiteSpace: "nowrap" }}>{st[0]}{o.dias?.[0] && ["agendado", "aguardando"].includes(o.etapa) ? " " + o.dias[0].split("-").reverse().slice(0, 2).join("/") : ""}</span>
-                  {ler && ler.tipo !== "duvida" && <span style={{ fontSize: 11.5, fontWeight: 800, color: "#7c3aed", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>🧠 {ler.resumo}</span>}
-                </div>; })()}
+              {(() => { const a = c._a as Acao; return <>
+                <div style={{ display: "flex", gap: 6, alignItems: "center", margin: "4px 0", flexWrap: "wrap" }}>
+                  {a.sit && <span style={{ fontSize: 12.5, fontWeight: 900, padding: "3px 10px", borderRadius: 999, color: "#fff", background: a.sit[1], whiteSpace: "nowrap" }}>{a.sit[0]}</span>}
+                  {a.quando && <span style={{ fontSize: 12, fontWeight: 800, color: a.sit?.[1] || "#486356" }}>{a.quando}</span>}
+                </div>
+                <div style={{ fontSize: 12.5, fontWeight: 900, color: a.cor, padding: "3px 8px", borderRadius: 8, background: a.chave === "ok" ? "transparent" : a.cor + "14", borderLeft: a.chave === "ok" ? undefined : "3px solid " + a.cor }}>👉 {a.acao}</div>
+              </>; })()}
               <div style={{ fontSize: 12, color: "var(--ink-soft)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.ultima_dir === "out" ? "↪ " : ""}{c.ultima_texto || "—"}</div>
               <div style={{ fontSize: 11, marginTop: 2 }}>{c.depto && <span style={{ fontWeight: 800, color: DEPTO[c.depto]?.[1], marginRight: 6 }}>{DEPTO[c.depto]?.[0] || c.depto}</span>}{c.janela ? <span style={{ color: "#1AA06D" }}>● janela aberta</span> : <span style={{ color: "#E07A1F" }}>● janela fechada</span>}
                 {(c.cks || []).slice(0, 1).map((k: any) => <span key={k.id} onClick={e => { e.stopPropagation(); abrirDetalhe?.(k.id); }} title="Abrir a ficha do checklist" style={{ marginLeft: 6, color: "#2F86CC", cursor: "pointer", textDecoration: "underline" }}>{k.pedido || k.id}{k.etapa ? " · " + k.etapa.replace("_", " ") : ""}</span>)}

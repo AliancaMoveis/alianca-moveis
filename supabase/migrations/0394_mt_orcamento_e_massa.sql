@@ -22,3 +22,7 @@
 --   na prévia viram uma linha só e são reservadas juntas (mt_agendar_whats_varias / mt_agendar_varias).
 -- * mt_massa_info devolve produtos (frp, valor) — prévia permite fixar R$ 49 (valor da assistência) quando o sugerido não chega.
 -- * Fila a agendar: quadro no topo — para agendar / aguardando resposta / responderam / nova data / ligar / em obra.
+-- * WhatsApp separado por setor no número da montagem: _wa_depto_auto(conversa) classifica pelo que o cliente escreveu
+--   (assistência / montagem / call center) e pela O.S. do telefone; trigger lc_mensagem_depto_auto (só quando depto vazio
+--   ou marcado por 'auto' — escolha manual nunca é trocada). wa_nao_lidas devolve mtm / as / cc.
+--   mt_wa_lista devolve tipo, hora, montador e indisponível da O.S. Telas: WhatsApp da montagem / assistência / call center.
