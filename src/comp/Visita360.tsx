@@ -42,8 +42,36 @@ export function achar360(R: any, st: any, c: any): any[] {
   String(c.telefone || "").split(/[\/,;]| e /).forEach((t: string) => (idx.tel[chaveTel(t)] || []).forEach(x => out.set(x.id, x)));
   const d = so(c.clienteDoc || ""); if (d.length >= 11) (idx.doc[d] || []).forEach(x => out.set(x.id, x));
   const n = nomeK(c.cliente); if (n.split(" ").length >= 2) (idx.nome[n] || []).forEach(x => out.set(x.id, x));
+  // vínculo feito à mão (cliente veio na loja no nome de outra pessoa / outro telefone)
+  const fixo = c.tratativa?.medida?.visita360; if (fixo) { const v = st.chamados.find((x: any) => x.id === fixo); if (v) out.set(v.id, v); }
   out.delete(c.id);
   return Array.from(out.values()).sort((a, b) => imgs(b).length - imgs(a).length);
+}
+
+/** 🔗 Vincular à mão a visita do consultor: quando a venda saiu no nome de outra pessoa ou com outro telefone,
+ *  o cruzamento automático não acha. A Supervisão de Medidas busca a visita por nome, telefone, CPF ou nº e usa as
+ *  fotos dela como a medida desta venda (mesma aprovação de sempre). */
+export function BuscarVisita360({ medida }: { medida: any }) {
+  const { R, st, setModal } = useApp() as any;
+  const [q, setQ] = useState(medida.cliente ? nomeK(medida.cliente).split(" ")[0] : "");
+  const todas = visitados360(R, st);
+  const t = nomeK(q), d = so(q);
+  const achou = q.trim().length < 2 ? [] : todas.filter((v: any) => v.id === q.trim().toUpperCase()
+    || (t.length >= 2 && nomeK(v.cliente).includes(t))
+    || (d.length >= 4 && (so(v.telefone).includes(d) || so(v.clienteDoc).includes(d)))).slice(0, 40);
+  return <Modal titulo={"🔗 Vincular a visita do consultor — " + medida.cliente} onFechar={() => setModal(null)}>
+    <p className="hint" style={{ marginTop: 0 }}>Use quando o cliente foi visitado e medido pelo consultor, mas comprou na loja no nome de outra pessoa ou com outro telefone e o 360 não ligou sozinho.
+      Busque pelo nome de quem recebeu o consultor, telefone, CPF ou nº da visita. Ao abrir a visita, <b>Aprovar medida</b> usa as fotos dela como a medida da venda {medida.pedido || ""}.</p>
+    <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Nome, telefone, CPF ou nº da visita" style={{ width: "100%" }} />
+    <div style={{ marginTop: 8, maxHeight: "55vh", overflowY: "auto" }}>
+      {q.trim().length < 2 ? <div className="hint">Digite pelo menos 2 letras ou 4 números.</div> : !achou.length ? <div className="hint">Nenhuma visita de consultor com fotos encontrada.</div>
+        : achou.map((v: any) => <div key={v.id} className="cli-row" style={{ display: "block", cursor: "pointer" }} onClick={() => setModal(<Galeria360 lista={[v]} titulo={medida.cliente + " ← visita de " + v.cliente} medida={medida} />)}>
+          <div><b>{v.cliente}</b> <small style={{ color: "var(--ink-faint)" }}>{v.id}</small></div>
+          <div className="hint">📞 {v.telefone || "—"}{v.clienteDoc ? " · CPF " + v.clienteDoc : ""} · consultor {R.nomeUser(v.consultorId)} · {fmtDate(v.criadoEm)} · {imgs(v).length} foto(s){arqs(v).length ? " · " + arqs(v).length + " arquivo(s)" : ""}</div>
+          {v.endereco && <div className="hint">📍 {v.endereco}</div>}
+        </div>)}
+    </div>
+  </Modal>;
 }
 
 /** selo na linha: "📷 Visita do consultor · 6 fotos" — clica e abre as imagens (com aprovar, quando vem de uma medida) */

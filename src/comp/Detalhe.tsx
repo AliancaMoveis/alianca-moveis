@@ -24,7 +24,7 @@ import { ScBadge } from "./Ticket";
 import { BotaoConversa360 } from "./Conversa";
 import { LinhasVenda, Promissorias, SeloVenda, ValidarVenda, conferirLinhas, linhasDoTipo, type Linha } from "./VendaValidar";
 import { SeloMedidaVenda, ondeMedida, origemMedida } from "../telas/Medidas";
-import { achar360, AprovarMedida, Galeria360 } from "./Visita360";
+import { achar360, AprovarMedida, Galeria360, BuscarVisita360 } from "./Visita360";
 import { FotoViewer } from "./Fotos";
 import { baixarFotosZip } from "./Overlays";
 import { BotaoWhats, msgWhatsCliente, separarTelefones } from "./Whats";
@@ -1018,6 +1018,9 @@ function MedidaBloco({ c }: any) {
       </div>}
       {verFoto !== null && <FotoViewer fotos={fotosTodas} inicio={verFoto} onFechar={() => setVerFoto(null)} acoes={<AprovarMedida medida={c} visita={vis360[0]} depois={() => setVerFoto(null)} />} />}
       <h4>📐 Medidas <span className="badge" style={{ background: cor, color: "#fff", marginLeft: 6 }}>{ETAPA_MEDIDA[etapa] || etapa}</span></h4>
+      {sup && !["liberada", "em_obra"].includes(etapa) && <div style={{ margin: "-4px 0 8px" }}>
+        <button className="btn sm" onClick={() => setModal(<BuscarVisita360 medida={c} />)} title="O cliente foi medido pelo consultor mas comprou no nome de outra pessoa ou com outro telefone">🔗 Vincular visita do consultor{vis360.length ? " (outra)" : ""}</button>
+        <span className="hint"> — quando a venda saiu em outro nome/telefone e o 360 não achou a visita sozinho</span></div>}
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "0 0 10px" }}>
         <span className="pill" style={{ background: "var(--st-concluida)", color: "#fff", fontWeight: 700 }}>SOLICITAÇÃO DE MEDIDA — não é visita de venda</span>
         <span className="pill">{m.semPagamento ? "sem pagamento (medida da visita de venda · Minha Visita)" : "paga " + fmtMoeda(R.cfg().pagamentoVisita) + " a quem mede · sem comissão"}</span>
