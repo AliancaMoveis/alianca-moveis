@@ -4,11 +4,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
-import { FichaOS } from "./MontagemAgendar";
+import { FichaOS, AcaoRespostaOS } from "./MontagemAgendar";
+import { interpretar } from "../lib/interpretarResposta";
 
 const hm = (s: string) => { if (!s) return ""; const d = new Date(s); const hoje = new Date().toDateString() === d.toDateString();
   return hoje ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); };
 const tel = (t: string) => { const d = String(t || "").replace(/\D/g, "").replace(/^55/, ""); return d.length >= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : t; };
+// situação em destaque (etiqueta colorida) — o que a equipe precisa fazer com este cliente
+const SIT: Record<string, [string, string]> = { agendado: ["✅ AGENDADO", "#15803d"], aguardando: ["⏳ AGUARDANDO", "#2F86CC"], manual: ["💬 ATENDER", "#dc2626"],
+  outra_data: ["🔁 NOVA DATA", "#b45309"], sem_resposta: ["📵 SEM RESPOSTA", "#6b7280"], ligar: ["📞 LIGAR", "#7c3aed"], a_agendar: ["↩ NA FILA", "#92400e"],
+  cancelado: ["🚫 CANCELADA", "#6b7280"], em_obra: ["🏗 EM OBRA", "#92400e"], realizado: ["✔ MONTADO", "#486356"] };
 const ETAPA: Record<string, string> = { agendado: "✅ agendada", aguardando: "⏳ aguardando cliente", manual: "✋ tratar na mão", outra_data: "🔄 pediu outra data", sem_resposta: "📵 sem resposta", a_agendar: "na fila", cancelado: "cancelada" };
 
 function Anexo({ a }: { a: any }) {
@@ -186,6 +191,12 @@ function CaixaWhats({ ck }: { ck?: boolean }) {
                 <small style={{ color: "var(--ink-faint)" }}>{hm(c.ultima_em)}</small>
                 {c.nao_lidas > 0 && <span className="pill" style={{ background: "#1AA06D", color: "#fff" }}>{c.nao_lidas}</span>}
               </div>
+              {(() => { const o = (c.oss || [])[0]; const st = o?.etapa && SIT[o.etapa]; if (!st) return null;
+                const ler = c.ultima_dir === "in" && c.ultima_texto && ["manual", "outra_data", "aguardando"].includes(o.etapa) ? interpretar(c.ultima_texto, new Date(), o.dias?.[0] || null) : null;
+                return <div style={{ display: "flex", gap: 6, alignItems: "center", margin: "3px 0" }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 900, padding: "2px 9px", borderRadius: 999, color: "#fff", background: st[1], whiteSpace: "nowrap" }}>{st[0]}{o.dias?.[0] && ["agendado", "aguardando"].includes(o.etapa) ? " " + o.dias[0].split("-").reverse().slice(0, 2).join("/") : ""}</span>
+                  {ler && ler.tipo !== "duvida" && <span style={{ fontSize: 11.5, fontWeight: 800, color: "#7c3aed", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>🧠 {ler.resumo}</span>}
+                </div>; })()}
               <div style={{ fontSize: 12, color: "var(--ink-soft)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.ultima_dir === "out" ? "↪ " : ""}{c.ultima_texto || "—"}</div>
               <div style={{ fontSize: 11, marginTop: 2 }}>{c.depto && <span style={{ fontWeight: 800, color: DEPTO[c.depto]?.[1], marginRight: 6 }}>{DEPTO[c.depto]?.[0] || c.depto}</span>}{c.janela ? <span style={{ color: "#1AA06D" }}>● janela aberta</span> : <span style={{ color: "#E07A1F" }}>● janela fechada</span>}
                 {(c.cks || []).slice(0, 1).map((k: any) => <span key={k.id} onClick={e => { e.stopPropagation(); abrirDetalhe?.(k.id); }} title="Abrir a ficha do checklist" style={{ marginLeft: 6, color: "#2F86CC", cursor: "pointer", textDecoration: "underline" }}>{k.pedido || k.id}{k.etapa ? " · " + k.etapa.replace("_", " ") : ""}</span>)}
@@ -203,6 +214,7 @@ function CaixaWhats({ ck }: { ck?: boolean }) {
                 <option value="">🏷 Assunto: sem departamento</option>{Object.entries(DEPTO).map(([k, [t]]) => <option key={k} value={k}>{t}</option>)}</select>
               <button className="btn sm" title="O cliente pediu assistência, retorno, medida…? Abre a solicitação no setor certo" onClick={() => setEnc(msgs.filter(m => m.dir === "in" && m.texto).slice(-3).map(m => m.texto).join("\n"))}>↪ Encaminhar para setor</button></div>
             {(conv.oss || []).length > 0 && <div style={{ fontSize: 12, marginTop: 3 }}>{conv.oss.map((o: any) => <span key={o.id} className="pill" onClick={() => setFicha(Number(o.id))} title="Abrir a O.S. — agendar, remarcar, finalizar" style={{ marginRight: 6, cursor: "pointer", textDecoration: "underline" }}>📂 O.S. {o.os}{o.etapa ? " · " + (ETAPA[o.etapa] || o.etapa) : ""}{o.dias?.[0] ? " · " + o.dias[0].split("-").reverse().slice(0, 2).join("/") : ""}</span>)}</div>}
+            {(conv.oss || []).filter((o: any) => ["manual", "outra_data"].includes(o.etapa)).slice(0, 2).map((o: any) => <AcaoRespostaOS key={o.id} os={Number(o.id)} />)}
           </div>
           {ck ? ((conv.cks || []).length > 0 ? <div style={{ fontSize: 12, padding: "4px 14px" }}>{conv.cks.map((k: any) => <span key={k.id} className="pill" onClick={() => abrirDetalhe?.(k.id)} title="Abrir a ficha do checklist — agendar, remarcar, registrar" style={{ marginRight: 6, cursor: "pointer", textDecoration: "underline" }}>📂 {k.id}{k.pedido ? " · venda " + k.pedido : ""}{k.etapa ? " · " + k.etapa.replace("_", " ") : ""}{k.agendadoPara ? " · " + String(k.agendadoPara).slice(8, 10) + "/" + String(k.agendadoPara).slice(5, 7) + (k.projetista ? " " + k.projetista : "") : ""}</span>)}</div>
               : <div className="hint" style={{ padding: "4px 14px" }}>Não achei checklist com o telefone deste cliente.</div>)

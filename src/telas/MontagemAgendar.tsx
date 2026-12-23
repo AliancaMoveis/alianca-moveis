@@ -2167,6 +2167,18 @@ function LeituraResposta({ os, w, toast, depois, confirmar }: { os: number; w: a
 }
 const DSEM_CURTO = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
+/** Para a conversa do WhatsApp: lê a situação da O.S. e, se o cliente escreveu em vez de apertar o botão,
+ *  mostra o que ele pediu + a ação (confirmar / datas livres). */
+export function AcaoRespostaOS({ os, mudou }: { os: number; mudou?: () => void }) {
+  const { toast } = useApp() as any;
+  const [w, setW] = useState<any>(null);
+  const ler = () => A.mtWhatsSituacao(os).then(setW).catch(() => setW(null));
+  useEffect(() => { ler(); }, [os]);
+  if (!w?.resposta || !["manual", "outra_data"].includes(w.etapa)) return null;
+  const confirmar = async () => { try { await A.mtWhatsAtendido(os, "confirmar"); toast("Confirmado ✓ — o cliente recebe a confirmação"); ler(); mudou?.(); } catch (e: any) { toast(e.message); } };
+  return <LeituraResposta os={os} w={w} toast={toast} depois={() => { ler(); mudou?.(); }} confirmar={confirmar} />;
+}
+
 /* 💬 Conversa da montagem dentro do 360 — mesmo painel do checklist, pelo número da montagem.
    Borda verde = janela de 24 h aberta (dá para escrever); laranja = fechada (só modelo aprovado). */
 export function BotaoConversaMt({ os, cliente, respostaEm, rotulo = "💬 Conversa com o cliente" }: { os: number; cliente: string; respostaEm?: string | null; rotulo?: string }) {
