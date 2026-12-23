@@ -384,8 +384,14 @@ export function criarVisualizador(el, amb, op) {
     }
     return { ponto, peca: i, canto };
   }
+  let tirando = false; // modo "Tirar peças": cada toque tira da vista a peça tocada (porta, granito, prateleira…)
+  function tirarPeca(alvo) {
+    for (const p of P) if (p.obj && (p.i === alvo || ehDescendente(p.i, alvo))) { p.obj.visible = false; p.tirada = true; }
+    if (sel) selecionar(null); desenhar(); const n = P.filter(p => p.tirada).length; op.aoTirar?.(n); return n;
+  }
   function clicar(ev) {
     const h = pontoNaTela(ev);
+    if (tirando && !medindo) { if (h && h.peca != null) tirarPeca(h.peca); return; }
     if (!medindo) {
       // 1º toque: a peça; tocar de novo na mesma peça sobe para o conjunto (componente → agregado → módulo)
       if (!h || h.peca == null) return selecionar(null);
@@ -479,17 +485,14 @@ export function criarVisualizador(el, amb, op) {
     },
     vista, selecionar: (i) => selecionar(i, true),
     // tirar a peça escolhida (porta, frente, gaveta) para ver dentro — e recolocar todas
-    tirar(i) {
-      const alvo = i ?? sel?.i; if (alvo == null) return 0;
-      for (const p of P) if (p.obj && (p.i === alvo || ehDescendente(p.i, alvo))) { p.obj.visible = false; p.tirada = true; }
-      selecionar(null); desenhar(); return P.filter(p => p.tirada).length;
-    },
-    recolocar() { for (const p of P) if (p.tirada) { p.tirada = false; if (p.obj) p.obj.visible = !p.fora || mostrandoFora; } desenhar(); },
+    tirar(i) { const alvo = i ?? sel?.i; if (alvo == null) return 0; return tirarPeca(alvo); },
+    tirarModo(sim) { tirando = sim; if (sim) { medindo = false; ponto1 = null; } ren.domElement.style.cursor = sim ? "pointer" : ""; },
+    recolocar() { for (const p of P) if (p.tirada) { p.tirada = false; if (p.obj) p.obj.visible = !p.fora || mostrandoFora; } desenhar(); op.aoTirar?.(0); },
     subir: () => { if (sel && sel.pai != null) selecionar(sel.pai, false); },
     mostrar(grupo, sim) { if (grupo === "paredes") grupoParede.visible = sim; else if (grupo === "fora") { mostrandoFora = sim; for (const p of P) if (p.obj && p.fora && !p.tirada) p.obj.visible = sim; } else if (grupos[grupo]) grupos[grupo].visible = sim; desenhar(); },
-    medir(sim) { medindo = sim; ponto1 = null; ren.domElement.style.cursor = sim ? "crosshair" : ""; },
+    medir(sim) { medindo = sim; ponto1 = null; if (sim) tirando = false; ren.domElement.style.cursor = sim ? "crosshair" : ""; },
     limparMedidas() { limparGrupo(trena, "trena"); medidas.length = 0; ponto1 = null; op.aoMedir?.({ etapa: 0, lista: [] }); },
     desenhar, camera: cam, controles: ctl, renderer: ren,
-    destruir() { vivo = false; cancelAnimationFrame(pedido); ro.disconnect(); ctl.dispose(); ren.dispose(); el.innerHTML = ""; },
+    destruir() { vivo = false; cancelAnimationFrame(pedido); ro.disconnect(); ctl.dispose(); ren.dispose(); ren.domElement.remove(); camadaRotulos.remove(); },
   };
 }

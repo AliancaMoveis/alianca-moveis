@@ -59,6 +59,7 @@ export default function VisualizadorPromob({ id, os, chamado, ck3d, refInicial, 
   const [medidas, setMedidas] = useState<Medida[]>([]);
   const [dica, setDica] = useState("");
   const [tiradas, setTiradas] = useState(0);
+  const [tirando, setTirando] = useState(false);
   const [modulos, setModulos] = useState<any[]>([]);
   const [acabs, setAcabs] = useState<{ nome: string; n: number; cor: string; vidro: boolean }[]>([]);
   const [acabSel, setAcabSel] = useState("");
@@ -106,19 +107,23 @@ export default function VisualizadorPromob({ id, os, chamado, ck3d, refInicial, 
         if (m.etapa === 2) setDica("Medida feita. Toque em mais dois pontos para outra.");
         if (m.lista) setMedidas(m.lista);
       },
+      aoTirar: (k: number) => setTiradas(k),
     });
     viz.current = v;
     Object.entries(mostra).forEach(([k, on]) => v.mostrar(k, on));
     setModulos(v.modulos().filter((m: any) => m.pecas > 0).sort((x: any, y: any) => x.abertura - y.abertura || x.fora - y.fora || y.largura - x.largura));
     setFora(v.pecas.filter((p: any) => p.desenhar && p.fora).length);
     setAcabs(v.acabamentos?.() || []); setAcabSel("");
-    setSel(null); setTiradas(0); setMedidas([]); setVista(inicial); setMedindo(false); setDica("");
+    setSel(null); setTiradas(0); setTirando(false); setMedidas([]); setVista(inicial); setMedindo(false); setDica("");
     return () => { v.destruir(); viz.current = null; };
   }, [cena, amb]);
 
   const alternar = (k: string) => setMostra(m => { const on = !m[k]; viz.current?.mostrar(k, on); return { ...m, [k]: on }; });
   const trocarVista = (k: string) => { setVista(k); viz.current?.vista(k); };
-  const trena = () => { const on = !medindo; setMedindo(on); viz.current?.medir(on); setDica(on ? "Toque no primeiro ponto. Perto de um canto, a trena encaixa nele." : ""); };
+  const trena = () => { const on = !medindo; setMedindo(on); setTirando(false); viz.current?.medir(on); setDica(on ? "Toque no primeiro ponto. Perto de um canto, a trena encaixa nele." : ""); };
+  // modo para o montador ver por dentro: cada toque tira a peça tocada (porta, frente, granito, tampo, prateleira…)
+  const modoTirar = () => { const on = !tirando; setTirando(on); setMedindo(false); viz.current?.medir(false); viz.current?.tirarModo(on); setSel(null);
+    setDica(on ? "Toque nas peças que quer tirar da vista (porta, granito, tampo…). Toque em “Pronto” para voltar." : ""); };
 
   const atual = arqs?.find(x => x.ref === ref);
   const a = cena?.ambientes?.[amb];
@@ -156,6 +161,7 @@ export default function VisualizadorPromob({ id, os, chamado, ck3d, refInicial, 
         <div className="seg">{VISTAS.map(([k, t]) => <button key={k} aria-pressed={vista === k} onClick={() => trocarVista(k)}>{t}</button>)}</div>
         {GRUPOS.map(([k, t, c]) => <button key={k} className="chip" aria-pressed={mostra[k]} onClick={() => alternar(k)}><i style={{ background: c }} />{t}</button>)}
         {fora > 0 && <button className="chip" aria-pressed={mostra.fora} onClick={() => alternar("fora")}><i style={{ background: "#ffd2d9" }} />Fora do ambiente ({fora})</button>}
+        <button className="acao tira" aria-pressed={tirando} onClick={modoTirar}>{tirando ? "✔ Pronto" : "✋ Tirar peças"}</button>
         <button className="acao" aria-pressed={medindo} onClick={trena}>{medindo ? "Medindo…" : "📏 Medir"}</button>
       </div>
       {acabs.length > 0 && <div className="barra acabs"><span className="rot">Acabamentos:</span>
@@ -169,7 +175,7 @@ export default function VisualizadorPromob({ id, os, chamado, ck3d, refInicial, 
       <div className="v3d" ref={caixa}>{dica && <div className="dica">{dica}</div>}
         <button className="mostrapainel" onClick={() => setPainel(p => !p)}>{painel ? "Esconder medidas" : "Ver medidas"}</button>
         <div className="tirar">
-          {sel && <button onClick={() => setTiradas(viz.current?.tirar(sel.i) || 0)}>🚪 Tirar esta peça (ver dentro)</button>}
+          {sel && !tirando && <button onClick={() => setTiradas(viz.current?.tirar(sel.i) || 0)}>✋ Tirar esta peça (ver dentro)</button>}
           {tiradas > 0 && <button className="sec" onClick={() => { viz.current?.recolocar(); setTiradas(0); }}>↩ Recolocar {tiradas === 1 ? "a peça tirada" : `as ${tiradas} peças tiradas`}</button>}
         </div></div>
       {painel && <aside>
@@ -181,9 +187,9 @@ export default function VisualizadorPromob({ id, os, chamado, ck3d, refInicial, 
             <dt>Do chão</dt><dd>{n(sel.doChao)} mm até {n(sel.topo)} mm</dd>
             {sel.codigo && <><dt>Código</dt><dd>{sel.codigo}</dd></>}
             {sel.modulo && sel.modulo.i !== sel.i && <><dt>Módulo</dt><dd>{sel.modulo.nome}</dd></>}</dl>
-          <button className="tirarp" onClick={() => setTiradas(viz.current?.tirar(sel.i) || 0)}>🚪 Tirar esta peça para ver dentro</button>
+          <button className="tirarp" onClick={() => setTiradas(viz.current?.tirar(sel.i) || 0)}>✋ Tirar esta peça para ver dentro</button>
           <div className="cam">{sel.caminho.map(c => <button key={c.i} onClick={() => viz.current?.selecionar(c.i)}>{c.nome}</button>)}</div>
-        </> : <><h3>Peça</h3><p className="vazio">Toque numa peça para ver as medidas. Toque de novo para pegar o conjunto (gaveta → módulo). Para ver dentro, toque na porta e em “Tirar esta peça” — ou desligue “Portas e frentes”.</p></>}</section>
+        </> : <><h3>Peça</h3><p className="vazio">Toque numa peça para ver as medidas. Toque de novo para pegar o conjunto (gaveta → módulo). Para ver dentro do móvel, use “✋ Tirar peças” e toque nas portas, no granito ou no que estiver na frente — ou desligue “Portas e frentes”.</p></>}</section>
         <section><h3>Medidas da trena</h3>{medidas.length ? <>
           {medidas.map((m, k) => <div className="med" key={k}><span>{k + 1}ª · horiz. {n(m.horizontal)} · vert. {n(m.vertical)}</span><b>{n(m.total)} mm</b></div>)}
           <button className="lnk" onClick={() => viz.current?.limparMedidas()}>Apagar medidas</button></>
@@ -212,7 +218,7 @@ const CSS = `.pmb .acabs{padding-top:0}.pmb .acabs .rot{font-size:12px;font-weig
 .pmb .seg button+button{border-left:2px solid #111}.pmb .seg button[aria-pressed=true]{background:#111;color:#fff}
 .pmb .chip{border:2px solid #e3e3e3;border-radius:999px;display:inline-flex;align-items:center;gap:6px}
 .pmb .chip i{width:12px;height:12px;border-radius:3px;border:1px solid #0003;display:inline-block}.pmb .chip[aria-pressed=false]{opacity:.45;text-decoration:line-through}
-.pmb .acao{border-radius:8px;background:#e4002b;color:#fff;margin-left:auto}.pmb .acao[aria-pressed=true]{background:#9c001d}
+.pmb .acao{border-radius:8px;background:#e4002b;color:#fff}.pmb .acao.tira{margin-left:auto;background:#ffd84d;color:#111;border:2px solid #111}.pmb .acao.tira[aria-pressed=true]{background:#111;color:#ffd84d}.pmb .acao[aria-pressed=true]{background:#9c001d}
 .pmb .corpo{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;border-top:2px solid #111;min-height:0}
 .pmb .v3d{position:relative;background:#f7f6f3;min-height:300px;overflow:hidden}
 .pmb .dica{position:absolute;left:10px;bottom:10px;z-index:2;background:#fff;border:2px solid #111;border-radius:8px;padding:6px 10px;font-size:13px;pointer-events:none;max-width:calc(100% - 20px)}
