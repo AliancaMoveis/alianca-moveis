@@ -1771,6 +1771,62 @@ function CalendarioDia({ soLeitura, fonte }: { soLeitura?: boolean; fonte?: any[
   const horas = Array.from({ length: H_FIM - H_INI }, (_, i) => H_INI + i);
   const d = parseData(dia);
   const almoco = almocoH;
+  // folha A4 (deitada) com a agenda completa do dia selecionado, uma coluna por projetista
+  const { toast: avisar } = useApp() as any;
+  function imprimirDia() {
+    const w = window.open("", "_blank");
+    if (!w) { avisar("Libere as janelas (pop-up) do navegador para imprimir"); return; }
+    const e = (t: any) => String(t ?? "").replace(/[&<>"]/g, (ch: string) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" } as any)[ch]);
+    const corImp = (n: string) => { const c0 = n ? corProj(n) : ""; return c0 && !c0.startsWith("var(") ? c0 : "#6b7280"; };
+    const d0 = +parseData(dia + "T00:00"), d1 = d0 + 864e5;
+    const brl = (v: any) => v == null ? "—" : fmtBRL(Number(v));
+    const cols = colunas.map(n => {
+      const itens: { ini: number; html: string }[] = [];
+      (porCol[n] || []).forEach(x => {
+        const k = ck(x.c), feito = etapaCk(x.c) === "realizado", conf = k.confirmacao, vl = comValor ? vals[x.c.id] : null, cid = cidadeCk(x.c);
+        const sit = x.tipo === "of" ? (x.venc ? "⚠️ Reserva vencida — aguardando resposta" : "⏳ Aguardando resposta do cliente")
+          : feito ? "✅ Finalizado" : conf === "confirmada" ? "✅ Presença confirmada" : conf === "enviada" ? "📨 Confirmação enviada" : "❔ Presença a confirmar";
+        itens.push({ ini: x.ini, html: `<div class="ev${x.tipo === "of" ? " of" : ""}${k.encaixe ? " enc" : ""}" style="border-left-color:${corImp(n)}">
+          <div class="h">${hm(x.ini)} – ${hm(x.fim)}${(x.total || 1) > 1 ? ` · dia ${x.n}/${x.total}` : ""}${k.encaixe ? " · ENCAIXE" : ""}</div>
+          <div class="cli">${e(x.c.cliente)}</div>
+          <div>📞 ${e(fmtTel(x.c.telefone) || "sem contato")} · Venda <b>${e(x.c.pedido || "—")}</b></div>
+          ${cid ? `<div>📍 ${e(cid)}</div>` : ""}
+          ${k.planilha?.vendedor ? `<div>Vendedor: ${e(k.planilha.vendedor)}</div>` : ""}
+          ${vl ? `<div>Cupom <b>${brl(vl.cupom)}</b> · Revert. <b>${brl(vl.revertido)}</b>${vl.sugerido ? ` · Sug. <b>${fmtDur(vl.sugerido)}</b>` : ""}</div>` : ""}
+          <div class="st">${sit}</div></div>` });
+      });
+      if (n) bloqueiosEm(st, n, d0, d1).forEach((b: any) => { const bi = Math.max(0, (+parseData(b.inicio) - d0) / 6e4), bf = Math.min(1440, (+parseData(b.fim) - d0) / 6e4);
+        itens.push({ ini: bi, html: `<div class="ev bl"><div class="h">${hm(bi)} – ${hm(bf)}</div><div>${e(rotuloBloq(b))}</div></div>` }); });
+      itens.sort((a, b) => a.ini - b.ini);
+      const nAg = (porCol[n] || []).filter(x => x.tipo === "ag").length;
+      return `<div class="col"><div class="cab" style="border-bottom-color:${corImp(n)}"><b>${e(n || "Sem projetista")}</b><span>${nAg} agendado(s)</span></div>
+        ${itens.length ? itens.map(i => i.html).join("") : `<div class="vazio">Sem clientes</div>`}</div>`;
+    }).join("");
+    const gerais = bloqueiosEm(st, "", d0, d1).filter((b: any) => !b.projetista).map((b: any) => `<div class="geral">${e(rotuloBloq(b))}${b.inicio.slice(11, 16) !== "00:00" || b.fim.slice(11, 16) !== "00:00" ? ` (${b.inicio.slice(11, 16)} às ${b.fim.slice(11, 16)})` : ""} — agenda fechada para todos</div>`).join("");
+    const nAg = evs.filter(x => x.tipo === "ag").length, nOf = evs.filter(x => x.tipo === "of").length;
+    const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Agenda do checklist · ${d.toLocaleDateString("pt-BR")}</title><style>
+      @page{size:A4 landscape;margin:8mm}
+      *{box-sizing:border-box}body{margin:0;font:11px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1f2937;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .topo{display:flex;align-items:flex-end;gap:12px;border-bottom:2px solid #1f6b3a;padding-bottom:5px;margin-bottom:6px}
+      .topo h1{margin:0;font-size:17px;color:#1f6b3a}.topo .dia{font-size:15px;font-weight:800}.topo .tot{margin-left:auto;font-size:11.5px;text-align:right}
+      .geral{background:#fde8e8;border:1px solid #c0392b;color:#8b1e1e;font-weight:700;padding:4px 8px;border-radius:5px;margin-bottom:5px}
+      .grade{display:grid;grid-template-columns:repeat(${Math.max(1, colunas.length)},minmax(0,1fr));gap:5px;align-items:start}
+      .col{min-width:0}.cab{display:flex;justify-content:space-between;align-items:baseline;border-bottom:3px solid;padding:2px 3px 3px;margin-bottom:4px;font-size:12px}.cab span{font-size:10px;color:#6b7280}
+      .ev{border:1px solid #d1d5db;border-left:4px solid;border-radius:4px;padding:3px 5px;margin-bottom:4px;break-inside:avoid;page-break-inside:avoid;overflow-wrap:anywhere}
+      .ev .h{font-weight:800;font-size:11.5px}.ev .cli{font-weight:800;text-transform:uppercase;font-size:11.5px;margin:1px 0}.ev .st{margin-top:2px;font-weight:700}
+      .ev.of{background:#fff8e1;border-style:dashed}.ev.enc{outline:1.5px solid #c0392b}.ev.bl{background:#fdecec;border-color:#e3a5a5;border-left-color:#c0392b;color:#8b1e1e;font-weight:700}
+      .vazio{color:#9ca3af;font-style:italic;padding:4px}.rod{margin-top:6px;font-size:9.5px;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:3px}
+    </style></head><body><div id="fl">
+      <div class="topo"><h1>Agenda do checklist</h1><span class="dia">${DIAS[d.getDay()]}, ${d.toLocaleDateString("pt-BR")}</span>
+        <span class="tot"><b>${nAg}</b> agendado(s)${ofer && nOf ? ` · <b>${nOf}</b> aguardando resposta` : ""}<br>Almoço 13h às 15h</span></div>
+      ${gerais}<div class="grade">${cols}</div>
+      <div class="rod">ALIANÇA 360 · impresso em ${new Date().toLocaleString("pt-BR")}${ofer ? " · tracejado amarelo = data oferecida, aguardando resposta" : ""}</div>
+    </div><script>
+      // cabe numa folha: se passar da altura útil da A4 deitada, reduz tudo por igual
+      (function(){var f=document.getElementById("fl"),alt=Math.floor(194/25.4*96),lar=Math.floor(281/25.4*96);var z=Math.min(1,alt/f.scrollHeight,lar/f.scrollWidth);if(z<1)f.style.zoom=z;setTimeout(function(){window.focus();window.print();},400);})();
+    </scr` + `ipt></body></html>`;
+    w.document.open(); w.document.write(html); w.document.close();
+  }
   return (
     <div className="card" style={{ padding: "8px 12px", margin: "6px 0" }}>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
@@ -1788,6 +1844,7 @@ function CalendarioDia({ soLeitura, fonte }: { soLeitura?: boolean; fonte?: any[
         <b style={{ fontSize: 16, marginLeft: "auto" }}>{d.toLocaleDateString("pt-BR")} - {DIAS[d.getDay()]}</b>
         <span className="pill">{evs.filter(x => x.tipo === "ag").length} agendado(s)</span>
         <button className="btn sm" style={{ background: "var(--danger)", color: "#fff", borderColor: "var(--danger)" }} onClick={() => setModal(<ModalBloqueio dia={dia} />)}>🚫 Fechar agenda</button>
+        <button className="btn sm" title="Abre a agenda completa deste dia numa folha A4 para imprimir (respeita os projetistas escondidos, “aguardando resposta” e “valores”)" onClick={imprimirDia}>🖨 Imprimir dia</button>
         <span className="pill" style={{ cursor: "help" }} title="Clique no cliente para abrir a ficha. Arraste o cliente para outro horário ou outra coluna para trocar o projetista; puxe a borda de baixo para aumentar ou diminuir o tempo. Toda alteração pede confirmação. Quando o projetista finaliza antes da hora, use “Liberar” no bloco (ou puxe a borda) para abrir o horário a outro cliente. Faixa hachurada estreita = almoço (13h às 15h). Clique na letra do projetista para esconder ou mostrar a coluna.">ⓘ como usar</span>
       </div>
       {bloqueiosEm(st, "", +parseData(dia + "T00:00"), +parseData(dia + "T00:00") + 864e5).filter((b: any) => !b.projetista).map((b: any) =>
