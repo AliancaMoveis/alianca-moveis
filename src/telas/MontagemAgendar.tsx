@@ -20,12 +20,13 @@ import { ETAPAS, PlacaAnalise, nomeCat, ordemCat, useEtapasAnalise } from "../co
 import { AcoesMont, RespostaMont, sitForm, useFormMont } from "../comp/FormMontadorEquipe";
 import { DURACOES, passaDuracao, zonasTxt, Nivel, NIVEL, horarios } from "../comp/OSFiltros";
 import { Conversa } from "../comp/Conversa";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FecharAgendaMont } from "./MontagemQuadro";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import FotoTatico from "../comp/FotoTatico";
 import { fmtDate, fmtDateTime, fmtMoeda } from "../lib/regras";
+import { interpretar, cabe, horaDoPedido, brData } from "../lib/interpretarResposta";
 import { fmtTel } from "../lib/baseClientes";
 import { FotoViewer } from "../comp/Fotos";
 import { sb } from "../lib/supabase";
@@ -133,7 +134,7 @@ export function MtFila() {
     <AlertaExact abrir={setFicha} />
 
     {resumo && <div className="chips" style={{ marginBottom: 10 }}>
-      {([["", "Todas", resumo.total], ["normal", "Normais", resumo.normal], ["assist_sem", "Assistências sem montador", resumo.assist_sem], ["assist_mont", "🧰 Assistências entregues · com montador", resumo.assist_mont], ["avulsa", "Avulsas", resumo.avulsa], ["alta", "🔺 Alta prioridade", resumo.alta], ["indisponivel", "🚫 Cliente indisponível", resumo.indisponivel]] as [string, string, number][]).map(([k, nome, n]) =>
+      {([["", "Todas", resumo.total], ["normal", "Normais", resumo.normal], ["assist_sem", "Assistências sem montador", resumo.assist_sem], ["assist_mont", "🧰 Assistências entregues · com montador", resumo.assist_mont], ["avulsa", "Avulsas", resumo.avulsa], ["alta", "🔺 Alta prioridade", resumo.alta], ["indisponivel", "🏗 Em obra / indisponível — acompanhar (fora da fila)", resumo.indisponivel]] as [string, string, number][]).map(([k, nome, n]) =>
         <button key={k} className={"chip" + (tipo === k ? " on" : "")} onClick={() => setTipo(k)}>{nome} <span className="n">{n || 0}</span></button>)}
       <span className="chip" style={{ color: COR.projetado }}>🪵 Projetado <span className="n">{resumo.projetado || 0}</span></span>
       <span className="chip" style={{ color: COR.pronta }}>📦 Linha pronta <span className="n">{resumo.pronta || 0}</span></span>
@@ -310,6 +311,7 @@ function ControleWhatsMont({ toast, fechar, abrir }: any) {
         : x.etapa === "cancelado" || x.etapa === "nao_precisa" ? ["🚫 NÃO PRECISA", "#6b7280"]
         : x.etapa ? ["↩ NA FILA — AGENDAR DE NOVO", "#92400e"] : undefined;
       return { ...x, id: x.os, ref: "O.S. " + (x.externo || x.os) + (x.venda ? " · venda " + x.venda : ""), oferta, res, situacao, auto: x.modelo === "sem_resposta",
+        leitura: x.respTexto && (res === "outro" || x.etapa === "manual") ? interpretar(x.respTexto, new Date(), Array.isArray(x.dias) ? x.dias[0] : null).resumo : undefined,
         tipoTxt: x.modelo === "texto" ? "mensagem livre" : x.modelo === "sem_resposta" ? "aviso automático" : "" };
     });
   };
@@ -2071,12 +2073,50 @@ function WhatsPainel({ os, toast, mudou }: { os: number; toast: (m: string) => v
     <OfertasFeitas os={os} />
     {w.etapa === "aguardando" && w.prazo && <div className="hint" style={{ marginTop: 6 }}>Mensagem enviada {quando(w.enviado_em)} · se não responder até {quando(w.prazo)}, a data é liberada e o cliente é avisado.</div>}
     {w.resposta && <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: "#F1F8F4", border: "1px solid var(--line)" }}>💬 <b>Cliente:</b> “{w.resposta}” <span className="hint">{quando(w.resposta_em)}</span></div>}
+    {w.resposta && ["manual", "outra_data"].includes(w.etapa) && <LeituraResposta os={os} w={w} toast={toast} depois={() => { carregar(); mudou(); }} confirmar={() => atender("confirmar")} />}
     {["manual", "ligar", "sem_resposta", "outra_data"].includes(w.etapa) && <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
       {w.etapa === "manual" && w.proposta && <button className="btn sm primary" onClick={() => atender("confirmar")}>✅ Combinei com o cliente — confirmar a data reservada</button>}
       <button className="btn sm" onClick={() => atender("fila")}>↩ Resolvido — voltar para a fila e agendar de novo</button>
     </div>}
   </div>;
 }
+
+/* 🧠 O que o cliente pediu (lido do texto, sem IA) + datas livres do montador que cabem no pedido.
+   Um clique reserva a nova data e manda a oferta pelo WhatsApp. Nada é feito sozinho. */
+function LeituraResposta({ os, w, toast, depois, confirmar }: { os: number; w: any; toast: (m: string) => void; depois: () => void; confirmar: () => void }) {
+  const prop = Array.isArray(w.dias) && w.dias[0] ? w.dias[0] : w.proposta ? String(w.proposta).slice(0, 10) : null;
+  const p = useMemo(() => interpretar(w.resposta || "", new Date(), prop), [w.resposta, prop]);
+  const [ops, setOps] = useState<any[] | null>(null);
+  const [indo, setIndo] = useState(false);
+  useEffect(() => {
+    if (p.tipo !== "outra_data" || !w.montador_id) { setOps(null); return; }
+    const amanha = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+    const de = p.depois && p.depois >= amanha ? p.depois : p.datas.length ? [...p.datas].sort()[0] : amanha;
+    A.mtSugerir(os, w.montador_id, de < amanha ? amanha : de, 20).then(l => setOps((l || []).filter((x: any) => cabe(p, x.inicio)).slice(0, 5))).catch(() => setOps([]));
+  }, [os, w.montador_id, p.resumo]);
+  const hora = horaDoPedido(p, w.proposta ? String(w.proposta).slice(11, 16) : undefined);
+  const mandar = async (x: any) => {
+    if (!confirm(`Reservar ${brData(x.inicio)} às ${hora} com ${w.montador} e mandar a nova data ao cliente pelo WhatsApp?`)) return;
+    setIndo(true);
+    try { await A.mtAgendarWhats(os, w.montador_id, x.dias || [x.inicio], hora, "Nova data pelo pedido do cliente: " + p.resumo); toast("📲 Nova data reservada e enviada ao cliente"); depois(); }
+    catch (e: any) { toast(e.message); } finally { setIndo(false); }
+  };
+  const cor = p.tipo === "aceitou" ? "#15803d" : p.tipo === "outra_data" ? "#b45309" : p.tipo === "duvida" ? "#6b7280" : "#7c3aed";
+  return <div style={{ marginTop: 8, padding: 10, borderRadius: 10, border: "2px solid " + cor, background: "#fff" }}>
+    <div style={{ fontWeight: 900, color: cor }}>🧠 {p.resumo}</div>
+    {p.tipo === "aceitou" && w.proposta && <button className="btn sm primary" style={{ marginTop: 6 }} onClick={confirmar}>✅ Cliente aceitou — confirmar {prop ? brData(prop) : "a data"} e mandar a confirmação</button>}
+    {p.tipo === "obra" && <div className="hint" style={{ marginTop: 4 }}>Marque como indisponível no Exact (obra) — ela sai da fila a agendar e vai para “Em obra / indisponível”. Depois volte esta para a fila.</div>}
+    {p.tipo === "nao_precisa" && <div className="hint" style={{ marginTop: 4 }}>Confira na conversa e, se for isso, use “Não precisam da montagem”.</div>}
+    {p.tipo === "outra_data" && <div style={{ marginTop: 6 }}>
+      {!w.montador_id ? <span className="hint">Sem montador nesta O.S. — escolha na agenda.</span>
+        : ops === null ? <span className="hint">Procurando datas livres do {w.montador}…</span>
+        : !ops.length ? <span className="hint">O {w.montador} não tem data livre que caiba no pedido — escolha outro montador na agenda.</span>
+        : <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}><span className="hint">Datas livres do {w.montador} que cabem ({hora}):</span>
+          {ops.map((x: any) => <button key={x.inicio} className="btn sm" disabled={indo} onClick={() => mandar(x)} title="reserva e manda a nova data pelo WhatsApp">📲 {DSEM_CURTO[new Date(x.inicio + "T12:00").getDay()]} {brData(x.inicio)}{x.n > 1 ? " (" + x.n + " dias)" : ""}</button>)}</div>}
+    </div>}
+  </div>;
+}
+const DSEM_CURTO = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
 /* 💬 Conversa da montagem dentro do 360 — mesmo painel do checklist, pelo número da montagem.
    Borda verde = janela de 24 h aberta (dá para escrever); laranja = fechada (só modelo aprovado). */

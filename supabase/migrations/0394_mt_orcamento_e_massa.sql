@@ -13,3 +13,6 @@
 -- * exact-assemble v14: PDF guardado sem orientação (versão antiga) é apagado e baixado de novo já marcado.
 -- * mt_whats_controle: devolve também dias, hora, montador, texto da resposta e status da O.S. — o painel mostra a
 --   SITUAÇÃO ATUAL de cada cliente (AGENDADO / AGUARDANDO / ATENDER / NA FILA / MONTADO) bem grande.
+-- * Fila a agendar: O.S. indisponível no Exact (obra etc.) sai de Todas / Alta / Assistências / Avulsas e da distribuição
+--   em massa; fica só na aba "Em obra / indisponível" (mt_fila, mt_fila_regioes, mt_fila_resumo, mt_distribuir).
+-- * mt_whats_situacao devolve montador_id (para sugerir datas a partir do que o cliente escreveu — src/lib/interpretarResposta.ts).

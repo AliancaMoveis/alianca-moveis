@@ -9,7 +9,7 @@ export type EnvioWhats = {
   em: string; dia: string; por: string; falhou?: boolean; erro?: string | null; auto?: boolean;
   id: any; cliente?: string; ref?: string; oferta?: boolean; res?: string | null; resposta_em?: string | null; tipoTxt?: string;
   /** situação ATUAL (bem visível): [texto, cor, detalhe] — ex.: ["✅ AGENDADO", "#15803d", "05/01 às 08:00 · Adriel"] */
-  situacao?: [string, string, string?]; respTexto?: string | null;
+  situacao?: [string, string, string?]; respTexto?: string | null; leitura?: string;
 };
 type Cat = [string, string, string]; // chave, nome, cor
 
@@ -100,6 +100,7 @@ export default function ControleWhats({ titulo, carregar, cats, nota, toast, fec
               <div className="meta" style={{ fontWeight: 700, color: x.falhou ? "#dc2626" : r?.[2] }}>
                 {x.falhou ? "⚠️ não saiu" + (x.erro ? ": " + String(x.erro).slice(0, 120) : "") : r ? r[1] + (x.resposta_em ? " · " + fmtDateTime(x.resposta_em) : "") : ""}
                 {x.respTexto && !x.falhou && <span style={{ fontWeight: 400, color: "var(--ink-soft)" }}> — “{x.respTexto}”</span>}</div>
+              {x.leitura && !x.falhou && <div style={{ fontSize: 12.5, fontWeight: 800, color: "#7c3aed" }}>🧠 {x.leitura}</div>}
             </div>; })}
         </>}
       </div>
