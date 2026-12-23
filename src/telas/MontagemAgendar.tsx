@@ -133,6 +133,20 @@ export function MtFila() {
       <p>A coluna <b>Pendente agendamento</b> do Exact. Clique no cliente para abrir a ficha com endereço de entrega, valor do montador, produtos e imagens. O que for agendado aqui vai junto para o Exact. Filtre por <b>cidade e bairro</b> para montar a rota do montador.</p></div></div>
     <AlertaExact abrir={setFicha} />
 
+    {resumo && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8, marginBottom: 12 }}>
+      {([["normal", "📋 Para agendar", Number(resumo.total || 0) + Number(wres.sem_resposta || 0), "#486356", "inclui quem não respondeu em 24 h (volta sozinho)"],
+         ["etapa:aguardando", "📨 Aguardando resposta", wres.aguardando, "#2F86CC", "mensagem enviada, data reservada"],
+         ["etapa:manual", "💬 Responderam — atender", wres.manual, "#dc2626", "escreveram em vez de apertar o botão"],
+         ["etapa:outra_data", "🔁 Pediram nova data", wres.outra_data, "#b45309", ""],
+         ["etapa:ligar", "📞 Ligar", wres.ligar, "#7c3aed", "não responderam 2 vezes"],
+         ["indisponivel", "🏗 Em obra / indisponível", resumo.indisponivel, "#92400e", "fora da fila — acompanhar"]] as [string, string, number, string, string][]).map(([k, t, n, c, sub]) =>
+        <button key={k} onClick={() => setTipo(k)} style={{ textAlign: "left", background: tipo === k ? c : "#fff", color: tipo === k ? "#fff" : c, border: "2px solid " + c, borderRadius: 12, padding: "8px 12px", cursor: "pointer" }}>
+          <div style={{ fontSize: 26, fontWeight: 900, lineHeight: 1.1 }}>{n || 0}</div>
+          <div style={{ fontWeight: 800, fontSize: 13 }}>{t}</div>
+          {sub && <div style={{ fontSize: 11, opacity: .8 }}>{sub}</div>}
+        </button>)}
+    </div>}
+
     {resumo && <div className="chips" style={{ marginBottom: 10 }}>
       {([["", "Todas", resumo.total], ["normal", "Normais", resumo.normal], ["assist_sem", "Assistências sem montador", resumo.assist_sem], ["assist_mont", "🧰 Assistências entregues · com montador", resumo.assist_mont], ["avulsa", "Avulsas", resumo.avulsa], ["alta", "🔺 Alta prioridade", resumo.alta], ["indisponivel", "🏗 Em obra / indisponível — acompanhar (fora da fila)", resumo.indisponivel]] as [string, string, number][]).map(([k, nome, n]) =>
         <button key={k} className={"chip" + (tipo === k ? " on" : "")} onClick={() => setTipo(k)}>{nome} <span className="n">{n || 0}</span></button>)}

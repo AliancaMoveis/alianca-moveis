@@ -18,3 +18,7 @@
 -- * mt_whats_situacao devolve montador_id (para sugerir datas a partir do que o cliente escreveu — src/lib/interpretarResposta.ts).
 -- * Em obra / acompanhar no 360: etapa 'em_obra' + mt_agendamento.acompanhar_ate/acompanhar_motivo; mt_em_obra(os, motivo, retomar),
 --   mt_em_obra_voltar(os), mt_em_obra_ver(os). Sai da fila e da distribuição; aparece na aba "Em obra / indisponível".
+-- * mt_distribuir: O.S. do mesmo cliente (mesmo CPF/CNPJ) vão para o mesmo montador e mesmo dia ('junto' = O.S. principal);
+--   na prévia viram uma linha só e são reservadas juntas (mt_agendar_whats_varias / mt_agendar_varias).
+-- * mt_massa_info devolve produtos (frp, valor) — prévia permite fixar R$ 49 (valor da assistência) quando o sugerido não chega.
+-- * Fila a agendar: quadro no topo — para agendar / aguardando resposta / responderam / nova data / ligar / em obra.
