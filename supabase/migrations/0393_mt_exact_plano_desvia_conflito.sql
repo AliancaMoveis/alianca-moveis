@@ -1,0 +1,4 @@
+-- aplicada por SQL (23/12/2026): _mt_exact_plano — do 2º dia em diante de uma montagem de vários dias, se o montador
+-- já tem outro evento no Exact naquele horário (ex.: assistência às 8h), o dia começa logo depois dele
+-- (antes o Exact recusava com "O horário selecionado conflita com outro evento do montador").
+-- O 1º dia mantém a hora combinada com o cliente.
