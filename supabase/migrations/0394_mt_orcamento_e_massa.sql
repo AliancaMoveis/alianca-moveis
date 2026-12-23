@@ -29,3 +29,5 @@
 -- * Montagem com abas como o checklist: Aguardando resposta / Responderam — atender / Agendados / Em obra (mt_fila aceita
 --   O.S. já em ASSEMBLE_PENDING nas etapas agendado/aguardando/manual). mt_whats_resumo devolve agendado, em_obra,
 --   escreveram_agendados. mt_whats_resolvido(os): finaliza o atendimento da mensagem (sai de "escreveram outra coisa").
+-- * _mt_situacao (ficha do ticket do call center): cada O.S. traz contato360 — mensagem de data enviada, data oferecida,
+--   resposta do cliente, em obra. A tela mostra "DATA ENVIADA AO CLIENTE — AGUARDANDO RESPOSTA" mesmo com o Exact pendente.

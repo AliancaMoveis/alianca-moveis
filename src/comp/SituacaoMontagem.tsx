@@ -162,6 +162,28 @@ export function EntregaPendente({ c, compacto }: { c: any; compacto?: boolean })
   </div>;
 }
 
+// o que o 360 já fez com o cliente (WhatsApp da montagem) — vale mais que o "pendente" do Exact
+const CONTATO: Record<string, { ic: string; t: string; cor: string; bg: string }> = {
+  aguardando: { ic: "📨", t: "DATA ENVIADA AO CLIENTE — AGUARDANDO RESPOSTA", cor: "#1d4ed8", bg: "#eff6ff" },
+  manual: { ic: "💬", t: "CLIENTE RESPONDEU — SETOR VAI CONFIRMAR", cor: "#b91c1c", bg: "#fef2f2" },
+  outra_data: { ic: "🔁", t: "CLIENTE PEDIU OUTRA DATA — SETOR VAI REMARCAR", cor: "#b45309", bg: "#fffbeb" },
+  sem_resposta: { ic: "📵", t: "DATA ENVIADA, CLIENTE NÃO RESPONDEU — VOLTOU PARA AGENDAR", cor: "#6b7280", bg: "#f3f4f6" },
+  ligar: { ic: "📞", t: "CLIENTE NÃO RESPONDE — SETOR VAI LIGAR", cor: "#7c3aed", bg: "#f5f3ff" },
+  em_obra: { ic: "🏗", t: "EM OBRA / AGUARDANDO O CLIENTE LIBERAR", cor: "#92400e", bg: "#fffbeb" },
+  cancelado: { ic: "🚫", t: "CLIENTE DISSE QUE NÃO PRECISA DE MONTAGEM", cor: "#486356", bg: "#F1F8F4" } };
+const dh = (s?: string) => s ? new Date(s).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+const dd = (s?: string) => s ? String(s).slice(8, 10) + "/" + String(s).slice(5, 7) : "";
+function ContatoTexto({ ct }: { ct: any }) {
+  const data = ct.dias?.[0] ? dd(ct.dias[0]) + (ct.dias.length > 1 ? " a " + dd(ct.dias[ct.dias.length - 1]) : "") + (ct.hora ? " às " + ct.hora : "") + (ct.montador ? " com " + ct.montador : "") : "";
+  return <div style={{ fontSize: 14, marginTop: 4, padding: "6px 8px", background: "#fff", borderRadius: 8, color: "#1f2937" }}>
+    {ct.enviadoEm && <div>📲 Mensagem de data enviada pelo WhatsApp em <b>{dh(ct.enviadoEm)}</b>{ct.por ? " por " + ct.por : ""}{ct.tentativas > 1 ? " · " + ct.tentativas + "ª tentativa" : ""}{ct.kommo === "falhou" ? " — ❌ não saiu" : ""}</div>}
+    {data && <div>📅 Data {ct.etapa === "agendado" ? "confirmada" : "oferecida"}: <b>{data}</b></div>}
+    {ct.etapa === "aguardando" && ct.prazo && <div>⏳ Se não responder até {dh(ct.prazo)}, a data é liberada e volta para agendar.</div>}
+    {ct.resposta && <div>💬 Cliente respondeu{ct.respostaEm ? " em " + dh(ct.respostaEm) : ""}: “{ct.resposta}”</div>}
+    {ct.etapa === "em_obra" && <div>🏗 {ct.obraMotivo || "em obra"}{ct.obraAte ? " · retomar em " + dd(ct.obraAte) : ""}</div>}
+  </div>;
+}
+
 export default function SituacaoMontagem({ pedido, telefone, compacto, abrirOS, chamadoId, tipo, chamado }: { pedido?: string; telefone?: string; compacto?: boolean; abrirOS?: (os: number) => void; chamadoId?: string;
   /** motivo do chamado: retorno do montador / assistência sem O.S. é montagem ANTIGA, não "pedido não entregue" */
   tipo?: string; chamado?: any }) {
@@ -215,14 +237,18 @@ export default function SituacaoMontagem({ pedido, telefone, compacto, abrirOS, 
       </div>)}
       <div style={{ fontSize: 12.5, marginTop: 5 }}>Antes de abrir outro, veja se é para vincular neste.</div>
     </>) : null}
-    {!l.length ? null : l.map((o: any) => { const x = SIT[o.situacao] || SIT.pendente; const ag = o.agendamento; const passou = ag && new Date(ag.inicio).getTime() < Date.now() - 12 * 3600e3;
+    {!l.length ? null : l.map((o: any) => { const ct = o.contato360; const xs = SIT[o.situacao] || SIT.pendente;
+      // no Exact continua "pendente de agendamento", mas o 360 já falou com o cliente: mostra o pé em que está
+      const x = o.situacao === "pendente" && ct && CONTATO[ct.etapa] ? { ...xs, ...CONTATO[ct.etapa] } : xs;
+      const ag = o.agendamento; const passou = ag && new Date(ag.inicio).getTime() < Date.now() - 12 * 3600e3;
       return box(x.cor, x.bg, <>
         <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
           <span style={{ fontSize: 17, fontWeight: 900 }}>{x.ic} {x.t}</span>
           <span style={{ fontSize: 12.5, opacity: .85 }}>O.S. {o.numero}{o.tipo !== "normal" ? " · " + (o.tipo === "assistencia" ? "assistência" : "avulsa") : ""} · entrou na montagem em {new Date(o.entrada + "T12:00").toLocaleDateString("pt-BR")}</span>
         </div>
         {ag && <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4 }}>{passou ? "Estava marcada para " : "📅 "}{quando(ag.inicio)}{ag.montador ? " · montador " + ag.montador : ""}{passou && o.situacao === "agendada" ? " — data já passou, confirme com o setor de montagem" : ""}</div>}
-        {o.situacao === "pendente" && <div style={{ fontSize: 13.5, marginTop: 4 }}>Aguardando o setor de montagem agendar · {o.diasParado} dia(s) na fila.</div>}
+        {ct && <ContatoTexto ct={ct} />}
+        {o.situacao === "pendente" && !(ct && CONTATO[ct.etapa]) && <div style={{ fontSize: 13.5, marginTop: 4 }}>Aguardando o setor de montagem agendar · {o.diasParado} dia(s) na fila.</div>}
         {o.situacao === "indisponivel" && o.motivoIndisp && <div style={{ fontSize: 13.5, marginTop: 4 }}>Motivo: {o.motivoIndisp}</div>}
         {abrirOS && <button type="button" onClick={e => { e.stopPropagation(); abrirOS(o.os); }} style={{ marginTop: 8, marginRight: 10, padding: "7px 14px", borderRadius: 10, border: 0, cursor: "pointer",
           background: "#006A3E", color: "#fff", fontWeight: 800, fontSize: 14 }}>{o.situacao === "pendente" || o.situacao === "indisponivel" || o.situacao === "rejeitada" ? "📅 Agendar esta O.S." : "📋 Abrir a ficha da O.S."}</button>}
