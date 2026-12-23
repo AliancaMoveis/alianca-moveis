@@ -61,7 +61,8 @@ export function MtMassa() {
   const [info, setInfo] = useState<Record<string, any>>({});
   const [valNovo, setValNovo] = useState<Record<number, number>>({});   // valor já reajustado nesta tela
   const [aprovar, setAprovar] = useState<number[]>([]);                  // linhas marcadas para aplicar o sugerido
-  const [soBaixo, setSoBaixo] = useState(false);                         // só as que pagam menos de R$ 45
+  const [soBaixo, setSoBaixo] = useState(false);
+  const [verif, setVerif] = useState<any | null>(null);                 // conferência depois do envio                         // só as que pagam menos de R$ 45
   const [vista, setVista] = useState<"lista" | "quadro">("lista");
   const parar = useRef(false);
 
@@ -213,7 +214,31 @@ export function MtMassa() {
     }
     setIndo("");
     const nOk = Object.values(res).filter(v => v === "ok").length;
-    toast(`${nOk} de ${ok.length} ${whats ? "reservadas e enviadas pelo WhatsApp" : "agendadas"}`);
+    toast(`${nOk} de ${ok.length} ${whats ? "reservadas e enviadas pelo WhatsApp" : "agendadas"} — conferindo…`);
+    setTimeout(() => verificar(Object.keys(res).map(Number)), 8000);
+  };
+
+  // depois do envio: confere cliente por cliente (Kommo e Exact). O que não saiu volta para a fila — a data não fica presa.
+  const verificar = async (oss?: number[]) => {
+    const l = oss && oss.length ? oss : Object.keys(feitos).map(Number);
+    if (!l.length) { toast("Nada enviado ainda nesta tela"); return; }
+    try {
+      const r = await A.mtMassaVerificar(l);
+      const linhas = (r?.linhas || []) as any[];
+      const sit: Record<number, string> = {};
+      linhas.forEach(x => {
+        sit[x.os] = x.etapa === "a_agendar" ? (x.kommo === "falhou" ? "voltou para a fila — WhatsApp não saiu" + (x.kommoErro ? ": " + x.kommoErro : "") : "na fila — não foi reservado")
+          : x.kommo === "enviando" ? "reservado — a Kommo ainda não confirmou o envio (confira na fila)"
+          : x.etapa === "agendado" && x.exact === "erro" ? "cliente confirmou, mas o Exact recusou: " + String(x.exactErro || "").slice(0, 120)
+          : "ok";
+      });
+      // sem linha na agenda = nem chegou a reservar (ex.: sem telefone válido) — continua na fila
+      l.forEach(os => { if (!sit[os]) sit[os] = feitos[os] && feitos[os] !== "ok" ? "na fila — " + feitos[os] : "na fila"; });
+      setFeitos(f => ({ ...f, ...sit }));
+      const nOk = Object.values(sit).filter(v => v === "ok").length;
+      setVerif({ em: new Date(), total: l.length, ok: nOk, voltaram: Number(r?.voltaram || 0),
+        problemas: l.filter(os => sit[os] !== "ok").map(os => ({ os, cliente: ok.find(x => x.os === os)?.cliente || "O.S. " + os, msg: sit[os], exact: /Exact recusou/.test(sit[os]) })) });
+    } catch (e: any) { toast(e.message); }
   };
 
   if (pode === null) return <section className="view active"><div className="empty">Carregando…</div></section>;
@@ -310,6 +335,16 @@ export function MtMassa() {
         <span style={{ flex: 1 }} />
         <button className="btn primary" disabled={!!indo || !ok.length} onClick={() => setConferir(true)} style={{ fontWeight: 800 }}>✔ Conferir e confirmar ({ok.length})</button>
       </div>
+      {verif && <div style={{ marginBottom: 10, padding: 10, borderRadius: 10, border: "1px solid " + (verif.problemas.length ? "#fecaca" : "#bbf7d0"), background: verif.problemas.length ? "#fef2f2" : "#f0fdf4" }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <b>🔎 Conferência do envio</b>
+          <span className="hint">{verif.ok} de {verif.total} certinho{verif.voltaram ? ` · ${verif.voltaram} voltaram para a fila (a mensagem não saiu)` : ""} · conferido às {verif.em.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+          <span style={{ flex: 1 }} /><button className="btn sm ghost" onClick={() => verificar()}>🔄 Conferir de novo</button>
+          <button className="btn sm ghost" onClick={() => setVerif(null)}>✕</button></div>
+        {verif.problemas.map((p: any) => <div key={p.os} style={{ fontSize: 13, marginTop: 4 }}>• <b style={{ cursor: "pointer", textDecoration: "underline dotted" }} onClick={() => setFicha(p.os)}>{p.cliente}</b> — <span style={{ color: "#b91c1c" }}>{p.msg}</span>
+          {p.exact && <button className="btn sm ghost" style={{ marginLeft: 6 }} onClick={async () => { try { await A.mtExactEnviar(p.os); toast("Enviando ao Exact de novo…"); setTimeout(() => verificar(), 8000); } catch (e: any) { toast(e.message); } }}>📤 Mandar de novo ao Exact</button>}</div>)}
+      </div>}
+      {!indo && !verif && Object.keys(feitos).length > 0 && <div style={{ marginBottom: 10 }}><button className="btn sm" onClick={() => verificar()}>🔎 Conferir se tudo foi enviado certinho</button></div>}
       {indo && <div className="aviso-anexo" style={{ marginBottom: 8, display: "flex", gap: 10, alignItems: "center" }}>⏳ {indo}
         <span style={{ flex: 1 }} /><button className="btn sm" onClick={() => { parar.current = true; }}>⏸ Pausar o envio</button></div>}
       {ok.length > 0 && <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>

@@ -5,3 +5,5 @@
 -- * mt_img_lista / mt_arquivos: nunca devolvem PDF que não seja paisagem nem arquivos do Exact em O.S. de linha pronta.
 -- * mt_distribuir: conta 1 h de intervalo entre clientes do mesmo montador no dia (o Exact exige; o dia passava das 20 h).
 -- * mt_massa_info(p_oss): espera em dias, outras O.S. da mesma venda e valor sugerido (Exact ÷ recebido × 65%), só gestão vê valor.
+-- * mt_massa_verificar(p_oss): conferência depois do envio em massa; reserva cuja mensagem não saiu (kommo falhou,
+--   sem resposta) volta para a fila (a_agendar). Devolve etapa/kommo/exact por O.S.
