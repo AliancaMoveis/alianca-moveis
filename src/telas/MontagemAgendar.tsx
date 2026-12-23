@@ -220,7 +220,7 @@ export function MtFila() {
               {o.resposta && ["manual", "outra_data"].includes(o.etapa) && <div className="meta" style={{ color: "#b91c1c" }}>💬 “{String(o.resposta).slice(0, 140)}”</div>}
               <div className="meta">📍 {o.endereco || "sem endereço de entrega"}{o.conflito ? <b style={{ color: "#b45309" }}> · ⚠️ endereço do título diferente</b> : null}</div>
               {o.montador && o.tipo === "assistencia" && <div className="meta" style={{ fontWeight: 700, color: "#7c3aed" }}>🔧 Montador: {o.montador}{o.data_antiga ? <span style={{ fontWeight: 500, color: "var(--ink-faint)" }}> · data antiga {fmtDate(String(o.data_antiga).slice(0, 10))} (já passou — agendar de novo)</span> : null}</div>}
-              <div className="meta">{TIPO[o.tipo] || o.tipo} · ⏱ {o.horas} h{Number(o.horas) > 10 ? " (mais de um dia)" : ""}{o.indisponivel ? " · 🚫 indisponível no Exact" : ""}</div>
+              <div className="meta">{TIPO[o.tipo] || o.tipo} · ⏱ {o.horas} h{Number(o.horas) > 10 ? " (mais de um dia)" : ""}{o.indisponivel ? " · 🚫 indisponível no Exact" : ""}{o.etapa === "em_obra" ? " · 🏗 " + (o.acompanharMotivo || "em obra") + (o.acompanharAte ? " · retomar " + fmtDate(o.acompanharAte) + (o.acompanharAte <= new Date().toISOString().slice(0, 10) ? " ⏰" : "") : "") : ""}</div>
               {(o.itens || []).length > 0 && <div className="meta" style={{ color: "var(--ink)" }} title={(o.itens || []).join("\n")}>🛋 {(o.itens || []).slice(0, 3).join(" · ")}{o.itens.length > 3 ? ` · +${o.itens.length - 3} item(ns)` : ""}</div>}
               {o.oque && <div className="meta" style={{ color: "#7c3aed" }}>🧩 {o.oque}</div>}
             </div>
@@ -644,6 +644,7 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
           <div style={{ marginBottom: 12 }}><button className="btn sm" onClick={async () => { toast("Gerando o PDF no Exact…"); try { await A.mtFichaPdf(os); } catch (e: any) { toast(e.message); } }}>📄 Baixar a ficha da agenda (PDF do Exact)</button></div>
 
           {o.indisponivel && <div className="aviso-anexo" style={{ marginBottom: 12 }}>🚫 Marcada como indisponível no Exact{o.motivoIndisp ? ": " + o.motivoIndisp : ""}</div>}
+          <EmObra os={os} toast={toast} mudou={() => { carregar(); mudou?.(); }} />
 
           {fin && <div style={{ border: "2px solid var(--st-concluida)", background: "var(--st-concluida-bg)", borderRadius: 12, padding: "10px 12px", marginBottom: 12 }}>
             <div style={{ fontWeight: 900, color: "var(--st-concluida)" }}>✅ Ticket finalizado — montagem realizada pelo cliente</div>
@@ -2078,6 +2079,40 @@ function WhatsPainel({ os, toast, mudou }: { os: number; toast: (m: string) => v
       {w.etapa === "manual" && w.proposta && <button className="btn sm primary" onClick={() => atender("confirmar")}>✅ Combinei com o cliente — confirmar a data reservada</button>}
       <button className="btn sm" onClick={() => atender("fila")}>↩ Resolvido — voltar para a fila e agendar de novo</button>
     </div>}
+  </div>;
+}
+
+/* 🏗 Em obra / acompanhar: tira a O.S. da fila a agendar (o cliente pediu para entregar depois, está em obra…)
+   com o motivo e a data para retomar. Fica na aba "Em obra / indisponível"; um clique devolve para a fila. */
+const MOTIVOS_OBRA = ["Cliente em obra / reforma", "Pediu para montar depois", "Mudança — ainda não está no endereço", "Aguardando outro serviço (piso, pintura, gesso)", "Cliente viajando"];
+function EmObra({ os, toast, mudou }: { os: number; toast: (m: string) => void; mudou: () => void }) {
+  const [v, setV] = useState<any>(undefined);
+  const [abrir, setAbrir] = useState(false);
+  const [motivo, setMotivo] = useState(MOTIVOS_OBRA[0]);
+  const [obs, setObs] = useState("");
+  const [ate, setAte] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 30); return d.toISOString().slice(0, 10); });
+  const ler = () => A.mtEmObraVer(os).then(setV).catch(() => setV(null));
+  useEffect(() => { ler(); }, [os]);
+  if (v === undefined) return null;
+  if (v?.etapa === "em_obra") {
+    const venceu = v.ate && v.ate <= new Date().toISOString().slice(0, 10);
+    return <div style={{ border: "2px solid #92400e", background: "#fffbeb", borderRadius: 12, padding: "10px 12px", marginBottom: 12 }}>
+      <div style={{ fontWeight: 900, color: "#92400e" }}>🏗 Em obra / acompanhando — fora da fila a agendar</div>
+      <div className="meta">{v.motivo}{v.ate ? " · retomar em " + fmtDate(v.ate) : ""}{venceu ? " · ⏰ já passou — ligar para o cliente" : ""}</div>
+      <button className="btn sm" style={{ marginTop: 6 }} onClick={async () => { try { await A.mtEmObraVoltar(os); toast("Voltou para a fila a agendar"); ler(); mudou(); } catch (e: any) { toast(e.message); } }}>↩ Cliente liberou — voltar para a fila</button>
+    </div>;
+  }
+  if (["agendado", "aguardando"].includes(v?.etapa)) return null;
+  if (!abrir) return <div style={{ marginBottom: 12 }}><button className="btn sm ghost" onClick={() => setAbrir(true)}>🏗 Mandar para “Em obra / acompanhar” (sai da fila)</button></div>;
+  return <div style={{ border: "1px solid #d97706", borderRadius: 12, padding: "10px 12px", marginBottom: 12 }}>
+    <b>🏗 Mandar para Em obra / acompanhar</b>
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>{MOTIVOS_OBRA.map(m => <button key={m} className={"chip" + (motivo === m ? " on" : "")} onClick={() => setMotivo(m)}>{m}</button>)}</div>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
+      <input value={obs} onChange={e => setObs(e.target.value)} placeholder="detalhe (opcional) — ex.: obra termina em fevereiro" style={{ flex: 1, minWidth: 220 }} />
+      <label className="hint">Retomar em <input type="date" value={ate} onChange={e => setAte(e.target.value)} /></label>
+      <button className="btn sm primary" onClick={async () => { try { await A.mtEmObra(os, motivo + (obs.trim() ? " — " + obs.trim() : ""), ate || null); toast("🏗 Saiu da fila — está em “Em obra / indisponível”"); setAbrir(false); ler(); mudou(); } catch (e: any) { toast(e.message); } }}>Mandar</button>
+      <button className="btn sm ghost" onClick={() => setAbrir(false)}>cancelar</button>
+    </div>
   </div>;
 }
 

@@ -16,3 +16,5 @@
 -- * Fila a agendar: O.S. indisponível no Exact (obra etc.) sai de Todas / Alta / Assistências / Avulsas e da distribuição
 --   em massa; fica só na aba "Em obra / indisponível" (mt_fila, mt_fila_regioes, mt_fila_resumo, mt_distribuir).
 -- * mt_whats_situacao devolve montador_id (para sugerir datas a partir do que o cliente escreveu — src/lib/interpretarResposta.ts).
+-- * Em obra / acompanhar no 360: etapa 'em_obra' + mt_agendamento.acompanhar_ate/acompanhar_motivo; mt_em_obra(os, motivo, retomar),
+--   mt_em_obra_voltar(os), mt_em_obra_ver(os). Sai da fila e da distribuição; aparece na aba "Em obra / indisponível".
