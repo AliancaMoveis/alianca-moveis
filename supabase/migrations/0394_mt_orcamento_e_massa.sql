@@ -35,3 +35,5 @@
 --   montagem); trigger lc_mensagem_reidentificar tenta de novo a cada mensagem nova. Sem setor aparece em todas as abas.
 -- * WhatsApp → ticket: lc_mensagem.anexado_chamado/anexado_em/anexado_por; wa_conversa_por_tel(tel) (Conversa 360 na
 --   abertura do ticket, antes de existir); wa_msg_anexado(msgs, chamado|'nao'). Arquivos do cliente vão para os anexos do ticket.
+-- * Acesso "montagem_massa" (usuario_acessos): libera o agendamento em massa e o envio pelo WhatsApp da montagem
+--   (_mt_pode_massa, _mt_pode_whats). Dado à Jaqueline em 23/12/2026. Valores continuam só com mt_valor_editores.
