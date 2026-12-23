@@ -953,7 +953,7 @@ export const AGENDA_PADRAO: any = { dias: [1, 2, 3, 4, 5], horarios: ["09:00", "
   // o atendimento do projetista vai até 18:20 e estica no máximo até 19:00; almoço 13:00–15:00,
   // que nenhum atendimento atravessa. Sem isso, 4h às 11h "cabia" (comia o almoço) e 8h às 15h
   // terminava às 23:00 — os dois aconteceram de verdade na agenda.
-  abre: "09:00", fecha: "19:00", almocoIni: "13:00", almocoFim: "15:00", projetistas: ["Angela", "Silvane", "Cleberson", "Gislaine", "Juliana", "Rafael", "Eduardo", "Giovanni"] };
+  abre: "09:00", fecha: "19:00", almocoIni: "13:00", almocoFim: "15:00", projetistas: ["Angela", "Silvane", "Cleberson", "Gislaine", "Juliana", "Rafael", "Eduardo"] };
 const CORES_PROJ = ["#2f6fd6", "#c2410c", "#0f8a5f", "#8b3fd1", "#b8860b", "#d6336c", "#0e7490", "#4d5b7c"];
 export const cfgAgenda = (st: any) => ({ ...AGENDA_PADRAO, ...(st.config.checklistAgenda || {}) });
 let _projs: string[] = AGENDA_PADRAO.projetistas;
