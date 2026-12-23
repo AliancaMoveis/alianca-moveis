@@ -7,6 +7,7 @@ import { A, ACEITA_ANEXO, enviarArquivos, enviarFotos, prepararArquivos } from "
 import { PV_SITUACAO, PV_TIPOS, fmtDate, fmtDateTime, inicial, mesmaPessoa, soDigitos, telefonesInvalidos } from "../lib/regras";
 import { EditFab } from "./Cadastros";
 import { BotaoWhats, CampoTelefones } from "../comp/Whats";
+import { ConversaPorTelefone, anexarDoWhats, type MsgWa } from "../comp/WhatsCliente";
 import { cfgAgenda } from "./Checklist";
 
 // campos que o CPF preenche: trocando de cliente, o que veio do CPF anterior sai (ver `auto` abaixo)
@@ -22,6 +23,7 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
   const [origem, setOrigem] = useState<string | null>(pre ? pre.vinculadoA || null : null);
   const [f, setF] = useState<any>(inicialF);
   const [anexos, setAnexos] = useState<NovoAnexo[]>([]);
+  const [waSel, setWaSel] = useState<MsgWa[]>([]);   // o que o cliente mandou no WhatsApp e vai junto para o ticket
   // prazo de fábrica: o mesmo cliente pode ter itens de várias fábricas — uma cobrança por fábrica, todas ligadas
   const [extras, setExtras] = useState<{ fabrica: string; produto: string; pedidoFabrica: string }[]>([]);
   const setEx = (i: number, k: string, v: string) => setExtras(l => l.map((x, j) => j === i ? { ...x, [k]: v } : x));
@@ -87,7 +89,7 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
     setF((x: any) => ({ ...x, pvProjetista: x.pvProjetista || pj, pvProjOutro: x.pvProjetista ? x.pvProjOutro : !!pj && !projetistas.includes(pj),
       cliente: x.cliente || ckDaVenda.cliente || "", telefone: x.telefone || ckDaVenda.telefone || "" }));
   }, [ckDaVenda && ckDaVenda.id, ehPv]);
-  function limpar() { setF({ ...VAZIO, pvOrigem: pvFixo || "cliente", tipo: escopo === "pv" ? "posvenda" : "" }); setOrigem(null); setAnexos([]); setLink(""); setDups([]); setExtras([]); }
+  function limpar() { setF({ ...VAZIO, pvOrigem: pvFixo || "cliente", tipo: escopo === "pv" ? "posvenda" : "" }); setOrigem(null); setAnexos([]); setWaSel([]); setLink(""); setDups([]); setExtras([]); }
   const ehFab = f.tipo === "prazo_fabrica";
   // CPF/CNPJ que está na base de clientes → preenche só o cadastro (nome, telefone, endereço). Vendedor e valores não entram.
   const [baseCli, setBaseCli] = useState<any>(null);
@@ -193,6 +195,7 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
       if (outros.length) itens.push(...await enviarArquivos(id, outros.map(a => ({ nome: a.nome, blob: a.blob!, tipo: a.tipo as "video" | "pdf" }))));
       anexos.filter(a => a.tipo === "link").forEach(a => itens.push({ tipo: "link", url: a.url }));
       if (itens.length) await A.adicionarAnexos(id, itens, false);
+      if (waSel.length) await anexarDoWhats(id, waSel).then(r => r.pulados && toast(r.pulados + " áudio(s) do WhatsApp ficaram só na conversa")).catch((e: any) => toast("Solicitação aberta, mas os arquivos do WhatsApp não foram: " + e.message));
       const extrasIds: string[] = [];
       if (ehFab) for (const x of extras) {
         try { extrasIds.push(await A.criarChamado({ ...base, fabrica: x.fabrica, pedidoFabrica: x.pedidoFabrica, produto: x.produto.trim() || f.produto, prazoTatico: f.prazoTatico, vinculadoA: id })); }
@@ -265,7 +268,8 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
         <div className="grid">
           <div className="field"><label>Nome do cliente <span className="req-star">*</span></label><input name="cliente" required placeholder="Nome completo" value={f.cliente} onChange={set("cliente")} /></div>
           {!ehMkt && <div className="field" id="fieldClienteDoc"><label>CPF / CNPJ do cliente {pvMont ? <span className="hint">(se souber)</span> : <span className="req-star">*</span>}</label><input name="clienteDoc" required={!pvMont} placeholder="000.000.000-00" value={f.clienteDoc} onChange={set("clienteDoc")} /></div>}
-          <div className="field"><label>Telefone {pvMont ? "do cliente " : "/ contato "}{pvMont ? <span className="hint">(se souber)</span> : <span className="req-star">*</span>}</label><CampoTelefones valor={f.telefone} onChange={v => setF((x: any) => ({ ...x, telefone: v }))} onAviso={toast} /></div>
+          <div className="field"><label>Telefone {pvMont ? "do cliente " : "/ contato "}{pvMont ? <span className="hint">(se souber)</span> : <span className="req-star">*</span>}</label><CampoTelefones valor={f.telefone} onChange={v => setF((x: any) => ({ ...x, telefone: v }))} onAviso={toast} />
+            {!ehMkt && <div style={{ marginTop: 6 }}><ConversaPorTelefone tel={String(f.telefone || "").split("/")[0]} sel={waSel} setSel={setWaSel} toast={toast} /></div>}</div>
           {!ehMkt && baseCli && <div className="field full"><div style={{ padding: "8px 12px", borderRadius: 8, background: "var(--st-concluida-bg, rgba(15,138,95,.08))", border: "1px solid var(--st-concluida, #0f8a5f)", fontSize: 13.5 }}>
             📇 Cliente na base{baseCli.compras ? <> — já comprou <b>{baseCli.compras} {baseCli.compras === 1 ? "vez" : "vezes"}</b>{baseCli.ultimaCompra ? <>, última compra em <b>{new Date(baseCli.ultimaCompra).toLocaleDateString("pt-BR")}</b></> : null}</> : null}. Nome, telefone e endereço preenchidos pelo cadastro — confira com o cliente.</div></div>}
           {!ehMkt && (baseCli || f.endereco) && <div className="field full"><label>Endereço do cliente</label><input name="endereco" value={f.endereco} onChange={set("endereco")} placeholder="Rua, número, bairro, cidade" /></div>}

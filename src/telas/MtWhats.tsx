@@ -6,6 +6,7 @@ import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
 import { FichaOS, AcaoRespostaOS } from "./MontagemAgendar";
 import { interpretar, assunto } from "../lib/interpretarResposta";
+import { anexarDoWhats, temArquivo } from "../comp/WhatsCliente";
 
 const hm = (s: string) => { if (!s) return ""; const d = new Date(s); const hoje = new Date().toDateString() === d.toDateString();
   return hoje ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); };
@@ -183,14 +184,25 @@ function CaixaWhats({ area }: { area: "montagem" | "assistencia" | "callcenter" 
   // departamento: cada setor vê o que é dele + o que ainda não tem dono (dá para ver todas)
   const [dep, setDep] = useState<string>(ck ? "todas" : area);
   const [acaoF, setAcaoF] = useState("");
-  const passaDep = (c: any) => ck || dep === "todas" ? true : dep === "sem" ? !c.depto : dep === "montagem" ? (c.depto === "montagem" || !c.depto) : c.depto === dep;
+  // conversa ainda sem setor aparece em todas as abas (marcada "SEM SETOR") até alguém assumir
+  const passaDep = (c: any) => ck || dep === "todas" ? true : dep === "sem" ? !c.depto : (c.depto === dep || !c.depto);
   const comAcao = useMemo(() => (lista || []).map(c => ({ ...c, _a: acaoDe(c, ck) })), [lista, ck]);
   const doDep = comAcao.filter(passaDep);
   const vis = useMemo(() => doDep.filter(c => (!acaoF || c._a.chave === acaoF) && (filtro === "nao_lidas" ? c.nao_lidas > 0 : filtro === "abertas" ? c.janela : true)), [comAcao, filtro, dep, acaoF]);
   const nDep = (k: string) => (lista || []).filter(c => k === "sem" ? !c.depto : c.depto === k).length;
   const marcarDep = async (d: string) => { const { error } = await sb.rpc("wa_depto", { p_conversa: sel, p_depto: d }); if (error) toast(error.message); else { await lerMsgs(); lerLista(); } };
   const nNao = doDep.filter(c => c.nao_lidas > 0).length;
-  const nDepN = (k: string) => (lista || []).filter(c => k === "todas" ? true : k === "sem" ? !c.depto : k === "montagem" ? (c.depto === "montagem" || !c.depto) : c.depto === k);
+  // 📎 o que o cliente mandou e ainda não foi para nenhum ticket — alguém decide para onde vai
+  const pendArq = ck ? [] : msgs.filter(m => temArquivo(m) && !m.anexadoA);
+  const f8 = (t: any) => String(t || "").replace(/\D/g, "").slice(-8);
+  const ticketsAbertos = !conv ? [] : (R?.state?.chamados || []).filter((ch: any) => ch.status !== "concluida" && f8(conv.telefone).length === 8 && String(ch.telefone || "").split("/").some((t: string) => f8(t) === f8(conv.telefone)))
+    .sort((a: any, b: any) => (a.id === conv.chamado_id ? -1 : 0) - (b.id === conv.chamado_id ? -1 : 0) || +new Date(b.criadoEm) - +new Date(a.criadoEm)).slice(0, 4);
+  const [anexando, setAnexando] = useState(false);
+  const anexarEm = async (chId: string) => { setAnexando(true);
+    try { const r = await anexarDoWhats(chId, pendArq); toast(`📎 ${r.ok} arquivo(s) anexado(s) ao ${chId}` + (r.pulados ? ` · ${r.pulados} áudio(s) ficaram só aqui` : "")); await lerMsgs(); }
+    catch (e: any) { toast(e.message); } finally { setAnexando(false); } };
+  const naoAnexar = async () => { const { error } = await sb.rpc("wa_msg_anexado", { p_msgs: pendArq.map(m => m.id), p_chamado: "nao" }); if (error) toast(error.message); else lerMsgs(); };
+  const nDepN = (k: string) => (lista || []).filter(c => k === "todas" ? true : k === "sem" ? !c.depto : (c.depto === k || !c.depto));
 
   const enviar = async (t: string) => {
     if (!sel || !t.trim()) return;
@@ -264,6 +276,7 @@ function CaixaWhats({ area }: { area: "montagem" | "assistencia" | "callcenter" 
               </div>
               {(() => { const a = c._a as Acao; return <>
                 <div style={{ display: "flex", gap: 6, alignItems: "center", margin: "4px 0", flexWrap: "wrap" }}>
+                  {!ck && !c.depto && <span style={{ fontSize: 11, fontWeight: 900, padding: "2px 8px", borderRadius: 999, border: "1.5px dashed #64748b", color: "#475569" }} title="Ainda sem setor — escolha o assunto na conversa">❔ SEM SETOR</span>}
                   {a.sit && <span style={{ fontSize: 12.5, fontWeight: 900, padding: "3px 10px", borderRadius: 999, color: "#fff", background: a.sit[1], whiteSpace: "nowrap" }}>{a.sit[0]}</span>}
                   {a.quando && <span style={{ fontSize: 12, fontWeight: 800, color: a.sit?.[1] || "#486356" }}>{a.quando}</span>}
                 </div>
@@ -291,11 +304,19 @@ function CaixaWhats({ area }: { area: "montagem" | "assistencia" | "callcenter" 
           {ck ? ((conv.cks || []).length > 0 ? <div style={{ fontSize: 12, padding: "4px 14px" }}>{conv.cks.map((k: any) => <span key={k.id} className="pill" onClick={() => abrirDetalhe?.(k.id)} title="Abrir a ficha do checklist — agendar, remarcar, registrar" style={{ marginRight: 6, cursor: "pointer", textDecoration: "underline" }}>📂 {k.id}{k.pedido ? " · venda " + k.pedido : ""}{k.etapa ? " · " + k.etapa.replace("_", " ") : ""}{k.agendadoPara ? " · " + String(k.agendadoPara).slice(8, 10) + "/" + String(k.agendadoPara).slice(5, 7) + (k.projetista ? " " + k.projetista : "") : ""}</span>)}</div>
               : <div className="hint" style={{ padding: "4px 14px" }}>Não achei checklist com o telefone deste cliente.</div>)
             : !(conv.oss || []).length && <div className="hint" style={{ padding: "4px 14px" }}>Não achei O.S. com o telefone deste cliente — busque em Montagem › Buscar cliente.</div>}
+          {pendArq.length > 0 && <div style={{ padding: "8px 14px", background: "#FFF6D6", borderBottom: "1px solid var(--line)", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+            <b>📎 O cliente mandou {pendArq.length} arquivo{pendArq.length > 1 ? "s" : ""} que ainda não {pendArq.length > 1 ? "estão" : "está"} em nenhum ticket.</b>
+            {ticketsAbertos.map((ch: any) => <button key={ch.id} className="btn sm primary" disabled={anexando} onClick={() => anexarEm(ch.id)} title={ch.motivo ? String(ch.motivo).slice(0, 200) : ""}>
+              Anexar ao {ch.id} · {R?.tipoNome?.(ch.tipo) || ch.tipo}{ch.setorDestino ? " · " + (R?.setorNome?.(ch.setorDestino) || ch.setorDestino) : ""}</button>)}
+            {!ticketsAbertos.length && <span className="hint">Nenhum ticket aberto deste cliente — use “↪ Encaminhar para setor” (os arquivos vão junto) ou</span>}
+            <button className="btn sm ghost" disabled={anexando} onClick={naoAnexar}>Não anexar</button>
+          </div>}
           <div style={{ flex: 1, overflowY: "auto", padding: 12, background: "#EFEAE2" }}>
             {msgs.map(m => m.dir === "sys" ? <div key={m.id} style={{ textAlign: "center", fontSize: 12, color: "#486356", margin: "6px 0" }}><span style={{ background: "#FFF6D6", borderRadius: 8, padding: "3px 10px" }}>{m.texto} · {hm(m.em)}</span></div>
               : <div key={m.id} style={{ display: "flex", justifyContent: m.dir === "out" ? "flex-end" : "flex-start", marginBottom: 6 }}>
               <div style={{ maxWidth: "75%", background: m.dir === "out" ? "#D9FDD3" : "#fff", borderRadius: 10, padding: "6px 9px", boxShadow: "0 1px 1px rgba(0,0,0,.08)", whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 14 }}>
                 {m.anexo && <Anexo a={m.anexo} />}
+                {temArquivo(m) && m.anexadoA && <div style={{ fontSize: 11, fontWeight: 800, color: m.anexadoA === "nao" ? "#6b7280" : "#1F5E3F" }}>{m.anexadoA === "nao" ? "não anexado a ticket" : "📎 está no " + m.anexadoA}</div>}
                 {m.texto}
                 {m.dir === "in" && m.texto && <button className="lnk" style={{ display: "block", fontSize: 11, color: "#2F86CC", background: "none", border: 0, padding: 0, marginTop: 2, cursor: "pointer" }} onClick={() => setEnc(m.texto)}>↪ encaminhar esta mensagem</button>}
                 <div style={{ fontSize: 10.5, color: "#667781", textAlign: "right", marginTop: 2 }}>
@@ -326,6 +347,6 @@ function CaixaWhats({ area }: { area: "montagem" | "assistencia" | "callcenter" 
       </div>
     </div>}
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={() => null} />}
-    {enc !== null && conv && <Encaminhar conv={conv} texto0={enc} fechar={() => setEnc(null)} pronto={id => { setEnc(null); toast("↪ Encaminhado — " + id); lerMsgs(); abrirDetalhe?.(id); }} />}
+    {enc !== null && conv && <Encaminhar conv={conv} texto0={enc} fechar={() => setEnc(null)} pronto={async id => { setEnc(null); if (pendArq.length) await anexarDoWhats(id, pendArq).catch((e: any) => toast("Encaminhado, mas os arquivos não foram: " + e.message)); toast("↪ Encaminhado — " + id + (pendArq.length ? " com " + pendArq.length + " arquivo(s)" : "")); lerMsgs(); abrirDetalhe?.(id); }} />}
   </section>;
 }

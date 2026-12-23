@@ -31,3 +31,7 @@
 --   escreveram_agendados. mt_whats_resolvido(os): finaliza o atendimento da mensagem (sai de "escreveram outra coisa").
 -- * _mt_situacao (ficha do ticket do call center): cada O.S. traz contato360 — mensagem de data enviada, data oferecida,
 --   resposta do cliente, em obra. A tela mostra "DATA ENVIADA AO CLIENTE — AGUARDANDO RESPOSTA" mesmo com o Exact pendente.
+-- * Conversas sem funil (lead da Kommo ainda não triado na hora): 188 ficavam invisíveis. Reidentificadas (89 eram da
+--   montagem); trigger lc_mensagem_reidentificar tenta de novo a cada mensagem nova. Sem setor aparece em todas as abas.
+-- * WhatsApp → ticket: lc_mensagem.anexado_chamado/anexado_em/anexado_por; wa_conversa_por_tel(tel) (Conversa 360 na
+--   abertura do ticket, antes de existir); wa_msg_anexado(msgs, chamado|'nao'). Arquivos do cliente vão para os anexos do ticket.
