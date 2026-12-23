@@ -43,7 +43,9 @@ export function achar360(R: any, st: any, c: any): any[] {
   const d = so(c.clienteDoc || ""); if (d.length >= 11) (idx.doc[d] || []).forEach(x => out.set(x.id, x));
   const n = nomeK(c.cliente); if (n.split(" ").length >= 2) (idx.nome[n] || []).forEach(x => out.set(x.id, x));
   // vínculo feito à mão (cliente veio na loja no nome de outra pessoa / outro telefone)
-  const fixo = c.tratativa?.medida?.visita360; if (fixo) { const v = st.chamados.find((x: any) => x.id === fixo); if (v) out.set(v.id, v); }
+  // (no checklist, vale o vínculo gravado na medida da mesma venda)
+  const fixos = [c.tratativa?.medida?.visita360, ...(c.tipo === "checklist" ? st.chamados.filter((m: any) => m.tipo === "medidas" && (m.vinculadoA === c.id || (c.pedido && m.pedido === c.pedido))).map((m: any) => m.tratativa?.medida?.visita360) : [])].filter(Boolean);
+  for (const fixo of fixos) { const v = st.chamados.find((x: any) => x.id === fixo); if (v) out.set(v.id, v); }
   out.delete(c.id);
   return Array.from(out.values()).sort((a, b) => imgs(b).length - imgs(a).length);
 }
