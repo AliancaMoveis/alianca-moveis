@@ -40,3 +40,6 @@
 -- * _wa_depto_auto reescrita (regra do Bruno, 23/12): pedido de data no 360 → montagem; ticket/O.S. de assistência → assistência;
 --   ticket da montagem → montagem; ticket do call center para outro setor aberto a partir de 23/12 → call center; resto → montagem.
 --   Sem palavra-chave. Trigger chamados_wa_depto reclassifica a conversa quando um ticket é aberto ou muda de setor.
+-- * "Agendar mesmo assim": mt_agendar respeita o GUC mt.forcar (sem checar classe, dia útil, bloqueio, horas livres, dias
+--   seguidos) e registra no histórico. mt_agendar_forcar / mt_agendar_whats_forcar ligam o GUC. A tela mostra todos os
+--   montadores (quem não monta a classe vem no fim com ⚠️) e, sem data livre, pede confirmação com dia e hora.

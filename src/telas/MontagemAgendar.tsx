@@ -821,7 +821,11 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
     + (diaM.itens || []).map((x: any) => `• ${x.hora || ""} ${x.cliente} — ${x.bairro}${x.regiao ? " (" + x.regiao + ")" : ""}`).join("\n")
     + `\n\nEste cliente fica em ${diaM.regiaoNova || "outra região"} — LONGE da rota dele nesse dia.\n\nQuer agendar mesmo assim?`);
 
-  useEffect(() => { A.mtMontadores(undefined, undefined, os.classe || "").then(setMonts).catch(() => setMonts([])); }, [os.classe]);
+  useEffect(() => { Promise.all([A.mtMontadores(undefined, undefined, os.classe || ""), A.mtMontadores(undefined, undefined, "")])
+    .then(([da, todos]) => { const ids = new Set((da || []).map((m: any) => m.id)); setMonts([...(da || []), ...(todos || []).filter((m: any) => !ids.has(m.id)).map((m: any) => ({ ...m, foraClasse: true }))]); })
+    .catch(() => setMonts([])); }, [os.classe]);
+  // agendar mesmo assim (sem data livre na agenda dele ou outra classe): o gestor escolhe o dia e a hora e confirma
+  const [forcaDia, setForcaDia] = useState(hoje());
   useEffect(() => {
     if (!mont) { setOps(null); return; }
     setOps(null); setEscolha(null);
@@ -883,7 +887,9 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
     <div className="toolbar" style={{ marginBottom: 8 }}>
       <select value={mont} onChange={e => { pego.current = null; setMont(e.target.value); }} style={{ maxWidth: 300 }}>
         <option value="">{monts === null ? "carregando montadores…" : "Escolha o montador…"}</option>
-        {(monts || []).map((m: any) => <option key={m.id} value={m.id}>{m.nome} — {m.horasDia} h/dia · {MONTA[m.monta]}</option>)}
+        {(monts || []).filter((m: any) => !m.foraClasse).map((m: any) => <option key={m.id} value={m.id}>{m.nome} — {m.horasDia} h/dia · {MONTA[m.monta]}</option>)}
+        {(monts || []).some((m: any) => m.foraClasse) && <optgroup label={"Não montam " + (CLASSE[os.classe] || "esta classe").toLowerCase() + " — só agendando mesmo assim"}>
+          {(monts || []).filter((m: any) => m.foraClasse).map((m: any) => <option key={m.id} value={m.id}>⚠️ {m.nome} — {MONTA[m.monta]}</option>)}</optgroup>}
       </select>
       <input type="date" value={escolha?.inicio || de} onChange={e => setDe(e.target.value)} min={hoje()} title="data da montagem" style={{ maxWidth: 160 }} />
       <input type="time" value={hora} onChange={e => setHora(e.target.value)} title="hora de começar" style={{ maxWidth: 120 }} />
@@ -898,9 +904,28 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
       <div className="hint">Este cliente: {diaM.regiaoNova || "região não identificada"}.{diaM.longe ? " Ao agendar, o 360 pergunta se quer mesmo assim." : ""}</div>
     </div>}
     {monts !== null && !monts.length && <div className="aviso-anexo">Nenhum montador ativo monta <b>{CLASSE[os.classe] || "esta classe"}</b>. Ajuste em Montadores.</div>}
-    {!mont ? <div className="hint">A lista traz só quem monta <b>{CLASSE[os.classe] || "esta classe"}</b>. A data já desconta o que ele tem marcado, os dias que não trabalha e os bloqueios.</div>
+    {!mont ? <div className="hint">A lista traz primeiro quem monta <b>{CLASSE[os.classe] || "esta classe"}</b>; os outros vêm no fim, com ⚠️, para agendar mesmo assim. A data já desconta o que ele tem marcado, os dias que não trabalha e os bloqueios.</div>
       : ops === null ? <div className="hint">Procurando datas…</div>
-      : !ops.length ? <div className="aviso-anexo">Nenhuma data livre para {os.horas} h com esse montador nos próximos 4 meses.</div>
+      : (!ops.length || (monts || []).find((m: any) => m.id === mont)?.foraClasse) ? (() => { const mm = (monts || []).find((m: any) => m.id === mont) || {};
+        const motivo = mm.foraClasse ? `${mm.nome} não monta ${(CLASSE[os.classe] || "esta classe").toLowerCase()} (${MONTA[mm.monta]})` + (!ops.length ? " e não tem data livre" : "") : `${mm.nome} não tem mais data livre para ${os.horas} h nos próximos 4 meses`;
+        const forcar = async (whats: boolean) => {
+          if (!confirm(`⚠️ ${motivo}.\n\nQuer agendar mesmo assim em ${fmtDate(forcaDia)} às ${hora}?\nVai para a agenda dele mesmo passando da capacidade do dia.`)) return;
+          if (!rotaOk()) return; setIndo(true);
+          try { if (whats) { await A.mtAgendarWhatsForcar(os.id, mont, [forcaDia], hora, obs || "Agendado mesmo assim"); toast("📲 Reservado mesmo assim e mensagem enviada"); }
+            else { await A.mtAgendarForcar(os.id, mont, [forcaDia], hora, false, canal, obs || "Agendado mesmo assim"); toast("✅ Agendado mesmo assim com " + mm.nome); }
+            pronto(); } catch (e: any) { toast(e.message); } finally { setIndo(false); } };
+        return <div style={{ border: "2px solid #b45309", background: "#fffbeb", borderRadius: 12, padding: 12 }}>
+          <b style={{ color: "#92400e" }}>⚠️ {motivo}.</b>
+          <div className="hint" style={{ margin: "4px 0 8px" }}>Quer agendar mesmo assim? Escolha o dia e a hora (ex.: ele já está no cliente e vai encaixar esta montagem).</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <input type="date" value={forcaDia} min={hoje()} onChange={e => setForcaDia(e.target.value)} style={{ maxWidth: 160 }} />
+            <input type="time" value={hora} onChange={e => setHora(e.target.value)} style={{ maxWidth: 120 }} />
+            <input placeholder="Observação (opcional)" value={obs} onChange={e => setObs(e.target.value)} style={{ flex: 1, minWidth: 160 }} />
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            <button className="btn sm" disabled={indo} style={{ background: "#b45309", borderColor: "#b45309", color: "#fff", fontWeight: 800 }} onClick={() => forcar(false)}>✅ Confirmar e agendar mesmo assim</button>
+            {podeWhats && <button className="btn sm" disabled={indo} style={{ background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }} onClick={() => forcar(true)}>📲 Mesmo assim, reservar e enviar pelo WhatsApp</button>}
+          </div></div>; })()
       : <>
         <div className="hint" style={{ marginBottom: 6 }}>
           {ops[0].n > 1 ? <>São <b>{ops[0].n} dias seguidos</b> ({os.horas} h a {ops[0].horasDia} h por dia), sempre com o mesmo montador.</> : <>Cabe em um dia.</>}
