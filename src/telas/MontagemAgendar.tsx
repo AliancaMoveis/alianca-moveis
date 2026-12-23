@@ -2031,7 +2031,7 @@ function WhatsPainel({ os, toast, mudou }: { os: number; toast: (m: string) => v
   const ok = (v: any, t: string) => <span style={{ display: "inline-flex", gap: 4, alignItems: "center", padding: "3px 10px", borderRadius: 999, fontWeight: 800, fontSize: 13,
     background: v ? "#dcfce7" : "#f3f4f6", color: v ? "#166534" : "#6b7280" }}>{v ? "✔" : "○"} {t}{v ? " · " + quando(v) : ""}</span>;
   const cor = w.etapa === "agendado" ? "#16a34a" : w.etapa === "aguardando" ? "#2F86CC" : ["manual", "ligar"].includes(w.etapa) ? "#dc2626" : "#b45309";
-  const atender = async (a: "confirmar" | "fila") => { try { await A.mtWhatsAtendido(os, a); toast(a === "confirmar" ? "Confirmado com o cliente ✓" : "Voltou para a fila"); carregar(); mudou(); } catch (e: any) { toast(e.message); } };
+  const atender = async (a: "confirmar" | "fila") => { try { await A.mtWhatsAtendido(os, a); toast(a === "confirmar" ? "Confirmado ✓ — o cliente recebe a confirmação pelo WhatsApp e sai de “escreveram outra coisa”" : "Voltou para a fila"); carregar(); mudou(); } catch (e: any) { toast(e.message); } };
   return <div className="card" style={{ padding: 12, marginBottom: 10, borderLeft: "5px solid " + cor }}>
     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
       <b>📲 WhatsApp da montagem</b>

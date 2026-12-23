@@ -355,6 +355,18 @@ Deno.serve(async (req) => {
       return json({ ok: true, tipo, msg: r?.msg || null, envio_erro: envio });
     }
 
+    // a agendadora confirmou à mão (o cliente aceitou escrevendo, sem apertar o botão): manda a mesma confirmação do botão
+    if (b.acao === "confirmar_manual") {
+      const os = Number(b.os);
+      const { data: d } = await db.rpc("_mt_whats_dados", { p_os: os });
+      const lead = Number(d?.lead) || 0;
+      if (!lead) return json({ ok: false, erro: "esta O.S. não tem conversa na Kommo" });
+      const e = await textoLivre(lead, d, textoVolta("confirmado", d));
+      await db.from("mt_kommo_evento").insert({ os_id: os, tipo: e ? "falhou" : "enviado", modelo: "confirmado", canal: "whatsapp", por: b.por || "", erro: e });
+      await mover(lead, "agendado");
+      return json({ ok: !e, erro: e });
+    }
+
     if (b.acao === "mensagem") {
       const os = Number(b.os);
       const { data: d } = await db.rpc("_mt_whats_dados", { p_os: os });

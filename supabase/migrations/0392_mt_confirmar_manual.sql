@@ -1,0 +1,3 @@
+-- aplicada por SQL (22/12/2026): mt_whats_atendido 'confirmar' aceita etapa manual/aguardando/outra_data/sem_resposta/ligar,
+-- grava evento 'respondeu/confirmou' (canal manual) e chama kommo-montagem 'confirmar_manual' (mesma mensagem de confirmação
+-- do botão + move o lead para agendado); 'fila' grava 'respondeu/outra_data'. mt_whats_controle usa a ÚLTIMA resposta.
