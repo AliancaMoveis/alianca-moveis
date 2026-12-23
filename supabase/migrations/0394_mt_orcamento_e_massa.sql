@@ -49,3 +49,5 @@
 -- * Agendamento da montagem nunca bloqueia por regra: mt_agendar_varias também respeita mt.forcar; wrappers
 --   mt_agendar_varias_forcar / mt_agendar_whats_varias_forcar. No front, agendarComConfirma(): erro de regra → "Você confirma
 --   agendar mesmo assim?" → agenda forçado (manual, várias O.S. juntas, WhatsApp e massa).
+-- * _jornada_os devolve agendamento360 (situação no 360) e contatos (mt_kommo_evento: mensagens enviadas, respostas,
+--   avisos, falhas) — a Jornada do cliente mostra "📲 Contatos com o cliente" em cada O.S. de montagem.

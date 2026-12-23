@@ -262,7 +262,8 @@ function montar(c: Compra, d: any, abrirAssist: (os: number) => void, salvo: (os
     corpo: mont.map((x: any) => <div key={x.os} className="jr-bloco"><p className="jr-oque">{oQueMontou(x)}</p><Ln k={x.titulo.split(" ").slice(0, 2).join(" ")}><b>{fmtMoeda(n(x.valor))}</b></Ln>
       <Ln k={prev.includes(x) ? "Montador" : "Quem montou"}>{x.montador || "sem montador"}</Ln>
       <Ln k={prev.includes(x) ? "Marcada para" : "Montado em"}>{prev.includes(x) ? (x.dia ? dia(x.dia) : "sem data") : x.finalizada ? <><b>{dia(x.finalizada)}</b>{x.dia && dia(x.dia) !== dia(x.finalizada) ? " · começou em " + dia(x.dia) : ""}</> : x.dia ? dia(x.dia) : "sem data"}</Ln>
-      {arr(x.adicionais).map((a, i) => <Ln key={i} k="Adicional">{fmtMoeda(n(a.v)) + " · " + a.o}</Ln>)}</div>) }
+      {arr(x.adicionais).map((a, i) => <Ln key={i} k="Adicional">{fmtMoeda(n(a.v)) + " · " + a.o}</Ln>)}
+      <ContatosMontagem x={x} /></div>) }
     : { k: "montagem", ico: "🔧", nome: "Montagem", estado: "vazio", resumo: "ainda sem O.S.", corpo: <p className="jr-nota">Nenhuma O.S. de montagem. O pedido ainda não chegou à montagem.</p> });
 
   // ---------- assistência: mão de obra + peça ----------
@@ -576,3 +577,25 @@ const CSS = `
 @media(max-width:1000px){.jr-duas{grid-template-columns:1fr}.jr-etapas{columns:1}}
 @media(max-width:760px){.jr-topo{grid-template-columns:1fr;gap:14px}.jr-meio{flex-direction:row;gap:10px;justify-content:flex-start;padding:0}.jr-meio::before{display:none}.jr-meio em{margin:0}.jr-faixa button{flex:0 0 112px}.jr-br{grid-template-columns:92px 1fr 100px}}
 `;
+
+
+/** 📲 O que a montagem falou com o cliente pelo WhatsApp: data oferecida, resposta, avisos — para o gerente,
+ *  quando o cliente vem reclamar que "ninguém agendou", ver que foi mandada mensagem e se ele respondeu. */
+const ETAPA_AG: Record<string, string> = { aguardando: "📨 Data enviada — aguardando o cliente responder", agendado: "✅ Agendado", manual: "💬 Cliente respondeu — setor vai confirmar",
+  outra_data: "🔁 Cliente pediu outra data", sem_resposta: "📵 Cliente não respondeu — voltou para agendar", ligar: "📞 Cliente não responde — setor vai ligar",
+  em_obra: "🏗 Em obra / aguardando o cliente liberar", cancelado: "🚫 Cliente disse que não precisa de montagem", a_agendar: "Na fila para agendar" };
+const MODELO: Record<string, string> = { oferta: "Mensagem com a data da montagem", confirmado: "Confirmação da data", sem_resposta: "Aviso: data liberada por falta de resposta",
+  texto: "Mensagem escrita", abrir: "Mensagem para abrir a conversa", confirmou: "Cliente confirmou", outra_data: "Cliente pediu outra data", nao_precisa: "Cliente disse que não precisa",
+  outro: "Cliente escreveu", ciente: "Cliente ciente", resolvido: "Atendimento finalizado" };
+function ContatosMontagem({ x }: { x: any }) {
+  const ag = x.agendamento360, l = arr(x.contatos);
+  if (!ag && !l.length) return null;
+  const dm = (s: string) => s ? String(s).slice(8, 10) + "/" + String(s).slice(5, 7) : "";
+  const quando = (s: string) => new Date(s).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return <div style={{ marginTop: 8, padding: "8px 10px", borderRadius: 10, background: "#F1F8F4", border: "1px solid #BFE0CE" }}>
+    <div style={{ fontWeight: 800, fontSize: 13 }}>📲 Contatos com o cliente (WhatsApp da montagem)</div>
+    {ag && <div style={{ fontSize: 13, marginTop: 3 }}><b>{ETAPA_AG[ag.etapa] || ag.etapa}</b>{arr(ag.dias).length ? " · " + dm(ag.dias[0]) + (ag.hora ? " às " + ag.hora : "") + (ag.montador ? " com " + ag.montador : "") : ""}{ag.obra ? " · " + ag.obra : ""}</div>}
+    {l.map((c: any, i: number) => <div key={i} style={{ fontSize: 12.5, marginTop: 2, color: c.tipo === "falhou" ? "#b91c1c" : c.tipo === "respondeu" ? "#1F5E3F" : "#374151" }}>
+      {quando(c.em)} · {c.tipo === "respondeu" ? "💬 " : c.tipo === "falhou" ? "❌ não saiu: " : "📤 "}{MODELO[c.modelo] || c.modelo}{c.por && c.tipo !== "respondeu" ? " · por " + c.por : ""}{c.texto && c.tipo !== "falhou" ? ": “" + c.texto + "”" : c.tipo === "falhou" && c.texto ? " " + c.texto : ""}</div>)}
+  </div>;
+}
