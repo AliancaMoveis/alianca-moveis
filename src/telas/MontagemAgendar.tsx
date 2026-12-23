@@ -54,9 +54,14 @@ export function SeloClasse({ c, pequeno }: { c?: string; pequeno?: boolean }) {
 }
 
 /* ══════════════════════════════════════════════════════ 1 · FILA A AGENDAR */
-export function MtFila() {
+const TITULO_FILA: Record<string, [string, string]> = {
+  "etapa:aguardando": ["📨 Aguardando resposta", "Mensagem enviada e data reservada — esperando o cliente. Quem não responde em 24 h volta sozinho para a fila."],
+  "etapa:manual": ["💬 Responderam — atender", "Escreveram em vez de apertar o botão: leia, confirme, ofereça nova data ou finalize o atendimento."],
+  "etapa:agendado": ["✅ Agendados", "Montagens confirmadas, ainda não realizadas."],
+  "indisponivel": ["🏗 Em obra / indisponível", "Fora da fila a agendar — acompanhar até o cliente liberar."] };
+export function MtFila({ tipoIni = "" }: { tipoIni?: string } = {}) {
   const { toast } = useApp() as any;
-  const [tipo, setTipo] = useState("");           // "" = Todas
+  const [tipo, setTipo] = useState(tipoIni);       // "" = Todas
   const [classe, setClasse] = useState("");
   const [q, setQ] = useState("");
   const [ordem, setOrdem] = useState<"antigas" | "novas">("antigas");
@@ -129,7 +134,8 @@ export function MtFila() {
   };
 
   return <section className="view active" id="view-mt-fila">
-    <div className="view-head"><div><h2>🔧 Fila a agendar</h2>
+    <div className="view-head"><div><h2>{TITULO_FILA[tipoIni]?.[0] || "🔧 Fila a agendar"}</h2>
+      {TITULO_FILA[tipoIni] && <p>{TITULO_FILA[tipoIni][1]}</p>}
       <p>A coluna <b>Pendente agendamento</b> do Exact. Clique no cliente para abrir a ficha com endereço de entrega, valor do montador, produtos e imagens. O que for agendado aqui vai junto para o Exact. Filtre por <b>cidade e bairro</b> para montar a rota do montador.</p></div></div>
     <AlertaExact abrir={setFicha} />
 
@@ -137,6 +143,7 @@ export function MtFila() {
       {([["normal", "📋 Para agendar", Number(resumo.total || 0) + Number(wres.sem_resposta || 0), "#486356", "inclui quem não respondeu em 24 h (volta sozinho)"],
          ["etapa:aguardando", "📨 Aguardando resposta", wres.aguardando, "#2F86CC", "mensagem enviada, data reservada"],
          ["etapa:manual", "💬 Responderam — atender", wres.manual, "#dc2626", "escreveram em vez de apertar o botão"],
+         ["etapa:agendado", "✅ Agendados", wres.agendado, "#15803d", wres.escreveram_agendados ? wres.escreveram_agendados + " escreveram depois — finalizar" : "confirmados, a montar"],
          ["etapa:outra_data", "🔁 Pediram nova data", wres.outra_data, "#b45309", ""],
          ["etapa:ligar", "📞 Ligar", wres.ligar, "#7c3aed", "não responderam 2 vezes"],
          ["indisponivel", "🏗 Em obra / indisponível", resumo.indisponivel, "#92400e", "fora da fila — acompanhar"]] as [string, string, number, string, string][]).map(([k, t, n, c, sub]) =>
@@ -312,7 +319,7 @@ function ControleWhatsMont({ toast, fechar, abrir }: any) {
     const r = await A.mtWhatsControle(de, ate); const agora = Date.now();
     return (r?.envios || []).map((x: any) => {
       const oferta = x.modelo === "oferta" && !x.falhou;
-      const res = !oferta ? "" : x.resposta === "ciente" ? "confirmou" : x.resposta ? x.resposta
+      const res = !oferta ? "" : x.resposta === "ciente" ? "confirmou" : x.resposta === "resolvido" ? "resolvido" : x.resposta ? x.resposta
         : x.etapa === "aguardando" && x.prazo && +new Date(x.prazo) > agora ? "aguardando" : "sem";
       const dd = (Array.isArray(x.dias) && x.dias[0]) ? fmtDate(x.dias[0]) + (x.hora ? " às " + x.hora : "") + (x.montador ? " · " + x.montador : "") : "";
       const situacao: [string, string, string?] | undefined =
@@ -331,7 +338,8 @@ function ControleWhatsMont({ toast, fechar, abrir }: any) {
   };
   return <ControleWhats titulo="📊 Mensagens de agendamento da montagem" carregar={carregar} toast={toast} fechar={fechar} abrir={abrir}
     cats={[["confirmou", "✅ Aceitaram", "#15803d"], ["outra_data", "🔁 Pediram nova data", "#b45309"], ["nao_precisa", "🚫 Negaram / não precisam", "#486356"],
-      ["outro", "💬 Escreveram outra coisa", "#dc2626"], ["aguardando", "📨 Aguardando resposta", "#2F86CC"], ["sem", "⏳ Não responderam", "#6b7280"]]}
+      ["outro", "💬 Escreveram outra coisa", "#dc2626"], ["resolvido", "✔ Atendidos / finalizados", "#486356"], ["aguardando", "📨 Aguardando resposta", "#2F86CC"], ["sem", "⏳ Não responderam", "#6b7280"]]}
+    acao={(x: any, recarregar: () => void) => x.res === "outro" ? <button className="btn sm" onClick={async e => { e.stopPropagation(); try { await A.mtWhatsResolvido(x.os); toast("✔ Atendimento finalizado"); recarregar(); } catch (er: any) { toast(er.message); } }}>✔ Finalizar atendimento</button> : null}
     nota="A resposta conta para a mensagem enviada antes dela, mesmo que o cliente responda em outro dia. “Não responderam” = passou o prazo de 1 dia sem resposta. “Avisos automáticos” são as mensagens que o 360 manda sozinho quando o cliente não responde." />;
 }
 
@@ -2087,7 +2095,9 @@ function WhatsPainel({ os, toast, mudou }: { os: number; toast: (m: string) => v
     </div>
     <OfertasFeitas os={os} />
     {w.etapa === "aguardando" && w.prazo && <div className="hint" style={{ marginTop: 6 }}>Mensagem enviada {quando(w.enviado_em)} · se não responder até {quando(w.prazo)}, a data é liberada e o cliente é avisado.</div>}
-    {w.resposta && <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: "#F1F8F4", border: "1px solid var(--line)" }}>💬 <b>Cliente:</b> “{w.resposta}” <span className="hint">{quando(w.resposta_em)}</span></div>}
+    {w.resposta && <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: "#F1F8F4", border: "1px solid var(--line)" }}>💬 <b>Cliente:</b> “{w.resposta}” <span className="hint">{quando(w.resposta_em)}</span>
+      {w.resposta_tipo === "resolvido" ? <span style={{ marginLeft: 8, fontWeight: 800, color: "#486356" }}>✔ atendimento finalizado</span>
+        : !["manual", "outra_data"].includes(w.etapa) && <button className="btn sm" style={{ marginLeft: 8 }} onClick={async () => { try { await A.mtWhatsResolvido(os); toast("✔ Atendimento finalizado — saiu de “escreveram outra coisa”"); carregar(); mudou(); } catch (e: any) { toast(e.message); } }}>✔ Finalizar atendimento (já resolvido)</button>}</div>}
     {w.resposta && ["manual", "outra_data"].includes(w.etapa) && <LeituraResposta os={os} w={w} toast={toast} depois={() => { carregar(); mudou(); }} confirmar={() => atender("confirmar")} />}
     {["manual", "ligar", "sem_resposta", "outra_data"].includes(w.etapa) && <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
       {w.etapa === "manual" && w.proposta && <button className="btn sm primary" onClick={() => atender("confirmar")}>✅ Combinei com o cliente — confirmar a data reservada</button>}
@@ -2174,6 +2184,9 @@ export function AcaoRespostaOS({ os, mudou }: { os: number; mudou?: () => void }
   const [w, setW] = useState<any>(null);
   const ler = () => A.mtWhatsSituacao(os).then(setW).catch(() => setW(null));
   useEffect(() => { ler(); }, [os]);
+  if (w?.resposta && w.etapa === "agendado" && w.resposta_tipo === "outro") return <div style={{ marginTop: 8, padding: 10, borderRadius: 10, border: "2px solid #15803d", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+    <b style={{ color: "#15803d" }}>✅ Já está agendado</b><span className="hint">— o cliente escreveu “{String(w.resposta).slice(0, 80)}”. Respondeu? Finalize para sair de “escreveram outra coisa”.</span>
+    <button className="btn sm primary" onClick={async () => { try { await A.mtWhatsResolvido(os); toast("✔ Atendimento finalizado"); ler(); mudou?.(); } catch (e: any) { toast(e.message); } }}>✔ Finalizar atendimento</button></div>;
   if (!w?.resposta || !["manual", "outra_data"].includes(w.etapa)) return null;
   const confirmar = async () => { try { await A.mtWhatsAtendido(os, "confirmar"); toast("Confirmado ✓ — o cliente recebe a confirmação"); ler(); mudou?.(); } catch (e: any) { toast(e.message); } };
   return <LeituraResposta os={os} w={w} toast={toast} depois={() => { ler(); mudou?.(); }} confirmar={confirmar} />;

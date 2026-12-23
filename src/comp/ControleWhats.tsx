@@ -16,8 +16,9 @@ type Cat = [string, string, string]; // chave, nome, cor
 const hojeSP = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const maisDias = (d: string, n: number) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
 
-export default function ControleWhats({ titulo, carregar, cats, nota, toast, fechar, abrir }: {
+export default function ControleWhats({ titulo, carregar, cats, nota, toast, fechar, abrir, acao }: {
   titulo: string; carregar: (de: string, ate: string) => Promise<EnvioWhats[]>; cats: Cat[]; nota: string;
+  acao?: (x: EnvioWhats, recarregar: () => void) => any;
   toast: (t: string) => void; fechar: () => void; abrir: (id: any) => void;
 }) {
   const h = hojeSP();
@@ -27,7 +28,8 @@ export default function ControleWhats({ titulo, carregar, cats, nota, toast, fec
   const [todos, setTodos] = useState<EnvioWhats[] | null>(null);
   const [quem, setQuem] = useState("");
   const [res, setRes] = useState("");
-  useEffect(() => { setTodos(null); carregar(de, ate).then(r => setTodos(r || [])).catch((e: any) => { toast(e.message); setTodos([]); }); }, [de, ate]);
+  const [versao, setVersao] = useState(0);
+  useEffect(() => { setTodos(null); carregar(de, ate).then(r => setTodos(r || [])).catch((e: any) => { toast(e.message); setTodos([]); }); }, [de, ate, versao]);
 
   const lista = todos || [];
   const respondeu = new Set(cats.map(c => c[0]).filter(k => k !== "aguardando" && k !== "sem"));
@@ -101,6 +103,7 @@ export default function ControleWhats({ titulo, carregar, cats, nota, toast, fec
                 {x.falhou ? "⚠️ não saiu" + (x.erro ? ": " + String(x.erro).slice(0, 120) : "") : r ? r[1] + (x.resposta_em ? " · " + fmtDateTime(x.resposta_em) : "") : ""}
                 {x.respTexto && !x.falhou && <span style={{ fontWeight: 400, color: "var(--ink-soft)" }}> — “{x.respTexto}”</span>}</div>
               {x.leitura && !x.falhou && <div style={{ fontSize: 12.5, fontWeight: 800, color: "#7c3aed" }}>🧠 {x.leitura}</div>}
+              {acao && <div style={{ marginTop: 4 }}>{acao(x, () => setVersao(v => v + 1))}</div>}
             </div>; })}
         </>}
       </div>

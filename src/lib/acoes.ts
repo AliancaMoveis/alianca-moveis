@@ -284,6 +284,7 @@ export const A = {
   mtEmObra: (os: number, motivo: string, retomar: string | null) => rpc<void>("mt_em_obra", { p_os: os, p_motivo: motivo, p_retomar: retomar || null }),
   mtEmObraVoltar: (os: number) => rpc<void>("mt_em_obra_voltar", { p_os: os }),
   mtEmObraVer: (os: number) => rpc<any>("mt_em_obra_ver", { p_os: os }),
+  mtWhatsResolvido: (os: number) => rpc<void>("mt_whats_resolvido", { p_os: os }),
   mtMassaInfo: (oss: number[]) => rpc<Record<string, any>>("mt_massa_info", { p_oss: oss }),
   mtValorRecalcular: (os: number, itens: { frp: number; valor: number; conta?: string }[], motivo: string) => rpc<any>("mt_valor_recalcular", { p_os: os, p_itens: itens, p_motivo: motivo }),
   mtAdicionalLancar: (os: number, desc: string, valor: number) => rpc<any>("mt_adicional_lancar", { p_os: os, p_desc: desc, p_valor: valor }),

@@ -26,3 +26,6 @@
 --   (assistência / montagem / call center) e pela O.S. do telefone; trigger lc_mensagem_depto_auto (só quando depto vazio
 --   ou marcado por 'auto' — escolha manual nunca é trocada). wa_nao_lidas devolve mtm / as / cc.
 --   mt_wa_lista devolve tipo, hora, montador e indisponível da O.S. Telas: WhatsApp da montagem / assistência / call center.
+-- * Montagem com abas como o checklist: Aguardando resposta / Responderam — atender / Agendados / Em obra (mt_fila aceita
+--   O.S. já em ASSEMBLE_PENDING nas etapas agendado/aguardando/manual). mt_whats_resumo devolve agendado, em_obra,
+--   escreveram_agendados. mt_whats_resolvido(os): finaliza o atendimento da mensagem (sai de "escreveram outra coisa").

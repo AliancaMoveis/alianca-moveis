@@ -265,6 +265,10 @@ export default function Shell() {
             {atual === "cli_base" && <BaseClientes />}
             {atual === "cli_visitados" && <ClientesVisitados />}
             {atual === "mt_fila" && <MtFila />}
+            {atual === "mt_aguardando" && <MtFila key="ag" tipoIni="etapa:aguardando" />}
+            {atual === "mt_atender" && <MtFila key="at" tipoIni="etapa:manual" />}
+            {atual === "mt_agendados" && <MtFila key="ok" tipoIni="etapa:agendado" />}
+            {atual === "mt_obra" && <MtFila key="ob" tipoIni="indisponivel" />}
             {atual === "mt_agenda" && <MtCalendario />}
             {atual === "mt_calendario" && <MtCalendario />}
             {atual === "mt_montadores" && <MtMontadores />}
