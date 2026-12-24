@@ -159,6 +159,7 @@ function CaixaWhats({ area }: { area: "montagem" | "assistencia" | "callcenter" 
   const [enc, setEnc] = useState<string | null>(null);   // texto para encaminhar
   const [lista, setLista] = useState<any[] | null>(null);
   const [busca, setBusca] = useState("");
+  const [fin, setFin] = useState(false);   // ver as conversas finalizadas
   const [filtro, setFiltro] = useState<"" | "nao_lidas" | "abertas">("");
   const [sel, setSel] = useState<string>("");
   const [msgs, setMsgs] = useState<any[]>([]);
@@ -168,11 +169,11 @@ function CaixaWhats({ area }: { area: "montagem" | "assistencia" | "callcenter" 
   const arq = useRef<HTMLInputElement>(null);
 
   const lerLista = async () => {
-    const { data, error } = await sb.rpc(ck ? "ck_wa_lista" : "mt_wa_lista", { p_busca: busca.trim() });
+    const { data, error } = await sb.rpc(ck ? "ck_wa_lista" : "mt_wa_lista", { p_busca: busca.trim(), p_finalizadas: fin });
     if (error) { toast(error.message); setLista([]); return; }
     setLista((data as any[]) || []);
   };
-  useEffect(() => { lerLista(); const t = setInterval(() => { if (!document.hidden) lerLista(); }, 15000); return () => clearInterval(t); }, [busca]);
+  useEffect(() => { lerLista(); const t = setInterval(() => { if (!document.hidden) lerLista(); }, 15000); return () => clearInterval(t); }, [busca, fin]);
   const lerMsgs = async (id = sel) => {
     if (!id) return;
     const { data, error } = await sb.rpc(ck ? "ck_wa_msgs" : "mt_wa_msgs", { p_id: id });
@@ -192,6 +193,13 @@ function CaixaWhats({ area }: { area: "montagem" | "assistencia" | "callcenter" 
   const doDep = comAcao.filter(passaDep);
   const vis = useMemo(() => doDep.filter(c => (!acaoF || c._a.chave === acaoF) && (filtro === "nao_lidas" ? c.nao_lidas > 0 : filtro === "abertas" ? c.janela : true)), [comAcao, filtro, dep, acaoF]);
   const nDep = (k: string) => (lista || []).filter(c => k === "sem" ? !c.depto : c.depto === k).length;
+  // ✅ finalizar: a conversa sai da lista de atendimento; se o cliente escrever de novo, ela volta sozinha
+  const finalizar = async (sim: boolean) => {
+    if (sim && !confirm("Finalizar esta conversa? Ela sai da lista. Se o cliente escrever de novo, ela volta sozinha.")) return;
+    const { error } = await sb.rpc("wa_finalizar", { p_conversa: sel, p_finalizar: sim });
+    if (error) { toast(error.message); return; }
+    toast(sim ? "✅ Conversa finalizada" : "↩ Conversa reaberta"); setSel(""); lerLista();
+  };
   const marcarDep = async (d: string) => { const { error } = await sb.rpc("wa_depto", { p_conversa: sel, p_depto: d }); if (error) toast(error.message); else { await lerMsgs(); lerLista(); } };
   const nNao = doDep.filter(c => c.nao_lidas > 0).length;
   // 📎 o que o cliente mandou e ainda não foi para nenhum ticket — alguém decide para onde vai
@@ -266,7 +274,9 @@ function CaixaWhats({ area }: { area: "montagem" | "assistencia" | "callcenter" 
           <button className={"chip" + (filtro === "" ? " on" : "")} onClick={() => setFiltro("")}>Todas</button>
           <button className={"chip" + (filtro === "nao_lidas" ? " on" : "")} onClick={() => setFiltro("nao_lidas")}>Não lidas{nNao ? " (" + nNao + ")" : ""}</button>
           <button className={"chip" + (filtro === "abertas" ? " on" : "")} onClick={() => setFiltro("abertas")}>Janela aberta</button>
+          <button className={"chip" + (fin ? " on" : "")} onClick={() => { setFin(!fin); setSel(""); setLista(null); }} title="Conversas que alguém finalizou">✅ Finalizadas</button>
         </div>
+        {fin && <div className="hint" style={{ marginBottom: 6 }}>Mostrando as conversas finalizadas. Se o cliente escrever de novo, a conversa volta para a lista normal.</div>}
 
         <div style={{ overflowY: "auto", flex: 1 }}>
           {lista === null ? <div className="hint">Carregando…</div> : !vis.length ? <div className="hint">Nenhuma conversa.</div>
@@ -299,7 +309,9 @@ function CaixaWhats({ area }: { area: "montagem" | "assistencia" | "callcenter" 
               <span style={{ flex: 1 }} />
               <select value={conv.depto || ""} onChange={e => marcarDep(e.target.value)} title="De qual setor é este assunto" style={{ maxWidth: 170, fontWeight: 700, color: DEPTO[conv.depto]?.[1] }}>
                 <option value="">🏷 Assunto: sem departamento</option>{Object.entries(DEPTO).map(([k, [t]]) => <option key={k} value={k}>{t}</option>)}</select>
-              <button className="btn sm" title="O cliente pediu assistência, retorno, medida…? Abre a solicitação no setor certo" onClick={() => setEnc(msgs.filter(m => m.dir === "in" && m.texto).slice(-3).map(m => m.texto).join("\n"))}>↪ Encaminhar para setor</button></div>
+              <button className="btn sm" title="O cliente pediu assistência, retorno, medida…? Abre a solicitação no setor certo" onClick={() => setEnc(msgs.filter(m => m.dir === "in" && m.texto).slice(-3).map(m => m.texto).join("\n"))}>↪ Encaminhar para setor</button>
+              {conv.finalizada_em && fin ? <button className="btn sm" onClick={() => finalizar(false)} title={"Finalizada por " + (conv.finalizada_por || "—")}>↩ Reabrir</button>
+                : <button className="btn sm" style={{ background: "#15803d", color: "#fff", borderColor: "#15803d" }} onClick={() => finalizar(true)} title="Tira a conversa da lista. Se o cliente escrever de novo, ela volta.">✅ Finalizar conversa</button>}</div>
             {(conv.oss || []).length > 0 && <div style={{ fontSize: 12, marginTop: 3 }}>{conv.oss.map((o: any) => <span key={o.id} className="pill" onClick={() => setFicha(Number(o.id))} title="Abrir a O.S. — agendar, remarcar, finalizar" style={{ marginRight: 6, cursor: "pointer", textDecoration: "underline" }}>📂 O.S. {o.os}{o.etapa ? " · " + (ETAPA[o.etapa] || o.etapa) : ""}{o.dias?.[0] ? " · " + o.dias[0].split("-").reverse().slice(0, 2).join("/") : ""}</span>)}</div>}
             {(conv.oss || []).filter((o: any) => ["manual", "outra_data"].includes(o.etapa)).slice(0, 2).map((o: any) => <AcaoRespostaOS key={o.id} os={Number(o.id)} />)}
           </div>
