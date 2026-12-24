@@ -1023,6 +1023,19 @@ export async function comprimir(file: File): Promise<Blob | null> {
     if (!j) return null;   // não deu: segue o caminho antigo (sobe o original)
     origem = j;
   }
+  // foto grande (câmera de 50 MP = 8000 px): abrir inteira no navegador gasta centenas de MB e, em celular com pouca
+  // memória, derruba a página. Pede ao navegador para já decodificar reduzida, sem passar pelo tamanho cheio.
+  if (origem.size > 1.5 * 1024 * 1024 && typeof createImageBitmap === "function") {
+    try {
+      const bm = await createImageBitmap(origem, { resizeWidth: FOTO_MAX, resizeQuality: "high", imageOrientation: "from-image" } as any);
+      let w = bm.width, h = bm.height;
+      if (h > FOTO_MAX * 1.4) { const r = (FOTO_MAX * 1.4) / h; w = Math.round(w * r); h = Math.round(h * r); }
+      const cv = document.createElement("canvas"); cv.width = w; cv.height = h; cv.getContext("2d")!.drawImage(bm, 0, 0, w, h); bm.close();
+      const b = await new Promise<Blob | null>(res => cv.toBlob(x => res(x), "image/jpeg", FOTO_Q));
+      cv.width = cv.height = 0;
+      if (b) return b;
+    } catch { /* navegador sem esse recurso: segue o caminho de sempre */ }
+  }
   const url = URL.createObjectURL(origem);
   try {
     const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });

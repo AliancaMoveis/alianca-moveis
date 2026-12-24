@@ -90,6 +90,10 @@ export function EtapasFotos({ os, subir, toast, remover, mudou, ajuste }: { os: 
         {indo === e && !tirada ? <div className="et-indo">Enviando a foto…</div>
           : <label className={"et-bt" + (feita || (placa && tirada) ? " mais" : "")}>{placa && (tirada || feita) ? "Tirar outra foto" : feita ? "Mais uma foto" : ETAPAS[e].b}
             <input type="file" accept="image/*" capture="environment" disabled={!!indo} onChange={x => { if (x.target.files?.length) add(e, x.target.files); x.target.value = ""; }} /></label>}
+        {/* celular com pouca memória: a câmera aberta pelo app falha ("insuficiência de memória"). Tira com a câmera do
+            celular e escolhe aqui — a foto não se perde */}
+        {indo !== e && <label className="et-gal">🖼 Escolher da galeria
+          <input type="file" accept="image/*" multiple={!placa} disabled={!!indo} onChange={x => { if (x.target.files?.length) add(e, x.target.files); x.target.value = ""; }} /></label>}
       </>}
     </li>;
   })}{ver && <FotoViewer fotos={ver.l.map(f => ({ url: links[f.path] || "", nome: ETAPAS[f.etapa]?.t }))} inicio={ver.i} onFechar={() => setVer(null)} />}</ol>;

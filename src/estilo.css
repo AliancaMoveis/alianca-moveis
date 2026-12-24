@@ -2673,6 +2673,7 @@ html.compacto .list{gap:4px!important}
 .et-fs{display:flex;gap:10px;flex-wrap:wrap}.et-fs>div{position:relative}.et-fs img,.et-fs span{display:block;width:84px;height:84px;object-fit:cover;border-radius:10px;background:var(--surface-2);cursor:zoom-in}
 .et-fs button{position:absolute;top:-8px;right:-8px;width:30px;height:30px;border:2px solid var(--surface);border-radius:50%;background:#c5321f;color:#fff;font-weight:800;cursor:pointer;padding:0}
 .et-bt{display:grid;place-items:center;min-height:54px;border-radius:13px;background:var(--primary);color:var(--primary-ink);font-size:16.5px;font-weight:800;cursor:pointer}.et-bt input{display:none}
+.et-gal{display:block;text-align:center;margin-top:6px;padding:8px;font-size:14px;font-weight:700;color:var(--primary);cursor:pointer;text-decoration:underline}.et-gal input{display:none}
 .et-bt.mais{min-height:44px;font-size:14.5px;background:none;color:var(--primary);border:1.5px solid var(--line)}.et-bt.off{opacity:.45}
 .et-indo{text-align:center;font-weight:700;padding:12px}.et-dica{font-size:13px;color:var(--ink-soft);text-align:center}.et-erro{padding:12px 0;font-size:14px}
 .et-depois{margin-top:12px;font-size:13.5px;text-align:center;color:var(--ink-soft)}
