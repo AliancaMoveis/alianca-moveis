@@ -53,3 +53,8 @@
 --   avisos, falhas) — a Jornada do cliente mostra "📲 Contatos com o cliente" em cada O.S. de montagem.
 -- 28/12: Patrícia (controle, acesso montagem_analise) não via as fotos da análise.
 -- storage campo/ e montagem-analise e mt_exact_resultado passam a aceitar pode_mt_analise() (aplicado via execute_sql).
+-- 28/12: pagamento das agendadoras — regra única em _montagem_ag_calc(de, ate) (aplicado via execute_sql):
+--   cada O.S. paga 1x no período; 2 agendadoras na mesma O.S. → só a última; O.S. em fechamento anterior (itens pagos) não paga de novo;
+--   cancelado/rejeitado fora; apelidos em montagem_cfg 'agendadoras_apelidos' (Bruna, Jaqueline);
+--   transferência em 'agendadoras_transferir' (Bruno Fiaron → Jaqueline até 28/12/2026); Bruno Fiaron fora de agendadoras_pagas.
+--   Usada por montagem_resumo, montagem_meus_agend, montagem_ag_fechar e montagem_ag_lista (tela + planilha). Fechamento de nov/2026 intocado.

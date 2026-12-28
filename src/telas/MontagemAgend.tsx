@@ -13,7 +13,7 @@ import { col, lerArquivo } from "./Medidas";
 import { Kpi } from "./Dashboard";
 import { ciclo } from "./MontagemMeus";
 
-type Ag = { chave: string; os: string; lider: string; montador: string; status: string; indisponivel: boolean; data_inclusao: string; data_montagem: string; data_finalizacao: string | null; tipos: string; total: number; bruto?: any[] | null };
+type Ag = { recebe?: boolean; pago?: boolean; motivo?: string | null; liderExact?: string; chave: string; os: string; lider: string; montador: string; status: string; indisponivel: boolean; data_inclusao: string; data_montagem: string; data_finalizacao: string | null; tipos: string; total: number; bruto?: any[] | null };
 
 export const podeMontagemAgend = (R: any) => R.mySetores().includes("gestao") || R.mySetores().includes("financeiro") || !!R.temAcesso?.("montagem");
 
@@ -78,21 +78,29 @@ const ehPaga = (lider: string, pagas: string[]) => pagas.some(x => x.trim().toLo
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const nomeMes = (ref: string) => MESES[Number(ref.slice(5, 7)) - 1] + "/" + ref.slice(0, 4);
 /** arquivo para o financeiro: aba "Resumo" (valores a pagar) + uma aba por agendadora com todas as informações das O.S. */
-function arquivoAgendadoras(nome: string, titulo: string, resumo: { lider: string; qtd: number; montagem: number; assistencia: number; valor: number }[], valorUnit: number, itens: any[]) {
-  const tot = resumo.reduce((s, r) => s + r.qtd, 0);
-  const abas: AbaXlsx[] = [{ nome: "Resumo", cab: ["Agendadora", "Agendamentos", "Montagem", "Assistência", "Valor por agendamento", "A PAGAR", "Período"],
-    linhas: [...resumo.map(r => [r.lider, r.qtd, r.montagem, r.assistencia, valorUnit, r2(r.qtd * valorUnit), titulo]), ["TOTAL", tot, resumo.reduce((s, r) => s + r.montagem, 0), resumo.reduce((s, r) => s + r.assistencia, 0), valorUnit, r2(tot * valorUnit), titulo]] }];
+function arquivoAgendadoras(nome: string, titulo: string, resumo: { lider: string; qtd: number; montagem: number; assistencia: number; valor: number; remarcacoes?: number }[], valorUnit: number, itens: any[]) {
+  const tot = resumo.reduce((s, r) => s + r.qtd, 0), totR = resumo.reduce((s, r) => s + (r.remarcacoes || 0), 0);
+  const abas: AbaXlsx[] = [{ nome: "Resumo", cab: ["Agendadora", "Agendamentos (pagos)", "Montagem", "Assistência", "Remarcações (não pagas)", "Valor por agendamento", "A PAGAR", "Período"],
+    linhas: [...resumo.map(r => [r.lider, r.qtd, r.montagem, r.assistencia, r.remarcacoes || 0, valorUnit, r2(r.qtd * valorUnit), titulo]), ["TOTAL", tot, resumo.reduce((s, r) => s + r.montagem, 0), resumo.reduce((s, r) => s + r.assistencia, 0), totR, valorUnit, r2(tot * valorUnit), titulo]] }];
   resumo.forEach(r => {
-    const meus = itens.filter(i => i.lider === r.lider);
+    // pagas primeiro; as não pagas (remarcações etc.) ficam embaixo, com o motivo
+    const meus = itens.filter(i => i.lider === r.lider).sort((a, b) => Number(a.pago === false) - Number(b.pago === false));
     const brutos = meus.flatMap(i => (i.bruto && i.bruto.length ? i.bruto : [null]).map((b: any) => ({ i, b })));
     const chaves: string[] = Array.from(new Set(brutos.flatMap(x => x.b ? Object.keys(x.b) : [])));
-    const cab = chaves.length ? chaves : ["Lider", "Montador", "os", "status", "Data Inclusao", "Data Montagem", "Data Finalizacao", "Tipo", "Total OS"];
-    const linhas = brutos.map(({ i, b }) => b ? cab.map(k => b[k] ?? "") : cab.map(k => ({ "Lider": i.lider, "Montador": i.montador, "os": i.os, "status": i.status, "Data Inclusao": br(i.inc || i.data_inclusao), "Data Montagem": br(i.mont || i.data_montagem), "Data Finalizacao": br(i.fin || i.data_finalizacao), "Tipo": i.tipos, "Total OS": i.total } as any)[k] ?? ""));
+    const cab0 = chaves.length ? chaves : ["Lider", "Montador", "os", "status", "Data Inclusao", "Data Montagem", "Data Finalizacao", "Tipo", "Total OS"];
+    const cab = [...cab0, "Pagamento", "Motivo (não paga)"];
+    const pg = (i: any) => [i.pago === false ? "Remarcação (não paga)" : "PAGA", i.pago === false ? (i.motivo || "") : ""];
+    const linhas = brutos.map(({ i, b }) => [...(b ? cab0.map(k => k === "Lider" && i.liderExact ? i.lider : b[k] ?? "") : cab0.map(k => ({ "Lider": i.lider, "Montador": i.montador, "os": i.os, "status": i.status, "Data Inclusao": br(i.inc || i.data_inclusao), "Data Montagem": br(i.mont || i.data_montagem), "Data Finalizacao": br(i.fin || i.data_finalizacao), "Tipo": i.tipos, "Total OS": i.total } as any)[k] ?? "")), ...pg(i)]);
     abas.push({ nome: r.lider + " (" + r.qtd + ")", cab, linhas });
   });
   return baixarXlsxAbas(nome, abas);
 }
 const r2 = (n: number) => Math.round(n * 100) / 100;
+/** a lista do período já com a regra do pagamento aplicada no servidor (mesma conta do fechamento) */
+async function carregarCalc(de: string, ate: string): Promise<Ag[]> {
+  if (MOCK) return mockDados.filter(a => a.data_inclusao >= de && a.data_inclusao <= ate).map(a => ({ ...a, recebe: true, pago: true }));
+  const { data, error } = await sb.rpc("montagem_ag_lista", { p_de: de, p_ate: ate }); if (error) throw new Error(error.message); return (data || []) as Ag[];
+}
 async function carregar(): Promise<Ag[]> {
   if (MOCK) return mockDados;
   const out: Ag[] = [];
@@ -160,8 +168,12 @@ export default function MontagemAgend() {
   const [enviando, setEnviando] = useState(""); const inp = useRef<HTMLInputElement>(null);
   const [ultEx, setUltEx] = useState<any>(null);
   useEffect(() => { ultimaDoExact().then(setUltEx).catch(() => setUltEx(null)); }, []);
-  const recarregar = () => carregar().then(setDados).catch(e => setErro(e.message));
+  const [calc, setCalc] = useState<Ag[] | null>(null); const [vCalc, setVCalc] = useState(0);
+  const recarregar = () => carregar().then(d => { setDados(d); setVCalc(v => v + 1); }).catch(e => setErro(e.message));
   useEffect(() => { recarregar(); }, []);
+  useEffect(() => { if (!de || !ate || ate < de) return; let vivo = true; setCalc(null);
+    const t = setTimeout(() => carregarCalc(de, ate).then(l => { if (vivo) setCalc(l); }).catch(e => { if (vivo) { setCalc([]); setErro(e.message); } }), 250);
+    return () => { vivo = false; clearTimeout(t); }; }, [de, ate, vCalc]);
   // equipe da montagem (agendadoras, Vânia, Salete): vê quantidades e o valor das montagens (aba Montadores);
   // não vê o pagamento das agendadoras nem o histórico de fechamentos
   const equipe = !(R.mySetores().includes("gestao") || R.mySetores().includes("financeiro"));
@@ -199,9 +211,14 @@ export default function MontagemAgend() {
   const base = (dados || []).filter(a => tipoM === "todos" || (tipoM === "assist" ? ehAssist(a) : !ehAssist(a)));
   const dAg = (a: Ag) => a.data_inclusao, dMo = (a: Ag) => a.data_montagem;
   const noPer = (d: string) => !!d && d >= de && d <= ate;
-  const lAg = base.filter(a => noPer(dAg(a))), lMo = base.filter(a => noPer(dMo(a)));
-  const gAg = agrupar(lAg.filter(a => equipe || ehPaga(a.lider, pagas)), a => a.lider, dAg), gMo = agrupar(lMo, a => a.montador, dMo);
-  const naoPagas = Array.from(new Set(lAg.filter(a => !ehPaga(a.lider, pagas)).map(a => a.lider)));
+  const lMo = base.filter(a => noPer(dMo(a)));
+  const lAg = (calc || []).filter(a => tipoM === "todos" || (tipoM === "assist" ? ehAssist(a) : !ehAssist(a)));
+  // remarcação (e O.S. já paga / marcada depois por outra) não conta, mas aparece na coluna "Remarcações (não pagas)"
+  const gAg = agrupar(lAg.filter(a => (equipe || a.recebe) && a.pago !== false), a => a.lider, dAg), gMo = agrupar(lMo, a => a.montador, dMo);
+  const remarcDe: Record<string, number> = {}; lAg.filter(a => a.recebe && a.pago === false && !fora(a)).forEach(a => { remarcDe[a.lider] = (remarcDe[a.lider] || 0) + 1; });
+  Object.keys(remarcDe).forEach(n => { if (!gAg.some(x => x.nome === n)) gAg.push({ nome: n, n: 0, mont: 0, assist: 0, fora: 0, total: 0, dias: {} }); });
+  const totRem = Object.values(remarcDe).reduce((s, n) => s + n, 0);
+  const naoPagas = Array.from(new Set(lAg.filter(a => !a.recebe).map(a => a.lider)));
   const todasLideres = Array.from(new Set([...(dados || []).map(a => a.lider), ...pagas])).sort((a, b) => a.localeCompare(b));
   const g = aba === "agend" ? gAg : gMo;
   const tot = g.reduce((s, x) => s + x.n, 0), totFora = g.reduce((s, x) => s + x.fora, 0);
@@ -269,33 +286,33 @@ export default function MontagemAgend() {
           {aba === "agend" && !soLeitura && <label className="ma-valor">R$ por agendamento <input value={valor} onChange={e => setValor(e.target.value)} onBlur={() => salvarCfg("valor_agendamento", num(valor)).then(() => toast("Valor por agendamento salvo"), (e: any) => toast(e.message))} inputMode="decimal" /></label>}
           {aba === "agend" ? <>
             {!soLeitura && <button className="btn sm" onClick={() => setModal(<ModalPagas todas={todasLideres} pagas={pagas} salvar={async (l: string[]) => { await salvarCfg("agendadoras_pagas", l); setPagas(l); }} />)}>⚙ Quem recebe</button>}
-            {!equipe && <button className="btn primary sm" disabled={!g.length} onClick={() => arquivoAgendadoras("pagamento_agendadoras_" + de + "_a_" + ate + ".xlsx", br(de) + " a " + br(ate), gAg.map(x => ({ lider: x.nome, qtd: x.n, montagem: x.mont, assistencia: x.assist, valor: x.n * vU })), vU, lAg.filter(a => ehPaga(a.lider, pagas) && !fora(a)))}>⬇ Relatório para o financeiro</button>}
-            {!soLeitura && <button className="btn sm" style={{ borderColor: "var(--st-concluida)", color: "var(--st-concluida)", fontWeight: 700 }} disabled={!g.length} onClick={() => setModal(<ModalFecharAg de={de} ate={ate} qtd={tot} valor={vU} fechar={(p: any) => fecharAg(p, dados || [], pagas, vU)} pronto={() => setTela("hist")} />)}>🔒 Fechar pagamento do mês</button>}
+            {!equipe && <button className="btn primary sm" disabled={!g.length} onClick={() => arquivoAgendadoras("pagamento_agendadoras_" + de + "_a_" + ate + ".xlsx", br(de) + " a " + br(ate), gAg.map(x => ({ lider: x.nome, qtd: x.n, montagem: x.mont, assistencia: x.assist, valor: x.n * vU, remarcacoes: remarcDe[x.nome] || 0 })), vU, lAg.filter(a => a.recebe && !fora(a)))}>⬇ Relatório para o financeiro</button>}
+            {!soLeitura && <button className="btn sm" style={{ borderColor: "var(--st-concluida)", color: "var(--st-concluida)", fontWeight: 700 }} disabled={!g.length} onClick={() => setModal(<ModalFecharAg de={de} ate={ate} qtd={tot} valor={vU} fechar={(p: any) => fecharAg(p, calc || [], pagas, vU)} pronto={() => setTela("hist")} />)}>🔒 Fechar pagamento do mês</button>}
           </> : <button className="btn sm" onClick={exportar} disabled={!g.length}>⬇ Excel</button>}
         </div>
         {!g.length ? <div className="empty" style={{ padding: 24 }}>{dados && dados.length ? "Nenhum agendamento neste período." : "Envie o relatório do Exact para começar."}</div> :
-          <table className="ma-tab"><thead><tr><th>{aba === "agend" ? "Agendadora" : "Montador"}</th><th className="n">Agend.</th><th></th><th className="n">Montagem</th><th className="n">Assist.</th>{!(equipe && aba === "agend") && <th className="n">{aba === "agend" ? "A pagar" : "Total O.S."}</th>}</tr></thead>
-            <tbody>{g.map(x => <FragLinha key={x.nome} x={x} mx={mx} aba={aba} vU={vU} equipe={equipe} aberto={aberto === x.nome} abrir={() => setAberto(aberto === x.nome ? "" : x.nome)} />)}</tbody>
-            <tfoot><tr><td>Total</td><td className="n">{tot}</td><td></td><td className="n">{g.reduce((s, x) => s + x.mont, 0)}</td><td className="n">{g.reduce((s, x) => s + x.assist, 0)}</td>{!(equipe && aba === "agend") && <td className="n">{aba === "agend" ? fmtMoeda(tot * vU) : fmtMoeda(g.reduce((s, x) => s + x.total, 0))}</td>}</tr></tfoot>
+          <table className="ma-tab"><thead><tr><th>{aba === "agend" ? "Agendadora" : "Montador"}</th><th className="n">Agend.</th><th></th><th className="n">Montagem</th><th className="n">Assist.</th>{aba === "agend" && <th className="n" title="Remarcações e O.S. que não pagam de novo">Remarc. (não pagas)</th>}{!(equipe && aba === "agend") && <th className="n">{aba === "agend" ? "A pagar" : "Total O.S."}</th>}</tr></thead>
+            <tbody>{g.map(x => <FragLinha key={x.nome} x={x} rem={remarcDe[x.nome] || 0} mx={mx} aba={aba} vU={vU} equipe={equipe} aberto={aberto === x.nome} abrir={() => setAberto(aberto === x.nome ? "" : x.nome)} />)}</tbody>
+            <tfoot><tr><td>Total</td><td className="n">{tot}</td><td></td><td className="n">{g.reduce((s, x) => s + x.mont, 0)}</td><td className="n">{g.reduce((s, x) => s + x.assist, 0)}</td>{aba === "agend" && <td className="n">{totRem}</td>}{!(equipe && aba === "agend") && <td className="n">{aba === "agend" ? fmtMoeda(tot * vU) : fmtMoeda(g.reduce((s, x) => s + x.total, 0))}</td>}</tr></tfoot>
           </table>}
       </div>
       {aba === "agend" && !equipe && naoPagas.length > 0 && <p className="hint" style={{ marginTop: 10 }}>Não entram no pagamento (não estão em “Quem recebe”): {naoPagas.join(", ")}.</p>}
-      <p className="hint" style={{ marginTop: 10 }}>Cada agendamento conta uma vez (a mesma O.S. com Linha Pronta e Planejada no mesmo dia e montador é um agendamento só). Cancelados e rejeitados não contam. Toque numa linha para ver por dia.</p>
+      <p className="hint" style={{ marginTop: 10 }}>{aba === "agend" ? "Cada O.S. paga uma vez no período, mesmo remarcada (assistência com número próprio é outra O.S.). Se duas agendadoras marcaram a mesma O.S., paga a última. O.S. já paga num fechamento anterior não paga de novo. Essas ficam em “Remarc. (não pagas)”. Cancelados e rejeitados não contam." : "Cada agendamento conta uma vez (a mesma O.S. com Linha Pronta e Planejada no mesmo dia e montador é um agendamento só). Cancelados e rejeitados não contam."} Toque numa linha para ver por dia.</p>
     </section>
   );
 }
 
-function FragLinha({ x, mx, aba, vU, aberto, abrir, equipe }: { x: Grupo; mx: number; aba: string; vU: number; aberto: boolean; abrir: () => void; equipe?: boolean }) {
+function FragLinha({ x, rem, mx, aba, vU, aberto, abrir, equipe }: { x: Grupo; rem: number; mx: number; aba: string; vU: number; aberto: boolean; abrir: () => void; equipe?: boolean }) {
   const dias = useMemo(() => Object.entries(x.dias).sort((a, b) => a[0].localeCompare(b[0])), [x]);
   return <>
     <tr className={"ma-lin" + (aberto ? " on" : "")} onClick={abrir}>
       <td><b>{x.nome}</b>{x.fora ? <small className="hint"> · {x.fora} cancel./rejeit.</small> : null}</td>
       <td className="n"><b>{x.n}</b></td>
       <td style={{ width: "30%" }}><div className="ma-barra"><i style={{ width: (x.n / mx * 100) + "%" }} /></div></td>
-      <td className="n">{x.mont}</td><td className="n">{x.assist}</td>
+      <td className="n">{x.mont}</td><td className="n">{x.assist}</td>{aba === "agend" && <td className="n" style={{ color: "var(--ink-faint)" }}>{rem || ""}</td>}
       {!(equipe && aba === "agend") && <td className="n">{aba === "agend" ? fmtMoeda(x.n * vU) : fmtMoeda(x.total)}</td>}
     </tr>
-    {aberto && <tr className="ma-dias"><td colSpan={6}>{dias.map(([d, n]) => <span key={d}><small>{br(d).slice(0, 5)}</small><b>{n}</b></span>)}</td></tr>}
+    {aberto && <tr className="ma-dias"><td colSpan={7}>{dias.map(([d, n]) => <span key={d}><small>{br(d).slice(0, 5)}</small><b>{n}</b></span>)}</td></tr>}
   </>;
 }
 
@@ -363,9 +380,9 @@ function HistoricoAg() {
     </div>
     {f && <div className="card" style={{ padding: 0, marginTop: 14 }}>
       <div className="ma-cab"><b>{nomeMes(f.referencia)}{f.ativo ? "" : " (substituído)"} · {per(f)}</b><button className="btn primary sm" onClick={() => baixar(f)}>⬇ Relatório (resumo + O.S. de cada uma)</button></div>
-      <table className="ma-tab"><thead><tr><th>Agendadora</th><th className="n">Agendamentos</th><th className="n">Montagem</th><th className="n">Assistência</th><th className="n">A pagar</th></tr></thead>
-        <tbody>{(f.resumo || []).map((r: any) => <tr key={r.lider}><td><b>{r.lider}</b></td><td className="n">{r.qtd}</td><td className="n">{r.montagem}</td><td className="n">{r.assistencia}</td><td className="n"><b>{fmtMoeda(Number(r.valor))}</b></td></tr>)}</tbody>
-        <tfoot><tr><td>Total</td><td className="n">{f.qtd}</td><td></td><td></td><td className="n">{fmtMoeda(Number(f.total))}</td></tr></tfoot></table>
+      <table className="ma-tab"><thead><tr><th>Agendadora</th><th className="n">Agendamentos</th><th className="n">Montagem</th><th className="n">Assistência</th><th className="n">Remarc. (não pagas)</th><th className="n">A pagar</th></tr></thead>
+        <tbody>{(f.resumo || []).map((r: any) => <tr key={r.lider}><td><b>{r.lider}</b></td><td className="n">{r.qtd}</td><td className="n">{r.montagem}</td><td className="n">{r.assistencia}</td><td className="n">{r.remarcacoes ?? "—"}</td><td className="n"><b>{fmtMoeda(Number(r.valor))}</b></td></tr>)}</tbody>
+        <tfoot><tr><td>Total</td><td className="n">{f.qtd}</td><td></td><td></td><td></td><td className="n">{fmtMoeda(Number(f.total))}</td></tr></tfoot></table>
     </div>}
   </>;
 }

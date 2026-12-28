@@ -34,7 +34,9 @@ export default function MontagemMeus() {
   const [r, setR] = useState<any>(null); const [erro, setErro] = useState(""); const [ver, setVer] = useState(false);
   useEffect(() => { setR(null); setErro(""); buscar(de, ate).then(setR).catch(e => setErro(e.message)); }, [de, ate]);
   const itens: any[] = r?.itens || [];
-  const val = itens.filter(a => !FORA.test(String(a.status || "").trim())), canc = itens.length - val.length;
+  // regra do pagamento (servidor): cada O.S. paga uma vez; remarcação, O.S. já paga e O.S. que outra agendadora marcou depois não contam
+  const naoFora = itens.filter(a => !FORA.test(String(a.status || "").trim())), canc = itens.length - naoFora.length;
+  const val = naoFora.filter(a => a.pago !== false), remarc = naoFora.length - val.length;
   const assist = val.filter(ehAssist).length;
   const porDia = (Object.entries(val.reduce((m: Record<string, number>, a) => { m[a.inc] = (m[a.inc] || 0) + 1; return m; }, {})) as [string, number][]).sort((a, b) => a[0].localeCompare(b[0]));
   const mx = Math.max(1, ...porDia.map(x => x[1]));
@@ -51,6 +53,7 @@ export default function MontagemMeus() {
         <Kpi n={val.length} l="Agendamentos no período" />
         <Kpi n={val.length - assist} l="Montagem" />
         <Kpi n={assist} l="Assistência" />
+        {remarc > 0 && <Kpi n={remarc} l="Remarcações (não pagas)" />}
         <Kpi n={canc} l="Cancelados / rejeitados (não contam)" />
       </div>
       {/* o valor vem do servidor pela MESMA conta do fechamento oficial: mostrar um número
@@ -60,15 +63,15 @@ export default function MontagemMeus() {
         <div style={{ fontSize: 30, fontWeight: 800, margin: "2px 0" }}>
           {Number(r.aReceber || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
         </div>
-        <div style={{ fontSize: 12.5 }}>{val.length} agendamento{val.length === 1 ? "" : "s"} × {Number(r.valorUnit || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}. Cancelados e rejeitados não entram. O valor fecha quando a Gestão fecha o período.</div>
+        <div style={{ fontSize: 12.5 }}>{val.length} agendamento{val.length === 1 ? "" : "s"} × {Number(r.valorUnit || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}. Cada O.S. conta uma vez: remarcações, cancelados e rejeitados não entram. O valor fecha quando a Gestão fecha o período.</div>
       </div>}
       <p className="hint" style={{ margin: "8px 0 0" }}>Nome no Exact: <b>{r.lider}</b>{r.atualizado ? " · relatório do Exact atualizado em " + new Date(r.atualizado).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}. Os números mudam quando a Gestão envia um relatório novo.</p>
       {porDia.length > 0 && <div className="card" style={{ marginTop: 14 }}><h3 style={{ marginTop: 0 }}>Por dia</h3>
         <div className="mm-dias">{porDia.map(([d, n]) => <div key={d}><span>{br(d).slice(0, 5)}</span><i style={{ width: (n / mx * 100) + "%" }} /><b>{n}</b></div>)}</div></div>}
       <div className="card" style={{ marginTop: 14, padding: 0, overflowX: "auto" }}>
         <div className="ma-cab"><b>O.S. agendadas ({itens.length})</b><button className="btn sm" onClick={() => setVer(!ver)}>{ver ? "Esconder" : "Ver a lista"}</button></div>
-        {ver && <table className="ma-tab"><thead><tr><th>Incluída em</th><th>O.S.</th><th>Montador</th><th>Data da montagem</th><th>Status</th></tr></thead>
-          <tbody>{itens.map((a, i) => <tr key={i} style={FORA.test(String(a.status || "").trim()) ? { opacity: .5 } : undefined}><td>{br(a.inc)}</td><td>{a.os}{a.tipos ? <small className="hint"> · {a.tipos}</small> : null}</td><td>{a.montador}</td><td>{br(a.mont)}</td><td>{a.status}</td></tr>)}</tbody></table>}
+        {ver && <table className="ma-tab"><thead><tr><th>Incluída em</th><th>O.S.</th><th>Montador</th><th>Data da montagem</th><th>Status</th><th>Pagamento</th></tr></thead>
+          <tbody>{itens.map((a, i) => <tr key={i} style={FORA.test(String(a.status || "").trim()) || a.pago === false ? { opacity: .5 } : undefined}><td>{br(a.inc)}</td><td>{a.os}{a.tipos ? <small className="hint"> · {a.tipos}</small> : null}</td><td>{a.montador}</td><td>{br(a.mont)}</td><td>{a.status}</td><td>{FORA.test(String(a.status || "").trim()) ? "não conta" : a.pago === false ? <small>não paga · {a.motivo}</small> : "✅ conta"}</td></tr>)}</tbody></table>}
       </div>
     </>}
   </section>;
