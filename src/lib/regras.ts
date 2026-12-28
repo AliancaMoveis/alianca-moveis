@@ -180,12 +180,21 @@ export const promAbertas = (v: any) => (v && v.promissorias ? v.promissorias.fil
 export const numsVenda = (c: any) => (c && c.venda ? [c.venda.numero, ...itensVenda(c.venda).map((i: any) => i.numero)].filter(Boolean).join(" ") : "");
 export const valorPendente = (v: any) => promAbertas(v).reduce((s: number, p: any) => s + (p.saldo != null ? p.saldo : p.valor), 0);
 export const valorPago = (v: any) => itensVenda(v).filter(i => i.tipo !== "promissoria" && i.status === "efetivada").reduce((s, i) => s + i.valor, 0);
-// competência do lançamento: se a data é de mês anterior ao da aprovação, conta no 1º dia do mês da aprovação
+// competência do lançamento. Até 28/12/2026: data de mês anterior ao da aprovação conta no 1º dia do mês da aprovação.
+// Desde 29/12/2026: a venda entra no CICLO (dia 29 ao dia 28) em que é aprovada — vale a maior entre a data da venda e o dia 29 que abriu esse ciclo.
+const CICLO_POR_APROVACAO_DESDE = "2026-12-29";
 export function competenciaItem(data: string, decidido: string, registrado?: string) {
   const d = String(data || registrado || "").slice(0, 10);
   const ap = decidido || registrado;
   if (!d || !ap) return d;
-  const r = new Date(ap); const m = `${r.getFullYear()}-${String(r.getMonth() + 1).padStart(2, "0")}`;
+  const r = new Date(ap); const y = r.getFullYear(), mo = r.getMonth() + 1, dd = r.getDate();
+  const dia = `${y}-${String(mo).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+  if (dia >= CICLO_POR_APROVACAO_DESDE) {
+    const iy = dd >= 29 ? y : (mo === 1 ? y - 1 : y), im = dd >= 29 ? mo : (mo === 1 ? 12 : mo - 1);
+    const ini = `${iy}-${String(im).padStart(2, "0")}-29`;
+    return d < ini ? ini : d;
+  }
+  const m = `${y}-${String(mo).padStart(2, "0")}`;
   return d.slice(0, 7) < m ? m + "-01" : d;
 }
 // pagamentos que geram comissão: cada nº pago efetivado (mês da aprovação) + cada pagamento de promissória (data do pagamento)
