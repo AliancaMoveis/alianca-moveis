@@ -403,7 +403,7 @@ function ConsClientes({ abrir, inicio }: any) {
   const md = medDados(R);
   const [q, setQ] = useState("");
   const [ctF, setCtF] = useState<"" | "com" | "sem">("");
-  const [per, setPer] = usePeriodo();
+  const [per, setPer] = usePeriodo(true);
   const np = (c: any) => noPeriodo(per, c);
   const res = d.meus.filter((c: any) => np(c)).filter((c: any) => c.venda || (c.tratativa && c.tratativa.parecerEm) || R.statusClienteDe(c) === "nao_compareceu").sort((a: any, b: any) => String(b.dataLoja || "").localeCompare(String(a.dataLoja || "")));
   const tudo = d.meus.slice().sort((a: any, b: any) => +new Date(b.criadoEm) - +new Date(a.criadoEm));
@@ -439,7 +439,7 @@ function ConsClientes({ abrir, inicio }: any) {
       on={k => { const alvo = k === "pre" ? "pre" : k === "pos" ? "pos" : "conf"; setF(f === alvo ? "fazer" : alvo as any); }} />}
     {!q && <div className="mv-seg">{chips.map(([k, l, n]) =>
       <button key={k} className={f === k ? "on" : ""} onClick={() => setF(k as any)}>{l}<i>{n}</i></button>)}</div>}
-    {!q && comPeriodo && <FiltroPeriodo p={per} setP={setPer} />}
+    {!q && comPeriodo && <FiltroPeriodo p={per} setP={setPer} ciclo />}
     {!q && !comPeriodo && f !== "rota" && f !== "medidas" && <FiltroData titulo={["lojaag", "loja"].includes(f) ? "Data da loja" : deCampo ? "Data da visita / medida" : "Data"} de={dDe} ate={dAte} setDe={setDDe} setAte={setDAte} />}
     {!q && f === "atrasados" && <div className="mv-resg-dica">Visitas e medidas que já passaram da data e ainda não foram marcadas como feitas. Marque a visita ou combine uma nova data com o cliente.</div>}
     {!q && f === "pre" && d.aFazer.length > 0 && <div className="mv-seg mv-seg-ctt">{([["", "Todos", d.aFazer.length], ["com", "✅ Contato feito", nCom], ["sem", "⏳ Sem contato", d.aFazer.length - nCom]] as [any, string, number][]).map(([k, l, n]) =>
