@@ -1,10 +1,14 @@
 // Filtro de período das listas de clientes do app (consultor, vendedor, marketing):
 // vendidos, resultados e "todos" deixam de misturar meses — padrão: este mês.
 import { useState } from "react";
+import { cicloDe, cicloDoMes, somaMes, brCurto } from "../lib/ciclo";
 import { clienteNoPeriodo, dataRefCliente, hojeISO, isoLocal, parseData } from "../lib/regras";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 export type Periodo = { tipo: "mes" | "ant" | "datas" | "tudo"; de: string; ate: string };
+
+// ciclo de pagamento do consultor: dia 29 ao dia 28 (mesmo período do financeiro). off 0 = atual, 1 = anterior.
+function cicloOff(off: number) { const ym = somaMes(cicloDe(hojeISO()), -off); const [de, ate] = cicloDoMes(ym); return { de, ate, nome: brCurto(de) + " a " + brCurto(ate) }; }
 
 function mes(off: number) {
   const h = parseData(hojeISO() + "T12:00");
@@ -12,8 +16,8 @@ function mes(off: number) {
   return { de: isoLocal(ini), ate: isoLocal(fim), nome: MESES[ini.getMonth()] };
 }
 
-export function usePeriodo() {
-  const m = mes(0);
+export function usePeriodo(ciclo = false) {
+  const m = ciclo ? cicloOff(0) : mes(0);
   const [p, setP] = useState<Periodo>({ tipo: "mes", de: m.de, ate: m.ate });
   return [p, setP] as const;
 }
@@ -37,12 +41,12 @@ export function FiltroData({ titulo, de, ate, setDe, setAte }: { titulo: string;
   </div>;
 }
 
-export function FiltroPeriodo({ p, setP }: { p: Periodo; setP: (p: Periodo) => void }) {
-  const m0 = mes(0), m1 = mes(1);
+export function FiltroPeriodo({ p, setP, ciclo = false }: { p: Periodo; setP: (p: Periodo) => void; ciclo?: boolean }) {
+  const m0 = ciclo ? cicloOff(0) : mes(0), m1 = ciclo ? cicloOff(1) : mes(1);
   return <div className="mv-periodo">
     <div className="mv-seg">
-      <button className={p.tipo === "mes" ? "on" : ""} onClick={() => setP({ tipo: "mes", de: m0.de, ate: m0.ate })}>Este mês</button>
-      <button className={p.tipo === "ant" ? "on" : ""} onClick={() => setP({ tipo: "ant", de: m1.de, ate: m1.ate })} style={{ textTransform: "capitalize" }}>{m1.nome}</button>
+      <button className={p.tipo === "mes" ? "on" : ""} onClick={() => setP({ tipo: "mes", de: m0.de, ate: m0.ate })}>{ciclo ? "Ciclo atual (" + m0.nome + ")" : "Este mês"}</button>
+      <button className={p.tipo === "ant" ? "on" : ""} onClick={() => setP({ tipo: "ant", de: m1.de, ate: m1.ate })} style={{ textTransform: "capitalize" }}>{ciclo ? "Ciclo anterior (" + m1.nome + ")" : m1.nome}</button>
       <button className={p.tipo === "datas" ? "on" : ""} onClick={() => setP({ ...p, tipo: "datas" })}>📅 Datas</button>
       <button className={p.tipo === "tudo" ? "on" : ""} onClick={() => setP({ ...p, tipo: "tudo" })}>Tudo</button>
     </div>

@@ -13,6 +13,7 @@ import PainelSupervisao from "./PainelSupervisao";
 import PainelChecklist from "./PainelChecklist";
 import Anuncios from "./Anuncios";
 import { ListaClientes, ResMkt, useLista } from "../movel/Gestor";
+import { cicloDe, cicloDoMes, somaMes, brCurto } from "../lib/ciclo";
 import { LIMITE_INATIVIDADE_H, ORDEM, STATUS, fmtDate, fmtMoeda, hojeISO, isoLocal, tempoRel, vendaContaVolume, pagamentosVenda } from "../lib/regras";
 
 export const BarRow = ({ nm, pct, v, cor, extra }: { nm: string; pct: number; v: any; cor?: string; extra?: React.ReactNode }) => (
@@ -31,14 +32,17 @@ export default function Dashboard() {
   const { R, st, irPara, abrirDetalhe, currentUserId } = useApp() as any;
   // período: padrão = mês atual. O que está em aberto (fila, atrasos, críticos) aparece sempre, de qualquer data;
   // o período vale para o que aconteceu nele: abertos, concluídos, agendamentos, vendas.
-  const [preset, setPreset] = useState<"hoje" | "7" | "semana" | "15" | "30" | "mes" | "ant" | "periodo">((R.ehGestao() && !R.ehProprietario()) || (R.mySetores().includes("suporte_consultores") && !R.temMarketing()) ? "hoje" : "mes");
+  const [preset, setPreset] = useState<"hoje" | "7" | "semana" | "15" | "30" | "mes" | "ant" | "ciclo" | "cicloant" | "periodo">((R.ehGestao() && !R.ehProprietario()) || (R.mySetores().includes("suporte_consultores") && !R.temMarketing()) ? "hoje" : (R.ehConsultorExterno() || R.ehMedidor()) ? "ciclo" : "mes");
   const [vDono, setVDono] = useState<"dono" | "tudo">("tudo");
   const hoje = hojeISO();
   const menos = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return isoLocal(d); };
   const [pDe, setPDe] = useState(hoje.slice(0, 8) + "01"); const [pAte, setPAte] = useState(hoje);
   const hj = new Date(); const antIni = isoLocal(new Date(hj.getFullYear(), hj.getMonth() - 1, 1)), antFim = isoLocal(new Date(hj.getFullYear(), hj.getMonth(), 0));
-  const de = preset === "hoje" ? hoje : preset === "mes" ? hoje.slice(0, 8) + "01" : preset === "7" ? menos(6) : preset === "15" ? menos(14) : preset === "30" ? menos(29) : preset === "semana" ? menos((hj.getDay() + 6) % 7) : preset === "ant" ? antIni : pDe;
-  const ate = preset === "periodo" ? pAte : preset === "ant" ? antFim : hoje;
+  // consultor e medidor são pagos pelo CICLO (dia 29 ao dia 28): o dashboard deles usa o mesmo período do financeiro
+  const cicloAtualPer = cicloDoMes(cicloDe(hoje)), cicloAntPer = cicloDoMes(somaMes(cicloDe(hoje), -1));
+  const usaCiclo = R.ehConsultorExterno() || R.ehMedidor();
+  const de = preset === "ciclo" ? cicloAtualPer[0] : preset === "cicloant" ? cicloAntPer[0] : preset === "hoje" ? hoje : preset === "mes" ? hoje.slice(0, 8) + "01" : preset === "7" ? menos(6) : preset === "15" ? menos(14) : preset === "30" ? menos(29) : preset === "semana" ? menos((hj.getDay() + 6) % 7) : preset === "ant" ? antIni : pDe;
+  const ate = preset === "ciclo" ? cicloAtualPer[1] : preset === "cicloant" ? cicloAntPer[1] : preset === "periodo" ? pAte : preset === "ant" ? antFim : hoje;
   const noPeriodo = (v: any) => { if (!v) return false; const d = new Date(v); return (!de || d >= new Date(de + "T00:00:00")) && (!ate || d <= new Date(ate + "T23:59:59")); };
   // área: quem vê call center e marketing (Gestão) pode separar. Pós-venda Projetados conta como call center.
   const veAmbos = R.ehGestao() || (R.verTudo() && R.temMarketing());
@@ -108,7 +112,7 @@ export default function Dashboard() {
       <div className="card" style={{ padding: "14px 18px", marginBottom: 16 }}>
         <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
           <div className="chips" style={{ margin: 0 }}>
-            {([["hoje", "Hoje"], ["7", "7 dias"], ["semana", "Semana atual"], ["15", "15 dias"], ["30", "30 dias"], ["mes", "Mês atual"], ["ant", "Mês anterior"], ["periodo", "📅 Personalizado"]] as [any, string][]).map(([k, l]) =>
+            {([["hoje", "Hoje"], ["7", "7 dias"], ["semana", "Semana atual"], ["15", "15 dias"], ["30", "30 dias"], ...(usaCiclo ? [["ciclo", "Ciclo atual (" + brCurto(cicloAtualPer[0]) + " a " + brCurto(cicloAtualPer[1]) + ")"], ["cicloant", "Ciclo anterior (" + brCurto(cicloAntPer[0]) + " a " + brCurto(cicloAntPer[1]) + ")"]] : [["mes", "Mês atual"], ["ant", "Mês anterior"]]), ["periodo", "📅 Personalizado"]] as [any, string][]).map(([k, l]) =>
               <button key={k} className={"chip" + (preset === k ? " on" : "")} onClick={() => setPreset(k)}>{l}</button>)}
           </div>
           {preset === "periodo" && <>
