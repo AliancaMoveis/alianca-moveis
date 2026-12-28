@@ -690,7 +690,8 @@ export function criarRegras(state: Estado, currentUserId: string) {
     const totalReembolsos = reembolsos.reduce((s, r) => s + r.valor, 0);
     // auxílio fixo (consultor e medidor): um por mês, pago no dia 15 — conta quando o dia 15 cai dentro do período
     const u = state.usuarios.find(x => x.id === consultorId);
-    const temAux = !!u && (u.setores || []).some((x: string) => x === "consultor_externo" || x === "medidas");
+    // quem também é supervisão de medidas (gestão) não recebe auxílio de campo
+    const temAux = !!u && !(u.setores || []).includes("medidas_supervisao") && (u.setores || []).some((x: string) => x === "consultor_externo" || x === "medidas");
     const cf: any = cfg(); const valAux = cf.auxilioFixo != null ? cf.auxilioFixo : 1500, diaAux = cf.diaAuxilio || 15;
     const datasAux: string[] = [];
     if (temAux && de && ate) {
