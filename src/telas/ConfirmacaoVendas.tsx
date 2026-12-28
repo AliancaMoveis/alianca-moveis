@@ -38,7 +38,8 @@ function riscosDe(x: Item): Risco[] {
   if (/promiss/i.test(x.ex_situacao || "")) r.push({ k: "PROMISSORIA", grave: true, txt: "No Exact está \"" + x.ex_situacao + "\" — use 💳 Promissória para registrar o que ainda não foi pago" });
   if (/aguard/i.test(x.ex_situacao || "")) r.push({ k: "AGUARDANDO", grave: true, txt: "No Exact está \"" + x.ex_situacao + "\" — a venda ainda não foi efetivada no caixa" });
   if (tot != null && rec != null && x.ex_desc != null && tot - Number(x.ex_desc) - rec > 0.5) r.push({ k: "FALTA", grave: true, txt: "Faltam " + brl(tot - (Number(x.ex_desc) || 0) - rec) + " a receber no Exact — se for promissória, use 💳 Promissória" });
-  if (rec != null && Number(x.valor) > rec + 0.5) r.push({ k: "VALOR", grave: false, txt: "O valor a validar (" + brl(Number(x.valor)) + ") é maior que o recebido no Exact (" + brl(rec) + ")" });
+  // pequena diferença é esperada (o vendedor soma o frete por fora e o frete também paga comissão); só avisa se for muito discrepante
+  if (rec != null && Number(x.valor) - rec > Math.max(500, rec * 0.05)) r.push({ k: "VALOR", grave: false, txt: "O valor a validar (" + brl(Number(x.valor)) + ") está muito acima do recebido no Exact (" + brl(rec) + ") — confira se não é erro de digitação" });
   if (rec == null) r.push({ k: "SEMREL", grave: false, txt: "Sem o relatório do Exact — confira valor e situação no Exact" });
   return r;
 }
