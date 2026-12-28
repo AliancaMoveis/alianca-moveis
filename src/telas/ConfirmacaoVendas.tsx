@@ -167,7 +167,8 @@ export default function ConfirmacaoVendas() {
   /** fora do "a conferir": já lançada (mesmo nº) ou provável duplicata (outro nº, valor quase igual) */
   const foraDaFila = (x: Item) => jaLancada(x) ? "lancada" : provavelDup(x) ? "dup" : "";
   const [verLancadas, setVerLancadas] = useState(false);
-  const lancouVendedor = (x: Item) => x.fonte === "vendedor" || /lançada/i.test(x.motivo || "");
+  // "Vendedor lançou" só quando o motivo diz que a venda foi lançada ("lançada, a confirmar"). "não lançada no 360" e "venda não estava lançada" NÃO contam.
+  const lancouVendedor = (x: Item) => x.fonte === "vendedor" || (x.motivo || "").split("·").some((p: string) => /^\s*lançada\b/i.test(p));
   const nomeVend = (x: Item) => (x.vendedor_id ? R.nomeUser(x.vendedor_id) : x.ex_vendedor) || "";
   const nomeCons = (x: Item) => (x.consultor_id ? R.nomeUser(x.consultor_id) : x.consultor_nome) || "";
   const gkMap = useMemo(() => { const m = new Map<string, string>(); todos.forEach(x => m.set(x.numero, gk(x))); return m; }, [todos, idx, byId]);
