@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { useApp } from "../estado";
 import { STATUS_CLIENTE, fmtDate, fmtMoeda, hojeISO, isoLocal, parseData, temPendenteGestao, valorPendente } from "../lib/regras";
 import { PromissoriasAbertas } from "../comp/VendaValidar";
+import { nomeCiclo } from "../lib/ciclo";
 
 const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const diaLocal = (v: any) => { const x = parseData(v); return isNaN(+x) ? "" : isoLocal(x); };
@@ -68,7 +69,7 @@ export default function PainelConsultorVisual({ de, ate }: { de: string; ate: st
         <Card ic="📍" n={F.realizadas} l="Visitas realizadas" itens={cli.filter((c: any) => R.visitaFeita(c))} sub={<><b>{F.total}</b> clientes direcionados · <b>{F.pendentes}</b> a realizar</>} cor="#2F86CC" />
         <Card ic="🏬" n={F.vieram} l="Vieram à loja" itens={cli.filter((c: any) => R.visitaFeita(c) && c.dataLoja && !["agendado_loja", "nao_compareceu"].includes(R.statusClienteDe(c)))} sub={<>{F.agendadas} agendados · presença {pc(F.vieram, F.vieram + F.faltaram)}%</>} cor="#d4a020" />
         <Card ic="🤝" n={F.vendas} l="Vendas" itens={cli.filter((c: any) => String(R.statusClienteDe(c)).startsWith("vendido"))} sub={<>{pc(F.vendas, F.realizadas)}% das visitas viraram venda</>} cor="#2f8f5b" />
-        <Card ic="💰" n={fmtMoeda(ex.total)} l="Valor a receber" sub={<>{ex.qtdVisitas} visita(s) × {fmtMoeda(cfg.pagamentoVisita)} + comissão {pct}%{ex.auxilio ? " + auxílio" : ""}</>} cor="#2d6a4f" />
+        <Card ic="💰" n={fmtMoeda(ex.total)} l="Valor a receber" sub={<>{ex.qtdVisitas} visita(s){ex.qtdMedidas ? " + " + ex.qtdMedidas + " medida(s)" : ""} × {fmtMoeda(cfg.pagamentoVisita)} + comissão {pct}%{ex.auxilio ? " + auxílio" : ""}{ex.complemento ? " + complemento de " + (ex.complOrigem ? nomeCiclo(ex.complOrigem).split("/")[0] : "meses anteriores") + " " + fmtMoeda(ex.complemento) : ""}</>} cor="#2d6a4f" />
         <Card ic="📄" n={fmtMoeda(valProm)} l="Pendente em promissória" itens={emProm} sub={<>{emProm.length} cliente(s) · comissão futura {fmtMoeda(valProm * cfg.comissaoPct / 100)}</>} cor="#a0661a" />
       </div>
 
@@ -136,11 +137,13 @@ export default function PainelConsultorVisual({ de, ate }: { de: string; ate: st
           <div className="po-com">
             <div><span>Visitas realizadas (pagas){ex.oficial && ex.oficial.papel !== "medidor" ? " · nº oficial do ciclo" : ""}</span><b>{ex.qtdVisitas} × {fmtMoeda(cfg.pagamentoVisita)}</b></div>
             <div><span>Pagamento por visitas</span><b>{fmtMoeda(ex.pagamentoVisitas)}</b></div>
+            {ex.qtdMedidas > 0 && <div><span>Medidas feitas ({ex.qtdMedidas} × {fmtMoeda(cfg.pagamentoVisita)})</span><b>{fmtMoeda(ex.pagamentoMedidas)}</b></div>}
             <div><span>Vendas efetivadas</span><b>{ex.vendas.length}</b></div>
             <div><span>Total vendido</span><b>{fmtMoeda(ex.totalVendido)}</b></div>
             <div><span>Comissão ({pct}%)</span><b>{fmtMoeda(ex.comissao)}</b></div>
             {ex.totalReembolsos > 0 && <div><span>Reembolsos aprovados</span><b>{fmtMoeda(ex.totalReembolsos)}</b></div>}
             {ex.auxilio > 0 && <div><span>Auxílio fixo (pago dia {cfg.diaAuxilio || 15})</span><b>{fmtMoeda(ex.auxilio)}</b></div>}
+            {ex.complemento > 0 && <div><span>Complemento de {ex.complOrigem ? nomeCiclo(ex.complOrigem) : "meses anteriores"} ({ex.complVisitas} visita(s) + {ex.complMedidas} medida(s) que ficaram de fora){ex.complRascunho ? " · rascunho" : ""}</span><b>{fmtMoeda(ex.complemento)}</b></div>}
             <div className="ok"><span>Valor a receber</span><b>{fmtMoeda(ex.total)}</b></div>
             {aConf.length > 0 && <div className="pend"><span>⏳ Vendas aguardando confirmação</span><b>{aConf.length}</b></div>}
           </div>
