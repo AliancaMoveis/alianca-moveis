@@ -51,3 +51,5 @@
 --   agendar mesmo assim?" → agenda forçado (manual, várias O.S. juntas, WhatsApp e massa).
 -- * _jornada_os devolve agendamento360 (situação no 360) e contatos (mt_kommo_evento: mensagens enviadas, respostas,
 --   avisos, falhas) — a Jornada do cliente mostra "📲 Contatos com o cliente" em cada O.S. de montagem.
+-- 28/12: Patrícia (controle, acesso montagem_analise) não via as fotos da análise.
+-- storage campo/ e montagem-analise e mt_exact_resultado passam a aceitar pode_mt_analise() (aplicado via execute_sql).

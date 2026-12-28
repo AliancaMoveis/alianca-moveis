@@ -112,7 +112,7 @@ export function useEtapasAnalise(os: number) {
   return l;
 }
 export function PlacaAnalise({ url, feliz, motivo, abrir, em }: { url?: string; feliz?: boolean | null; motivo?: string | null; abrir?: () => void; em?: string }) {
-  if (!url) return <div className="et-placa falta"><b>Sem a foto da plaquinha</b><span>O cliente segurando a plaquinha é obrigatório. Peça ao montador antes de aprovar.</span></div>;
+  if (!url) return <div className="et-placa falta"><b>Sem a foto da plaquinha</b><span>Por enquanto pode aprovar mesmo sem ela. Se der, peça ao montador a foto do cliente segurando a plaquinha.</span></div>;
   return <div className={"et-placa" + (feliz === true ? " sim" : feliz === false ? " nao" : "")}>
     <button type="button" onClick={abrir}><img src={url} alt="Cliente com a plaquinha" /></button>
     <div>{feliz == null ? <><b>Plaquinha do cliente</b><span>Confira qual ele está segurando: verde (feliz) ou vermelha (não feliz).</span><span><b className="et-regra">Só vale com o cliente segurando.</b> Plaquinha sozinha ou na mão do montador: rejeite.</span></>
