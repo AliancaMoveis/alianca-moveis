@@ -31,6 +31,7 @@ import { fmtTel } from "../lib/baseClientes";
 import { FotoViewer } from "../comp/Fotos";
 import { sb } from "../lib/supabase";
 import VerPromob3D from "../comp/VerPromob3D";
+import { Fabrica } from "../comp/Fabrica";
 
 export const COR: Record<string, string> = { projetado: "#7a5bb5", pronta: "#1f9c7a", misto: "#b45309" };
 const CLASSE: Record<string, string> = { projetado: "Projetado", pronta: "Linha pronta", misto: "Projetado + linha pronta" };
@@ -45,12 +46,12 @@ const maisDias = (d: string, n: number) => { const x = new Date(d + "T12:00"); x
 const faixa = (dias: string[]) => !dias?.length ? "" : dias.length === 1 ? fmtDate(dias[0]) : fmtDate(dias[0]) + " a " + fmtDate(dias[dias.length - 1]) + " · " + dias.length + " dias";
 const soDig = (x: any) => String(x || "").replace(/\D/g, "");
 
-/** o selo colorido da classe — é o que separa projetado de linha pronta na tela inteira */
-export function SeloClasse({ c, pequeno }: { c?: string; pequeno?: boolean }) {
+/** o selo colorido da classe — é o que separa projetado de linha pronta na tela inteira; com a O.S., diz também a fábrica do projetado */
+export function SeloClasse({ c, pequeno, os }: { c?: string; pequeno?: boolean; os?: any }) {
   if (!c) return <span className="pill" title="o Exact não trouxe produto nesta O.S.">classe não identificada</span>;
   const cor = COR[c] || "var(--ink-faint)";
-  return <span className="pill" style={{ background: cor + "22", color: cor, border: "1px solid " + cor + "66", fontWeight: 800, fontSize: pequeno ? 11 : 12 }}>
-    {c === "projetado" ? "🪵 " : c === "misto" ? "🧩 " : "📦 "}{CLASSE[c] || c}</span>;
+  return <><span className="pill" style={{ background: cor + "22", color: cor, border: "1px solid " + cor + "66", fontWeight: 800, fontSize: pequeno ? 11 : 12 }}>
+    {c === "projetado" ? "🪵 " : c === "misto" ? "🧩 " : "📦 "}{CLASSE[c] || c}</span>{os ? <> <Fabrica os={os} c={c} /></> : null}</>;
 }
 
 /* ══════════════════════════════════════════════════════ 1 · FILA A AGENDAR */
@@ -245,7 +246,7 @@ export function MtFila({ tipoIni = "" }: { tipoIni?: string } = {}) {
               {(o.itens || []).length > 0 && <div className="meta" style={{ color: "var(--ink)" }} title={(o.itens || []).join("\n")}>🛋 {(o.itens || []).slice(0, 3).join(" · ")}{o.itens.length > 3 ? ` · +${o.itens.length - 3} item(ns)` : ""}</div>}
               {o.oque && <div className="meta" style={{ color: "#7c3aed" }}>🧩 {o.oque}</div>}
             </div>
-            <div className="dir"><SeloClasse c={o.classe} />
+            <div className="dir"><SeloClasse c={o.classe} os={o.id} />
               <div style={{ fontSize: 17, fontWeight: 900, color: "#1F5E3F", marginTop: 4 }} title="valor pago ao montador">💰 {fmtMoeda(o.valor)}</div>
               <div className="venda">{o.tel1 ? fmtTel(o.tel1) : ""}</div>
               {o.ultima_oferta && ["outra_data", "sem_resposta", "ligar", "manual", "a_agendar"].includes(o.etapa || "a_agendar") && <div className="hint" style={{ fontSize: 11.5, marginTop: 4, color: "#92400e" }}
@@ -453,7 +454,7 @@ function ModalMtWhats({ o, toast, fechar, abrirTicket, mudou }: any) {
       <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 18, fontWeight: 900 }}>📨 Enviar mensagem — {o.cliente}</div>
-          <div className="hint">O.S. {o.externo || o.id} · {CLASSE[o.classe] || o.classe} · ⏱ {o.horas} h · {o.tel1 ? fmtTel(o.tel1) : "sem telefone"}</div>
+          <div className="hint">O.S. {o.externo || o.id} · {CLASSE[o.classe] || o.classe} <Fabrica os={o.id} c={o.classe} mini /> · ⏱ {o.horas} h · {o.tel1 ? fmtTel(o.tel1) : "sem telefone"}</div>
           <div className="hint">📍 {o.endereco || "sem endereço de entrega"}</div>
         </div>
         <button className="btn sm" onClick={abrirTicket}>📂 Abrir o ticket</button>
@@ -644,7 +645,7 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
               <h2 style={{ margin: 0, fontSize: 20 }}>{o.cliente}</h2>
               <div className="meta">O.S. {o.externo || o.id} · {TIPO[o.tipo] || o.tipo} · {o.venda ? "venda " + o.venda : "sem venda"} · aberta há {o.idade} dia(s){o.doc ? " · CPF/CNPJ " + o.doc : ""}</div>
             </div>
-            <SeloClasse c={o.classe} />
+            <SeloClasse c={o.classe} os={o.id} />
             <button className="btn sm ghost" onClick={fechar}>✕</button>
           </div>
 
@@ -653,7 +654,7 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
             <div style={{ fontWeight: 900, color: "#b45309" }}>⚠️ Este cliente tem mais {(f.outras || []).length === 1 ? "uma montagem" : (f.outras || []).length + " montagens"} em aberto</div>
             <div className="hint" style={{ marginBottom: 6 }}>Confirme antes de mandar o montador: pode faltar produto a entregar.</div>
             {f.outras.map((x: any) => <div key={x.id} className="meta" style={{ marginTop: 3 }}>
-              • O.S. {x.externo || x.id} · <SeloClasse c={x.classe} pequeno /> · {TIPO[x.tipo] || x.tipo} · {x.horas} h · {fmtMoeda(x.valor)} · <b>{String(x.status).replace("ASSEMBLE_", "").toLowerCase()}</b>{x.agendada ? " · " + (ETAPA[x.agendada] || x.agendada) : ""}
+              • O.S. {x.externo || x.id} · <SeloClasse c={x.classe} pequeno os={x.id} /> · {TIPO[x.tipo] || x.tipo} · {x.horas} h · {fmtMoeda(x.valor)} · <b>{String(x.status).replace("ASSEMBLE_", "").toLowerCase()}</b>{x.agendada ? " · " + (ETAPA[x.agendada] || x.agendada) : ""}
             </div>)}
           </div>}
 
@@ -880,7 +881,7 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
       <div className="hint" style={{ margin: "2px 0 6px" }}>Marque as que vão junto: mesmo montador, mesmo dia e horário — uma visita só.</div>
       {irmas.map((x: any) => <label key={x.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "3px 0", cursor: "pointer" }}>
         <input type="checkbox" checked={juntas.includes(x.id)} onChange={e => setJuntas(j => e.target.checked ? [...j, x.id] : j.filter(y => y !== x.id))} />
-        <span><b>O.S. {x.externo || x.id}</b>{x.venda ? " · venda " + x.venda : ""} · {CLASSE[x.classe] || x.classe || "—"} · ⏱{" "}
+        <span><b>O.S. {x.externo || x.id}</b>{x.venda ? " · venda " + x.venda : ""} · {CLASSE[x.classe] || x.classe || "—"} <Fabrica os={x.id} c={x.classe} mini /> · ⏱{" "}
           <input type="number" min={0.5} step={0.5} value={hIrma[x.id] ?? String(x.horas ?? "")} onClick={e => e.preventDefault()}
             onChange={e => setHIrma(m => ({ ...m, [x.id]: e.target.value }))} onBlur={() => salvarHoraIrma(x)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); salvarHoraIrma(x); } }}
             title="Tempo desta O.S. — mude e clique fora (ou Enter) para salvar" style={{ width: 64, padding: "1px 4px", display: "inline-block" }} /> h · 💰 {fmtMoeda(x.valor)}
@@ -1083,7 +1084,7 @@ export function MtAgenda() {
 
   const cartao = (a: any) => <div className="cli-row" key={a.os} style={{ display: "block", cursor: "pointer", borderLeft: "4px solid " + (COR[a.classe] || "transparent") }}
     onClick={e => { if ((e.target as HTMLElement).tagName !== "BUTTON") setFicha(a.os); }}>
-    <div className="nome">{a.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {a.externo || a.os}</small></div>
+    <div className="nome">{a.cliente} <small style={{ color: "var(--ink-faint)" }}>O.S. {a.externo || a.os}</small> <Fabrica os={a.os} c={a.classe} /></div>
     <div className="meta">🔧 {a.montadorNome} · ⏱ {a.horas} h · {faixa(a.dias || [])} · {TIPO[a.tipo] || a.tipo}</div>
     <div className="meta">📍 {a.endereco || "—"}{a.conflito ? " · ⚠️ endereço a conferir" : ""}{a.tel1 ? " · " + fmtTel(a.tel1) : ""}</div>
     <div className="meta"><b>{ETAPA[a.etapa] || a.etapa}</b>{a.obs ? " · " + a.obs : ""}</div>
@@ -1467,6 +1468,7 @@ export function MtCalendario() {
       {agu ? "⏳ " : ""}{e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 " : ""}{e.exErro ? <b>✗ Exact · </b> : e.origem === "360" && !agu && <b>360 · </b>}<b>{e.montador.split(" ")[0]}</b> · {e.cliente.split(" - ")[0]}{e.total > 1 && <b> · {e.n}/{e.total}</b>}
       {!compacto && e.hora ? <span style={{ opacity: .85 }}> · {e.hora}</span> : null}
       {!compacto && e.origem === "360" && e.etapa ? <span style={{ opacity: .85 }}> · {ETAPA[e.etapa] || e.etapa}</span> : null}
+      {e.os ? <div style={{ lineHeight: 1.2 }}><Fabrica os={e.os} c={e.classe || ""} mini /></div> : null}
     </div>;
   };
 
@@ -1547,7 +1549,7 @@ export function MtCalendario() {
             return <div key={e.key} className="cli-row" onClick={() => clicavel && setFicha(Number(e.os))} style={{ cursor: clicavel ? "pointer" : "default", borderLeft: "5px " + (e.origem === "360" || e.etapa === "aguardando" ? "dashed " : "solid ") + c.borda, opacity: e.est === "finalizada" ? .65 : 1 }}>
               <div style={{ minWidth: 92, fontWeight: 800 }}>{e.hora || "dia todo"}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="nome">{e.etapa === "aguardando" ? "⏳ " : ""}{e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 " : ""}{e.cliente.split(" - ")[0]} {e.os ? <small style={{ color: "var(--ink-faint)" }}>O.S. {e.os}</small> : null}{e.total > 1 ? <b> · dia {e.n}/{e.total}</b> : null}</div>
+                <div className="nome">{e.etapa === "aguardando" ? "⏳ " : ""}{e.est === "finalizada" ? "✅ " : e.est === "andamento" ? "🔧 " : ""}{e.cliente.split(" - ")[0]} {e.os ? <><small style={{ color: "var(--ink-faint)" }}>O.S. {e.os}</small> <Fabrica os={e.os} c={e.classe || ""} /></> : null}{e.total > 1 ? <b> · dia {e.n}/{e.total}</b> : null}</div>
                 <div className="meta">🧰 {e.montador}{e.semOS ? " · aviso sem O.S." : ""}{e.origem === "360" ? " · agendado no 360 (aguardando o Exact)" : ""}{e.estHora ? " · " + e.estHora : ""}</div>
               </div>
             </div>; })}
@@ -1617,7 +1619,7 @@ export function MtFinalizados() {
             <div className="meta">📍 {x.endereco || "—"} · {TIPO[x.tipo] || x.tipo} · ⏱ {x.horas} h · {fmtMoeda(x.valor)} que <b>não</b> serão pagos</div>
             {x.exact === "erro" && x.exactErro && <div className="meta" style={{ color: "#c0392b" }}>{x.exactErro}</div>}
           </div>
-          <div className="dir"><SeloClasse c={x.classe} /><div style={{ fontWeight: 800, fontSize: 12, color: cor, marginTop: 4 }}>{txt}</div></div>
+          <div className="dir"><SeloClasse c={x.classe} os={x.os} /><div style={{ fontWeight: 800, fontSize: 12, color: cor, marginTop: 4 }}>{txt}</div></div>
         </div>;
       })}</div>}
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
@@ -1673,7 +1675,7 @@ export function MtBuscar() {
             </div>
             <div className="meta">{x.cidade || "—"} · {TIPO[x.tipo] || x.tipo} · ⏱ {x.horas} h · {fmtMoeda(x.valor)} · Exact: <b>{ETQ[x.status] || x.status}</b>{x.pai ? " · assistência da O.S. " + x.pai : ""}</div>
           </div>
-          <div className="dir"><SeloClasse c={x.classe} /><div style={{ fontWeight: 800, fontSize: 12, color: cor, marginTop: 4 }}>{txt}</div></div>
+          <div className="dir"><SeloClasse c={x.classe} os={x.os} /><div style={{ fontWeight: 800, fontSize: 12, color: cor, marginTop: 4 }}>{txt}</div></div>
         </div>;
       })}</div></>}
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}

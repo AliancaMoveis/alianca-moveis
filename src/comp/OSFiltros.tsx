@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { A } from "../lib/acoes";
 import { fmtMoeda } from "../lib/regras";
+import { Fabrica } from "./Fabrica";
 
 export const COR_OS: Record<string, string> = { projetado: "#7c3aed", pronta: "#059669", misto: "#2F86CC" };
 export const CLS_OS: Record<string, string> = { projetado: "Projetado", pronta: "Linha pronta", misto: "Misto" };
@@ -145,7 +146,7 @@ export function ListaPorBairro({ lista, sel, onToggle, onBairro, onAbrir, altura
                 <button type="button" onClick={() => onAbrir(o)} title="abrir a O.S. (produtos, endereço, valores, mensagem)"
                   style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 800, fontSize: 13.5, color: "#155C9C",
                     textDecoration: "underline", textDecorationColor: "#B5D6F2", textUnderlineOffset: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{o.cliente}</button>
-                <span style={{ display: "block", fontSize: 12, color: "var(--ink-faint)" }}>O.S. {o.externo || o.id} · {CLS_OS[o.classe] || o.classe || "—"} · {fmtMoeda(o.valor || 0)}</span>
+                <span style={{ display: "block", fontSize: 12, color: "var(--ink-faint)" }}>O.S. {o.externo || o.id} · {CLS_OS[o.classe] || o.classe || "—"} <Fabrica os={o.id} c={o.classe} mini /> · {fmtMoeda(o.valor || 0)}</span>
                 {o.oque && <span title={o.oque} style={{ fontSize: 12, color: "#92400e", fontWeight: 700, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" } as any}>🔧 {o.oque}</span>}
                 <span style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
                   <span style={{ fontSize: 11.5, fontWeight: 800, padding: "1px 7px", borderRadius: 999, background: "#F1F8F4" }}>⏱ {o.horas} h</span>
@@ -196,7 +197,7 @@ export type AjusteAgenda = Record<number, { hora: string; horas: number; mudouHo
  *  (deslocamento, serviço menor do que o Exact diz): os seguintes do mesmo montador e dia andam junto.
  *  O tempo alterado é gravado na O.S. (vale em todas as telas) antes de agendar. */
 export function ConfirmarAgendamentos({ linhas, podeWhats, fechar, confirmar, ocupados = {} }:
-  { linhas: { os: number; cliente: string; externo?: any; montador: string; dia: string; hora: string; horas: number; bairro?: string; valor?: number; oque?: string }[];
+  { linhas: { os: number; cliente: string; externo?: any; montador: string; dia: string; hora: string; horas: number; bairro?: string; valor?: number; oque?: string; classe?: string }[];
     podeWhats: boolean; fechar: () => void; confirmar: (whats: boolean, ajuste: AjusteAgenda) => void; ocupados?: Record<string, [string, string][]> }) {
   // edição: tempo (h) e horário digitado à mão (fixo) por O.S.
   const [hEd, setHEd] = useState<Record<number, string>>({});
@@ -253,7 +254,7 @@ export function ConfirmarAgendamentos({ linhas, podeWhats, fechar, confirmar, oc
               {mH && <span style={{ fontSize: 10.5, color: "#b45309", fontWeight: 700 }}>era {x.horas} h</span>}
             </label>
             <div style={{ flex: 1, minWidth: 200 }}>
-              <div style={{ fontWeight: 800 }}>{x.cliente} <small className="hint">O.S. {x.externo || x.os}</small></div>
+              <div style={{ fontWeight: 800 }}>{x.cliente} <small className="hint">O.S. {x.externo || x.os}</small> <Fabrica os={x.os} c={x.classe} mini /></div>
               <div className="hint">{x.bairro ? "📍 " + x.bairro : ""}{x.valor ? " · " + fmtMoeda(x.valor) : ""}</div>
               {x.oque && <div style={{ fontSize: 12, color: "#92400e", fontWeight: 700 }}>🔧 {x.oque}</div>}
             </div>
