@@ -7,6 +7,7 @@
 //   🛠 Assistências — as que estão na agenda dele e as abertas a partir de montagens que ele fez
 // Só o que é dele (as funções do banco filtram pelo montador ligado ao usuário).
 // Próxima etapa: finalizar a montagem com fotos e GPS, e abrir assistência por aqui.
+import { BotaoCamera } from "../comp/CameraNaTela";
 import { EtapasFotos } from "../comp/EtapasMontagem";
 import { ChecklistPapel } from "../comp/ChecklistPapel";
 import { Aviso, Heroi, Numeros, Saudacao, Sec, plural } from "./pecas";
@@ -181,10 +182,8 @@ function FotosCampo({ paths, links, onAdd, onRemover, travado, titulo }: { paths
           : <div style={{ width: 84, height: 84, borderRadius: 10, background: "var(--surface-2)", display: "grid", placeItems: "center" }}>…</div>}
         {!travado && onRemover && <button onClick={() => onRemover(p)} style={{ position: "absolute", top: -6, right: -6, width: 24, height: 24, borderRadius: 12, border: 0, background: "#c0392b", color: "#fff", fontWeight: 900, cursor: "pointer" }}>✕</button>}
       </div>)}
-      {!travado && <label style={{ width: 84, height: 84, borderRadius: 10, border: "2px dashed var(--line)", display: "grid", placeItems: "center", cursor: "pointer", textAlign: "center", fontSize: 12, fontWeight: 800, color: "var(--ink-soft)" }}>
-        📷<br />{titulo}
-        <input type="file" accept="image/*" capture="environment" multiple style={{ display: "none" }} onChange={e => { if (e.target.files?.length) onAdd(e.target.files); e.target.value = ""; }} />
-      </label>}
+      {!travado && <BotaoCamera varias onFotos={onAdd} style={{ width: 84, height: 84, borderRadius: 10, border: "2px dashed var(--line)", background: "none", display: "grid", placeItems: "center", cursor: "pointer", textAlign: "center", fontSize: 12, fontWeight: 800, color: "var(--ink-soft)" }}>
+        📷<br />{titulo}</BotaoCamera>}
     </div>
     {ver !== null && <FotoViewer fotos={lista} inicio={ver} onFechar={() => setVer(null)} />}
   </div>;
