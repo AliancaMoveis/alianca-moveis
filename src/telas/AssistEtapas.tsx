@@ -88,6 +88,21 @@ function textoMotivo(r: any) {
 }
 function salvarMotivo(os: number, r: any) { sb.rpc("mt_assist_motivo_salvar", { p_os: os, p_texto: textoMotivo(r) }).then(() => {}); }
 
+// Lista pronta para copiar e colar no pedido do Tático: tudo o que foi solicitado nesta O.S., na ordem, uma peça por linha
+function TextoTatico({ i, lista }: { i: any; lista: any[] }) {
+  const { toast } = useApp() as any;
+  const linhas = lista.map((p: any, k: number) => (k + 1) + ") " + String(p.peca || "peça não descrita").trim()
+    + (p.motivo ? " — motivo: " + String(p.motivo).trim() : "") + (p.produto ? " — móvel: " + limpaPeca(p.produto) : ""));
+  const texto = ["Cliente: " + (i.cliente || "—") + " | Venda: " + (i.venda || "—") + " | " + osN(i.titulo, i.id), ...linhas].join("\n");
+  const copiar = async () => { try { await navigator.clipboard.writeText(texto); toast("📋 Copiado — é só colar no Tático"); } catch { toast("Selecione o texto e copie (Ctrl+C)"); } };
+  return <div style={{ marginTop: 8 }}>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>📝 Para colar no pedido do Tático</b>
+      <button className="btn sm" onClick={copiar}>📋 Copiar tudo</button></div>
+    <textarea readOnly value={texto} onFocus={e => e.currentTarget.select()} rows={Math.min(14, linhas.length + 2)}
+      style={{ width: "100%", fontFamily: "ui-monospace, monospace", fontSize: 13, marginTop: 4, background: "#fff", border: "1px solid #fcd34d", borderRadius: 8, padding: 8 }} />
+  </div>;
+}
+
 // O QUE FOI SOLICITADO — lido direto do Exact (pedido de peça do montador, notas e histórico), da O.S. e da origem
 function Solicitado({ i }: { i: any }) {
   const [d, setD] = useState<any>(null); const [erro, setErro] = useState(""); const [hist, setHist] = useState(false);
@@ -108,6 +123,7 @@ function Solicitado({ i }: { i: any }) {
       {p.produto && <div className="hint">Móvel: {limpaPeca(p.produto)}</div>}
       <div className="hint">{p.montador ? "Pedido por " + p.montador : ""}{p.em ? " · " + dh(p.em) : ""} · {p.de}{p.fotos ? " · " + p.fotos + " foto(s)" : ""}</div>
     </div>)}
+    {lista.length > 0 && <TextoTatico i={i} lista={lista} />}
     {blocos.map((b: any) => b.notas ? <div key={b.os} style={{ marginTop: 6 }}><b>📝 Notas {b.os === i.id ? "desta O.S." : "da origem"}:</b><div style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>{String(b.notas).replace(/\n?(Rua|Bairro|Cidade|Estado|CEP):.*$/gim, "").trim()}</div></div> : null)}
     <div style={{ marginTop: 6, fontSize: 13 }}>👷 Montador: <b>{d.os?.montador || "—"}</b>{d.origem && d.origem.montador !== d.os?.montador ? <> · origem: <b>{d.origem.montador || "—"}</b></> : null}{d.origem?.idAssistTec ? <> · a origem já teve o nº <b>{d.origem.idAssistTec}</b></> : null}</div>
     {historico.length > 0 && <div style={{ marginTop: 6 }}><button className="jr-link btn ghost sm" onClick={() => setHist(!hist)}>{hist ? "▲ esconder histórico" : "▼ histórico (" + historico.length + ")"}</button>
