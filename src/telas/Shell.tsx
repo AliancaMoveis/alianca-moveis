@@ -31,6 +31,7 @@ import TreinamentoAnuncios from "./TreinamentoAnuncios";
 import Qualidade from "./Qualidade";
 import AgendaConsultores from "./AgendaConsultores";
 import VisitasRealizadas from "./VisitasRealizadas";
+import AssistEtapas from "./AssistEtapas";
 import MontagemPagamento from "./MontagemPagamento";
 import FinPagamentos from "./FinPagamentos";
 import Fretes from "./Fretes";
@@ -286,6 +287,7 @@ export default function Shell() {
             {(atual === "sup_abertos" || atual === "sup_resolvidos") && <SuporteMontagem key={atual} resolvidos={atual === "sup_resolvidos"} />}
             {atual === "mt_motivo" && <AssistMotivo />}
             {atual === "mt_erros" && <AssistErros />}
+            {atual === "as_etapas" && <AssistEtapas />}
             {atual === "mt_entregas" && <Entregas />}
             {atual === "jornada" && <Jornada />}
             {atual === "mt_adicionais" && <MtAdicionais />}

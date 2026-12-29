@@ -1082,7 +1082,7 @@ export function criarRegras(state: Estado, currentUserId: string) {
       // agendadoras da montagem: os próprios agendamentos do Exact no ciclo 26 → 25
       if (id === "montagem") it.push(["montagem_meus", "📅 Agendamentos pessoais"]);
       // assistência: o WhatsApp da montagem (mesmo número), para falar com o cliente e encaminhar
-      if (id === "assistencia") it.push(["as_whats", "💬 WhatsApp da assistência"], ["mt_motivo", "🧩 Assistências: motivo"], ["mt_erros", "⚠️ Assistências: o que está errado"], ["mt_entregas", "📦 Entregas de assistência"]);
+      if (id === "assistencia") it.push(["as_whats", "💬 WhatsApp da assistência"], ["as_etapas", "⏳ Aguardando peça e etapas"], ["mt_motivo", "🧩 Assistências: motivo"], ["mt_erros", "⚠️ Assistências: o que está errado"], ["mt_entregas", "📦 Entregas de assistência"]);
       if (abrirNoSetor) { it.push(["nova", "Abrir solicitação"]); abrirNoSetor = false; }
       if (consultaNoSetor) { it.push(["consulta", "Consulta"]); consultaNoSetor = false; }
       // montagem: este grupo é o que vem do call center; o agendamento fica no grupo "Montagem" logo abaixo
@@ -1179,7 +1179,7 @@ export function criarRegras(state: Estado, currentUserId: string) {
     // de assistência) e as telas de assistência. Quem já tem o grupo do setor "Assistência" recebe tudo lá.
     if (G.some(g => g.g === "Montagem" && g.itens.some((x: any) => x[0] === "mt_fila")) && !G.some(g => g.g === "Assistência")) {
       const im = G.findIndex(g => g.g === "Montagem");
-      G.splice(im + 1, 0, { g: "Assistência", ic: "🛠", itens: [["as_whats", "💬 WhatsApp da assistência"], ["mt_motivo", "🧩 Assistências: motivo"], ["mt_erros", "⚠️ Assistências: o que está errado"], ["mt_entregas", "📦 Entregas de assistência"]] });
+      G.splice(im + 1, 0, { g: "Assistência", ic: "🛠", itens: [["as_whats", "💬 WhatsApp da assistência"], ["as_etapas", "⏳ Aguardando peça e etapas"], ["mt_motivo", "🧩 Assistências: motivo"], ["mt_erros", "⚠️ Assistências: o que está errado"], ["mt_entregas", "📦 Entregas de assistência"]] });
     }
     // Imagens da montagem (Suporte Checklist, Vânia, Gestão, quem tem o acesso): sobe imagens que faltaram e tira as erradas
     if (temAcesso("imagens_montagem") || ehGestao()) { const gm = G.find(g => g.g === "Montagem");

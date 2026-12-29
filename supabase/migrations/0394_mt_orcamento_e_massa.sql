@@ -58,3 +58,4 @@
 --   cancelado/rejeitado fora; apelidos em montagem_cfg 'agendadoras_apelidos' (Bruna, Jaqueline);
 --   transferência em 'agendadoras_transferir' (Bruno Fiaron → Jaqueline até 28/12/2026); Bruno Fiaron fora de agendadoras_pagas.
 --   Usada por montagem_resumo, montagem_meus_agend, montagem_ag_fechar e montagem_ag_lista (tela + planilha). Fechamento de nov/2026 intocado.
+-- 28/12: mt_assist_etapa(status) — assistências por etapa (aguardando peça etc.) espelho do Exact, com peças, motivo, dias, origem e pedido do app (aplicado via execute_sql).
