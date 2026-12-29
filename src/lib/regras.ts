@@ -1086,6 +1086,8 @@ export function criarRegras(state: Estado, currentUserId: string) {
     }
     // projetista do checklist: o financeiro dele (a comissão da recuperação) fica no Pessoal, com o resto do que é dele
     if (temAcesso("projetista_checklist") && !pessoal.some(x => x[0] === "financeiro")) pessoal.push(["financeiro", "💰 Meu financeiro"]);
+    // 🔎 busca única de cliente (29/12/2026): a primeira coisa do menu de todo mundo
+    pessoal.unshift(["busca_cliente", "🔎 Buscar cliente"]);
     G.push({ g: "Pessoal", ic: "◆", itens: pessoal });
     // Medidas tem a própria "Fila do call center" (menu Medidas): não repete a "Minha fila" para quem é só de Medidas
     const temCC = mySetores().some((x: string) => !ehSetorMarketing(x) && !["supervisao", "gestao", "medidas", "medidas_supervisao"].includes(x));

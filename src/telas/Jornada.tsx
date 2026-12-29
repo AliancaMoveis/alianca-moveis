@@ -404,9 +404,9 @@ function Custos({ l, c }: { l: Custo[]; c: Compra }) {
 }
 
 export function Jornada() {
-  const { toast, irPara } = useApp() as any;
+  const { toast, irPara, preset } = useApp() as any;
   const [leads, setLeads] = useState<any[]>([]);
-  const [q, setQ] = useState(""), [d, setD] = useState<any>(null), [indo, setIndo] = useState(false), [sel, setSel] = useState(0);
+  const [q, setQ0] = useState(""), qAtual = useRef(""), setQ = (v: string) => { qAtual.current = v; setQ0(v); }, [d, setD] = useState<any>(null), [indo, setIndo] = useState(false), [sel, setSel] = useState(0);
   const [ver, setVer] = useState(false);
   const podeValores = !!d?.ver_valores;
   OCULTA = !(podeValores && ver);
@@ -422,9 +422,12 @@ export function Jornada() {
     return l;
   }, [d]);
 
-  async function buscar(e?: any) {
+  // vindo da busca única: já abre a jornada do cliente escolhido
+  useEffect(() => { if (preset?.busca) { setQ(preset.busca); buscar(undefined, preset.busca); } }, [preset?.busca]);
+  async function buscar(e?: any, texto?: string) {
     e?.preventDefault?.();
-    if (!q.trim()) return;
+    const q = (texto ?? qAtual.current).trim();
+    if (!q) return;
     setIndo(true); setD(null); setLeads([]); pedidos.current.clear();
     const [{ data, error }, a] = await Promise.all([sb.rpc("jornada_compra", { p_busca: q.trim() }), sb.rpc("jornada_anuncio", { p_busca: q.trim() })]);
     setLeads(arr(a.data));

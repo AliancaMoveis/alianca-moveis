@@ -11,8 +11,8 @@ type GrupoDesenho = { g: string; ic: string; it: ItemDesenho[] };
 
 const DESENHO: GrupoDesenho[] = [
   { g: "Início", ic: "◆", it: [
-    "dashboard", "painel_geral",
-    { l: "🔎 Buscar cliente", sempre: true, t: [["cli_visitados", "Visitados pelo consultor"], ["clientes", "Clientes (marketing e loja)"], ["cli_base", "Base de clientes"], ["consulta", "Consulta"], ["ck_busca", "Checklist"], ["md_busca", "Medidas"], ["mt_buscar", "Montagem"]] },
+    "busca_cliente", "dashboard", "painel_geral",
+    { l: "🔍 Buscas por área", t: [["cli_visitados", "Visitados pelo consultor"], ["clientes", "Clientes (marketing e loja)"], ["cli_base", "Base de clientes"], ["consulta", "Consulta"], ["ck_busca", "Checklist"], ["md_busca", "Medidas"], ["mt_buscar", "Montagem"]] },
     "jornada", "agenda_dono", "pendencias",
     { l: "✅ Aprovar", t: [["aprovacoes", "Vendas e transferências"], ["confirmacao_vendas", "Confirmação de vendas"], ["mt_adicionais", "Adicionais do montador"]] },
   ] },

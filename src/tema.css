@@ -395,3 +395,6 @@ main a:not(.btn):not([class]):not([style*="color"]),td a:not([class]):not([style
 .aba-menu:hover{background:rgba(6,64,42,.06)}
 .aba-menu.on{background:#06402A;color:#fff}
 @media (max-width:900px){.abas-menu{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}}
+.busca-topo{flex:1;max-width:460px;margin:0 16px}
+.busca-topo input{width:100%;border-radius:999px;padding:8px 14px;border:1px solid var(--line,#d7dfda);background:rgba(255,255,255,.85);font-size:14px}
+@media (max-width:900px){.busca-topo{display:none}}

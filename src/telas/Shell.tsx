@@ -1,4 +1,5 @@
 import { telasDoMenu, itemDaTela } from "../lib/menuNovo";
+import BuscaCliente from "./BuscaCliente";
 import { NotifPC } from "../comp/NotifPC";
 import { MtWhats, CkWhats, AsWhats, CcWhats } from "./MtWhats";
 import SuporteMontagem, { useSuporteN } from "../comp/Suporte";
@@ -224,6 +225,10 @@ export default function Shell() {
             <button className="hb" id="btMenu" title="Recolher menu" onClick={() => { if (window.innerWidth <= 900) setMob(m => !m); else setMini(m => !m); }}>☰</button>
             <div className="trilha"><span id="trGrupo">{itemAtual ? itemAtual.g : "Pessoal"}</span><b id="trItem">{itemAtual ? semIcone(itemAtual.l) : "Dashboard"}</b></div>
             {sim && <div style={{ marginLeft: 16, fontSize: 12, background: "var(--warn-bg)", color: "var(--warn)", border: "1px solid var(--warn)", borderRadius: 8, padding: "4px 10px" }}>Modo de teste: você está como <b>{R.me()?.nome}</b> · <a href="#" onClick={e => { e.preventDefault(); voltar(); }} style={{ color: "inherit" }}>voltar para {sim.nome}</a></div>}
+            {/* 🔎 busca única no topo, para todo mundo */}
+            {telasDoMenu(G).includes("busca_cliente") && <form className="busca-topo" onSubmit={e => { e.preventDefault(); const t = String(new FormData(e.currentTarget).get("q") || "").trim(); if (t.length >= 3) { irPara("busca_cliente", { busca: t, em: Date.now() }); (e.currentTarget as HTMLFormElement).reset(); } }}>
+              <input name="q" placeholder="🔎 Buscar cliente: nome, telefone, CPF, venda ou O.S." aria-label="Buscar cliente" />
+            </form>}
             <div className="topo-acoes">
               <BotaoAssistente />
               <ChatFlutuante />
@@ -306,6 +311,7 @@ export default function Shell() {
             {atual === "as_etapas" && <AssistEtapas />}
             {atual === "mt_entregas" && <Entregas />}
             {atual === "jornada" && <Jornada />}
+            {atual === "busca_cliente" && <BuscaCliente />}
             {atual === "mt_adicionais" && <MtAdicionais />}
             {(atual === "checklist" || (atual.startsWith("ck_") && !["ck_produtividade", "ck_mensagens", "ck_recuperacao", "ck_validacoes", "ck_agenda_geral", "ck_massa"].includes(atual))) && <Checklist key={atual} aba={atual === "checklist" ? "agendar" : atual.slice(3)} />}
             {atual.startsWith("md_") && <Medidas key={atual} aba={atual.slice(3)} />}
