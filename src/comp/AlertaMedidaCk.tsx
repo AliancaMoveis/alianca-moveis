@@ -1,5 +1,6 @@
 // 🚨 CHECKLIST CHEGANDO SEM MEDIDA APROVADA — alerta de tela para a Supervisão de Medidas e do Checklist.
-// Faixa fixa enquanto houver caso; a lista abre sozinha de manhã, depois do almoço e quando aparece um caso novo.
+// Faixa fixa enquanto houver caso; a lista abre sozinha de manhã, depois do almoço e quando aparece um caso novo
+// (para a Supervisão de Medidas, também toda vez que a página é aberta ou atualizada).
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useApp } from "../estado";
@@ -33,6 +34,9 @@ export default function AlertaMedidaCk() {
   const [ab, setAb] = useState(false);
   const [indo, setIndo] = useState("");
   const aberto = useRef(false); aberto.current = ab || !!detalheId;
+  // 29/12: para quem agenda as medidas (Supervisão de Medidas), abre toda vez que entra ou atualiza a página
+  const cadaCarga = R.mySetores().includes("medidas_supervisao");
+  const primeira = useRef(true);
 
   const ler = async () => {
     const { data, error } = await sb.rpc("ck_sem_medida");
@@ -41,7 +45,8 @@ export default function AlertaMedidaCk() {
     setL(n);
     if (!n.length) { setAb(false); return; }
     let v: any = {}; try { v = JSON.parse(localStorage.getItem(LS) || "{}"); } catch { /* sem histórico */ }
-    const novo = v.vez !== vez() || n.some(c => !(v.ids || []).includes(c.id));
+    const novo = (cadaCarga && primeira.current) || v.vez !== vez() || n.some(c => !(v.ids || []).includes(c.id));
+    primeira.current = false;
     if (novo && !aberto.current) setAb(true); // não atropela quem está com uma ficha aberta
   };
   useEffect(() => {
