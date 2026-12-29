@@ -1,10 +1,10 @@
-// Controle dos vendedores (gerentes, Gestão, Supervisão Marketing e Suporte): tipo, folga da semana, horário,
-// rodízio de domingo (trabalha 2, folga 1), trocas de folga por dia, férias e "fora da agenda".
+// Controle dos vendedores (gerentes, Gestão, Supervisão Marketing e Suporte): tipo, escala 5x2 (grupo de domingo, folga fixa
+// e 2ª folga da semana sem domingo), horário, trocas de folga por dia, férias e "fora da agenda".
 // Sábado e domingo: todos 9:00–18:00 com 1h de almoço livre. O banco confere a permissão (_gere_vendedores).
 import { useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
-import { DIAS_SEMANA, TURNOS, calcMapaDomingos, domingoDeFolga, fmtDate, folgaEm, hojeISO, type EscalaDom } from "../lib/regras";
+import { DIAS_SEMANA, GRUPOS_5X2, TURNOS, calcMapaDomingos, domingoDeFolga, fmtDate, folgaEm, hojeISO, nomeGrupos, type EscalaDom } from "../lib/regras";
 import { ModalFerias, textoFerias } from "../comp/Ferias";
 import Senha from "../comp/Senha";
 import { SeloFreela } from "../comp/SelVendedor";
@@ -32,11 +32,11 @@ export default function ControleVendedores({ movel }: { movel?: boolean }) {
   const pode = podeGerirVendedores(R);
   return (
     <section className={movel ? "cv mv-cv" : "view active cv"}>
-      {!movel && <div className="view-head"><div><h2>Controle dos vendedores</h2><p>Folga da semana, domingos de folga (trabalha 2, folga 1), trocas de folga, horário de almoço e férias.</p></div></div>}
-      <div className="cv-info">🗓 <b>Sábado e domingo:</b> todos entram às 9:00 e saem às 18:00, com 1h de almoço em qualquer horário. <b>Folga da semana é fixa</b> (vale toda semana); o que varia é só o <b>domingo</b>, pela escala A·B·C.</div>
+      {!movel && <div className="view-head"><div><h2>Controle dos vendedores</h2><p>Escala 5x2: grupo de domingo, folga fixa, 2ª folga, trocas de folga, horário de almoço e férias.</p></div></div>}
+      <div className="cv-info">🗓 <b>Escala 5x2:</b> segunda e sábado todos trabalham. Cada vendedor tem a <b>folga fixa</b> (toda semana) e mais uma folga: o <b>domingo do seu grupo</b> ou, na semana sem domingo de folga, a <b>2ª folga</b>. Mulheres A e B se revezam todo domingo; homens: B → A → domingo sem homem. <b>Horário:</b> manhã entra 9:00 · tarde entra 10:00. Sábado e domingo: 9:00–18:00, 1h de almoço livre.</div>
       <div className="cv-doms">{doms.map(d => { const f = todos.filter((u: any) => u.naAgenda !== false && folgaEm(u, d, dias[u.id])); return (
         <div key={d} className="cv-dom"><b>Domingo {fmtDate(d).slice(0, 5)}</b><span>{f.length ? f.map((u: any) => nomeCurto(u.nome)).join(", ") : "ninguém de folga"}</span><small>{f.length} de folga</small></div>); })}</div>
-      <EscalaABC todos={todos} pode={pode} />
+      <EscalaDomingos todos={todos} pode={pode} />
       {podeCadastrarVendedores(R) && (novo ? <NovoVendedor fechar={() => setNovo(false)} /> : <div className="cv-bts" style={{ margin: "0 0 10px" }}><button className="btn primary" onClick={() => setNovo(true)}>＋ Cadastrar vendedor</button>
         <span className="cv-dica" style={{ margin: 0 }}>Gera o acesso ao 360 só com a função de vendedor.</span></div>)}
       <input className={movel ? "mv-busca" : "cv-busca"} type="search" placeholder="🔎 Buscar vendedor" value={q} onChange={e => setQ(e.target.value)} />
@@ -53,23 +53,26 @@ function Linha({ u, dias, aberto, abrir, pode, doms }: any) {
   const fer = textoFerias(u);
   const tu = TURNOS[u.turno || ""];
   const domFolga = doms.find((d: string) => domingoDeFolga(u, d, dias));
-  const resumo = [u.fazProjeto !== false ? "📐 projetista" : "só vendedor", u.folga != null ? "folga " + DIAS_SEMANA[u.folga] : "sem folga na semana",
-    u.domingoRef ? "domingo de folga: " + (domFolga ? fmtDate(domFolga).slice(0, 5) : "—") : "sem rodízio de domingo", tu ? (u.turno === "manha" ? "manhã" : "tarde") : ""].filter(Boolean).join(" · ");
+  const resumo = [u.fazProjeto !== false ? "📐 projetista" : "só vendedor", u.escalaDom ? (GRUPOS_5X2[u.escalaDom] || "escala " + u.escalaDom) : "",
+    u.folga != null ? "folga " + DIAS_SEMANA[u.folga] : "sem folga na semana", u.folga2 === 0 ? "+ todo domingo" : u.folga2 ? "2ª folga " + DIAS_SEMANA[u.folga2] : "",
+    u.folga2 === 0 ? "" : u.escalaDom || u.domingoRef ? "domingo de folga: " + (domFolga ? fmtDate(domFolga).slice(0, 5) : "—") : "sem rodízio de domingo", tu ? (u.turno === "manha" ? "manhã" : "tarde") : ""].filter(Boolean).join(" · ");
   const [fp, setFp] = useState(u.fazProjeto !== false);
   // Tipo: projetista · só vendedor · freelance (freelance não entra na sugestão automática; o gerente escolhe à mão quando precisar)
   const [fr, setFr] = useState(!!u.freelancer);
   const podeCat = podeCadastrarVendedores(R);
   const [fo, setFo] = useState(u.folga == null ? "" : String(u.folga));
+  const [f2, setF2] = useState(u.folga2 == null ? "" : String(u.folga2));
   const [t, setT] = useState(u.turno || "");
   const [dm, setDm] = useState(u.domingoRef ? (doms.find((d: string) => domingoDeFolga(u, d, {})) || "") : "");
   const [ag, setAg] = useState(u.naAgenda !== false);
   const [esc, setEsc] = useState<string>(u.escalaDom || "");
   const mapa: Record<string, string> = ((R.state.config || {}).escalaDomingos || {}).mapa || {};
-  const grupos: Record<string, string> = { A: proxDoGrupo(mapa, "A"), B: proxDoGrupo(mapa, "B"), C: proxDoGrupo(mapa, "C") };
-  const domGrupo = (l: string) => grupos[l] || "";
+  const domGrupo = (l: string) => proxDoGrupo(mapa, l);
+  const opGrupos = ["MA", "MB", "HA", "HB", ...(["A", "B", "C"].includes(u.escalaDom || "") ? [u.escalaDom] : [])];
   const salvar = () => ex(async () => {
     if (esc !== (u.escalaDom || "")) await A.vendedorEscalaAbc(u.id, esc);
     await A.vendedorEscalaV2(u.id, fp, fo === "" ? null : Number(fo), t, (esc && domGrupo(esc)) || dm || null, ag);
+    if (f2 !== (u.folga2 == null ? "" : String(u.folga2))) await A.vendedorFolga2(u.id, f2 === "" ? null : Number(f2));
     if (fr !== !!u.freelancer) await A.vendedorFreelancer(u.id, fr);
   }, "Escala de " + nomeCurto(u.nome) + " salva");
   const h = hojeISO(); const cal = Array.from({ length: 21 }, (_, i) => somaDias(h, i));
@@ -96,10 +99,11 @@ function Linha({ u, dias, aberto, abrir, pode, doms }: any) {
             <label>Tipo<select value={fp ? "1" : "0"} onChange={e => setFp(e.target.value === "1")}><option value="1">📐 Projetista (faz projeto)</option><option value="0">Só vendedor (não faz projeto)</option></select></label>
             <label>Categoria<select value={fr ? "1" : "0"} disabled={!podeCat} onChange={e => setFr(e.target.value === "1")}><option value="0">Vendedor da loja</option><option value="1">🔵 Freelance (fora da sugestão automática)</option></select>
               {fr && <small className="hint">Não entra na sugestão automática de agendamento. Fica disponível para o gerente escolher à mão quando precisar.</small>}</label>
-            <label>Folga da semana<select value={fo} onChange={e => setFo(e.target.value)}><option value="">Sem folga na semana</option>{DIAS_SEMANA.map((d, i) => i > 0 ? <option key={i} value={i}>{d}</option> : null)}</select></label>
+            <label>Folga fixa (toda semana)<select value={fo} onChange={e => setFo(e.target.value)}><option value="">Sem folga na semana</option>{DIAS_SEMANA.map((d, i) => i > 0 ? <option key={i} value={i}>{d}</option> : null)}</select></label>
+            <label>2ª folga (semana sem domingo de folga)<select value={f2} onChange={e => setF2(e.target.value)}><option value="">Sem 2ª folga</option><option value="0">Folga todo domingo</option>{DIAS_SEMANA.map((d, i) => i > 0 ? <option key={i} value={i}>{d}</option> : null)}</select></label>
             <label>Horário (seg–sex)<select value={t} onChange={e => setT(e.target.value)}><option value="">Não informado</option>{Object.entries(TURNOS).map(([k, x]) => <option key={k} value={k}>{x.rot}</option>)}</select></label>
-            <label>Escala de domingo<select value={esc} onChange={e => setEsc(e.target.value)}><option value="">Sem escala ABC (definir à mão)</option>{["A", "B", "C"].map(l => <option key={l} value={l}>Escala {l}{grupos[l] ? " — folga " + fmtDate(domGrupo(l)).slice(0, 5) + " e a cada 3 domingos" : " (data ainda não definida)"}</option>)}</select></label>
-            {esc ? <label>Próximo domingo de folga<div className="cv-escfix">{domGrupo(esc) ? fmtDate(domGrupo(esc)) + " · escala " + esc : "defina o domingo da escala " + esc + " acima"}</div></label>
+            <label>Grupo de domingo<select value={esc} onChange={e => setEsc(e.target.value)}><option value="">Sem grupo (definir à mão)</option>{opGrupos.map(l => <option key={l} value={l}>{GRUPOS_5X2[l] || "Escala " + l}{domGrupo(l) ? " — próxima folga " + fmtDate(domGrupo(l)).slice(0, 5) : " (sem domingo definido)"}</option>)}</select></label>
+            {esc ? <label>Próximo domingo de folga<div className="cv-escfix">{domGrupo(esc) ? fmtDate(domGrupo(esc)) + " · " + (GRUPOS_5X2[esc] || "escala " + esc) : "nenhum domingo do grupo na escala"}</div></label>
               : <label>Próximo domingo de folga<select value={dm} onChange={e => setDm(e.target.value)}><option value="">Sem rodízio de domingo</option>{doms.map((d: string) => <option key={d} value={d}>{fmtDate(d)} (e a cada 3 domingos)</option>)}</select></label>}
             <label>Agenda<select value={ag ? "1" : "0"} onChange={e => setAg(e.target.value === "1")}><option value="1">Entra na agenda (definir vendedor e fila)</option><option value="0">Fora da agenda (ex.: freelance)</option></select></label>
           </div>
@@ -142,24 +146,26 @@ function ReativarLinha({ u }: any) {
     <button className="btn sm" onClick={() => { if (confirm("Reativar " + nomeCurto(u.nome) + "? O acesso ao 360 volta a funcionar.")) ex(() => A.vendedorReativar(u.id), nomeCurto(u.nome) + " reativado(a)"); }}>Reativar</button></div>;
 }
 
-/** próximo domingo (de hoje em diante) em que o grupo folga, pelo mapa da escala */
-function proxDoGrupo(mapa: Record<string, string>, l: string) { const h = hojeISO(); return Object.keys(mapa).sort().find(d => d >= h && mapa[d] === l) || ""; }
-/** Escala ABC de domingos: domingo a domingo (vários para frente). O gerente escolhe o primeiro domingo e o grupo, marca os
- *  domingos com a LOJA FECHADA (não gasta a vez de ninguém: a sequência anda) e pode trocar o grupo de um domingo — dali em diante segue A → B → C. */
-function EscalaABC({ todos, pode }: { todos: any[]; pode: boolean }) {
+/** próximo domingo (de hoje em diante) em que o grupo folga, pelo mapa da escala ("MA,HB" = dois grupos) */
+function proxDoGrupo(mapa: Record<string, string>, l: string) { const h = hojeISO(); return Object.keys(mapa).sort().find(d => d >= h && (mapa[d] || "").split(",").includes(l)) || ""; }
+const COMBOS = ["MA", "MB", "MA,HA", "MA,HB", "MB,HA", "MB,HB"];
+/** Escala de domingos 5x2: Mulheres A e B se revezam todo domingo; homens no ciclo Homens B → Homens A → domingo sem homem.
+ *  O gerente define o primeiro domingo e quem abre cada ciclo, marca os domingos com a LOJA FECHADA e pode trocar os grupos de um domingo. */
+function EscalaDomingos({ todos, pode }: { todos: any[]; pode: boolean }) {
   const { R, executar: ex } = useApp() as any;
   const e0: EscalaDom = (R.state.config || {}).escalaDomingos || {};
   const doms0 = proxDomingos(1);
-  const [ini, setIni] = useState<{ data: string; letra: string }>(e0.inicio?.data ? e0.inicio : { data: doms0[0], letra: "A" });
+  const ini0 = e0.inicio?.modelo === "5x2" ? e0.inicio : { data: doms0[0], modelo: "5x2", mulheres: "MB", homens: "" };
+  const [ini, setIni] = useState<any>(ini0);
   const [fech, setFech] = useState<string[]>(e0.fechados || []);
-  const [man, setMan] = useState<Record<string, string>>(e0.manual || {});
+  const [man, setMan] = useState<Record<string, string>>(e0.inicio?.modelo === "5x2" ? e0.manual || {} : {});
   const [aberto, setAberto] = useState(false); const [semanas, setSemanas] = useState(16);
-  const mapa = calcMapaDomingos({ inicio: ini, fechados: fech, manual: man }, 52);
+  const mapaSalvo: Record<string, string> = e0.mapa || {};
+  const mapa = calcMapaDomingos({ inicio: ini, fechados: fech, manual: man }, 60, mapaSalvo);
   const h = hojeISO();
   const lista = Object.keys(mapa).sort().filter(d => d >= h).slice(0, semanas);
-  const membros = (l: string) => todos.filter((u: any) => u.escalaDom === l);
-  const mapaSalvo: Record<string, string> = e0.mapa || {};
-  const mudou = JSON.stringify(mapa) !== JSON.stringify(mapaSalvo);
+  const membros = (v: string) => todos.filter((u: any) => u.escalaDom && (v || "").split(",").includes(u.escalaDom));
+  const mudou = JSON.stringify(mapa) !== JSON.stringify(mapaSalvo) || JSON.stringify(ini) !== JSON.stringify(e0.inicio || {});
   const marcar = (d: string, v: string) => {
     const f = fech.filter(x => x !== d); const m = { ...man }; delete m[d];
     if (v === "fechada") f.push(d); else if (v) m[d] = v;
@@ -167,23 +173,24 @@ function EscalaABC({ todos, pode }: { todos: any[]; pode: boolean }) {
   };
   const domsIni = [...new Set([ini.data, ...proxDomingos(6)])].sort();
   return <div className="cv-abc">
-    <div className="cv-abc-cab" onClick={() => setAberto(!aberto)}><b>🗓 Escala ABC de domingos</b>
-      <span>{["A", "B", "C"].map(l => <i key={l}>{l}: {proxDoGrupo(mapaSalvo, l) ? fmtDate(proxDoGrupo(mapaSalvo, l)).slice(0, 5) : "—"} · {membros(l).length} vend.</i>)}</span><small>{aberto ? "▾" : "▸"}</small></div>
+    <div className="cv-abc-cab" onClick={() => setAberto(!aberto)}><b>🗓 Escala 5x2 de domingos</b>
+      <span>{Object.keys(GRUPOS_5X2).map(l => <i key={l}>{GRUPOS_5X2[l]}: {proxDoGrupo(mapaSalvo, l) ? fmtDate(proxDoGrupo(mapaSalvo, l)).slice(0, 5) : "—"} · {membros(l).length} vend.</i>)}</span><small>{aberto ? "▾" : "▸"}</small></div>
     {aberto && <div className="cv-abc-corpo">
-      <p className="cv-dica" style={{ margin: "0 0 8px" }}>Cada domingo folga um grupo, na ordem A → B → C. <b>Loja fechada</b> não gasta a vez de ninguém: a sequência anda para o domingo seguinte. Pode trocar o grupo de qualquer domingo — dali em diante continua a ordem. O vendedor entra no grupo pelo campo <b>Escala de domingo</b> na linha dele.</p>
+      <p className="cv-dica" style={{ margin: "0 0 8px" }}><b>Mulheres A e B</b> se revezam todo domingo (cada uma folga 1 domingo a cada 2). <b>Homens</b>: Homens B → Homens A → domingo sem homem (cada um folga 1 domingo a cada 3). <b>Loja fechada</b> = folga de todos. Pode trocar os grupos de qualquer domingo. O vendedor entra no grupo pelo campo <b>Grupo de domingo</b> na linha dele.</p>
       <div className="cv-abc-ini">Começa em <select value={ini.data} disabled={!pode} onChange={e => setIni({ ...ini, data: e.target.value })}>{domsIni.map(d => <option key={d} value={d}>{fmtDate(d)}</option>)}</select>
-        com a escala <select value={ini.letra} disabled={!pode} onChange={e => setIni({ ...ini, letra: e.target.value })}>{["A", "B", "C"].map(l => <option key={l} value={l}>{l}</option>)}</select></div>
+        com <select value={ini.mulheres} disabled={!pode} onChange={e => setIni({ ...ini, mulheres: e.target.value })}><option value="MB">Mulheres B</option><option value="MA">Mulheres A</option></select>
+        e <select value={ini.homens} disabled={!pode} onChange={e => setIni({ ...ini, homens: e.target.value })}><option value="">sem homem</option><option value="HB">Homens B</option><option value="HA">Homens A</option></select></div>
       <div className="cv-abc-tira">{lista.map(d => { const v = mapa[d]; const f = v === "fechada"; const manual = !!man[d];
-        return <div key={d} className={"cv-abc-dom" + (f ? " fech" : " g" + v)}>
+        return <div key={d} className={"cv-abc-dom" + (f ? " fech" : "")}>
           <small>dom</small><b>{fmtDate(d).slice(0, 5)}</b>
-          <span className="cv-abc-v">{f ? "🚫 fechada" : "folga " + v}</span>
+          <span className="cv-abc-v">{f ? "🚫 fechada" : "folga " + nomeGrupos(v)}</span>
           <em>{f ? "loja fechada" : membros(v).map((u: any) => nomeCurto(u.nome)).join(", ") || "ninguém no grupo"}</em>
           {pode && <select value={f ? "fechada" : manual ? man[d] : ""} onChange={e => marcar(d, e.target.value)} title="Mudar este domingo">
-            <option value="">automático ({f ? "—" : v})</option><option value="A">grupo A</option><option value="B">grupo B</option><option value="C">grupo C</option><option value="fechada">🚫 loja fechada</option></select>}
+            <option value="">automático ({f ? "—" : nomeGrupos(v)})</option>{COMBOS.map(c => <option key={c} value={c}>{nomeGrupos(c)}</option>)}<option value="fechada">🚫 loja fechada</option></select>}
         </div>; })}</div>
       <div className="cv-bts" style={{ marginTop: 8 }}>
         <button className="btn ghost sm" onClick={() => setSemanas(semanas + 12)}>Mostrar mais domingos ›</button>
-        {pode && <button className="btn primary sm" disabled={!mudou} onClick={() => ex(() => A.escalaDomingosSalvar({ inicio: ini, fechados: fech, manual: man, mapa }), "Escala ABC salva — " + Object.keys(mapa).length + " domingos para frente")}>{mudou ? "Salvar escala ABC" : "Escala salva"}</button>}
+        {pode && <button className="btn primary sm" disabled={!mudou} onClick={() => ex(() => A.escalaDomingosSalvar({ inicio: ini, fechados: fech, manual: man, mapa }), "Escala de domingos salva")}>{mudou ? "Salvar escala de domingos" : "Escala salva"}</button>}
       </div>
     </div>}
   </div>;

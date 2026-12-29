@@ -67,10 +67,10 @@ export function mesAtual(): { de: string; ate: string } {
 export const litoralDe = (c: any): "" | "pendente" | "aprovado" | "recusado" => (c && c.tratativa && c.tratativa.litoral && c.tratativa.litoral.status) || "";
 export const LITORAL_TXT: Record<string, string> = { pendente: "🏖 Litoral — aguarda aprovação", aprovado: "🏖 Litoral aprovado", recusado: "🏖 Litoral recusado" };
 export const DIAS_SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
-/** Turnos dos vendedores (escala): manhã = entra 9:00, almoço 11:00–13:00 · tarde = entra 10:40, almoço 13:30–15:30 (minutos do dia) */
+/** Turnos dos vendedores (escala 5x2, a partir de 03/01/2027): manhã = entra 9:00, almoço 11:00–13:00 · tarde = entra 10:00, almoço 13:30–15:30 (minutos do dia) */
 export const TURNOS: Record<string, { rot: string; entra: number; almoco: [number, number] }> = {
   manha: { rot: "Entra 9:00 · almoço 11:00–13:00", entra: 540, almoco: [660, 780] },
-  tarde: { rot: "Entra 10:40 · almoço 13:30–15:30", entra: 640, almoco: [810, 930] },
+  tarde: { rot: "Entra 10:00 · almoço 13:30–15:30", entra: 600, almoco: [810, 930] },
 };
 export const hhmm = (m: number) => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
 export const statusFinalCliente = ["vendido", "vendido_promissoria", "vendido_entrada", "venda_cancelada", "atendido", "nao_compareceu", "reprovado", "nao_vai_comprar"];
@@ -241,19 +241,34 @@ export const parseData = (v: any): Date => {
   return new Date(s);
 };
 /** vendedor de férias num dia (AAAA-MM-DD) — devolve o texto "férias até DD/MM" ou "" */
-// folga no dia (mesma regra do banco, _vend_folga_em): troca do dia > domingo do rodízio (escala ABC: trabalha 2, folga 1) >
-// folga da semana, que é fixa (vale toda semana)
+// folga no dia (mesma regra do banco, _vend_folga_em): troca do dia > domingo do grupo (escala 5x2) > folga fixa da semana >
+// 2ª folga (só na semana sem domingo de folga)
 const diasEntre = (a: string, b: string) => Math.round((Date.parse(a + "T12:00:00Z") - Date.parse(b + "T12:00:00Z")) / 864e5);
 const somaDias = (iso: string, n: number) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-// Escala ABC de domingos: o gerente define o primeiro domingo/grupo, os domingos com a loja FECHADA e trocas pontuais;
-// o 360 monta a sequência A → B → C (domingo fechado não gasta a vez de ninguém). mapa = { "AAAA-MM-DD": "A" | "B" | "C" | "fechada" }
-export type EscalaDom = { inicio?: { data: string; letra: string }; fechados?: string[]; manual?: Record<string, string>; mapa?: Record<string, string> };
+// Escala de domingos. Modelo 5x2 (a partir de 03/01/2027): 4 grupos — Mulheres A/B (MA/MB) se revezam todo domingo e
+// Homens B → Homens A → domingo sem homem (ciclo de 3). mapa = { "AAAA-MM-DD": "MB" | "MA,HB" | … | "fechada" }.
+// Modelo antigo (ABC): um grupo por domingo, A → B → C. Domingo fechado = folga de todos; manual troca os grupos de um domingo.
+export type EscalaDom = { inicio?: { data: string; letra?: string; modelo?: string; mulheres?: string; homens?: string }; fechados?: string[]; manual?: Record<string, string>; mapa?: Record<string, string> };
+export const GRUPOS_5X2: Record<string, string> = { MA: "Mulheres A", MB: "Mulheres B", HA: "Homens A", HB: "Homens B" };
+export const nomeGrupos = (v: string) => (v || "").split(",").filter(Boolean).map(g => GRUPOS_5X2[g] || "grupo " + g).join(" + ");
 let _mapaDom: Record<string, string> = {};
 export const definirMapaDomingos = (m: Record<string, string> | undefined | null) => { _mapaDom = m || {}; };
-export function calcMapaDomingos(e: EscalaDom, semanas = 52): Record<string, string> {
-  const out: Record<string, string> = {}; if (!e.inicio?.data || !e.inicio?.letra) return out;
-  const L = ["A", "B", "C"]; let k = L.indexOf(e.inicio.letra); if (k < 0) return out;
+export function calcMapaDomingos(e: EscalaDom, semanas = 52, antes: Record<string, string> = {}): Record<string, string> {
+  const out: Record<string, string> = {}; if (!e.inicio?.data) return out;
+  for (const k of Object.keys(antes)) if (k < e.inicio.data) out[k] = antes[k]; // domingos antes do início ficam como estavam
   const fe = new Set(e.fechados || []), man = e.manual || {};
+  if (e.inicio.modelo === "5x2") {
+    const M = ["MB", "MA"], H = ["", "HB", "HA"];
+    const m0 = Math.max(0, M.indexOf(e.inicio.mulheres || "MB")), h0 = Math.max(0, H.indexOf(e.inicio.homens || ""));
+    for (let i = 0, d = e.inicio.data; i < semanas; i++, d = somaDias(d, 7)) {
+      if (fe.has(d)) { out[d] = "fechada"; continue; }
+      if (man[d]) { out[d] = man[d]; continue; }
+      out[d] = [M[(m0 + i) % 2], H[(h0 + i) % 3]].filter(Boolean).join(",");
+    }
+    return out;
+  }
+  if (!e.inicio.letra) return out;
+  const L = ["A", "B", "C"]; let k = L.indexOf(e.inicio.letra); if (k < 0) return out;
   for (let i = 0, d = e.inicio.data; i < semanas; i++, d = somaDias(d, 7)) {
     if (fe.has(d)) { out[d] = "fechada"; continue; }
     if (man[d] && L.includes(man[d])) k = L.indexOf(man[d]);
@@ -263,15 +278,19 @@ export function calcMapaDomingos(e: EscalaDom, semanas = 52): Record<string, str
 }
 export const domingoDeFolga = (u: any, dom: string, dias?: Record<string, string>) => { const ex = dias && dias[dom]; if (ex) return ex === "folga";
   const m = _mapaDom[dom]; if (m === "fechada") return true; // loja fechada: ninguém trabalha
-  if (u.escalaDom && m) return m === u.escalaDom;
+  if (u.folga2 === 0) return true; // folga todo domingo
+  if (u.escalaDom && m) return m.split(",").includes(u.escalaDom);
   return !!u.domingoRef && ((diasEntre(dom, u.domingoRef) % 21) + 21) % 21 === 0; };
 export function folgaEm(u: any, dia: string, dias?: Record<string, string>): boolean {
   if (!u) return false;
   const ex = dias && dias[dia]; if (ex) return ex === "folga";
   const dow = new Date(dia + "T12:00:00Z").getUTCDay();
   if (dow === 0) return domingoDeFolga(u, dia, dias);
-  // folga da semana é FIXA: vale toda semana; o que varia é só o domingo (escala ABC)
-  return !(u.folga === null || u.folga === undefined || dow !== u.folga);
+  // folga da semana é FIXA: vale toda semana
+  if (u.folga !== null && u.folga !== undefined && dow === u.folga) return true;
+  // 2ª folga (escala 5x2): só na semana (domingo a sábado) em que NÃO folga no domingo
+  if (u.folga2 && dow === u.folga2) return !folgaEm(u, somaDias(dia, -dow), dias);
+  return false;
 }
 export const fimDeSemana = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
 export const feriasEm = (u: any, dia: string) => u && u.feriasAte && dia <= u.feriasAte && dia >= (u.feriasDe || dia) ? "férias até " + u.feriasAte.slice(8, 10) + "/" + u.feriasAte.slice(5, 7) : "";

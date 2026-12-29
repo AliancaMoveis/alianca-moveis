@@ -618,6 +618,7 @@ export const A = {
   vendedorDescadastrar: (id: string) => rpc<number>("vendedor_descadastrar", { p_id: id }),
   vendedorReativar: (id: string) => rpc("vendedor_reativar", { p_id: id }),
   escalaDomingosSalvar: (p: any) => rpc("escala_domingos_salvar", { p }),
+  vendedorFolga2: (id: string, folga2: number | null) => rpc("vendedor_folga2", { p_id: id, p_folga2: folga2 }),
   vendedorEscalaAbc: (id: string, letra: string) => rpc("vendedor_escala_abc", { p_id: id, p_letra: letra }),
   vendedorFreelancer: (id: string, sim: boolean) => rpc("vendedor_freelancer", { p_id: id, p_sim: sim }),
   vendedorEscalaV2: (id: string, fazProjeto: boolean, folga: number | null, turno: string, domingo: string | null, naAgenda: boolean) => rpc("vendedor_escala_v2", { p_id: id, p_faz_projeto: fazProjeto, p_folga: folga, p_turno: turno, p_domingo: domingo, p_na_agenda: naAgenda }),
