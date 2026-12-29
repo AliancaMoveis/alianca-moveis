@@ -336,6 +336,11 @@ function PedirAssistencia({ os, produtos }: { os: number; produtos: any[] }) {
   const [aberto, setAberto] = useState(false);
   const [tipo, setTipo] = useState<"assistencia" | "peca" | "avaria">("peca");
   const [produto, setProduto] = useState("");
+  // 29/12/2026: a peça certa — escolhida no projeto 3D (projetado) ou na lista de itens da venda (linha pronta)
+  const [peca, setPeca] = useState<any>(null);
+  const [itens, setItens] = useState<any[]>([]);
+  const [ver3d, setVer3d] = useState(false);
+  useEffect(() => { if (aberto) A.mtItensDaOs(os).then(l => setItens(l || [])).catch(() => setItens([])); }, [aberto, os]);
   const [desc, setDesc] = useState("");
   const [fotos, setFotos] = useState<string[]>([]);
   const [links, setLinks] = useState<Record<string, string>>({});
@@ -349,7 +354,7 @@ function PedirAssistencia({ os, produtos }: { os: number; produtos: any[] }) {
   const enviar = async () => {
     if (!desc.trim()) { toast("Escreva o que aconteceu"); return; }
     setIndo("Enviando…");
-    try { await A.mtAssistAbrir(os, tipo, produto, desc, fotos); toast("🛠 Pedido enviado — abrindo a assistência no Exact"); setAberto(false); setDesc(""); setFotos([]); setProduto(""); }
+    try { await A.mtAssistAbrir(os, tipo, produto, desc, fotos, peca); toast("🛠 Pedido enviado — abrindo a assistência no Exact"); setAberto(false); setDesc(""); setFotos([]); setProduto(""); setPeca(null); }
     catch (e: any) { toast(e.message); } finally { setIndo(""); }
   };
   if (!aberto) return <button style={{ ...bt("#b45309", false), width: "100%", marginBottom: 10 }} onClick={() => setAberto(true)}>🛠 Abrir assistência (peça ou retorno)</button>;
@@ -358,10 +363,27 @@ function PedirAssistencia({ os, produtos }: { os: number; produtos: any[] }) {
     <AvisoHorarioSuporte />
     <div className="mv-seg" style={{ marginTop: 8 }}>{([["peca", "Peça faltando"], ["avaria", "Avaria / defeito"], ["assistencia", "Outra assistência"]] as [any, string][]).map(([k, l]) =>
       <button key={k} className={tipo === k ? "on" : ""} onClick={() => setTipo(k)}>{l}</button>)}</div>
-    <select value={produto} onChange={e => setProduto(e.target.value)} style={{ width: "100%", minHeight: 42, marginTop: 8 }}>
-      <option value="">Qual produto? (opcional)</option>
+    {produtos.length > 1 && <select value={produto} onChange={e => setProduto(e.target.value)} style={{ width: "100%", minHeight: 42, marginTop: 8 }}>
+      <option value="">Qual produto da O.S.?</option>
       {produtos.map((p: any, i: number) => <option key={i} value={p.nome}>{p.nome}</option>)}
-    </select>
+    </select>}
+    {/* qual é a peça: no projeto 3D (toca na peça) ou na lista de itens da venda */}
+    <div style={{ marginTop: 8, padding: 10, borderRadius: 10, background: "var(--surface-2)", border: "1px solid var(--line)" }}>
+      <b style={{ fontSize: 14 }}>Qual é a peça?</b>
+      {peca ? <div style={{ marginTop: 6, display: "flex", gap: 8, alignItems: "center" }}>
+          <div style={{ flex: 1, fontSize: 14 }}><b>{[peca.ambiente, peca.modulo, peca.nome].filter(Boolean).join(" › ")}</b>
+            <div style={{ ...suave, fontSize: 12.5 }}>{[peca.codigo && "cód. " + peca.codigo, peca.medidas, peca.acabamento].filter(Boolean).join(" · ")}</div></div>
+          <button style={{ ...bt("var(--ink-soft)", false), flex: "0 0 auto", minHeight: 36 }} onClick={() => setPeca(null)}>Trocar</button></div>
+        : <>
+          <button style={{ ...bt("#0f766e"), width: "100%", marginTop: 6 }} onClick={() => setVer3d(true)}>🧊 Escolher a peça no projeto 3D</button>
+          {itens.length > 0 && <select value="" onChange={e => { const it = itens[Number(e.target.value)]; if (it) setPeca({ nome: it.nome, codigo: it.codigo || "" }); }} style={{ width: "100%", minHeight: 42, marginTop: 8 }}>
+            <option value="">…ou escolha o item da venda</option>
+            {itens.map((it: any, i: number) => <option key={i} value={i}>{it.nome}{it.codigo ? " · cód. " + it.codigo : ""}</option>)}
+          </select>}
+          <div style={{ ...suave, fontSize: 12, marginTop: 6 }}>No 3D: toque na peça com problema e em "É esta peça". Se não achar, descreva abaixo.</div>
+        </>}
+    </div>
+    {ver3d && <VisualizadorPromob os={os} escolher={p => { setPeca(p); toast("Peça escolhida: " + p.nome); }} onFechar={() => setVer3d(false)} />}
     <textarea value={desc} onChange={e => setDesc(e.target.value)} rows={3} placeholder="O que aconteceu? Ex.: faltou a porta do armário 2 · lateral chegou riscada"
       style={{ width: "100%", marginTop: 8, fontSize: 15, padding: 8, borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)" }} />
     <MidiaAssist paths={fotos} links={links} onAdd={add} onRemover={p => setFotos(f => f.filter(x => x !== p))} />

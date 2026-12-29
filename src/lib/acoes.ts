@@ -272,8 +272,9 @@ export const A = {
   mtFotoAdd: (os: number, path: string, nome = "") => rpc<any>("mt_foto_add", { p_os: os, p_path: path, p_nome: nome }),
   mtFotoRemover: (path: string) => rpc("mt_foto_remover", { p_path: path }),
   mtMinhasFotos: (os: number) => rpc<any[]>("mt_minhas_fotos", { p_os: os }),
-  mtAssistAbrir: (os: number, tipo: "assistencia" | "peca" | "avaria", produto: string, descricao: string, fotos: string[]) =>
-    rpc<any>("mt_assist_abrir", { p_os: os, p_tipo: tipo, p_produto: produto, p_descricao: descricao, p_fotos: fotos }),
+  mtAssistAbrir: (os: number, tipo: "assistencia" | "peca" | "avaria", produto: string, descricao: string, fotos: string[], peca?: any) =>
+    rpc<any>("mt_assist_abrir", { p_os: os, p_tipo: tipo, p_produto: produto, p_descricao: descricao, p_fotos: fotos, p_peca: peca || null }),
+  mtItensDaOs: (os: number) => rpc<any[]>("mt_itens_da_os", { p_os: os }),
   mtMeuPainel: () => rpc<any>("mt_meu_painel"),
   mtConclusaoSalvar: (os: number, p: any) => rpc<any>("mt_conclusao_salvar", { p_os: os, p }),
   mtMinhaConclusao: (os: number) => rpc<any>("mt_minha_conclusao", { p_os: os }),

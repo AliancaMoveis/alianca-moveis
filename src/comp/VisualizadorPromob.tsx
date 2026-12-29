@@ -43,7 +43,8 @@ async function chamar(body: any) {
   return data;
 }
 
-export default function VisualizadorPromob({ id, os, chamado, ck3d, refInicial, onFechar }: { id?: string; os?: number; chamado?: string; ck3d?: string; refInicial?: string; onFechar: () => void }) {
+// escolher: modo "qual é a peça?" (assistência no app do montador) — toca na peça e usa ela no pedido
+export default function VisualizadorPromob({ id, os, chamado, ck3d, refInicial, onFechar, escolher }: { id?: string; os?: number; chamado?: string; ck3d?: string; refInicial?: string; onFechar: () => void; escolher?: (p: any) => void }) {
   const caixa = useRef<HTMLDivElement>(null);
   const viz = useRef<any>(null);
   const [arqs, setArqs] = useState<Arq[] | null>(null);
@@ -175,6 +176,11 @@ export default function VisualizadorPromob({ id, os, chamado, ck3d, refInicial, 
       <div className="v3d" ref={caixa}>{dica && <div className="dica">{dica}</div>}
         <button className="mostrapainel" onClick={() => setPainel(p => !p)}>{painel ? "Esconder medidas" : "Ver medidas"}</button>
         <div className="tirar">
+          {escolher && sel && <button style={{ background: "#b45309", color: "#fff", fontWeight: 800 }} onClick={() => {
+            const ambNome = cena?.ambientes?.[amb]?.nome || "";
+            escolher({ nome: sel.nome, codigo: sel.codigo || "", modulo: sel.modulo && sel.modulo.i !== sel.i ? sel.modulo.nome : "", ambiente: legivel(ambNome) || "",
+              medidas: `${n(sel.largura)} × ${n(sel.altura)} × ${n(sel.profundidade)} mm`, acabamento: sel.acabamento || "" }); onFechar(); }}>✅ É esta peça: {sel.nome}</button>}
+          {escolher && !sel && <span style={{ background: "#fff7ed", color: "#92400e", fontWeight: 700, padding: "6px 10px", borderRadius: 8 }}>Toque na peça com problema</span>}
           {sel && !tirando && <button onClick={() => setTiradas(viz.current?.tirar(sel.i) || 0)}>✋ Tirar esta peça (ver dentro)</button>}
           {tiradas > 0 && <button className="sec" onClick={() => { viz.current?.recolocar(); setTiradas(0); }}>↩ Recolocar {tiradas === 1 ? "a peça tirada" : `as ${tiradas} peças tiradas`}</button>}
         </div></div>

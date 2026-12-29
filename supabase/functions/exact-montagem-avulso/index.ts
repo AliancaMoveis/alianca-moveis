@@ -7,7 +7,7 @@
 //   depois    GET  /ticket/assemble/{id} → _mt_os_aplicar: o ticket já aparece na fila do 360
 // (cópia do que está publicado no Supabase, versão 13 — gerar_assist com o tipo certo do Exact; antes versão 12 — + "gerar_assist" (assistência pedida no app do 360); + "reabrir_lote"; + "zonas", "senioridade", "analise" e "pagamento" (listas de aprovação do Exact))
 import { createClient } from "npm:@supabase/supabase-js@2";
-const API = "https://alianca-api.ddnsking.com/api";
+const API = "https://api-alianca.codr.software/api";
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
 const ETAPA: Record<number, string> = { 1: "ASSEMBLE_PENDING_SCHEDULE", 2: "ASSEMBLE_PENDING", 3: "ASSEMBLE_WAITING_ANALYSIS", 4: "ASSEMBLE_REJECTED", 5: "ASSEMBLE_TECHNICAL_ASSISTANCE", 6: "ASSEMBLE_WAITING_PARTS", 7: "ASSEMBLE_APPROVED", 8: "ASSEMBLE_PAYMENT_APPROVED", 9: "ASSEMBLE_FINALIZED" };
 async function exact(token: string, metodo: string, rota: string, corpo?: unknown) {
@@ -149,10 +149,13 @@ Deno.serve(async (req) => {
           }
           // 2) solicitação de peça no ticket original
           const tipo = p.tipo === "peca" ? "Peça faltando" : p.tipo === "avaria" ? "Avaria / defeito" : "Assistência";
+          // 29/12/2026: a peça escolhida pelo montador (no projeto 3D ou na lista de itens da venda) vai como nome e número da peça
+          const pc: any = p.peca || {};
+          const nomePeca = [pc.ambiente, pc.modulo, pc.nome].filter(Boolean).join(" › ");
           const pr: any = await exact(token, "POST", "/parts-request", {
-            name: (p.produto || tipo).slice(0, 120),
+            name: (nomePeca || p.produto || tipo).slice(0, 120),
             fieldReport: { connect: { id: os } },
-            PartsRequestProduct: { create: [{ partNumber: "", reason: `${tipo}: ${p.descricao}`.slice(0, 1000), product: { connect: { id: prod.id } },
+            PartsRequestProduct: { create: [{ partNumber: String(pc.codigo || "").slice(0, 80), reason: `${tipo}: ${p.descricao}`.slice(0, 1000), product: { connect: { id: prod.id } },
               ...(anexos.length ? { issueImages: { connect: anexos.map(id => ({ id })) } } : {}) }] } });
           const prId = Number(pr?.id);
           if (!prId) throw new Error("o Exact não devolveu o número da solicitação de peça");
@@ -277,3 +280,4 @@ Deno.serve(async (req) => {
     return json({ ok: false, erro: m }, 200);
   }
 });
+
