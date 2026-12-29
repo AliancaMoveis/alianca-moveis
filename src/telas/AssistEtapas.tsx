@@ -179,29 +179,28 @@ function VincularAssistTec({ i, pronto }: { i: any; pronto: () => void }) {
 
 // Fotos no histórico da assistência: as do pedido feito pelo app do 360 e as do pedido de peça do Exact (da O.S. e da origem)
 function FotosAssist({ i }: { i: any }) {
-  const { toast } = useApp() as any;
-  const [app, setApp] = useState<Foto[] | null>(null); const [exa, setExa] = useState<Foto[] | null>(null);
-  const [ver, setVer] = useState<Foto[] | null>(null); const [indo, setIndo] = useState(false);
+  // fotos na própria tela: as do pedido feito pelo app do 360 e as do pedido de peça do Exact (da O.S. e da origem), já carregadas;
+  // tocar numa foto abre ampliada aqui mesmo (sem abrir outra página)
+  const [app, setApp] = useState<Foto[]>([]); const [exa, setExa] = useState<Foto[] | null>(null);
+  const [ver, setVer] = useState<{ fotos: Foto[]; ini: number } | null>(null);
   const paths: string[] = Array.isArray(i.pedido360?.fotos) ? i.pedido360.fotos : [];
   useEffect(() => { if (!paths.length) return; sb.storage.from("montagem").createSignedUrls(paths.slice(0, 40), 3600)
     .then(({ data }) => setApp((data || []).filter((d: any) => d.signedUrl).map((d: any) => ({ url: d.signedUrl, path: d.path })))); }, [i.id]);
-  async function doExact() {
-    if (exa?.length) return setVer(exa);
-    setIndo(true); const todas: Foto[] = [];
-    for (const os of [i.id, i.origem?.id].filter(Boolean)) {
-      try { const { data, error } = await sb.functions.invoke("assist-motivo", { body: { fotos: os } }); if (!error && !data?.erro) todas.push(...(data?.fotos || [])); } catch { /* segue */ }
-    }
-    setIndo(false); setExa(todas); if (todas.length) setVer(todas); else toast("O Exact não tem fotos do problema nesta assistência");
-  }
-  return <div style={{ marginTop: 10 }}>
-    <b>📷 Fotos</b>
-    {app && app.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "6px 0" }}>
-      {app.slice(0, 12).map((f, k) => <img key={k} src={f.url} alt="" onClick={() => setVer(app)} style={{ width: 64, height: 64, objectFit: "cover", borderRadius: 6, cursor: "pointer" }} />)}
-      {app.length > 12 && <button className="btn ghost sm" onClick={() => setVer(app)}>+{app.length - 12}</button>}
-      <div className="hint" style={{ flexBasis: "100%" }}>Do pedido feito pelo app do 360 ({app.length} foto{app.length > 1 ? "s" : ""})</div>
-    </div>}
-    <div><button className="btn ghost sm" disabled={indo} onClick={doExact}>{indo ? "Buscando no Exact…" : "📷 Fotos do problema no Exact" + (i.origem ? " (O.S. e origem)" : "")}</button></div>
-    {ver && <FotoViewer fotos={ver} onFechar={() => setVer(null)} tituloImp={"Assistência " + osN(i.titulo, i.id) + " · " + i.cliente} />}
+  useEffect(() => { let vivo = true; setExa(null);
+    (async () => { const todas: Foto[] = [];
+      for (const os of [i.id, i.origem?.id].filter(Boolean)) {
+        try { const { data, error } = await sb.functions.invoke("assist-motivo", { body: { fotos: os } }); if (!error && !data?.erro) todas.push(...(data?.fotos || [])); } catch { /* segue */ }
+      }
+      if (vivo) setExa(todas); })();
+    return () => { vivo = false; }; }, [i.id]);
+  const todas = [...app, ...(exa || [])];
+  return <div style={{ marginBottom: 10 }}>
+    <b>📷 Fotos {exa === null ? <span className="hint">(buscando no Exact…)</span> : <span className="hint">({todas.length})</span>}</b>
+    {todas.length > 0 ? <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+      {todas.map((f, k) => <img key={k} src={f.url} alt="" onClick={() => setVer({ fotos: todas, ini: k })}
+        style={{ width: 96, height: 96, objectFit: "cover", borderRadius: 8, cursor: "zoom-in", border: "1px solid #e5e7eb" }} />)}
+    </div> : exa !== null && <div className="hint">Sem fotos nesta assistência.</div>}
+    {ver && <FotoViewer fotos={ver.fotos} inicio={ver.ini} onFechar={() => setVer(null)} tituloImp={"Assistência " + osN(i.titulo, i.id) + " · " + i.cliente} />}
   </div>;
 }
 
@@ -349,6 +348,7 @@ export default function AssistEtapas() {
             </tr>
             {aberto === i.id && <tr><td colSpan={5} style={{ background: "var(--bg-soft, #f8fafc)", padding: "10px 14px", fontSize: 13 }}>
               <Solicitado i={i} />
+              <FotosAssist i={i} />
               <MotivoAssist i={i} mudou={() => setD((x: any) => ({ ...x }))} />
               {Array.isArray(i.conjunto) && i.conjunto.length > 1 && <Conjunto c={i.conjunto} />}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 10 }}>
@@ -359,7 +359,6 @@ export default function AssistEtapas() {
                 {i.pedido360 && <div><b>Pedido pelo app do 360</b><div>{br(i.pedido360.em)} · {i.pedido360.montador || ""}</div>{i.pedido360.pr && <div className="hint">Solicitação no Exact: {[].concat(i.pedido360.pr).join(", ")}</div>}{i.pedido360.descricao && <div className="hint">{i.pedido360.descricao}</div>}</div>}
                 {i.comentario && <div><b>Último comentário no Exact</b><div className="hint">{i.comentario}</div></div>}
               </div>
-              <FotosAssist i={i} />
               {(emBusca ? i.status : etapa) === "ASSEMBLE_TECHNICAL_ASSISTANCE" && (podeVinc ? <VincularAssistTec i={i} pronto={carregar} />
                 : <div className="hint" style={{ marginTop: 8 }}>🔢 O número da assistência técnica é colocado pelo setor de assistência.</div>)}
               <div style={{ marginTop: 10 }}><button className="btn sm" onClick={() => setFicha(i.id)}>📋 Abrir ficha da O.S.</button>{i.origem && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setFicha(i.origem.id)}>📋 Ficha da origem</button>}</div>
