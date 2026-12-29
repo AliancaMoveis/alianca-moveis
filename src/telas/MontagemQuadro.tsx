@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { FichaOS } from "./MontagemAgendar";
+import { Fabrica } from "../comp/Fabrica";
 import { Modal } from "../comp/Modal";
 import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, atendeRegiao, zonasTxt, Nivel, nivelOk, NIVEL, chaveCliente, gravarTempos, type AjusteAgenda } from "../comp/OSFiltros";
 
@@ -136,7 +137,7 @@ export function MtQuadro() {
                     <div style={{ height: "100%", width: Math.min(100, Math.round((cap - c.livre) / cap * 100)) + "%", borderRadius: 999, background: c.livre <= 0 ? "#16a34a" : "#f59e0b" }} /></div>
                   {c.itens.map((x, i) => <div key={i} style={{ fontSize: 11.5, padding: "2px 5px", marginBottom: 2, borderRadius: 5, background: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 150,
                     ...(x.etapa === "aguardando" ? { border: "1.5px dashed " + (COR[x.classe || ""] || "#6B8576"), color: COR[x.classe || ""] || "#486356" } : { borderLeft: "3px solid " + (COR[x.classe || ""] || "#6B8576") }) }}
-                    title={x.etapa === "aguardando" ? "⏳ aguardando o cliente confirmar pelo WhatsApp — " + x.cliente : x.cliente}>{x.etapa === "aguardando" ? "⏳ " : ""}{String(x.cliente).split(" - ")[0]}</div>)}
+                    title={x.etapa === "aguardando" ? "⏳ aguardando o cliente confirmar pelo WhatsApp — " + x.cliente : x.cliente}>{x.etapa === "aguardando" ? "⏳ " : ""}{String(x.cliente).split(" - ")[0]}{x.os ? <div style={{ lineHeight: 1.2 }}><Fabrica os={x.os} c={x.classe} mini /></div> : null}</div>)}
                   {vazio ? <div style={{ fontWeight: 900, color: "#dc2626", fontSize: 12 }}>SEM MONTAGEM{!passado && <div style={{ fontWeight: 700, fontSize: 11 }}>＋ agendar ({c.livre} h)</div>}</div>
                     : c.livre >= 0.5 ? <div style={{ fontSize: 11, fontWeight: 800, color: "#b45309" }}>{c.livre} h livres{!passado && " · ＋"}</div>
                     : <div style={{ fontSize: 11, fontWeight: 800, color: "#15803d" }}>cheio</div>}
@@ -275,7 +276,7 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
           </div>
           {irmas.map((x: any) => <div key={x.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "4px 0", fontSize: 13 }}>
             <button className="btn sm" onClick={() => juntar(o.id, [x])}>+ juntar</button>
-            <span style={{ flex: 1 }}><b>O.S. {x.externo || x.id}</b> · {x.tipo === "assistencia" ? "assistência" : (x.classe === "projetado" ? "projetado" : x.classe === "pronta" ? "linha pronta" : x.classe || "—")} · ⏱ <b>{x.horas} h</b>
+            <span style={{ flex: 1 }}><b>O.S. {x.externo || x.id}</b> · {x.tipo === "assistencia" ? "assistência" : (x.classe === "projetado" ? "projetado" : x.classe === "pronta" ? "linha pronta" : x.classe || "—")} <Fabrica os={x.id} c={x.classe} mini /> · ⏱ <b>{x.horas} h</b>
               {!x.mesmo_endereco && <b style={{ color: "#b45309" }}> · ⚠️ outro endereço: {x.endereco}</b>}
               {x.oque && <span style={{ display: "block", color: "#92400e", fontWeight: 700 }}>🔧 {x.oque}</span>}</span>
           </div>)}
@@ -295,7 +296,7 @@ function PainelAgendar({ cel, itensDia, fechar, pronto, toast }: any) {
       </div>
     </div>
     {conferir && <ConfirmarAgendamentos podeWhats={podeWhats && !grupoCliente} ocupados={{ [m.nome + "|" + dia]: ocupados }} fechar={() => setConferir(false)} confirmar={executar}
-      linhas={escolhidas.map((o, i) => ({ os: o.id, externo: o.externo, cliente: o.cliente, montador: m.nome, dia, hora: horas[i], horas: Number(o.horas || 0), bairro: [o.bairro, o.cidade].filter(Boolean).join(", "), valor: Number(o.valor || 0), oque: o.oque }))} />}
+      linhas={escolhidas.map((o, i) => ({ os: o.id, externo: o.externo, cliente: o.cliente, montador: m.nome, dia, hora: horas[i], horas: Number(o.horas || 0), bairro: [o.bairro, o.cidade].filter(Boolean).join(", "), valor: Number(o.valor || 0), oque: o.oque, classe: o.classe }))} />}
     {ficha !== null && <div onClick={e => e.stopPropagation()}><FichaOS os={ficha} fechar={() => setFicha(null)} mudou={() => { f.recarregar(); pronto(); }} /></div>}
   </div>, document.body);
 }
