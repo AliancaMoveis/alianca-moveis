@@ -82,3 +82,7 @@
 -- 29/12: mt_assist_tec_v ganha a ação 'rejeitar' (setor assistência/gestão, motivo obrigatório, só O.S. em ASSEMBLE_TECHNICAL_ASSISTANCE):
 -- grava "Solicitação rejeitada" + motivo em mt_assist_motivo (hist) e a função exact-assist-tec cancela a O.S. no Exact
 -- (ASSEMBLE_CANCELLED, igual ao "Cancelar" do Exact) com comentário do motivo. Também: ações 'aguardando_peca' e 'reverter' (só pela função).
+
+-- 29/12: S.A.A. (mt_os.tipo = 'avulsa' e título 'S.A.A.%') passa a contar como assistência em mt_assist_etapa (etapas, busca, contagem,
+-- montar junto; fora de "Voltou") e em mt_assist_tec_v (detalhe/rejeitar). exact-assist-tec v13 sincroniza a coluna Aguardando peça
+-- (exact-assemble 'sincronizar') logo depois de abrir S.A.A., para ela aparecer no 360 na hora.

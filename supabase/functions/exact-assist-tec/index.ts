@@ -56,6 +56,12 @@ async function paraAguardandoPeca(token: string, id: number | null, num: number)
   try { await exact(token, "PUT", `/ticket/assemble/${alvo}`, { status: "ASSEMBLE_WAITING_PARTS" }); return { id: alvo, aguardando: true }; }
   catch { return { id: alvo, aguardando: false }; }
 }
+// Traz para o espelho do 360 (mt_os) a coluna Aguardando peça na hora, para a S.A.A. nova aparecer sem esperar a sincronização de 2 em 2 horas
+function sincronizarAguardando(segredo: string) {
+  const p = fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/exact-assemble", { method: "POST",
+    headers: { "Content-Type": "application/json", "x-exact-segredo": segredo }, body: JSON.stringify({ acao: "sincronizar", status: "ASSEMBLE_WAITING_PARTS", quem: "assistência (360)" }) }).catch(() => null);
+  try { (globalThis as any).EdgeRuntime?.waitUntil?.(p); } catch { /* segue */ }
+}
 const resumoTicket = (fr: any) => fr && ({
   os: fr.id, titulo: fr.title, montador: fr.owner?.fullName ?? null, notas: fr.notes ?? null, criado: fr.createdAt, idAssistTec: fr.idAssistTec ?? null,
   motivo: fr.reasonAssistTec ?? null,
@@ -100,6 +106,7 @@ Deno.serve(async (req) => {
         } catch (e) { const w = await paraAguardandoPeca(token, null, g.num).catch(() => ({ id: null, aguardando: false }));
           abertas.push(w.id ? { numero: g.num, ok: true, os: w.id, aguardandoPeca: w.aguardando, aviso: String((e as Error).message || e) } : { numero: g.num, ok: false, erro: String((e as Error).message || e) }); }
       }
+      if (abertas.some(a => a.ok)) sincronizarAguardando(cfg.segredo);
       return json({ ok: abertas.some(a => a.ok), abertas, ...resumo });
     } catch (e) { return json({ erro: String((e as Error).message || e) }); }
   }
@@ -171,6 +178,7 @@ Deno.serve(async (req) => {
         } catch (e) { const w = await paraAguardandoPeca(token, null, n).catch(() => ({ id: null, aguardando: false }));
           outros.push(w.id ? { numero: n, ok: true, os: w.id, aguardandoPeca: w.aguardando, aviso: String((e as Error).message || e) } : { numero: n, ok: false, erro: String((e as Error).message || e) }); }
       }
+      if (outros.some(o => o.ok)) sincronizarAguardando(cfg.segredo);
       return json({ ok: outros.some(o => o.ok), outros });
     } catch (e) { return json({ erro: String((e as Error).message || e) }); }
   }
@@ -218,6 +226,7 @@ Deno.serve(async (req) => {
     let comentario = true;
     const extrasTxt = outros.length ? ` · também aberto(s): ${outros.map(o => "nº " + o.numero + (o.ok ? (o.os ? " → O.S. " + o.os : "") : " (falhou)")).join(", ")}` : "";
     try { await exact(token, "POST", "/comments", { content: `Motivo do reagendamento: ${motivo}${assina} · nº ${g0.num}${extrasTxt}`, fieldReportId: os, userId: userIdDoToken(token) }); } catch { comentario = false; }
+    if (outros.some(o => o.ok)) sincronizarAguardando(cfg.segredo);
     return json({ ok: true, vinculado: true, comentario, numero: g0.num, outros, ...resumo });
   } catch (e) { return json({ erro: String((e as Error).message || e) }); }
 });
