@@ -326,7 +326,7 @@ export default function AssistEtapas() {
     && (!tipoF || tipoDe(i) === tipoF)
     && (!motF || (motF === "_sem" ? !motivoDe(i) : motivoDe(i) === motF))
     && (!idade || (idade === "60" ? i.dias > 60 : idade === "30" ? i.dias > 30 && i.dias <= 60 : idade === "15" ? i.dias > 15 && i.dias <= 30 : i.dias <= 15))
-    && (!q || tira([i.cliente, i.titulo, i.venda, i.montador, i.origem?.montador, ...(i.pecas || []).map((p: any) => p.desc)].join(" ")).includes(tira(q))));
+    && (!q || tira([i.cliente, i.titulo, i.venda, i.id, i.assistTec, i.montador, i.origem?.montador, ...(i.pecas || []).map((p: any) => p.desc)].join(" ")).includes(tira(q))));
   const cont = (k: string) => (d?.contagem || {})[k] ?? "…";
   const baixar = () => {
     const cab = ["O.S.", "Cliente", "Telefone", "Bairro", "Cidade", "Venda", "Montador (assistência)", "Dias na etapa", "Aberta em", "Tipo", "Motivo", "O que o montador escreveu", "Peças", "O.S. de origem", "Montador de origem", "Situação da origem", "Pedido pelo 360", "Último comentário"];
@@ -365,7 +365,7 @@ export default function AssistEtapas() {
     </div>
     <div className="card" style={{ padding: "10px 14px", display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
       <div style={{ flex: "1 1 100%", fontSize: 13 }}><b>{atual[1]}</b> — <span className="hint">{atual[2]}</span></div>
-      <div className="field" style={{ margin: 0, flex: "1 1 220px" }}><label>Buscar</label><input value={q} onChange={e => setQ(e.target.value)} placeholder="cliente, O.S., venda, peça, montador…" /></div>
+      <div className="field" style={{ margin: 0, flex: "1 1 220px" }}><label>Buscar</label><input value={q} onChange={e => setQ(e.target.value)} placeholder="filtra só esta etapa: cliente, O.S., venda, peça…" /></div>
       <div className="field" style={{ margin: 0, minWidth: 190 }}><label>Montador</label><select value={mont} onChange={e => setMont(e.target.value)}><option value="">Todos</option>{montadores.map(m => <option key={m} value={m}>{m} ({itens.filter(i => (i.montador || "—") === m).length})</option>)}</select></div>
       <div className="field" style={{ margin: 0 }}><label>Tipo</label><select value={tipoF} onChange={e => setTipoF(e.target.value)}><option value="">Promob e linha pronta</option>
         <option value="promob">Promob (projetado) ({itens.filter(i => tipoDe(i) === "promob").length})</option><option value="pronta">Linha pronta ({itens.filter(i => tipoDe(i) === "pronta").length})</option></select></div>
@@ -381,11 +381,11 @@ export default function AssistEtapas() {
     {erro && <div className="card" style={{ color: "var(--st-critico)" }}>{erro}</div>}
     {!d && !erro && <div className="card">Carregando…</div>}
     {d && <div className="card" style={{ padding: 0, overflowX: "auto" }}>
-      {!lista.length ? <div className="empty" style={{ padding: 22 }}>Nenhuma assistência nesta etapa.</div> :
+      {!lista.length ? <div className="empty" style={{ padding: 22 }}>{q && !emBusca ? <>Nada com "{q}" nesta etapa. <button className="btn sm" onClick={() => { setBusca(q); setQ(""); setEtapa("BUSCA:" + q.trim()); }}>🔎 Procurar "{q}" em todas as etapas</button></> : "Nenhuma assistência nesta etapa."}</div> :
         <table className="ma-tab"><thead><tr><th>O.S. / cliente</th><th>Peças</th><th>Montador</th><th className="n">Dias</th><th>Origem</th></tr></thead>
           <tbody>{lista.slice(0, 400).map(i => <Fragment key={i.id}>
             <tr className="ma-lin" onClick={() => setAberto(aberto === i.id ? null : i.id)}>
-              <td><b>{i.cliente}</b><div className="hint">{osN(i.titulo, i.id)} · venda {i.venda || "—"}{i.bairro ? " · " + i.bairro : ""}</div>
+              <td><b>{i.cliente}</b><div className="hint">{osN(i.titulo, i.id)} · <span title="número da O.S. no Exact">Exact {i.id}</span> · venda {i.venda || "—"}{i.bairro ? " · " + i.bairro : ""}</div>
                 {(i.assistTec || emBusca) && <div style={{ fontSize: 12 }}>{i.assistTec ? <span className="badge" style={{ background: "#e0f2fe", color: "#075985" }}>nº assist. {i.assistTec}</span> : null}{emBusca && <span className="badge" style={{ marginLeft: 4 }}>{ST[i.status] || i.status}</span>}</div>}</td>
               <td style={{ maxWidth: 320 }}>{(i.pecas || []).slice(0, 2).map((p: any, k: number) => <div key={k} style={{ fontSize: 12.5 }}>{p.qtd > 1 ? p.qtd + "x " : ""}{p.desc}</div>)}{(i.pecas || []).length > 2 && <div className="hint">+{i.pecas.length - 2} peça(s)</div>}{!(i.pecas || []).length && <span className="hint">—</span>}</td>
               <td>{i.montador || "—"}<div style={{ fontSize: 11.5 }}>{tipoDe(i) && <span className="badge" style={{ background: tipoDe(i) === "pronta" ? "#f1f5f9" : "#ede9fe", color: tipoDe(i) === "pronta" ? "#334155" : "#5b21b6" }}>{tipoDe(i) === "pronta" ? "linha pronta" : "Promob"}</span>}{motivoDe(i) && <span className="badge" style={{ marginLeft: 4, background: "#fff7ed", color: "#9a3412" }}>{motivoDe(i)}</span>}</div></td>
