@@ -13,14 +13,15 @@ import { FichaOS } from "./MontagemAgendar";
 const ETAPAS: [string, string, string][] = [
   ["ASSEMBLE_WAITING_PARTS", "⏳ Aguardando peça", "Pedido de peça feito; espera a peça chegar no depósito."],
   ["ASSEMBLE_TECHNICAL_ASSISTANCE", "🛠 Com a assistência técnica", "Peça liberada / com o montador de assistência para entregar."],
-  ["ASSEMBLE_PENDING_SCHEDULE", "📅 A agendar", "Esperando data com o cliente."],
+  ["VOLTOU", "↩️ Voltou p/ montador de origem", "O montador de assistência devolveu no Exact (só entregou) e voltou para o montador de origem: agendar com ele. Se o montador de assistência resolve na hora, ganha R$ 49 pela assistência."],
+  ["ASSEMBLE_PENDING_SCHEDULE", "📅 A agendar (todas)", "Esperando data com o cliente, com qualquer montador."],
   ["ASSEMBLE_PENDING", "🗓 Agendada", "Com data marcada."],
   ["ASSEMBLE_WAITING_ANALYSIS", "🔎 Aguardando análise", "Finalizada pelo montador, falta aprovar."],
   ["ASSEMBLE_REJECTED", "↩️ Rejeitada", "Devolvida para ajuste."],
 ];
 const MOTIVO: Record<string, string> = { MISSING: "peça faltando", TRANSPORT: "avaria no transporte", DAMAGED: "avaria", DEFECT: "defeito de fábrica", ASSEMBLY: "erro de montagem" };
 const ST: Record<string, string> = { ASSEMBLE_PENDING_SCHEDULE: "a agendar", ASSEMBLE_PENDING: "agendada", ASSEMBLE_WAITING_PARTS: "aguardando peça", ASSEMBLE_WAITING_ANALYSIS: "aguardando análise",
-  ASSEMBLE_TECHNICAL_ASSISTANCE: "com a assistência", ASSEMBLE_APPROVED: "aprovada", ASSEMBLE_FINALIZED: "finalizada", ASSEMBLE_REJECTED: "rejeitada", ASSEMBLE_SAIU: "saiu da montagem" };
+  ASSEMBLE_TECHNICAL_ASSISTANCE: "com a assistência", ASSEMBLE_APPROVED: "aprovada", ASSEMBLE_FINALIZED: "finalizada", ASSEMBLE_REJECTED: "rejeitada", ASSEMBLE_SAIU: "saiu da montagem", VOLTOU: "voltou p/ montador de origem" };
 const br = (v: string) => v ? new Date(v).toLocaleDateString("pt-BR") : "—";
 const osN = (t: string, id: number) => (String(t || "").match(/O\.S\.\s*[\d.-]+/) || ["O.S. " + id])[0].replace(/\.$/, "");
 const faixa = (d: number) => d > 60 ? "#b91c1c" : d > 30 ? "#c2410c" : d > 15 ? "#b45309" : "var(--ink-soft)";
@@ -51,7 +52,7 @@ export default function AssistEtapas() {
   };
   const atual = ETAPAS.find(e => e[0] === etapa)!;
   return <section className="view active">
-    <div className="view-head"><div><h2>🛠 Assistências por etapa</h2><p>Espelho do Exact. O depósito e a devolução ao montador de origem continuam no Exact — aqui você vê o detalhe de cada assistência.</p></div></div>
+    <div className="view-head"><div><h2>🛠 Assistências por etapa</h2><p>Espelho do Exact: o depósito (romaneio) e a devolução continuam lá; quando muda no Exact, muda aqui. O montador de origem vê no app do 360 o que voltou para ele.</p></div></div>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8, marginBottom: 12 }}>
       {ETAPAS.map(([k, t]) => <button key={k} onClick={() => setEtapa(k)} className="card" style={{ textAlign: "left", padding: "10px 12px", cursor: "pointer", border: etapa === k ? "2px solid var(--primary)" : undefined }}>
         <div style={{ fontSize: 22, fontWeight: 900 }}>{cont(k)}</div><div style={{ fontSize: 12.5, fontWeight: 700 }}>{t}</div></button>)}
