@@ -73,3 +73,6 @@
 --   aviso de O.S. já existente na venda (mt_assist_venda_os). Só setor assistência + Gestão abre.
 -- 29/12 (2): mt_assist_motivo (o que o montador escreveu no pedido de peça, lido do Exact) + _mt_motivo_cat (faltando, errada,
 --   avaria, defeito, projeto/medida, outro) + mt_assist_motivo_salvar; mt_assist_etapa devolve classe (Promob × linha pronta), motivoCat e motivoTxt.
+-- 29/12 (3): motivo da assistência escolhido pela assistência ao salvar o número (mt_assist_motivo.manual/por/obs/hist,
+--   mt_assist_motivo_definir); depois só Gestão ou acesso "assist_motivo_alterar" muda (com justificativa, no histórico).
+--   Tayrison Eduardo: monta = 'pronta' (só linha pronta).

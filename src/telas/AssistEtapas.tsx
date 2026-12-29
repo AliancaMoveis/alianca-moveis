@@ -57,6 +57,30 @@ function Conjunto({ c }: { c: any[] }) {
   </div>;
 }
 
+export const MOTIVOS_ASSIST = ["Peça faltando", "Peça errada", "Avaria no transporte", "Avaria na montagem", "Defeito de fábrica", "Erro de projeto / medida", "Erro de montagem", "Garantia", "Outro"];
+
+// Motivo da assistência: escolhido pela assistência (ao colocar o número). Depois de escolhido, só a Gestão ou quem tem o
+// acesso "Mudar motivo da assistência" troca — e cada troca fica no histórico. A leitura automática do Exact só sugere.
+function MotivoAssist({ i, mudou }: { i: any; mudou: () => void }) {
+  const { R, toast } = useApp() as any;
+  const podeMudar = R.ehGestao() || R.temAcesso("assist_motivo_alterar");
+  const manual = i.motivoManual; const [ed, setEd] = useState(false); const [cat, setCat] = useState(""); const [obs, setObs] = useState(""); const [ocup, setOcup] = useState(false);
+  const salvar = async () => { setOcup(true); const { error } = await sb.rpc("mt_assist_motivo_definir", { p_os: i.id, p_categoria: cat, p_obs: obs }); setOcup(false);
+    if (error) return toast(error.message); toast("✅ Motivo salvo"); i.motivoCat = cat; i.motivoManual = { ...(manual || {}), por: "você", em: new Date().toISOString(), hist: [...(manual?.hist || []), { em: new Date().toISOString(), por: "você", de: manual ? i.motivoCat : null, para: cat }] }; setEd(false); mudou(); };
+  return <div style={{ marginBottom: 10, padding: "8px 12px", borderRadius: 10, border: "1px solid #fdba74", background: "#fff7ed" }}>
+    <b>🏷 Motivo da assistência: </b>{manual ? <b style={{ color: "#9a3412" }}>{i.motivoCat}</b> : <span className="hint">ainda não escolhido{i.motivoCat && i.motivoCat !== "Sem pedido no Exact" ? " · sugestão pelo que o montador escreveu: " + i.motivoCat : ""}</span>}
+    {manual && <span className="hint"> · por {manual.por || "—"} em {manual.em ? new Date(manual.em).toLocaleDateString("pt-BR") : "—"}{manual.obs ? " · " + manual.obs : ""}</span>}
+    {(!manual || podeMudar) && !ed && <button className="btn ghost sm" style={{ marginLeft: 8 }} onClick={() => { setCat(manual ? i.motivoCat : ""); setEd(true); }}>{manual ? "🔐 Mudar" : "Escolher"}</button>}
+    {manual && !podeMudar && <span className="hint"> · para mudar, peça para a Gestão</span>}
+    {ed && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "flex-end", marginTop: 6 }}>
+      <select value={cat} onChange={e => setCat(e.target.value)}><option value="">— escolha —</option>{MOTIVOS_ASSIST.map(m => <option key={m}>{m}</option>)}</select>
+      <input value={obs} onChange={e => setObs(e.target.value)} placeholder={manual ? "por que está mudando (obrigatório)" : "observação (opcional)"} style={{ flex: "1 1 200px" }} />
+      <button className="btn primary sm" disabled={!cat || ocup || (!!manual && obs.trim().length < 3)} onClick={salvar}>Salvar motivo</button>
+      <button className="btn ghost sm" onClick={() => setEd(false)}>Cancelar</button></div>}
+    {(manual?.hist || []).length > 1 && <div className="hint" style={{ marginTop: 4, fontSize: 12 }}>Histórico: {manual.hist.map((h: any) => (h.de ? h.de + " → " : "") + h.para + " (" + (h.por || "—") + ", " + new Date(h.em).toLocaleDateString("pt-BR") + (h.obs ? ": " + h.obs : "") + ")").join(" · ")}</div>}
+  </div>;
+}
+
 // guarda o que o montador escreveu (peça + por quê) para filtrar por motivo e medir; o banco classifica
 function textoMotivo(r: any) {
   return [r?.os, r?.origem].filter(Boolean).flatMap((b: any) => (b.pedidos || []).flatMap((p: any) => (p.itens || []).map((it: any) => [it.peca, it.motivo].filter(Boolean).join(" — "))))
@@ -98,19 +122,23 @@ const tira = (x: string) => String(x || "").normalize("NFD").replace(/[\u0300-\u
 function VincularAssistTec({ i, pronto }: { i: any; pronto: () => void }) {
   const { toast } = useApp() as any;
   const [num, setNum] = useState(""); const [lista, setLista] = useState<string[]>([]); const [motivo, setMotivo] = useState("");
+  const [cat, setCat] = useState<string>(i.motivoManual ? i.motivoCat : "");
   const [cons, setCons] = useState<any>(null); const [ocup, setOcup] = useState(""); const [erro, setErro] = useState("");
   const incluir = () => { const n = num.replace(/\D+/g, ""); if (!n) return; if (!lista.includes(n)) setLista(l => [...l, n]); setNum(""); setCons(null); setErro(""); };
   const todos = () => { const n = num.replace(/\D+/g, ""); return n && !lista.includes(n) ? [...lista, n] : lista; };
   const salvar = async (forcar = false) => {
     const nums = todos(); if (!nums.length) return setErro("Digite o número da assistência técnica");
+    if (!cat) return setErro("Escolha o motivo da assistência antes de salvar");
     setLista(nums); setNum(""); setErro(""); setOcup("conferindo");
     try {
-      const corpo = { os: i.id, numero: nums[0], extras: nums.slice(1), motivo };
+      const corpo = { os: i.id, numero: nums[0], extras: nums.slice(1), motivo: ("Motivo: " + cat + (motivo.trim() ? " — " + motivo.trim() : "")) };
       const c = await chamarAssistTec({ acao: "consultar", ...corpo }); setCons(c);
       const outro = (c.numeros || []).some((g: any) => g.cliente && tira(g.cliente) !== tira(i.cliente));
       if (outro && !forcar && !confirm("Algum número é de outro cliente no Tático. Salvar mesmo assim?")) { setOcup(""); return; }
       setOcup("salvando");
       const r = await chamarAssistTec({ acao: "vincular", ...corpo });
+      // o motivo fica no histórico desta O.S. e das que foram abertas a mais
+      for (const os of [i.id, ...(r.outros || []).filter((o: any) => o.ok && o.os).map((o: any) => o.os)]) await sb.rpc("mt_assist_motivo_definir", { p_os: os, p_categoria: cat, p_obs: motivo });
       const falhou = (r.outros || []).filter((o: any) => !o.ok);
       toast(falhou.length ? "⚠️ Nº " + r.numero + " salvo, mas não abriu: " + falhou.map((o: any) => o.numero + " (" + o.erro + ")").join(", ")
         : "✅ " + (nums.length > 1 ? nums.length + " números salvos — " : "Número salvo — ") + "foi para Aguardando peça");
@@ -130,9 +158,13 @@ function VincularAssistTec({ i, pronto }: { i: any; pronto: () => void }) {
       {lista.map((n, k) => <span key={n} className="badge" style={{ background: "#fff", border: "1px solid #93c5fd", fontSize: 13, padding: "4px 8px" }}>
         {k === 0 ? "nesta O.S." : "nova O.S."} · <b>nº {n}</b> <button className="btn ghost sm" style={{ padding: "0 4px" }} disabled={!!ocup} onClick={() => { setLista(l => l.filter(x => x !== n)); setCons(null); }}>✕</button></span>)}
     </div>}
-    <div className="field" style={{ margin: "8px 0 0" }}><label>Motivo (vai como comentário no Exact, opcional)</label><input value={motivo} onChange={e => setMotivo(e.target.value)} /></div>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+      <div className="field" style={{ margin: 0 }}><label>Motivo da assistência *</label><select value={cat} disabled={!!i.motivoManual} onChange={e => { setCat(e.target.value); setErro(""); }} style={{ fontWeight: 700, borderColor: cat ? undefined : "#f97316" }}>
+        <option value="">— escolha o motivo —</option>{MOTIVOS_ASSIST.map(m => <option key={m}>{m}</option>)}</select></div>
+      <div className="field" style={{ margin: 0, flex: "1 1 220px" }}><label>Observação (vai como comentário no Exact, opcional)</label><input value={motivo} onChange={e => setMotivo(e.target.value)} /></div>
+    </div>
     <div style={{ marginTop: 8 }}>
-      <button className="btn primary" disabled={(!lista.length && !num) || !!ocup} onClick={() => salvar()}>
+      <button className="btn primary" disabled={(!lista.length && !num) || !cat || !!ocup} onClick={() => salvar()}>
         {ocup === "conferindo" ? "Conferindo no Tático…" : ocup === "salvando" ? "Salvando no Exact…" : "💾 Salvar " + (todos().length > 1 ? todos().length + " números" : "")}</button>
     </div>
     {erro && <div style={{ color: "var(--st-critico)", marginTop: 6, fontWeight: 700 }}>{erro}</div>}
@@ -317,6 +349,7 @@ export default function AssistEtapas() {
             </tr>
             {aberto === i.id && <tr><td colSpan={5} style={{ background: "var(--bg-soft, #f8fafc)", padding: "10px 14px", fontSize: 13 }}>
               <Solicitado i={i} />
+              <MotivoAssist i={i} mudou={() => setD((x: any) => ({ ...x }))} />
               {Array.isArray(i.conjunto) && i.conjunto.length > 1 && <Conjunto c={i.conjunto} />}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 10 }}>
                 <div><b>Cliente</b><div>{i.cliente}</div><div className="hint">{[i.tel1, i.tel2].filter(Boolean).join(" · ") || "sem telefone"}</div><div className="hint">{[i.bairro, i.cidade].filter(Boolean).join(" · ")}</div></div>
