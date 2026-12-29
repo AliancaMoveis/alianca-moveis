@@ -28,10 +28,10 @@ const osN = (t: string, id: number) => (String(t || "").match(/O\.S\.\s*[\d.-]+/
 const faixa = (d: number) => d > 60 ? "#b91c1c" : d > 30 ? "#c2410c" : d > 15 ? "#b45309" : "var(--ink-soft)";
 
 // Mesmo campo "ID Assistência Técnica" do Exact: consulta as peças no Tático e, confirmando, manda a O.S. para Aguardando peças.
-async function chamarAssistTec(os: number, numero: string, acao: "consultar" | "vincular", motivo = "") {
-  const { data: req, error } = await sb.rpc("mt_assist_tec", { p_os: os, p_numero: numero, p_acao: acao, p_motivo: motivo });
+async function chamarAssistTec(p: { acao: "consultar" | "vincular" | "detalhe"; os: number; numero?: string; extras?: string[]; motivo?: string }) {
+  const { data: req, error } = await sb.rpc("mt_assist_tec_v", { p });
   if (error) throw new Error(error.message);
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 50; i++) {
     await new Promise(r => setTimeout(r, 1500));
     const { data, error: e2 } = await sb.rpc("mt_assist_tec_resultado", { p_req: req });
     if (e2) throw new Error(e2.message);
@@ -39,29 +39,81 @@ async function chamarAssistTec(os: number, numero: string, acao: "consultar" | "
   }
   throw new Error("O Exact demorou para responder. Confira em alguns minutos se a O.S. mudou de etapa.");
 }
+const dh = (v: string) => v ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
+const limpaPeca = (t: string) => String(t || "").replace(/^Item Assist[êe]ncia\s*-\s*/i, "").trim();
 
+// O QUE FOI SOLICITADO — lido direto do Exact (pedido de peça do montador, notas e histórico), da O.S. e da origem
+function Solicitado({ i }: { i: any }) {
+  const [d, setD] = useState<any>(null); const [erro, setErro] = useState(""); const [hist, setHist] = useState(false);
+  useEffect(() => { chamarAssistTec({ acao: "detalhe", os: i.id }).then(setD).catch(e => setErro(e.message)); }, [i.id]);
+  if (erro) return <div className="hint" style={{ color: "var(--st-critico)" }}>Não consegui ler o pedido no Exact: {erro}</div>;
+  if (!d) return <div className="hint">Lendo no Exact o que foi solicitado…</div>;
+  const blocos = [d.os, d.origem].filter(Boolean);
+  const pedidos = blocos.flatMap((b: any) => (b.pedidos || []).flatMap((p: any) => (p.itens || []).map((it: any) => ({ ...it, em: p.em, de: b.os === i.id ? "esta O.S." : "O.S. de origem", montador: b.montador }))));
+  // tira repetidos (o mesmo pedido costuma aparecer na origem e na filha)
+  const vistos = new Set<string>(); const lista = pedidos.filter((p: any) => { const k = tira(p.peca) + "|" + tira(p.motivo); if (vistos.has(k)) return false; vistos.add(k); return true; });
+  const historico = blocos.flatMap((b: any) => (b.historico || []).map((h: any) => ({ ...h, de: b.os === i.id ? "esta" : "origem" }))).sort((a: any, b: any) => String(b.em).localeCompare(String(a.em)));
+  return <div style={{ background: "#fffbeb", border: "2px solid #f59e0b", borderRadius: 10, padding: "10px 12px", marginBottom: 10 }}>
+    <div style={{ fontWeight: 900, fontSize: 15, marginBottom: 6 }}>📋 O que foi solicitado</div>
+    {!lista.length && <div className="hint">O montador não registrou pedido de peça no Exact. Veja as notas abaixo.</div>}
+    {lista.map((p: any, k: number) => <div key={k} style={{ background: "#fff", borderRadius: 8, padding: "8px 10px", marginBottom: 6, border: "1px solid #fde68a" }}>
+      <div style={{ fontSize: 15, fontWeight: 800 }}>🔩 {p.peca || "peça não descrita"}</div>
+      {p.motivo && <div style={{ fontSize: 14 }}>❓ <b>Por quê:</b> {p.motivo}</div>}
+      {p.produto && <div className="hint">Móvel: {limpaPeca(p.produto)}</div>}
+      <div className="hint">{p.montador ? "Pedido por " + p.montador : ""}{p.em ? " · " + dh(p.em) : ""} · {p.de}{p.fotos ? " · " + p.fotos + " foto(s)" : ""}</div>
+    </div>)}
+    {blocos.map((b: any) => b.notas ? <div key={b.os} style={{ marginTop: 6 }}><b>📝 Notas {b.os === i.id ? "desta O.S." : "da origem"}:</b><div style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>{String(b.notas).replace(/\n?(Rua|Bairro|Cidade|Estado|CEP):.*$/gim, "").trim()}</div></div> : null)}
+    <div style={{ marginTop: 6, fontSize: 13 }}>👷 Montador: <b>{d.os?.montador || "—"}</b>{d.origem && d.origem.montador !== d.os?.montador ? <> · origem: <b>{d.origem.montador || "—"}</b></> : null}{d.origem?.idAssistTec ? <> · a origem já teve o nº <b>{d.origem.idAssistTec}</b></> : null}</div>
+    {historico.length > 0 && <div style={{ marginTop: 6 }}><button className="jr-link btn ghost sm" onClick={() => setHist(!hist)}>{hist ? "▲ esconder histórico" : "▼ histórico (" + historico.length + ")"}</button>
+      {hist && <div style={{ maxHeight: 220, overflowY: "auto", fontSize: 12.5, marginTop: 4 }}>{historico.map((h: any, k: number) => <div key={k}>{dh(h.em)} · <b>{h.quem || "—"}</b> · {h.acao}{h.de === "origem" ? <span className="hint"> (origem)</span> : null}</div>)}</div>}</div>}
+  </div>;
+}
+const tira = (x: string) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+
+// Um ou mais números (fábricas diferentes): o 1º entra nesta O.S. (vai para Aguardando peça); cada um a mais abre uma
+// assistência no Exact para o mesmo cliente e venda — o mesmo "abrir outra" que a assistência faz lá.
 function VincularAssistTec({ i, pronto }: { i: any; pronto: () => void }) {
   const { toast } = useApp() as any;
-  const [num, setNum] = useState(""); const [motivo, setMotivo] = useState(""); const [cons, setCons] = useState<any>(null);
+  const [nums, setNums] = useState<string[]>([""]); const [motivo, setMotivo] = useState(""); const [cons, setCons] = useState<any>(null);
   const [ocup, setOcup] = useState(""); const [erro, setErro] = useState("");
-  const tira = (x: string) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
-  const consultar = async () => { setErro(""); setCons(null); setOcup("consultando"); try { setCons(await chamarAssistTec(i.id, num, "consultar")); } catch (e: any) { setErro(e.message); } setOcup(""); };
-  const vincular = async () => { setErro(""); setOcup("vinculando"); try { await chamarAssistTec(i.id, num, "vincular", motivo); toast("✅ Número vinculado — a O.S. foi para Aguardando peça no Exact"); pronto(); } catch (e: any) { setErro(e.message); } setOcup(""); };
-  const outroCliente = cons?.cliente && tira(cons.cliente) !== tira(i.cliente);
-  return <div style={{ marginTop: 10, padding: 10, border: "1px dashed var(--line, #cbd5e1)", borderRadius: 8 }}>
-    <b>🔢 Número da assistência técnica (Tático)</b>
-    <div className="hint" style={{ marginBottom: 6 }}>É o mesmo campo "ID Assistência Técnica" do Exact. Primeiro confira as peças; ao confirmar, a O.S. vai para Aguardando peça.</div>
+  const validos = nums.map(n => n.replace(/\D+/g, "")).filter(Boolean);
+  const muda = (k: number, v: string) => { setNums(l => l.map((x, j) => j === k ? v.replace(/\D+/g, "") : x)); setCons(null); };
+  const corpo = () => ({ os: i.id, numero: validos[0], extras: validos.slice(1), motivo });
+  const consultar = async () => { setErro(""); setCons(null); setOcup("consultando"); try { setCons(await chamarAssistTec({ acao: "consultar", ...corpo() })); } catch (e: any) { setErro(e.message); } setOcup(""); };
+  const vincular = async () => {
+    setErro(""); setOcup("vinculando");
+    try {
+      const r = await chamarAssistTec({ acao: "vincular", ...corpo() });
+      const falhou = (r.outros || []).filter((o: any) => !o.ok);
+      toast(falhou.length ? "⚠️ Nº " + r.numero + " vinculado, mas não abriu: " + falhou.map((o: any) => o.numero + " (" + o.erro + ")").join(", ")
+        : "✅ " + (validos.length > 1 ? validos.length + " números lançados — " : "") + "a O.S. foi para Aguardando peça no Exact");
+      pronto();
+    } catch (e: any) { setErro(e.message); }
+    setOcup("");
+  };
+  const outroCliente = (cons?.numeros || []).some((g: any) => g.cliente && tira(g.cliente) !== tira(i.cliente));
+  return <div style={{ marginTop: 10, padding: 10, border: "2px dashed #94a3b8", borderRadius: 10 }}>
+    <b>🔢 Número(s) da assistência técnica (Tático)</b>
+    <div className="hint" style={{ marginBottom: 6 }}>Mesmo campo "ID Assistência Técnica" do Exact. Se o pedido foi para fábricas diferentes, coloque um número por fábrica: o 1º fica nesta O.S. e cada um a mais abre outra assistência para o mesmo cliente.</div>
+    {nums.map((n, k) => <div key={k} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
+      <span style={{ width: 22, fontWeight: 800 }}>{k + 1}.</span>
+      <input value={n} inputMode="numeric" onChange={e => muda(k, e.target.value)} placeholder={k ? "outro número (outra fábrica)" : "nº da assistência, ex.: 115482"} style={{ maxWidth: 260 }} />
+      {k > 0 && <button className="btn ghost sm" onClick={() => { setNums(l => l.filter((_, j) => j !== k)); setCons(null); }}>✕</button>}
+    </div>)}
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-      <div className="field" style={{ margin: 0 }}><label>Nº da assistência</label><input value={num} inputMode="numeric" onChange={e => { setNum(e.target.value.replace(/\D+/g, "")); setCons(null); }} placeholder="ex.: 115482" /></div>
+      <button className="btn ghost sm" onClick={() => setNums(l => [...l, ""])}>➕ outro número</button>
       <div className="field" style={{ margin: 0, flex: "1 1 220px" }}><label>Motivo (vai como comentário no Exact)</label><input value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="opcional" /></div>
-      <button className="btn sm" disabled={!num || !!ocup} onClick={consultar}>{ocup === "consultando" ? "Consultando…" : "🔎 Conferir peças"}</button>
+      <button className="btn sm" disabled={!validos.length || !!ocup} onClick={consultar}>{ocup === "consultando" ? "Conferindo…" : "🔎 Conferir peças"}</button>
     </div>
     {erro && <div style={{ color: "var(--st-critico)", marginTop: 6 }}>{erro}</div>}
     {cons && <div style={{ marginTop: 8 }}>
-      <div>Cliente no Tático: <b>{cons.cliente || "—"}</b>{outroCliente && <span style={{ color: "#b91c1c", fontWeight: 700 }}> ⚠️ diferente do cliente da O.S. ({i.cliente})</span>}</div>
-      {cons.descricao && <div className="hint">{cons.descricao}</div>}
-      <div style={{ margin: "4px 0" }}>{(cons.pecas || []).map((p: any, k: number) => <div key={k}>• {p.nome}{p.ref ? <span className="hint"> · ref. {p.ref}</span> : null}</div>)}</div>
-      <button className="btn primary sm" disabled={!!ocup} onClick={() => { if (!outroCliente || confirm("O cliente do Tático é diferente do cliente da O.S. Vincular mesmo assim?")) vincular(); }}>{ocup === "vinculando" ? "Vinculando no Exact…" : "✅ Vincular e mandar para Aguardando peça"}</button>
+      {(cons.numeros || []).map((g: any, k: number) => <div key={g.numero} style={{ marginBottom: 6 }}>
+        <div><b>{k === 0 ? "Nesta O.S." : "Nova assistência"} · nº {g.numero}</b> · cliente no Tático: <b>{g.cliente || "—"}</b>{g.cliente && tira(g.cliente) !== tira(i.cliente) && <span style={{ color: "#b91c1c", fontWeight: 700 }}> ⚠️ diferente de {i.cliente}</span>}</div>
+        {g.descricao && <div className="hint">{g.descricao}</div>}
+        {(g.pecas || []).map((p: any, j: number) => <div key={j}>• {p.nome}{p.ref ? <span className="hint"> · ref. {p.ref}</span> : null}</div>)}
+      </div>)}
+      <button className="btn primary sm" disabled={!!ocup} onClick={() => { if (!outroCliente || confirm("Algum número é de outro cliente no Tático. Lançar mesmo assim?")) vincular(); }}>
+        {ocup === "vinculando" ? "Lançando no Exact…" : "✅ Lançar " + (validos.length > 1 ? validos.length + " números" : "o número") + " e mandar para Aguardando peça"}</button>
     </div>}
   </div>;
 }
@@ -148,6 +200,7 @@ export default function AssistEtapas() {
               <td>{i.origem ? <><div>{osN(i.origem.titulo, i.origem.id)}</div><div className="hint">{i.origem.montador || "—"} · {ST[i.origem.status] || i.origem.status}</div></> : <span className="hint">sem origem</span>}</td>
             </tr>
             {aberto === i.id && <tr><td colSpan={5} style={{ background: "var(--bg-soft, #f8fafc)", padding: "10px 14px", fontSize: 13 }}>
+              <Solicitado i={i} />
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 10 }}>
                 <div><b>Cliente</b><div>{i.cliente}</div><div className="hint">{[i.tel1, i.tel2].filter(Boolean).join(" · ") || "sem telefone"}</div><div className="hint">{[i.bairro, i.cidade].filter(Boolean).join(" · ")}</div></div>
                 <div><b>Assistência</b><div>Aberta em {br(i.aberta)} ({i.diasAberta} dias)</div><div>Nesta etapa há {i.dias} dias</div>{i.motivo && <div>Motivo: {MOTIVO[i.motivo] || i.motivo}</div>}{i.agendada && <div>Agendada: {new Date(i.agendada).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</div>}{i.valor != null && R.ehGestao() && <div>Valor: {fmtMoeda(Number(i.valor))}</div>}</div>

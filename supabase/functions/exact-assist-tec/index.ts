@@ -1,15 +1,19 @@
-// exact-assist-tec — vincula o número da Assistência Técnica do Tático na O.S. de assistência do Exact,
-// exatamente como o botão do próprio Exact faz (tela do ticket em "Assistência técnica", passo 5):
-//   1) GET /tickets/assist-products?idAssistTec=N   → peças do pedido no Tático (vazio = número não existe)
-//   2) PUT /ticket/assemble/{os} { status: ASSEMBLE_WAITING_PARTS, idAssistTec: N, products.create: [Item Assistência - <peça>] }
-//   3) POST /comments "Motivo do reagendamento: …"
-// Ações: "consultar" (só o passo 1, para conferir as peças antes) e "vincular" (1 + 2 + 3).
-// Só age em O.S. que está em ASSEMBLE_TECHNICAL_ASSISTANCE e ainda sem número.
+// exact-assist-tec — o número da Assistência Técnica do Tático na assistência do Exact, pelo 360.
+// Faz o mesmo que as telas do próprio Exact:
+//   consultar: GET /tickets/assist-products?idAssistTec=N (peças do pedido no Tático; vazio = número não existe)
+//   vincular:  PUT /ticket/assemble/{os} { status: ASSEMBLE_WAITING_PARTS, idAssistTec, products.create } + POST /comments
+//              (botão "Enviar para Aguardando Peças" do ticket em Assistência técnica)
+//   extras:    um número a mais por fábrica → POST /ticket/assemble/single-assist-tec (o "abrir outro" da assistência:
+//              mesmo cliente e venda, com o próprio número e as peças). Valor 0: a mão de obra fica na O.S. principal.
+//   detalhe:   o que foi solicitado (pedido de peça do montador, histórico, montador, notas) da O.S. e da origem
+// Só vincula O.S. em ASSEMBLE_TECHNICAL_ASSISTANCE e sem número. Todos os números são conferidos antes de gravar.
 // Cabeçalho: x-exact-segredo (exact_config.segredo). Chave do Exact: segredo EXACT_TOKEN.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const API = "https://api-alianca.codr.software/api";
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
+const lista = (d: any): any[] => Array.isArray(d) ? d : Array.isArray(d?.data) ? d.data : [];
+const so = (v: any) => Number(String(v ?? "").replace(/\D+/g, ""));
 
 async function exact(token: string, metodo: string, rota: string, corpo?: unknown) {
   const r = await fetch(API + rota, { method: metodo, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: corpo === undefined ? undefined : JSON.stringify(corpo) });
@@ -17,6 +21,15 @@ async function exact(token: string, metodo: string, rota: string, corpo?: unknow
   if (!r.ok) throw new Error((d && (d.message || d.error)) || `Exact respondeu ${r.status}`);
   return d;
 }
+const ticket = async (token: string, os: number) => { const t = await exact(token, "GET", `/ticket/assemble/${os}`); return t?.data?.fieldReport ?? t?.data ?? t?.fieldReport ?? t; };
+const resumoTicket = (fr: any) => fr && ({
+  os: fr.id, titulo: fr.title, montador: fr.owner?.fullName ?? null, notas: fr.notes ?? null, criado: fr.createdAt, idAssistTec: fr.idAssistTec ?? null,
+  motivo: fr.reasonAssistTec ?? null,
+  pedidos: lista(fr.PartsRequest).map((pr: any) => ({ em: pr.createdAt, status: pr.status, nome: pr.name ?? null, itens: lista(pr.PartsRequestProduct).map((p: any) => ({
+    peca: p.partNumber ?? null, motivo: p.reason ?? null, obs: p.observation ?? p.note ?? null, produto: p.product?.description ?? p.name ?? null, fotos: lista(p.issueImages).length })) })),
+  produtos: lista(fr.products).map((p: any) => p.product?.description ?? p.description ?? null).filter(Boolean),
+  historico: lista(fr.history).slice(-25).map((h: any) => ({ em: h.createdAt, quem: h.user?.fullName ?? null, acao: h.actionDescription ?? h.description ?? h.action ?? h.status ?? null })),
+});
 
 Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -24,29 +37,49 @@ Deno.serve(async (req) => {
   if (!cfg?.segredo || req.headers.get("x-exact-segredo") !== cfg.segredo) return json({ erro: "não autorizado" }, 401);
   const token = Deno.env.get("EXACT_TOKEN"); if (!token) return json({ erro: "EXACT_TOKEN ausente" });
   const b: any = await req.json().catch(() => ({}));
-  const os = Number(b.os), num = Number(String(b.idAssistTec ?? "").replace(/\D+/g, ""));
-  if (!os || !num) return json({ erro: "Informe a O.S. e o número da assistência técnica" });
+  const os = Number(b.os); if (!os) return json({ erro: "Informe a O.S." });
   try {
-    const t = await exact(token, "GET", `/ticket/assemble/${os}`);
-    const fr = t?.data?.fieldReport ?? t?.data ?? t?.fieldReport ?? t;
-    // o detalhe do ticket nem sempre traz a coluna como texto: na falta, vale o espelho do 360 (quadro lido a cada 30 min)
+    const fr = await ticket(token, os);
+    if (b.acao === "detalhe") {
+      const pai = fr?.parentFieldReportId ? await ticket(token, Number(fr.parentFieldReportId)).catch(() => null) : null;
+      return json({ ok: true, os: resumoTicket(fr), origem: resumoTicket(pai) });
+    }
+    // números: o primeiro vai nesta O.S.; cada um a mais abre uma assistência (fábricas diferentes)
+    const nums = [...new Set([so(b.idAssistTec), ...(Array.isArray(b.extras) ? b.extras : []).map(so)].filter(Boolean))];
+    if (!nums.length) return json({ erro: "Informe o número da assistência técnica" });
     let st = typeof fr?.status === "string" ? fr.status : null;
     if (!st) st = (await sb.from("mt_os").select("status").eq("id", os).maybeSingle()).data?.status ?? null;
-    if (st !== "ASSEMBLE_TECHNICAL_ASSISTANCE") return json({ erro: `A O.S. ${os} não está em Assistência técnica no Exact (está em ${st || "?"}).`, status: st, chaves: Object.keys(t || {}).slice(0, 15), chavesFr: Object.keys(fr || {}).slice(0, 40) });
+    if (st !== "ASSEMBLE_TECHNICAL_ASSISTANCE") return json({ erro: `A O.S. ${os} não está em Assistência técnica no Exact (está em ${st || "?"}).`, status: st });
     if (fr?.idAssistTec) return json({ erro: `A O.S. ${os} já tem o número ${fr.idAssistTec} no Exact.`, idAssistTec: fr.idAssistTec });
-    const pecas: any[] = await exact(token, "GET", `/tickets/assist-products?idAssistTec=${num}`);
-    if (!Array.isArray(pecas) || !pecas.length) return json({ erro: "Nenhuma informação encontrada no Tático para a Assistência Técnica " + num + "." });
-    const resumo = { cliente: pecas[0]?.client?.name ?? null, clienteId: pecas[0]?.client?.id ?? null, descricao: pecas[0]?.Descri ?? null,
-      pecas: pecas.map(p => ({ nome: p.Nome, ref: p.Ref })), clienteOS: fr?.client?.name ?? null, statusExact: fr?.status ?? null };
+    const grupos: { num: number; pecas: any[]; cliente: string | null; descricao: string | null }[] = [];
+    for (const n of nums) {
+      const pecas: any[] = lista(await exact(token, "GET", `/tickets/assist-products?idAssistTec=${n}`));
+      if (!pecas.length) return json({ erro: `Nenhuma informação encontrada no Tático para a Assistência Técnica ${n}.`, numero: n });
+      grupos.push({ num: n, pecas, cliente: pecas[0]?.client?.name ?? null, descricao: pecas[0]?.Descri ?? null });
+    }
+    const resumo = { clienteOS: fr?.client?.name ?? null, numeros: grupos.map(g => ({ numero: g.num, cliente: g.cliente, descricao: g.descricao, pecas: g.pecas.map(p => ({ nome: p.Nome, ref: p.Ref })) })) };
     if (b.acao !== "vincular") return json({ ok: true, consulta: true, ...resumo });
+
+    const [g0, ...resto] = grupos, motivo = String(b.motivo || "").trim(), assina = b.por ? " (pelo 360 · " + b.por + ")" : " (pelo 360)";
     await exact(token, "PUT", `/ticket/assemble/${os}`, {
-      status: "ASSEMBLE_WAITING_PARTS", idAssistTec: num,
-      products: { create: pecas.map(p => ({ product: { create: { description: `Item Assistência - ${p.Nome}`, seniority: { connect: { id: 3 } }, assemblyTime: 2, type: "FINAL_PRODUCT" } }, value: 0, quantity: 1 })) },
+      status: "ASSEMBLE_WAITING_PARTS", idAssistTec: g0.num,
+      products: { create: g0.pecas.map(p => ({ product: { create: { description: `Item Assistência - ${p.Nome}`, seniority: { connect: { id: 3 } }, assemblyTime: 2, type: "FINAL_PRODUCT" } }, value: 0, quantity: 1 })) },
     });
+    await sb.from("mt_os").update({ status: "ASSEMBLE_WAITING_PARTS", assist_tec: g0.num }).eq("id", os);
+    const outros: any[] = [];
+    for (const g of resto) {
+      try {
+        const r = await exact(token, "POST", "/ticket/assemble/single-assist-tec", {
+          fieldReport: { clientId: fr?.clientId ?? g.pecas[0]?.client?.id, value: 0, notes: `Assistência a mais da O.S. ${os} (outra fábrica).${motivo ? " " + motivo : ""}${assina}`,
+            saleId: Number(fr?.saleId) || undefined, idAssistTec: g.num, priority: fr?.priority ?? 2, priorityReason: fr?.priorityReason ?? "" },
+          products: g.pecas.map(p => ({ name: p.Nome, reason: motivo || "Assistência", partNumber: String(p.Ref ?? ""), issueImages: [] })),
+        });
+        outros.push({ numero: g.num, ok: true, os: r?.data?.id ?? r?.id ?? r?.fieldReport?.id ?? null });
+      } catch (e) { outros.push({ numero: g.num, ok: false, erro: String((e as Error).message || e) }); }
+    }
     let comentario = true;
-    try { await exact(token, "POST", "/comments", { content: `Motivo do reagendamento: ${String(b.motivo || "").trim()}${b.por ? " (pelo 360 · " + b.por + ")" : " (pelo 360)"}`, fieldReportId: os }); } catch { comentario = false; }
-    // espelho do 360 já muda na hora (o quadro confirma na próxima leitura)
-    await sb.from("mt_os").update({ status: "ASSEMBLE_WAITING_PARTS", assist_tec: num }).eq("id", os);
-    return json({ ok: true, vinculado: true, comentario, ...resumo });
+    const extrasTxt = outros.length ? ` · também aberto(s): ${outros.map(o => "nº " + o.numero + (o.ok ? (o.os ? " → O.S. " + o.os : "") : " (falhou)")).join(", ")}` : "";
+    try { await exact(token, "POST", "/comments", { content: `Motivo do reagendamento: ${motivo}${assina} · nº ${g0.num}${extrasTxt}`, fieldReportId: os }); } catch { comentario = false; }
+    return json({ ok: true, vinculado: true, comentario, numero: g0.num, outros, ...resumo });
   } catch (e) { return json({ erro: String((e as Error).message || e) }); }
 });

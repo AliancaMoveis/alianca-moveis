@@ -64,3 +64,5 @@
 --   RPCs mt_assist_tec(os, numero, acao, motivo) e mt_assist_tec_resultado(req), acesso _pode_assist_tec(). Aba VOLTOU em mt_assist_etapa.
 -- 28/12: fotos no detalhe da assistência (app 360: campo/%/assistencia/% liberado a _pode_assist_tec; Exact: jornada_os_ok aceita _pode_assist_tec);
 --   vincular nº da assistência técnica só setor assistência + Gestão (_pode_assist_vincular).
+-- 28/12 (2): exact-assist-tec v4 — "detalhe" (o que foi solicitado: pedido de peça, notas, montador, histórico da O.S. e da origem) e
+--   vários números (o 1º na O.S.; cada extra abre assistência via POST /ticket/assemble/single-assist-tec, valor 0). RPC mt_assist_tec_v(jsonb).
