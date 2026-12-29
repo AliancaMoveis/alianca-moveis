@@ -17,7 +17,7 @@ import { useApp } from "../estado";
 import { A, comprimir } from "../lib/acoes";
 import { MeusExtras } from "../comp/Comprovantes";
 import { sb } from "../lib/supabase";
-import { ChecklistConclusao } from "./ChecklistConclusao";
+import { ChecklistConclusao, RASCUNHO_ABERTO } from "./ChecklistConclusao";
 import { FotoViewer } from "../comp/Fotos";
 import { useVoltar, TopoTela } from "./voltar";
 import { PedirSuporte, abrirSuporte, AvisoHorarioSuporte } from "../comp/Suporte";
@@ -199,7 +199,8 @@ function Execucao({ os, mudou, info }: { os: number; mudou?: () => void; info?: 
   const [fotos, setFotos] = useState<string[]>([]);
   const [links, setLinks] = useState<Record<string, string>>({});
   const [conc, setConc] = useState<any>(null);
-  const [checklist, setChecklist] = useState(false);
+  // reabre sozinho se o app foi fechado no meio do checklist (câmera / pouca memória)
+  const [checklist, setChecklist] = useState(() => { try { return localStorage.getItem(RASCUNHO_ABERTO) === String(os); } catch { return false; } });
   // etapas das fotos: null = todas feitas
   const [falta, setFalta] = useState<string | null>("?"); const [nEt, setNEt] = useState(0); const [papel, setPapel] = useState(false);
   const subirEtapa = (f: File) => subirFoto(R.currentUserId, os, hojeIso(), f);
@@ -315,7 +316,7 @@ function Execucao({ os, mudou, info }: { os: number; mudou?: () => void; info?: 
         <button style={{ ...grande(AZ), marginTop: 12, opacity: falta === null && conc ? 1 : .45 }} disabled={falta !== null || !conc} onClick={finalizar}>
           ✅ Finalizar montagem{nEt ? " (" + nEt + " foto" + (nEt > 1 ? "s" : "") + ")" : ""}</button>
         {checklist && <ChecklistConclusao info={{ ...(info || {}), os }} montador={(R.me() as any)?.nome || ""} gps={pegarGps}
-          fechar={() => setChecklist(false)} salvo={() => { setChecklist(false); lerConc(); lerFotos(); }} />}
+          fechar={() => { try { localStorage.removeItem(RASCUNHO_ABERTO); } catch { /* ok */ } setChecklist(false); }} salvo={() => { setChecklist(false); lerConc(); lerFotos(); }} />}
       </>
       : <div style={{ textAlign: "center", fontWeight: 900, color: "var(--st-concluida)", fontSize: 17 }}>
         ✅ Montagem finalizada {deHoje.dia !== hoje ? "em " + dataBR(deHoje.dia) + " " : ""}às {horaLocal(deHoje.finalizado_em)}
