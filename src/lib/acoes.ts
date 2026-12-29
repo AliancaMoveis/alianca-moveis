@@ -142,7 +142,7 @@ export const A = {
   mtConferenciaExact: () => rpc<any>("mt_conferencia_exact", {}),
   mtAgenda: (de: string, ate: string, montador?: string | null) => rpc<any[]>("mt_agenda", { p_de: de, p_ate: ate, p_montador: montador || null }),
   /** datas possíveis para a O.S. com aquele montador — já em dias seguidos quando não cabe num dia */
-  mtSugerir: (os: number, montador: string, de?: string | null, quantos = 8) => rpc<any[]>("mt_sugerir", { p_os: os, p_montador: montador, p_de: nz(de), p_quantos: quantos }),
+  mtSugerir: (os: number, montador: string, de?: string | null, quantos = 8, horas?: number | null, n?: number | null) => rpc<any[]>("mt_sugerir", { p_os: os, p_montador: montador, p_de: nz(de), p_quantos: quantos, p_horas: horas ?? null, p_n: n ?? null }),
   mtOsIrmas: (os: number) => rpc<any[]>("mt_os_irmas", { p_os: os }),
   // WhatsApp da montagem (por enquanto só a gestão): reservar + mensagem, situação, respostas, distribuição em massa
   mtPodeWhats: () => rpc<boolean>("mt_pode_whats"),
@@ -168,7 +168,7 @@ export const A = {
   mtBloqueioAdd: (montador: string | null, de: string, ate: string, motivo: string, obs = "") => rpc<number>("mt_bloqueio_add", { p_montador: montador, p_de: de, p_ate: ate, p_motivo: motivo, p_obs: obs }),
   mtBloqueioRemover: (id: number) => rpc("mt_bloqueio_remover", { p_id: id }),
   /** "dias disponíveis" como no checklist: os próximos dias e, em cada um, quem pode ir (360 + Exact já descontados) */
-  mtDisponiveis: (os: number, de?: string | null, dias = 21) => rpc<any>("mt_disponiveis", { p_os: os, p_de: nz(de), p_dias: dias }),
+  mtDisponiveis: (os: number, de?: string | null, dias = 21, horas?: number | null) => rpc<any>("mt_disponiveis", { p_os: os, p_de: nz(de), p_dias: dias, p_horas: horas ?? null }),
   /** montagem realizada pelo cliente: finaliza no 360 e — se a O.S. estiver liberada — no Exact (status FINALIZADO) */
   mtFinalizarCliente: (os: number, obs = "") => rpc<any>("mt_finalizar_cliente", { p_os: os, p_obs: obs }),
   mtFinalizarReenviar: (os: number) => rpc<any>("mt_finalizar_reenviar", { p_os: os }),

@@ -811,6 +811,22 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
   const [juntas, setJuntas] = useState<number[]>([]);
   useEffect(() => { A.mtOsIrmas(os.id).then(l => { setIrmas(l || []); setJuntas((l || []).filter((x: any) => x.mesmo_endereco).map((x: any) => x.id)); }).catch(() => setIrmas([])); }, [os.id]);
   const horasJuntas = Number(os.horas || 0) + irmas.filter(x => juntas.includes(x.id)).reduce((s, x) => s + Number(x.horas || 0), 0);
+  // 29/12: quantos dias a visita toda precisa — a mesma conta do agendamento (cada O.S. em sequência, 1 h entre elas, almoço 12–13)
+  const diasJuntas = (hd: number) => {
+    if (!hd) return 1; const ini = (() => { const [a, b] = (hora || "08:00").split(":").map(Number); return a * 60 + (b || 0); })();
+    let n0 = Math.max(1, Math.ceil(Number(os.horas || 0) / hd)), k = n0, t = ini + Math.round((Number(os.horas || 0) - hd * (n0 - 1)) * 60) + 60;
+    for (const x of irmas.filter(y => juntas.includes(y.id))) { const h = Number(x.horas || 0), n = Math.max(1, Math.ceil(h / hd));
+      if (t >= 720 && t < 780) t = 780;
+      if (n > 1 || t + h * 60 > ini + (hd + 1) * 60) { k++; t = ini; }
+      if (n > 1) { k += n - 1; t = ini + Math.round((h - hd * (n - 1)) * 60) + 60; } else t += Math.round(h * 60) + 60; }
+    return k; };
+  const hdMont = Number((monts || []).find((m: any) => String(m.id) === String(mont))?.horasDia || 0);
+  const nJuntas = juntas.length && hdMont ? diasJuntas(hdMont) : null;
+  const [hIrma, setHIrma] = useState<Record<number, string>>({});
+  const salvarHoraIrma = async (x: any) => { const v = Number(String(hIrma[x.id] ?? "").replace(",", "."));
+    if (!v || v === Number(x.horas)) return;
+    try { const r: any = await A.mtOsHoras(x.id, v); setIrmas(l => l.map(y => y.id === x.id ? { ...y, horas: r?.horas ?? v } : y)); toast("O.S. " + (x.externo || x.id) + ": " + (r?.horas ?? v) + " h"); }
+    catch (e: any) { toast(e.message); } };
   const nomeMont = (monts || []).find((m: any) => String(m.id) === String(mont))?.nome || "";
   const ocupA = useHoraLivre(nomeMont, escolha?.inicio || "", horasJuntas, os.id, setHora);
   // o que o montador já tem NESSE dia e se o cliente novo fica na rota (mesma região ou vizinha)
@@ -829,15 +845,17 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
   useEffect(() => {
     if (!mont) { setOps(null); return; }
     setOps(null); setEscolha(null);
-    A.mtSugerir(os.id, mont, de || null, 8).then(r => {
+    A.mtSugerir(os.id, mont, de || null, 8, juntas.length ? horasJuntas : null, nJuntas).then(r => {
       setOps(r || []);
       if (pego.current) { const d = pego.current; pego.current = null; setEscolha({ inicio: d[0], dias: d, n: d.length }); }
       // montador + data escolhidos: já fica marcada a primeira data livre a partir dela (não precisa clicar no chip)
       else if (de && (r || []).length) { setEscolha(r[0]); setAuto(true); }
     }).catch((e: any) => { toast(e.message); setOps([]); });
-  }, [mont, de, os.horas]);
+  }, [mont, de, os.horas, horasJuntas, nJuntas]);
 
   const pegarDisponivel = (m: any) => {
+    // O.S. juntas: o 360 recalcula os dias certos a partir desse dia (soma das O.S. + 1 h entre elas)
+    if (juntas.length) { pego.current = null; setDe(m.dias[0]); setMont(m.id); return; }
     if (m.id === mont) { setEscolha({ inicio: m.dias[0], dias: m.dias, n: m.dias.length }); return; }
     pego.current = m.dias; setMont(m.id);
   };
@@ -862,7 +880,10 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
       <div className="hint" style={{ margin: "2px 0 6px" }}>Marque as que vão junto: mesmo montador, mesmo dia e horário — uma visita só.</div>
       {irmas.map((x: any) => <label key={x.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "3px 0", cursor: "pointer" }}>
         <input type="checkbox" checked={juntas.includes(x.id)} onChange={e => setJuntas(j => e.target.checked ? [...j, x.id] : j.filter(y => y !== x.id))} />
-        <span><b>O.S. {x.externo || x.id}</b>{x.venda ? " · venda " + x.venda : ""} · {CLASSE[x.classe] || x.classe || "—"} · ⏱ {x.horas} h · 💰 {fmtMoeda(x.valor)}
+        <span><b>O.S. {x.externo || x.id}</b>{x.venda ? " · venda " + x.venda : ""} · {CLASSE[x.classe] || x.classe || "—"} · ⏱{" "}
+          <input type="number" min={0.5} step={0.5} value={hIrma[x.id] ?? String(x.horas ?? "")} onClick={e => e.preventDefault()}
+            onChange={e => setHIrma(m => ({ ...m, [x.id]: e.target.value }))} onBlur={() => salvarHoraIrma(x)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); salvarHoraIrma(x); } }}
+            title="Tempo desta O.S. — mude e clique fora (ou Enter) para salvar" style={{ width: 64, padding: "1px 4px", display: "inline-block" }} /> h · 💰 {fmtMoeda(x.valor)}
           {!x.mesmo_endereco && <b style={{ color: "#b45309" }}> · ⚠️ outro endereço: {x.endereco}</b>}
           {x.oque && <span style={{ display: "block", color: "#92400e", fontWeight: 700, fontSize: 12.5 }}>🔧 {x.oque}</span>}</span>
       </label>)}
@@ -884,7 +905,7 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
       <b>🧰 Esta O.S. já tem montador: {os.dono}</b>
       <div className="hint">Voltou para a fila depois da entrega{os.dataAntiga ? " (data antiga " + fmtDate(String(os.dataAntiga).slice(0, 10)) + ", já passou)" : ""}. Ele já está escolhido abaixo — escolha a data na agenda dele. Se for outro montador, é só trocar.</div>
     </div>}
-    <Disponiveis os={os} toast={toast} mont={mont} escolha={escolha} onPick={pegarDisponivel} />
+    <Disponiveis os={os} toast={toast} mont={mont} escolha={escolha} onPick={pegarDisponivel} horasTotal={juntas.length ? horasJuntas + juntas.length : null} />
     <div className="hint" style={{ margin: "10px 0 6px" }}>Ou escolha o montador direto:</div>
     <div className="toolbar" style={{ marginBottom: 8 }}>
       <select value={mont} onChange={e => { pego.current = null; setMont(e.target.value); }} style={{ maxWidth: 300 }}>
@@ -911,10 +932,17 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
       : (!ops.length || (monts || []).find((m: any) => m.id === mont)?.foraClasse) ? (() => { const mm = (monts || []).find((m: any) => m.id === mont) || {};
         const motivo = mm.foraClasse ? `${mm.nome} não monta ${(CLASSE[os.classe] || "esta classe").toLowerCase()} (${MONTA[mm.monta]})` + (!ops.length ? " e não tem data livre" : "") : `${mm.nome} não tem mais data livre para ${os.horas} h nos próximos 4 meses`;
         const forcar = async (whats: boolean) => {
-          if (!confirm(`⚠️ ${motivo}.\n\nQuer agendar mesmo assim em ${fmtDate(forcaDia)} às ${hora}?\nVai para a agenda dele mesmo passando da capacidade do dia.`)) return;
+          if (!confirm(`⚠️ ${motivo}.\n\nQuer agendar mesmo assim a partir de ${fmtDate(forcaDia)} às ${hora}${juntas.length ? " (as " + (juntas.length + 1) + " O.S. juntas)" : ""}?\nVai para a agenda dele mesmo passando da capacidade do dia.`)) return;
           if (!rotaOk()) return; setIndo(true);
-          try { if (whats) { await A.mtAgendarWhatsForcar(os.id, mont, [forcaDia], hora, obs || "Agendado mesmo assim"); toast("📲 Reservado mesmo assim e mensagem enviada"); }
-            else { await A.mtAgendarForcar(os.id, mont, [forcaDia], hora, false, canal, obs || "Agendado mesmo assim"); toast("✅ Agendado mesmo assim com " + mm.nome); }
+          // com O.S. juntas: dias seguidos a partir do escolhido, quantos a visita toda precisa
+          const nn = Math.max(1, juntas.length ? diasJuntas(Number(mm.horasDia || 10)) : Math.ceil(Number(os.horas || 0) / Number(mm.horasDia || 10)));
+          const ds: string[] = []; for (const d = new Date(forcaDia + "T12:00"); ds.length < nn; d.setDate(d.getDate() + 1)) if (d.getDay() !== 0 || !ds.length) ds.push(d.toISOString().slice(0, 10));
+          try { if (juntas.length) {
+              if (whats) await A.mtAgendarWhatsVariasForcar(os.id, juntas, mont, ds, hora, obs || "Agendado mesmo assim");
+              else await A.mtAgendarVariasForcar(os.id, juntas, mont, ds, hora, false, canal, obs || "Agendado mesmo assim");
+              toast("✅ Agendado mesmo assim com " + mm.nome + " — " + (juntas.length + 1) + " O.S. em " + ds.length + " dia(s)"); }
+            else if (whats) { await A.mtAgendarWhatsForcar(os.id, mont, ds, hora, obs || "Agendado mesmo assim"); toast("📲 Reservado mesmo assim e mensagem enviada"); }
+            else { await A.mtAgendarForcar(os.id, mont, ds, hora, false, canal, obs || "Agendado mesmo assim"); toast("✅ Agendado mesmo assim com " + mm.nome); }
             pronto(); } catch (e: any) { toast(e.message); } finally { setIndo(false); } };
         return <div style={{ border: "2px solid #b45309", background: "#fffbeb", borderRadius: 12, padding: 12 }}>
           <b style={{ color: "#92400e" }}>⚠️ {motivo}.</b>
@@ -930,7 +958,7 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
           </div></div>; })()
       : <>
         <div className="hint" style={{ marginBottom: 6 }}>
-          {ops[0].n > 1 ? <>São <b>{ops[0].n} dias seguidos</b> ({os.horas} h a {ops[0].horasDia} h por dia), sempre com o mesmo montador.</> : <>Cabe em um dia.</>}
+          {ops[0].n > 1 ? <>São <b>{ops[0].n} dias seguidos</b> ({juntas.length ? horasJuntas + " h somando as " + (juntas.length + 1) + " O.S." : os.horas + " h"} a {ops[0].horasDia} h por dia), sempre com o mesmo montador.</> : <>Cabe em um dia{juntas.length ? " (as " + (juntas.length + 1) + " O.S. juntas)" : ""}.</>}
         </div>
         <div className="chips" style={{ marginBottom: 8 }}>
           {ops.map((o: any, i: number) => <button key={i} className={"chip" + (escolha && escolha.inicio === o.inicio ? " on" : "")} onClick={() => { setEscolha(o); setAuto(false); }}>
@@ -964,15 +992,15 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
 /* "Dias disponíveis", como no checklist: os próximos dias e, em cada um, quem pode ir.
    Já desconta o que o montador tem no 360 e no calendário do Exact, os dias que não trabalha e os bloqueios.
    Um clique escolhe o dia e o montador de uma vez. */
-function Disponiveis({ os, toast, mont, escolha, onPick }: any) {
+function Disponiveis({ os, toast, mont, escolha, onPick, horasTotal }: any) {
   const [d, setD] = useState<any>(null);
   const [de, setDe] = useState("");
   const [q, setQ] = useState("");
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
   useEffect(() => {
     setD(null);
-    A.mtDisponiveis(os.id, de || null, 21).then(r => setD(r || { dias: [] })).catch((e: any) => { toast(e.message); setD({ dias: [] }); });
-  }, [os.id, de, os.horas]);
+    A.mtDisponiveis(os.id, de || null, 21, horasTotal).then(r => setD(r || { dias: [] })).catch((e: any) => { toast(e.message); setD({ dias: [] }); });
+  }, [os.id, de, os.horas, horasTotal]);
   const filtro = q.trim().toLowerCase();
   const dias = (d?.dias || []).map((x: any) => ({ ...x, montadores: (x.montadores || []).filter((m: any) => !filtro || m.nome.toLowerCase().includes(filtro) || (m.regiao || "").toLowerCase().includes(filtro)) }))
     .filter((x: any) => x.montadores.length);
@@ -980,7 +1008,7 @@ function Disponiveis({ os, toast, mont, escolha, onPick }: any) {
   return <div style={{ border: "1px solid var(--line)", borderRadius: 12, padding: 10 }}>
     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
       <b>📅 Dias disponíveis</b>
-      <span className="hint">{os.horas} h de montagem{Number(os.horas) > 10 ? " — vários dias seguidos com o mesmo montador" : ""} · só quem monta {CLASSE[os.classe] || "esta classe"}{os.nivel ? " e é " + NIVEL[Number(os.nivel)] + (Number(os.nivel) < 3 ? " ou acima" : "") : ""}</span>
+      <span className="hint">{horasTotal ? "visita toda: " + horasTotal + " h (O.S. juntas + 1 h entre elas)" : os.horas + " h de montagem"}{Number(horasTotal || os.horas) > 10 ? " — vários dias seguidos com o mesmo montador" : ""} · só quem monta {CLASSE[os.classe] || "esta classe"}{os.nivel ? " e é " + NIVEL[Number(os.nivel)] + (Number(os.nivel) < 3 ? " ou acima" : "") : ""}</span>
       {d && <span style={{ fontSize: 12, fontWeight: 800, color: (d.zonasCliente || []).length ? "#155C9C" : "#b45309" }}>
         📍 {(d.zonasCliente || []).length ? "Região do cliente: " + d.zonasCliente.join(", ") + " — quem atende vem primeiro" : "Bairro/cidade do cliente fora das regiões do Exact"}</span>}
       <input type="date" value={de} onChange={e => setDe(e.target.value)} min={hoje()} title="a partir de" style={{ maxWidth: 150, marginLeft: "auto" }} />
