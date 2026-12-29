@@ -42,6 +42,21 @@ async function chamarAssistTec(p: { acao: "consultar" | "vincular" | "detalhe"; 
 const dh = (v: string) => v ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
 const limpaPeca = (t: string) => String(t || "").replace(/^Item Assist[êe]ncia\s*-\s*/i, "").trim();
 
+// Assistências da mesma venda, uma por fábrica: montar tudo junto. Mostra o que já chegou e o que falta.
+// Mão de obra (R$ 49) só na principal — as abertas a mais pelo 360 vão com valor 0.
+const CHEGOU = new Set(["ASSEMBLE_PENDING_SCHEDULE", "ASSEMBLE_PENDING", "ASSEMBLE_WAITING_ANALYSIS", "ASSEMBLE_APPROVED", "ASSEMBLE_FINALIZED", "ASSEMBLE_PAYMENT_APPROVED", "ASSEMBLE_SAIU"]);
+function Conjunto({ c }: { c: any[] }) {
+  const ok = c.filter(x => CHEGOU.has(x.status)), falta = c.filter(x => !CHEGOU.has(x.status));
+  return <div style={{ background: falta.length ? "#fef2f2" : "#f0fdf4", border: "2px solid " + (falta.length ? "#f87171" : "#4ade80"), borderRadius: 10, padding: "10px 12px", marginBottom: 10 }}>
+    <div style={{ fontWeight: 900, fontSize: 15 }}>🧩 Montar junto: chegou {ok.length} de {c.length} {falta.length ? "· falta " + falta.length : "· tudo chegou, pode agendar"}</div>
+    <div className="hint" style={{ marginBottom: 6 }}>Mesma venda, uma assistência por fábrica. A mão de obra (R$ 49) fica só na principal.</div>
+    {c.map((x: any) => <div key={x.id} style={{ marginBottom: 4 }}>
+      {CHEGOU.has(x.status) ? "✅" : "⏳"} <b>nº {x.assistTec}</b> · {osN(x.titulo, x.id)}{x.eu ? <span className="hint"> (esta)</span> : null} · <span className="hint">{ST[x.status] || x.status}</span>
+      {(x.pecas || []).length > 0 && <div style={{ marginLeft: 22, fontSize: 12.5 }}>{x.pecas.join(" · ")}</div>}
+    </div>)}
+  </div>;
+}
+
 // O QUE FOI SOLICITADO — lido direto do Exact (pedido de peça do montador, notas e histórico), da O.S. e da origem
 function Solicitado({ i }: { i: any }) {
   const [d, setD] = useState<any>(null); const [erro, setErro] = useState(""); const [hist, setHist] = useState(false);
@@ -153,6 +168,8 @@ export default function AssistEtapas() {
   const [q, setQ] = useState(""); const [mont, setMont] = useState(""); const [idade, setIdade] = useState("");
   const [aberto, setAberto] = useState<number | null>(null); const [ficha, setFicha] = useState<number | null>(null);
   const podeVinc = R.ehGestao() || R.mySetores().includes("assistencia");
+  const [busca, setBusca] = useState(""); const emBusca = etapa.startsWith("BUSCA:");
+  const buscar = () => { const t = busca.trim(); if (t.length < 3) return; setEtapa("BUSCA:" + t); };
   const carregar = () => { setD(null); setErro(""); sb.rpc("mt_assist_etapa", { p_status: etapa }).then(({ data, error }) => error ? setErro(error.message) : setD(data)); };
   useEffect(() => { carregar(); setMont(""); }, [etapa]);
   const itens: any[] = d?.itens || [];
@@ -171,9 +188,15 @@ export default function AssistEtapas() {
     const u = URL.createObjectURL(new Blob(["\ufeff" + [cab, ...lin].map(l => l.map(esc).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a"); a.href = u; a.download = "assistencias_" + (ST[etapa] || etapa).replace(/\s+/g, "_") + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
   };
-  const atual = ETAPAS.find(e => e[0] === etapa)!;
+  const atual = ETAPAS.find(e => e[0] === etapa) || ["", "🔎 Busca: " + etapa.slice(6), "Assistências de todas as etapas — pelo nº da assistência técnica, O.S., venda, CPF, telefone ou nome."];
   return <section className="view active">
     <div className="view-head"><div><h2>🛠 Assistências por etapa</h2><p>Espelho do Exact: o depósito (romaneio) e a devolução continuam lá; quando muda no Exact, muda aqui. O montador de origem vê no app do 360 o que voltou para ele.</p></div></div>
+    <div className="card" style={{ padding: "10px 14px", display: "flex", gap: 8, alignItems: "flex-end", marginBottom: 10 }}>
+      <div className="field" style={{ margin: 0, flex: 1 }}><label>🔎 Buscar assistência em todas as etapas</label>
+        <input value={busca} onChange={e => setBusca(e.target.value)} onKeyDown={e => e.key === "Enter" && buscar()} placeholder="nº da assistência técnica (Tático), O.S., venda, CPF, telefone ou nome" /></div>
+      <button className="btn primary sm" disabled={busca.trim().length < 3} onClick={buscar}>Buscar</button>
+      {emBusca && <button className="btn ghost sm" onClick={() => { setBusca(""); setEtapa("ASSEMBLE_TECHNICAL_ASSISTANCE"); }}>✕ limpar</button>}
+    </div>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8, marginBottom: 12 }}>
       {ETAPAS.map(([k, t]) => <button key={k} onClick={() => setEtapa(k)} className="card" style={{ textAlign: "left", padding: "10px 12px", cursor: "pointer", border: etapa === k ? "2px solid var(--primary)" : undefined }}>
         <div style={{ fontSize: 22, fontWeight: 900 }}>{cont(k)}</div><div style={{ fontSize: 12.5, fontWeight: 700 }}>{t}</div></button>)}
@@ -193,7 +216,8 @@ export default function AssistEtapas() {
         <table className="ma-tab"><thead><tr><th>O.S. / cliente</th><th>Peças</th><th>Montador</th><th className="n">Dias</th><th>Origem</th></tr></thead>
           <tbody>{lista.slice(0, 400).map(i => <Fragment key={i.id}>
             <tr className="ma-lin" onClick={() => setAberto(aberto === i.id ? null : i.id)}>
-              <td><b>{i.cliente}</b><div className="hint">{osN(i.titulo, i.id)} · venda {i.venda || "—"}{i.bairro ? " · " + i.bairro : ""}</div></td>
+              <td><b>{i.cliente}</b><div className="hint">{osN(i.titulo, i.id)} · venda {i.venda || "—"}{i.bairro ? " · " + i.bairro : ""}</div>
+                {(i.assistTec || emBusca) && <div style={{ fontSize: 12 }}>{i.assistTec ? <span className="badge" style={{ background: "#e0f2fe", color: "#075985" }}>nº assist. {i.assistTec}</span> : null}{emBusca && <span className="badge" style={{ marginLeft: 4 }}>{ST[i.status] || i.status}</span>}</div>}</td>
               <td style={{ maxWidth: 320 }}>{(i.pecas || []).slice(0, 2).map((p: any, k: number) => <div key={k} style={{ fontSize: 12.5 }}>{p.qtd > 1 ? p.qtd + "x " : ""}{p.desc}</div>)}{(i.pecas || []).length > 2 && <div className="hint">+{i.pecas.length - 2} peça(s)</div>}{!(i.pecas || []).length && <span className="hint">—</span>}</td>
               <td>{i.montador || "—"}</td>
               <td className="n" style={{ color: faixa(i.dias), fontWeight: 800 }}>{i.dias}</td>
@@ -201,6 +225,7 @@ export default function AssistEtapas() {
             </tr>
             {aberto === i.id && <tr><td colSpan={5} style={{ background: "var(--bg-soft, #f8fafc)", padding: "10px 14px", fontSize: 13 }}>
               <Solicitado i={i} />
+              {Array.isArray(i.conjunto) && i.conjunto.length > 1 && <Conjunto c={i.conjunto} />}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 10 }}>
                 <div><b>Cliente</b><div>{i.cliente}</div><div className="hint">{[i.tel1, i.tel2].filter(Boolean).join(" · ") || "sem telefone"}</div><div className="hint">{[i.bairro, i.cidade].filter(Boolean).join(" · ")}</div></div>
                 <div><b>Assistência</b><div>Aberta em {br(i.aberta)} ({i.diasAberta} dias)</div><div>Nesta etapa há {i.dias} dias</div>{i.motivo && <div>Motivo: {MOTIVO[i.motivo] || i.motivo}</div>}{i.agendada && <div>Agendada: {new Date(i.agendada).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</div>}{i.valor != null && R.ehGestao() && <div>Valor: {fmtMoeda(Number(i.valor))}</div>}</div>
@@ -210,7 +235,7 @@ export default function AssistEtapas() {
                 {i.comentario && <div><b>Último comentário no Exact</b><div className="hint">{i.comentario}</div></div>}
               </div>
               <FotosAssist i={i} />
-              {etapa === "ASSEMBLE_TECHNICAL_ASSISTANCE" && (podeVinc ? <VincularAssistTec i={i} pronto={carregar} />
+              {(emBusca ? i.status : etapa) === "ASSEMBLE_TECHNICAL_ASSISTANCE" && (podeVinc ? <VincularAssistTec i={i} pronto={carregar} />
                 : <div className="hint" style={{ marginTop: 8 }}>🔢 O número da assistência técnica é colocado pelo setor de assistência.</div>)}
               <div style={{ marginTop: 10 }}><button className="btn sm" onClick={() => setFicha(i.id)}>📋 Abrir ficha da O.S.</button>{i.origem && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setFicha(i.origem.id)}>📋 Ficha da origem</button>}</div>
             </td></tr>}

@@ -66,3 +66,5 @@
 --   vincular nº da assistência técnica só setor assistência + Gestão (_pode_assist_vincular).
 -- 28/12 (2): exact-assist-tec v4 — "detalhe" (o que foi solicitado: pedido de peça, notas, montador, histórico da O.S. e da origem) e
 --   vários números (o 1º na O.S.; cada extra abre assistência via POST /ticket/assemble/single-assist-tec, valor 0). RPC mt_assist_tec_v(jsonb).
+-- 28/12 (3): busca de assistência pelo nº da assistência técnica (mt_buscar e mt_assist_etapa 'BUSCA:<texto>'); campo conjunto
+--   (assistências da mesma venda em até 60 dias, uma por fábrica) para montar junto: chegou X de Y.
