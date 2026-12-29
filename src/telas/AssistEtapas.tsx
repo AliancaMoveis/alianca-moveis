@@ -156,8 +156,10 @@ function VincularAssistTec({ i, pronto }: { i: any; pronto: () => void }) {
       // o motivo fica no histórico desta O.S. e das que foram abertas a mais
       for (const os of [i.id, ...(r.outros || []).filter((o: any) => o.ok && o.os).map((o: any) => o.os)]) await sb.rpc("mt_assist_motivo_definir", { p_os: os, p_categoria: cat, p_obs: motivo });
       const falhou = (r.outros || []).filter((o: any) => !o.ok);
+      const semEtapa = (r.outros || []).filter((o: any) => o.ok && !o.aguardandoPeca);
       toast(falhou.length ? "⚠️ Nº " + r.numero + " salvo, mas não abriu: " + falhou.map((o: any) => o.numero + " (" + o.erro + ")").join(", ")
-        : "✅ " + (nums.length > 1 ? nums.length + " números salvos — " : "Número salvo — ") + "foi para Aguardando peça");
+        : semEtapa.length ? "⚠️ Salvo. A S.A.A. do nº " + semEtapa.map((o: any) => o.numero).join(", ") + " ficou em Pendente agendamento no Exact — passe para Aguardando peças lá"
+        : "✅ " + (nums.length > 1 ? nums.length + " números salvos — todas as O.S. " : "Número salvo — ") + "em Aguardando peça");
       pronto();
     } catch (e: any) { setErro(e.message); }
     setOcup("");

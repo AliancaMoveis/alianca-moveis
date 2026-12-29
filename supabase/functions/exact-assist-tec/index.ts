@@ -22,6 +22,20 @@ async function exact(token: string, metodo: string, rota: string, corpo?: unknow
   return d;
 }
 const ticket = async (token: string, os: number) => { const t = await exact(token, "GET", `/ticket/assemble/${os}`); return t?.data?.fieldReport ?? t?.data ?? t?.fieldReport ?? t; };
+// A S.A.A. nasce no Exact em "Pendente agendamento" (é assim que a Mônica usa: a peça já chegou). Aberta pelo 360 a peça
+// ainda vai ser pedida, então ela segue para "Aguardando peças", como a O.S. principal. Se o Exact não devolver o id,
+// procura a recém-criada pelo nº da assistência técnica na coluna Pendente agendamento.
+async function paraAguardandoPeca(token: string, id: number | null, num: number) {
+  let alvo = id;
+  if (!alvo) {
+    const l = await exact(token, "GET", "/tickets/assemble?status=ASSEMBLE_PENDING_SCHEDULE&pageSize=50&page=1").catch(() => null);
+    const t = lista(l?.tickets ?? l?.data?.tickets ?? l).find((x: any) => Number(x?.idAssistTec) === num);
+    alvo = t?.id ? Number(t.id) : null;
+  }
+  if (!alvo) return { id: null, aguardando: false };
+  try { await exact(token, "PUT", `/ticket/assemble/${alvo}`, { status: "ASSEMBLE_WAITING_PARTS" }); return { id: alvo, aguardando: true }; }
+  catch { return { id: alvo, aguardando: false }; }
+}
 const resumoTicket = (fr: any) => fr && ({
   os: fr.id, titulo: fr.title, montador: fr.owner?.fullName ?? null, notas: fr.notes ?? null, criado: fr.createdAt, idAssistTec: fr.idAssistTec ?? null,
   motivo: fr.reasonAssistTec ?? null,
@@ -61,7 +75,8 @@ Deno.serve(async (req) => {
               saleId: venda, idAssistTec: g.num, priority: 2, priorityReason: "" },
             products: g.pecas.map(p => ({ name: p.Nome, reason: motivo || rotulo, partNumber: String(p.Ref ?? ""), issueImages: [] })),
           });
-          abertas.push({ numero: g.num, ok: true, os: r?.data?.id ?? r?.id ?? r?.fieldReport?.id ?? null });
+          const w = await paraAguardandoPeca(token, Number(r?.data?.id ?? r?.id ?? r?.fieldReport?.id ?? r?.data?.fieldReport?.id) || null, g.num);
+          abertas.push({ numero: g.num, ok: true, os: w.id, aguardandoPeca: w.aguardando });
         } catch (e) { abertas.push({ numero: g.num, ok: false, erro: String((e as Error).message || e) }); }
       }
       return json({ ok: abertas.some(a => a.ok), abertas, ...resumo });
@@ -126,7 +141,8 @@ Deno.serve(async (req) => {
             saleId: Number(fr?.saleId) || undefined, idAssistTec: g.num, priority: fr?.priority ?? 2, priorityReason: fr?.priorityReason ?? "" },
           products: g.pecas.map(p => ({ name: p.Nome, reason: motivo || "Assistência", partNumber: String(p.Ref ?? ""), issueImages: [] })),
         });
-        outros.push({ numero: g.num, ok: true, os: r?.data?.id ?? r?.id ?? r?.fieldReport?.id ?? null });
+        const w = await paraAguardandoPeca(token, Number(r?.data?.id ?? r?.id ?? r?.fieldReport?.id ?? r?.data?.fieldReport?.id) || null, g.num);
+        outros.push({ numero: g.num, ok: true, os: w.id, aguardandoPeca: w.aguardando });
       } catch (e) { outros.push({ numero: g.num, ok: false, erro: String((e as Error).message || e) }); }
     }
     let comentario = true;

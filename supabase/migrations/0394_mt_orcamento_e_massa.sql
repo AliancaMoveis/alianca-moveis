@@ -77,3 +77,4 @@
 --   mt_assist_motivo_definir); depois só Gestão ou acesso "assist_motivo_alterar" muda (com justificativa, no histórico).
 --   Tayrison Eduardo: monta = 'pronta' (só linha pronta).
 -- 29/12 (4): motivo "Erro no frete"; exact-assist-tec v6 acao "lote" (lê o pedido de peça de várias O.S. em sequência para mt_assist_motivo).
+-- 29/12 (5): exact-assist-tec v7 — S.A.A. aberta pelo 360 (número a mais e garantia) segue para ASSEMBLE_WAITING_PARTS.
