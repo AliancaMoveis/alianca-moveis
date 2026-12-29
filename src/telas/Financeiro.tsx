@@ -30,7 +30,7 @@ function AvisoCiclo({ de, ate }: { de: string; ate: string }) {
   const falta = diasAte(h, a2);
   return <div className="aviso-anexo" style={{ marginBottom: 14, background: "var(--primary-soft)", borderColor: "var(--primary)", color: "var(--ink)" }}>
     <div style={{ fontSize: 15 }}><b>📅 A comissão dos consultores externos é paga por CICLO: do dia 29 de um mês até o dia 28 do mês seguinte.</b></div>
-    <div style={{ marginTop: 4 }}>Ciclo atual: <b>{nomeCiclo(ym)} — {brCurto(a1)} a {brCurto(a2)}</b> · {falta > 0 ? <>fecha em <b>{falta} dia{falta === 1 ? "" : "s"}</b> (dia 28)</> : <b>fecha hoje</b>}. Tudo o que for registrado e aprovado até o dia 28 entra neste ciclo; a partir do dia 29 já conta para o próximo.</div>
+    <div style={{ marginTop: 4 }}>Ciclo atual: <b>{nomeCiclo(ym)} — {brCurto(a1)} a {brCurto(a2)}</b> · {falta > 0 ? <>fecha em <b>{falta} dia{falta === 1 ? "" : "s"}</b> (dia 28)</> : <b>fecha hoje</b>}. Venda feita até o dia 28 entra neste ciclo, mesmo que a Gestão aprove até 3 dias depois (29, 30 ou 31); venda feita do dia 29 em diante já conta para o próximo.</div>
     {!ehCiclo && (de || ate) ? <div style={{ marginTop: 4, color: "var(--warn)", fontWeight: 700 }}>⚠ O período filtrado ({de ? fmtDate(de) : "início"} a {ate ? fmtDate(ate) : "hoje"}) não é um ciclo completo de pagamento — use os botões de ciclo para conferir o pagamento.</div> : null}
   </div>;
 }
