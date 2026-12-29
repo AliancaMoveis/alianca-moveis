@@ -10,6 +10,7 @@ import { useApp } from "../estado";
 import { A, agendarComConfirma } from "../lib/acoes";
 import { fmtMoeda } from "../lib/regras";
 import { FichaOS } from "./MontagemAgendar";
+import { Fabrica } from "../comp/Fabrica";
 import { useFiltrosOS, FiltrosOS, ListaPorBairro, ConfirmarAgendamentos, horarios, periodo, atendeRegiao, zonasTxt, Nivel, nivelOk, NIVEL, gravarTempos, type AjusteAgenda } from "../comp/OSFiltros";
 
 const hojeIso = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -425,7 +426,7 @@ export function MtMassa() {
                     {irm.length > 0 && <div style={{ color: "#2F86CC" }} title="outras O.S. da mesma venda">🔗 mesma venda: {irm.map(s => `O.S. ${s.externo || s.os} (${CLS[s.classe] || s.classe || "?"} · ${naPrevia.includes(s) ? "nesta prévia" : s.situacao}${s.dia && s.situacao !== "montada" ? " " + br(s.dia) : ""})`).join(" · ")}</div>}
                   </div>; })()}</td>
               <td className="hint">{o.externo || x.os}</td>
-              <td><span style={{ fontSize: 11.5, fontWeight: 800, padding: "2px 8px", borderRadius: 999, color: "#fff", background: COR[x.classe] || "#6B8576" }}>{CLS[x.classe] || x.classe || "—"}</span></td>
+              <td><span style={{ fontSize: 11.5, fontWeight: 800, padding: "2px 8px", borderRadius: 999, color: "#fff", background: COR[x.classe] || "#6B8576" }}>{CLS[x.classe] || x.classe || "—"}</span> <Fabrica os={x.os} c={x.classe} /></td>
               <td className="hint">{x.bairro}{o.cidade ? " · " + o.cidade : ""}</td>
               <td style={{ textAlign: "right" }}>{x.horas} h</td>
               <td style={{ textAlign: "right", fontWeight: 800, paddingRight: 12, whiteSpace: "nowrap" }}>
@@ -479,7 +480,7 @@ export function MtMassa() {
                   {l.map(x => { const f = feitos[x.os];
                     return <div key={x.os} title={x.cliente + " · " + x.bairro + " · " + x.horas + " h"} style={{ fontSize: 12, padding: "4px 6px", marginBottom: 4, borderRadius: 7, background: f === "ok" ? "#dcfce7" : f ? "#fee2e2" : "#F1F8F4", borderLeft: "4px solid " + (COR[x.classe] || "#6B8576") }}>
                       <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 200 }}><b>{x.hora}</b> {x.cliente}</div>
-                      <div style={{ color: "var(--ink-faint)", fontSize: 11 }}>📍 {x.bairro} · {x.horas} h {f ? (f === "ok" ? "· ✓" : "· ✗ " + f) : ""}</div>
+                      <div style={{ color: "var(--ink-faint)", fontSize: 11 }}><Fabrica os={x.os} c={x.classe} mini /> 📍 {x.bairro} · {x.horas} h {f ? (f === "ok" ? "· ✓" : "· ✗ " + f) : ""}</div>
                     </div>; })}
                   {l.length > 0 && <div style={{ fontSize: 10.5, color: "var(--ink-faint)", textAlign: "right" }}>{h}/{m.cap} h</div>}
                 </td>; })}
@@ -493,7 +494,7 @@ export function MtMassa() {
     </div>}
     {conferir && <ConfirmarAgendamentos podeWhats={!!pode} fechar={() => setConferir(null)} confirmar={executar}
       linhas={ok.filter(x => feitos[x.os] !== "ok").map(x => ({ os: x.os, externo: porOS[x.os]?.externo, cliente: x.cliente, montador: x.montador_nome, dia: x.dia, hora: x.hora, horas: Number(x.horas || 0),
-        bairro: [x.bairro, porOS[x.os]?.cidade].filter(Boolean).join(", "), valor: valorDe(x.os), oque: porOS[x.os]?.oque }))} />}
+        bairro: [x.bairro, porOS[x.os]?.cidade].filter(Boolean).join(", "), valor: valorDe(x.os), oque: porOS[x.os]?.oque, classe: x.classe }))} />}
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={() => f.recarregar()} />}
   </section>;
 }
