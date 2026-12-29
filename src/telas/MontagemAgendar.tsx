@@ -947,7 +947,7 @@ function Agendar({ os, toast, pronto, recarregar }: any) {
         <input placeholder="Observação para o montador (opcional)" value={obs} onChange={e => setObs(e.target.value)} style={{ marginBottom: 8 }} />
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className="btn primary sm" disabled={!escolha || indo} onClick={() => marcar(false)}>✅ Agendar</button>
-          <button className="btn sm" disabled={!escolha || indo} onClick={() => marcar(true)}>⏳ Reservar e aguardar o cliente confirmar</button>
+          {/* 29/12: sem "reservar e aguardar" solto — reserva só junto com o envio do WhatsApp */}
           {podeWhats && <button className="btn sm" disabled={!escolha || indo} title={juntas.length ? "Manda ao cliente a mensagem normal do 1º dia; as " + juntas.length + " O.S. juntas ficam reservadas e entram na agenda do montador quando o cliente confirmar" : "Trava a data na agenda (o montador ainda não vê) e manda a mensagem pelo WhatsApp da montagem"}
             style={{ background: "#25D366", borderColor: "#25D366", color: "#fff", fontWeight: 800 }}
             onClick={async () => { if (!mont || !escolha) return; if (!rotaOk()) return; setIndo(true);
