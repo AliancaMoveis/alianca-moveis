@@ -62,3 +62,5 @@
 -- 28/12: nº da Assistência Técnica do Tático pelo 360 (mesmo campo idAssistTec do Exact): edge exact-assist-tec (consultar/vincular:
 --   GET /tickets/assist-products, PUT /ticket/assemble/{os} status ASSEMBLE_WAITING_PARTS + idAssistTec + produtos, POST /comments),
 --   RPCs mt_assist_tec(os, numero, acao, motivo) e mt_assist_tec_resultado(req), acesso _pode_assist_tec(). Aba VOLTOU em mt_assist_etapa.
+-- 28/12: fotos no detalhe da assistência (app 360: campo/%/assistencia/% liberado a _pode_assist_tec; Exact: jornada_os_ok aceita _pode_assist_tec);
+--   vincular nº da assistência técnica só setor assistência + Gestão (_pode_assist_vincular).

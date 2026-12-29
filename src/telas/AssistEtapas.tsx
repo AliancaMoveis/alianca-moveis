@@ -3,6 +3,7 @@ import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
 import { fmtMoeda } from "../lib/regras";
 import { FichaOS } from "./MontagemAgendar";
+import { FotoViewer, type Foto } from "../comp/Fotos";
 
 // Assistências por etapa — espelho do Exact (28/12/2026).
 // O depósito e a devolução para o montador de origem continuam no Exact (o montador de assistência
@@ -65,12 +66,41 @@ function VincularAssistTec({ i, pronto }: { i: any; pronto: () => void }) {
   </div>;
 }
 
+// Fotos no histórico da assistência: as do pedido feito pelo app do 360 e as do pedido de peça do Exact (da O.S. e da origem)
+function FotosAssist({ i }: { i: any }) {
+  const { toast } = useApp() as any;
+  const [app, setApp] = useState<Foto[] | null>(null); const [exa, setExa] = useState<Foto[] | null>(null);
+  const [ver, setVer] = useState<Foto[] | null>(null); const [indo, setIndo] = useState(false);
+  const paths: string[] = Array.isArray(i.pedido360?.fotos) ? i.pedido360.fotos : [];
+  useEffect(() => { if (!paths.length) return; sb.storage.from("montagem").createSignedUrls(paths.slice(0, 40), 3600)
+    .then(({ data }) => setApp((data || []).filter((d: any) => d.signedUrl).map((d: any) => ({ url: d.signedUrl, path: d.path })))); }, [i.id]);
+  async function doExact() {
+    if (exa?.length) return setVer(exa);
+    setIndo(true); const todas: Foto[] = [];
+    for (const os of [i.id, i.origem?.id].filter(Boolean)) {
+      try { const { data, error } = await sb.functions.invoke("assist-motivo", { body: { fotos: os } }); if (!error && !data?.erro) todas.push(...(data?.fotos || [])); } catch { /* segue */ }
+    }
+    setIndo(false); setExa(todas); if (todas.length) setVer(todas); else toast("O Exact não tem fotos do problema nesta assistência");
+  }
+  return <div style={{ marginTop: 10 }}>
+    <b>📷 Fotos</b>
+    {app && app.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "6px 0" }}>
+      {app.slice(0, 12).map((f, k) => <img key={k} src={f.url} alt="" onClick={() => setVer(app)} style={{ width: 64, height: 64, objectFit: "cover", borderRadius: 6, cursor: "pointer" }} />)}
+      {app.length > 12 && <button className="btn ghost sm" onClick={() => setVer(app)}>+{app.length - 12}</button>}
+      <div className="hint" style={{ flexBasis: "100%" }}>Do pedido feito pelo app do 360 ({app.length} foto{app.length > 1 ? "s" : ""})</div>
+    </div>}
+    <div><button className="btn ghost sm" disabled={indo} onClick={doExact}>{indo ? "Buscando no Exact…" : "📷 Fotos do problema no Exact" + (i.origem ? " (O.S. e origem)" : "")}</button></div>
+    {ver && <FotoViewer fotos={ver} onFechar={() => setVer(null)} tituloImp={"Assistência " + osN(i.titulo, i.id) + " · " + i.cliente} />}
+  </div>;
+}
+
 export default function AssistEtapas() {
   const { R } = useApp() as any;
   const [etapa, setEtapa] = useState("ASSEMBLE_TECHNICAL_ASSISTANCE");
   const [d, setD] = useState<any>(null); const [erro, setErro] = useState("");
   const [q, setQ] = useState(""); const [mont, setMont] = useState(""); const [idade, setIdade] = useState("");
   const [aberto, setAberto] = useState<number | null>(null); const [ficha, setFicha] = useState<number | null>(null);
+  const podeVinc = R.ehGestao() || R.mySetores().includes("assistencia");
   const carregar = () => { setD(null); setErro(""); sb.rpc("mt_assist_etapa", { p_status: etapa }).then(({ data, error }) => error ? setErro(error.message) : setD(data)); };
   useEffect(() => { carregar(); setMont(""); }, [etapa]);
   const itens: any[] = d?.itens || [];
@@ -126,7 +156,9 @@ export default function AssistEtapas() {
                 {i.pedido360 && <div><b>Pedido pelo app do 360</b><div>{br(i.pedido360.em)} · {i.pedido360.montador || ""}</div>{i.pedido360.pr && <div className="hint">Solicitação no Exact: {[].concat(i.pedido360.pr).join(", ")}</div>}{i.pedido360.descricao && <div className="hint">{i.pedido360.descricao}</div>}</div>}
                 {i.comentario && <div><b>Último comentário no Exact</b><div className="hint">{i.comentario}</div></div>}
               </div>
-              {etapa === "ASSEMBLE_TECHNICAL_ASSISTANCE" && <VincularAssistTec i={i} pronto={carregar} />}
+              <FotosAssist i={i} />
+              {etapa === "ASSEMBLE_TECHNICAL_ASSISTANCE" && (podeVinc ? <VincularAssistTec i={i} pronto={carregar} />
+                : <div className="hint" style={{ marginTop: 8 }}>🔢 O número da assistência técnica é colocado pelo setor de assistência.</div>)}
               <div style={{ marginTop: 10 }}><button className="btn sm" onClick={() => setFicha(i.id)}>📋 Abrir ficha da O.S.</button>{i.origem && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setFicha(i.origem.id)}>📋 Ficha da origem</button>}</div>
             </td></tr>}
           </Fragment>)}</tbody></table>}
