@@ -1729,6 +1729,9 @@ function CalendarioDia({ soLeitura, fonte }: { soLeitura?: boolean; fonte?: any[
   // cupom, revertido e tempo sugerido de quem está na tela (dá para esconder quando o cliente estiver junto)
   const [comValor, setComValor] = useState(() => { try { return localStorage.getItem("a360-ck-valores") !== "0"; } catch { return true; } });
   const [vals, setVals] = useState<Record<string, any>>({});
+  // vestígios: clientes que saíram de um horário deste dia (movido, desmarcado, em obra, desistiu…) — nunca somem em silêncio
+  const [saidas, setSaidas] = useState<any[]>([]);
+  useEffect(() => { let vivo = true; setSaidas([]); A.ckAgendaSaidas(dia, dia).then(r => { if (vivo) setSaidas(r || []); }).catch(() => null); return () => { vivo = false; }; }, [dia]);
   const idsDia = Array.from(new Set(evs.map(x => x.c.id as string))).sort().join(",");
   useEffect(() => { if (!idsDia) return; let vivo = true; A.ckAgendaValores(idsDia.split(",")).then(v => { if (vivo) setVals(o => ({ ...o, ...(v || {}) })); }).catch(() => null); return () => { vivo = false; }; }, [idsDia]);
   // tempo de trabalho marcado, somando todos os dias: a duração já é sem o almoço, mas há agendas gravadas
@@ -1868,6 +1871,18 @@ function CalendarioDia({ soLeitura, fonte }: { soLeitura?: boolean; fonte?: any[
                 return <div key={"b" + b.id} onClick={() => setModal(<ModalReabrir b={b} />)} title={rotuloBloq(b) + " — clique para reabrir"}
                   style={{ position: "absolute", top: yOf(bi), height: Math.max(20, yOf(bf) - yOf(bi)), left: 2, right: 2, borderRadius: 4, cursor: "pointer", zIndex: 1, padding: "4px 6px", fontSize: 11.5, fontWeight: 800, color: "#7a1f1f",
                     background: "repeating-linear-gradient(45deg, rgba(200,60,60,.16) 0 8px, rgba(200,60,60,.08) 8px 16px)", border: "1.5px solid rgba(200,60,60,.5)" }}>{rotuloBloq(b)}</div>;
+              })}
+              {saidas.filter(v => (v.proj || "") === (n || "")).map((v: any) => {
+                const ini = minDe(v.slot), fim = ini + (Number(v.dur) || dur);
+                const top = yOf(Math.max(ini, H_INI * 60)), alt = Math.max(22, yOf(Math.min(fim, H_FIM * 60)) - top - 3);
+                const rot: Record<string, string> = { movido: "🔁 Movido", desmarcado: "❌ Desmarcado", em_obras: "🚧 Cliente em obra", desistiu: "🚫 Desistiu / venda cancelada", voltou_oferta: "↩️ Voltou para oferta", espera: "⏸ Em espera", sem_resposta: "📵 Sem resposta" };
+                const quando = new Date(v.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+                return <div key={"s" + v.id} onClick={() => abrirDaAgenda(v.chamado)} title={(rot[v.motivo] || v.motivo) + " · " + v.cliente + (v.detalhe ? " " + v.detalhe : "") + " · por " + v.por + " em " + quando}
+                  style={{ position: "absolute", top, height: alt, left: 2, right: 2, borderRadius: 4, cursor: "pointer", zIndex: 0, padding: "3px 6px", fontSize: 11, lineHeight: 1.25, overflow: "hidden",
+                    color: "#4b5563", background: "repeating-linear-gradient(135deg, rgba(120,120,120,.07) 0 6px, rgba(120,120,120,.02) 6px 12px)", border: "1.5px dashed #9ca3af" }}>
+                  <b>{rot[v.motivo] || v.motivo}</b> · {v.cliente}{v.detalhe ? <span> {v.detalhe}</span> : null}
+                  <div style={{ fontSize: 10.5, opacity: .85 }}>horário liberado · {v.por} · {quando}</div>
+                </div>;
               })}
               {(porCol[n] || []).map(x0 => { let x = x0;
                 const k = ck(x.c), p = k.planilha || {}, cor = n ? corProj(n) : "#6b7280";

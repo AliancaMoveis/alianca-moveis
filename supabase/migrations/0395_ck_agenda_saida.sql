@@ -1,0 +1,4 @@
+-- aplicada por apply_migration (29/12/2026): ck_agenda_saida + trigger _ck_agenda_saida_trg em chamados (checklist agendado que sai do
+-- horário: movido, desmarcado, em obra, desistiu, voltou para oferta…) e RPC ck_agenda_saidas(de, ate) (pode_checklist ou projetista).
+-- Preenchida para trás a partir do histórico (slots desde 01/12/2026). A agenda Dia·por projetista mostra o vestígio tracejado no horário.
+-- PENDENTE (aguarda o ok do Bruno): trava para o "Finalizar atendimento" genérico não fechar checklist agendado (status concluída).

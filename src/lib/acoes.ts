@@ -10,7 +10,7 @@ async function chamarFuncao(nome: string, corpo: BodyInit, ct?: string): Promise
 // Leituras (não mudam nada no banco): se o banco engasgar — rede caiu, tempo esgotado, 502/503/522 —
 // tenta de novo sozinha com espera crescente, em vez de a tela mostrar "Failed to fetch" e uma lista vazia.
 // Ações que gravam NÃO repetem: um "Failed to fetch" pode ter chegado ao banco e gravado.
-const SO_LEITURA = /^(produto_foto_tatico|pvr_(lista|ficha|ficha_produtos|numeros|resumo|produto_buscar)|mt_conversa|mt_quadro_livre|mt_calendario|mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_suporte_(lista|contagem|meus|da_os|ver)|mt_avulso_lista|mt_exact_resultado|mt_distribuir|ck_cupons_lista)/;
+const SO_LEITURA = /^(ck_agenda_saidas|produto_foto_tatico|pvr_(lista|ficha|ficha_produtos|numeros|resumo|produto_buscar)|mt_conversa|mt_quadro_livre|mt_calendario|mt_fila|mt_ficha|mt_agenda|mt_montadores|mt_disponiveis|mt_sugerir|mt_whats_(resumo|situacao)|mt_os_irmas|mt_finalizados|mt_finalizacao|mt_pode_whats|mt_meus_enviados|mt_analise|mt_suporte_(lista|contagem|meus|da_os|ver)|mt_avulso_lista|mt_exact_resultado|mt_distribuir|ck_cupons_lista)/;
 const FALHA_PASSAGEIRA = /failed to fetch|fetch failed|network|timeout|statement timeout|57014|ocupado|connection|502|503|504|520|522|load failed/i;
 async function rpc<T = any>(fn: string, args: Record<string, any> = {}): Promise<T> {
   const tentativas = SO_LEITURA.test(fn) ? 4 : 1;
@@ -785,6 +785,7 @@ export const A = {
   ckProjetistaEu: () => rpc<{ projetista: string | null; podeTodos: boolean; projetistas: string[] }>("ck_projetista_eu"),
   /** encurta (ou estica) na agenda um checklist já finalizado — só o tempo; dia e projetista não mudam */
   ckFinalizadoTempo: (id: string, dur: number) => rpc("ck_finalizado_tempo", { p_id: id, p_dur: dur }),
+  ckAgendaSaidas: (de: string, ate: string) => rpc<any[]>("ck_agenda_saidas", { p_de: de, p_ate: ate }),
   ckAgendaValores: (ids: string[]) => rpc<Record<string, { cupom: number | null; revertido: number | null; sugerido: number | null }>>("ck_agenda_valores", { p_ids: ids }),
   ckProjetistaAgenda: (proj: string | null, de: string, ate: string) => rpc<any[]>("ck_projetista_agenda", { p_proj: proj, p_de: de, p_ate: ate }),
   /** termo completo + histórico de UM checklist: a lista vem leve (sem eles) e isto completa
