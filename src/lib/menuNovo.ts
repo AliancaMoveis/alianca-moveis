@@ -23,18 +23,16 @@ const DESENHO: GrupoDesenho[] = [
     { l: "📅 Agendamento loja", t: [["agenda", null], ["definir", null]] },
     "produtividade",
   ] },
-  // vendedores: grupo próprio (horários, folgas e dias trabalhados à vista — é o que os gerentes mais usam)
-  { g: "Vendedores", ic: "👥", it: [
-    "ctl_vendedores", "agenda_vendedores",
-    { l: "👥 Cadastro dos vendedores", t: [["vendedores", "Vendedores"], ["vend_exact", "Sem usuário no Exact"]] },
-  ] },
+
   { g: "Consultores externos", ic: "🧭", it: [
     { l: "📊 Painel dos consultores", t: [["ce_painel", "Painel"], ["ce_vendas", "Vendas dos consultores"]] },
     "direcionamento",
     { l: "📅 Agenda dos consultores", t: [["ce_agenda", "Agenda"], ["ce_loja", "Agendados na loja"]] },
     { l: "✅ Visitas", t: [["ce_visitas", "Visitas"], ["ce_realizadas", "Realizadas"]] },
   ] },
-  { g: "Loja", ic: "🏬", it: ["presenca_porta", "presenca"] },
+  // Loja: a operação da loja e os vendedores (horários, folgas e dias trabalhados à vista — é o que os gerentes mais usam)
+  { g: "Loja", ic: "🏬", it: ["presenca_porta", "presenca", "ctl_vendedores", "agenda_vendedores",
+    { l: "👥 Cadastro dos vendedores", t: [["vendedores", "Vendedores"], ["vend_exact", "Sem usuário no Exact"]] }] },
   { g: "Call center", ic: "☎", it: ["cc_whats", "nova", "fila", "treino"] },
   { g: "Medidas", ic: "📐", it: [
     "md_callcenter",
@@ -129,7 +127,14 @@ export function reorganizarMenu(G0: GrupoMenu[]): GrupoMenu[] {
   const cc = novos.find(n => n.g === "Call center");
   if (cc && cc.itens.length === 1 && cc.itens[0][0] === "nova") { const ini = novos.find(n => n.g === "Início"); if (ini) { ini.itens.push(cc.itens[0]); novos.splice(novos.indexOf(cc), 1); } }
   // gerente de loja: o grupo de marketing dele se chama "Loja e vendedores"
-  if (G0.some(gr => gr.g === "Loja e vendedores")) { const mk = novos.find(n => n.g === "Marketing"); if (mk) mk.g = "Loja e vendedores"; }
+  // gerente de loja: o que vinha do marketing (Agendamento loja, Clientes) entra no grupo Loja — gerente não tem "Marketing"
+  if (G0.some(gr => gr.g === "Loja e vendedores")) {
+    const mk = novos.find(n => n.g === "Marketing");
+    if (mk) { let lj = novos.find(n => n.g === "Loja"); if (!lj) { lj = { g: "Loja", ic: "🏬", itens: [] }; novos.splice(novos.indexOf(mk), 0, lj); }
+      lj.itens.unshift(...mk.itens); novos.splice(novos.indexOf(mk), 1); }
+    const sobra = novos.find(n => n.g === "Loja e vendedores");
+    if (sobra) { const lj = novos.find(n => n.g === "Loja")!; lj.itens.push(...sobra.itens); novos.splice(novos.indexOf(sobra), 1); }
+  }
   return novos;
 }
 
