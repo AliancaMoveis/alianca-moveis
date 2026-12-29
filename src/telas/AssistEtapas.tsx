@@ -11,8 +11,8 @@ import { FichaOS } from "./MontagemAgendar";
 // qual a O.S. de origem e com quem ela está.
 
 const ETAPAS: [string, string, string][] = [
+  ["ASSEMBLE_TECHNICAL_ASSISTANCE", "🛠 Aguardando assistência", "Falta o número da assistência técnica do Tático. Ao informar o número, a O.S. vai para Aguardando peça — no mesmo campo do Exact."],
   ["ASSEMBLE_WAITING_PARTS", "⏳ Aguardando peça", "Pedido de peça feito; espera a peça chegar no depósito."],
-  ["ASSEMBLE_TECHNICAL_ASSISTANCE", "🛠 Com a assistência técnica", "Peça liberada / com o montador de assistência para entregar."],
   ["VOLTOU", "↩️ Voltou p/ montador de origem", "O montador de assistência devolveu no Exact (só entregou) e voltou para o montador de origem: agendar com ele. Se o montador de assistência resolve na hora, ganha R$ 49 pela assistência."],
   ["ASSEMBLE_PENDING_SCHEDULE", "📅 A agendar (todas)", "Esperando data com o cliente, com qualquer montador."],
   ["ASSEMBLE_PENDING", "🗓 Agendada", "Com data marcada."],
@@ -21,14 +21,53 @@ const ETAPAS: [string, string, string][] = [
 ];
 const MOTIVO: Record<string, string> = { MISSING: "peça faltando", TRANSPORT: "avaria no transporte", DAMAGED: "avaria", DEFECT: "defeito de fábrica", ASSEMBLY: "erro de montagem" };
 const ST: Record<string, string> = { ASSEMBLE_PENDING_SCHEDULE: "a agendar", ASSEMBLE_PENDING: "agendada", ASSEMBLE_WAITING_PARTS: "aguardando peça", ASSEMBLE_WAITING_ANALYSIS: "aguardando análise",
-  ASSEMBLE_TECHNICAL_ASSISTANCE: "com a assistência", ASSEMBLE_APPROVED: "aprovada", ASSEMBLE_FINALIZED: "finalizada", ASSEMBLE_REJECTED: "rejeitada", ASSEMBLE_SAIU: "saiu da montagem", VOLTOU: "voltou p/ montador de origem" };
+  ASSEMBLE_TECHNICAL_ASSISTANCE: "aguardando assistência", ASSEMBLE_APPROVED: "aprovada", ASSEMBLE_FINALIZED: "finalizada", ASSEMBLE_REJECTED: "rejeitada", ASSEMBLE_SAIU: "saiu da montagem", VOLTOU: "voltou p/ montador de origem" };
 const br = (v: string) => v ? new Date(v).toLocaleDateString("pt-BR") : "—";
 const osN = (t: string, id: number) => (String(t || "").match(/O\.S\.\s*[\d.-]+/) || ["O.S. " + id])[0].replace(/\.$/, "");
 const faixa = (d: number) => d > 60 ? "#b91c1c" : d > 30 ? "#c2410c" : d > 15 ? "#b45309" : "var(--ink-soft)";
 
+// Mesmo campo "ID Assistência Técnica" do Exact: consulta as peças no Tático e, confirmando, manda a O.S. para Aguardando peças.
+async function chamarAssistTec(os: number, numero: string, acao: "consultar" | "vincular", motivo = "") {
+  const { data: req, error } = await sb.rpc("mt_assist_tec", { p_os: os, p_numero: numero, p_acao: acao, p_motivo: motivo });
+  if (error) throw new Error(error.message);
+  for (let i = 0; i < 40; i++) {
+    await new Promise(r => setTimeout(r, 1500));
+    const { data, error: e2 } = await sb.rpc("mt_assist_tec_resultado", { p_req: req });
+    if (e2) throw new Error(e2.message);
+    if (data) { if ((data as any).erro) throw new Error((data as any).erro); return data as any; }
+  }
+  throw new Error("O Exact demorou para responder. Confira em alguns minutos se a O.S. mudou de etapa.");
+}
+
+function VincularAssistTec({ i, pronto }: { i: any; pronto: () => void }) {
+  const { toast } = useApp() as any;
+  const [num, setNum] = useState(""); const [motivo, setMotivo] = useState(""); const [cons, setCons] = useState<any>(null);
+  const [ocup, setOcup] = useState(""); const [erro, setErro] = useState("");
+  const tira = (x: string) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+  const consultar = async () => { setErro(""); setCons(null); setOcup("consultando"); try { setCons(await chamarAssistTec(i.id, num, "consultar")); } catch (e: any) { setErro(e.message); } setOcup(""); };
+  const vincular = async () => { setErro(""); setOcup("vinculando"); try { await chamarAssistTec(i.id, num, "vincular", motivo); toast("✅ Número vinculado — a O.S. foi para Aguardando peça no Exact"); pronto(); } catch (e: any) { setErro(e.message); } setOcup(""); };
+  const outroCliente = cons?.cliente && tira(cons.cliente) !== tira(i.cliente);
+  return <div style={{ marginTop: 10, padding: 10, border: "1px dashed var(--line, #cbd5e1)", borderRadius: 8 }}>
+    <b>🔢 Número da assistência técnica (Tático)</b>
+    <div className="hint" style={{ marginBottom: 6 }}>É o mesmo campo "ID Assistência Técnica" do Exact. Primeiro confira as peças; ao confirmar, a O.S. vai para Aguardando peça.</div>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+      <div className="field" style={{ margin: 0 }}><label>Nº da assistência</label><input value={num} inputMode="numeric" onChange={e => { setNum(e.target.value.replace(/\D+/g, "")); setCons(null); }} placeholder="ex.: 115482" /></div>
+      <div className="field" style={{ margin: 0, flex: "1 1 220px" }}><label>Motivo (vai como comentário no Exact)</label><input value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="opcional" /></div>
+      <button className="btn sm" disabled={!num || !!ocup} onClick={consultar}>{ocup === "consultando" ? "Consultando…" : "🔎 Conferir peças"}</button>
+    </div>
+    {erro && <div style={{ color: "var(--st-critico)", marginTop: 6 }}>{erro}</div>}
+    {cons && <div style={{ marginTop: 8 }}>
+      <div>Cliente no Tático: <b>{cons.cliente || "—"}</b>{outroCliente && <span style={{ color: "#b91c1c", fontWeight: 700 }}> ⚠️ diferente do cliente da O.S. ({i.cliente})</span>}</div>
+      {cons.descricao && <div className="hint">{cons.descricao}</div>}
+      <div style={{ margin: "4px 0" }}>{(cons.pecas || []).map((p: any, k: number) => <div key={k}>• {p.nome}{p.ref ? <span className="hint"> · ref. {p.ref}</span> : null}</div>)}</div>
+      <button className="btn primary sm" disabled={!!ocup} onClick={() => { if (!outroCliente || confirm("O cliente do Tático é diferente do cliente da O.S. Vincular mesmo assim?")) vincular(); }}>{ocup === "vinculando" ? "Vinculando no Exact…" : "✅ Vincular e mandar para Aguardando peça"}</button>
+    </div>}
+  </div>;
+}
+
 export default function AssistEtapas() {
   const { R } = useApp() as any;
-  const [etapa, setEtapa] = useState("ASSEMBLE_WAITING_PARTS");
+  const [etapa, setEtapa] = useState("ASSEMBLE_TECHNICAL_ASSISTANCE");
   const [d, setD] = useState<any>(null); const [erro, setErro] = useState("");
   const [q, setQ] = useState(""); const [mont, setMont] = useState(""); const [idade, setIdade] = useState("");
   const [aberto, setAberto] = useState<number | null>(null); const [ficha, setFicha] = useState<number | null>(null);
@@ -87,6 +126,7 @@ export default function AssistEtapas() {
                 {i.pedido360 && <div><b>Pedido pelo app do 360</b><div>{br(i.pedido360.em)} · {i.pedido360.montador || ""}</div>{i.pedido360.pr && <div className="hint">Solicitação no Exact: {[].concat(i.pedido360.pr).join(", ")}</div>}{i.pedido360.descricao && <div className="hint">{i.pedido360.descricao}</div>}</div>}
                 {i.comentario && <div><b>Último comentário no Exact</b><div className="hint">{i.comentario}</div></div>}
               </div>
+              {etapa === "ASSEMBLE_TECHNICAL_ASSISTANCE" && <VincularAssistTec i={i} pronto={carregar} />}
               <div style={{ marginTop: 10 }}><button className="btn sm" onClick={() => setFicha(i.id)}>📋 Abrir ficha da O.S.</button>{i.origem && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setFicha(i.origem.id)}>📋 Ficha da origem</button>}</div>
             </td></tr>}
           </Fragment>)}</tbody></table>}

@@ -59,3 +59,6 @@
 --   transferência em 'agendadoras_transferir' (Bruno Fiaron → Jaqueline até 28/12/2026); Bruno Fiaron fora de agendadoras_pagas.
 --   Usada por montagem_resumo, montagem_meus_agend, montagem_ag_fechar e montagem_ag_lista (tela + planilha). Fechamento de nov/2026 intocado.
 -- 28/12: mt_assist_etapa(status) — assistências por etapa (aguardando peça etc.) espelho do Exact, com peças, motivo, dias, origem e pedido do app (aplicado via execute_sql).
+-- 28/12: nº da Assistência Técnica do Tático pelo 360 (mesmo campo idAssistTec do Exact): edge exact-assist-tec (consultar/vincular:
+--   GET /tickets/assist-products, PUT /ticket/assemble/{os} status ASSEMBLE_WAITING_PARTS + idAssistTec + produtos, POST /comments),
+--   RPCs mt_assist_tec(os, numero, acao, motivo) e mt_assist_tec_resultado(req), acesso _pode_assist_tec(). Aba VOLTOU em mt_assist_etapa.
