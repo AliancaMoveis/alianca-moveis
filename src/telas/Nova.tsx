@@ -207,7 +207,7 @@ export default function Nova({ escopo, pvFixo, pronto, prefill }: { escopo: "cc"
       else toast(finalizar ? "Atendimento " + id + " registrado e finalizado" : acionar ? "Solicitação " + id + " aberta — supervisão avisada" : "Solicitação " + id + " aberta");
       setResposta(""); setAcionar(false); setMotivoSup(""); setEntregaPrev(""); modo.current = "aberto";
       if (pronto) { pronto(id); return; }
-      const menu = R.menuPerfil().flatMap((g: any) => g.itens.map((i: string[]) => i[0]));
+      const menu = R.menuPerfil().flatMap((g: any) => g.itens.flatMap((i: any[]) => i[2] ? i[2].map((t: string[]) => t[0]) : [i[0]]));
       irPara(menu.includes("fila") && !presale ? "fila" : menu.includes("acompmkt") && presale ? "acompmkt" : menu.includes("carteira") && presale ? "carteira" : "dashboard");
       if (escopo === "pv") abrirDetalhe(id);
     } catch (err: any) { toast(err.message || "Não foi possível abrir"); }

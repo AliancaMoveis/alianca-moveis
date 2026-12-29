@@ -1,3 +1,4 @@
+import { telasDoMenu, itemDaTela } from "../lib/menuNovo";
 import { NotifPC } from "../comp/NotifPC";
 import { MtWhats, CkWhats, AsWhats, CcWhats } from "./MtWhats";
 import SuporteMontagem, { useSuporteN } from "../comp/Suporte";
@@ -114,10 +115,10 @@ export default function Shell() {
   }
   async function voltar() { setTrocando(true); try { await voltarGestao(); } catch (e: any) { toast(e.message); setTrocando(false); } }
   const G = R.menuPerfil();
-  const existe = G.some((gr: any) => gr.itens.some(([v]: string[]) => v === view));
+  const existe = telasDoMenu(G).includes(view);
   const telaInicial = R.oculto("so_anuncios") ? (G[0]?.itens[0]?.[0] || "dashboard") : "dashboard";
   const atual = existe ? view : telaInicial;
-  const grupoDe = (v: string) => (G.find((gr: any) => gr.itens.some(([x]: string[]) => x === v)) || G[0]).g;
+  const grupoDe = (v: string) => (itemDaTela(G, v)?.g || G[0]).g;
   const [abertos, setAbertos] = useState<Set<string>>(() => new Set([grupoDe(atual)]));
   const [mini, setMini] = useState(() => menuRecolhido());
   const [mob, setMob] = useState(false);
@@ -149,10 +150,17 @@ export default function Shell() {
     return n;
   }, [R, nSup, waN]);
 
-  const itemAtual = G.flatMap((gr: any) => gr.itens.map((it: string[]) => ({ g: gr.g, v: it[0], l: it[1] }))).find((x: any) => x.v === atual);
+  // item do menu da tela aberta (a tela pode ser uma aba de um item) — a trilha mostra grupo › item › aba
+  const achado = itemDaTela(G, atual);
+  const abasAtual: [string, string][] | null = achado?.it[2] || null;
+  const abaAtual = abasAtual ? abasAtual.find(t => t[0] === atual) : null;
+  const itemAtual = achado ? { g: achado.g.g, v: achado.it[0], l: achado.it[1] + (abaAtual ? " › " + abaAtual[1] : "") } : null;
+  const somaItem = (it: any[]) => (it[2] ? it[2].map((t: string[]) => t[0]) : [it[0]]).reduce((t: number, v: string) => t + (temDot(v) && !v.endsWith("_mim") ? contagens[v] || 0 : 0), 0);
 
   const clicarGrupo = (g: string) => setAbertos(prev => { const n = new Set(prev); if (n.has(g)) n.delete(g); else n.add(g); return n; });
-  const clicarItem = (v: string, g: string) => {
+  const clicarItem = (v: string, g: string, abas?: [string, string][]) => {
+    // item com abas: volta para a última aba usada nele
+    if (abas) { let u = ""; try { u = localStorage.getItem("a360-aba-" + v) || ""; } catch { /* */ } if (abas.some(t => t[0] === u)) v = u; }
     setAbertos(new Set([g])); irPara(v);
     if (window.innerWidth <= 900) setMob(false);
   };
@@ -166,7 +174,7 @@ export default function Shell() {
           <div className="side-rolar" id="tabs">
             {G.map((gr: any) => {
               const aberto = abertos.has(gr.g);
-              const soma = gr.itens.reduce((t: number, [v]: string[]) => t + (temDot(v) && !v.endsWith("_mim") && !WA.has(v) ? contagens[v] || 0 : 0), 0);
+              const soma = gr.itens.reduce((t: number, it: any[]) => t + (WA.has(it[0]) && !it[2] ? 0 : somaItem(it)), 0);
               return (
                 <div key={gr.g} className={"grupo" + (aberto ? " aberto" : "")} data-g={gr.g}>
                   <div className="gcab" onClick={() => clicarGrupo(gr.g)}>
@@ -175,12 +183,13 @@ export default function Shell() {
                     <span className="seta" aria-hidden="true">›</span>
                   </div>
                   <div className="sub">
-                    {gr.itens.map(([v, l]: string[]) => (
-                      <div key={v} className={"it" + (v === atual ? " on" : "")} onClick={() => clicarItem(v, gr.g)}>
+                    {gr.itens.map((item: any[]) => { const [v, l, abas] = item; const n = somaItem(item);
+                      const on = v === atual || !!(abas && abas.some((t: string[]) => t[0] === atual));
+                      return (
+                      <div key={v} className={"it" + (on ? " on" : "")} onClick={() => clicarItem(v, gr.g, abas)}>
                         <span className="pt" style={WA.has(v) ? { background: "#25D366" } : undefined}></span><span className="it-l" style={WA.has(v) ? { color: "#1AA06D", fontWeight: 800 } : undefined}>{semIcone(l)}</span>
-                        {temDot(v) && contagens[v] > 0 && <span className="dot" id={DOTS[v] || "dot_" + v} title={WA.has(v) ? "conversas com mensagem não lida" : undefined} style={{ display: "inline-block", ...(WA.has(v) ? { background: "#25D366", color: "#fff" } : {}) }}>{contagens[v]}</span>}
-                      </div>
-                    ))}
+                        {n > 0 && <span className="dot" id={abas ? undefined : DOTS[v] || "dot_" + v} title={WA.has(v) ? "conversas com mensagem não lida" : undefined} style={{ display: "inline-block", ...(WA.has(v) ? { background: "#25D366", color: "#fff" } : {}) }}>{n}</span>}
+                      </div>); })}
                   </div>
                 </div>
               );
@@ -196,7 +205,7 @@ export default function Shell() {
               {sim && !peAberto && <button onClick={voltar} disabled={trocando} style={{ ...estiloBtSide, color: "#7A4E00", borderColor: "#EBC570" }}>← Voltar para {sim.nome}</button>}
               {peAberto && <>
               <button onClick={() => setModal(<MeusDados />)} style={estiloBtSide}>Meus dados{!u.nomeCompleto || !u.telefone ? " ⚠️" : ""}</button>
-              <button onClick={() => setModal(<Configuracoes telas={G.flatMap((g: any) => g.itens.map(([v, l]: string[]) => [v, g.g + " · " + l] as [string, string]))} />)} style={estiloBtSide}>⚙ Configurações</button>
+              <button onClick={() => setModal(<Configuracoes telas={G.flatMap((g: any) => g.itens.flatMap((it: any[]) => it[2] ? it[2].map((t: string[]) => [t[0], g.g + " · " + semIcone(it[1]) + " · " + t[1]] as [string, string]) : [[it[0], g.g + " · " + it[1]] as [string, string]]))} />)} style={estiloBtSide}>⚙ Configurações</button>
               <button id="btSair" onClick={() => setModal(<AlterarSenha />)} style={estiloBtSide}>Alterar minha senha</button>
               {podeTestar && (
                 <select value="" disabled={trocando} onChange={e => trocar(e.target.value)} style={{ ...estiloBtSide, appearance: "auto" }} title="Modo de teste: entrar como outro usuário">
@@ -222,6 +231,13 @@ export default function Shell() {
             </div>
           </div>
           <main>
+            {abasAtual && <div className="abas-menu" role="tablist">
+              {abasAtual.map(([v, l]) => { const n = temDot(v) && !v.endsWith("_mim") ? contagens[v] || 0 : 0; return (
+                <button key={v} role="tab" aria-selected={v === atual} className={"aba-menu" + (v === atual ? " on" : "")}
+                  onClick={() => { try { localStorage.setItem("a360-aba-" + achado!.it[0], v); } catch { /* */ } irPara(v); }}>
+                  {semIcone(l)}{n > 0 && <span className="dot" style={{ display: "inline-block", marginLeft: 6, ...(WA.has(v) ? { background: "#25D366", color: "#fff" } : {}) }}>{n}</span>}
+                </button>); })}
+            </div>}
             <NotifPC />
             <AlertaMedidaCk />
             {(atual === "nova" || atual === "novocli" || atual.startsWith("novopv")) && <Nova key={atual} escopo={atual === "novocli" ? "mkt" : atual.startsWith("novopv") ? "pv" : "cc"} pvFixo={atual === "novopv_mont" ? "montador" : atual.startsWith("novopv") ? "cliente" : undefined} />}

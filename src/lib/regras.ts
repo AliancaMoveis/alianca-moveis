@@ -1,5 +1,6 @@
 // Regras de negócio portadas do protótipo (REFERENCIA-sistema-atual.html), mesma lógica e mesmos textos.
 // Aqui elas servem para a TELA (o que mostrar/esconder). A proteção de verdade está no banco (RLS + funções).
+import { reorganizarMenu } from "./menuNovo";
 import type { Estado, Chamado, Usuario } from "./dados";
 import { cicloDe, cicloDoMes } from "./ciclo";
 
@@ -1033,7 +1034,15 @@ export function criarRegras(state: Estado, currentUserId: string) {
     return { meus, ativos, vendas: vend.length, total, conv };
   }
 
+  // menu novo (29/12/2026): reagrupa o menu de quem tem muitas telas (Gestão e equipes internas) em itens com abas.
+  // Consultor, medidor, vendedor, projetista, donos e o perfil "só anúncios" continuam com o menu de antes (já são enxutos).
   function menuPerfil() {
+    const G = menuPerfilBase();
+    const OPER = ["montagem", "assistencia", "checklist", "medidas_supervisao", "posvenda", "supervisao", "callcenter", "marketing_operadora", "marketing_supervisao", "suporte_consultores", "gerente_loja", "juridico", "prazo_fabrica"];
+    const aplica = !ehProprietario() && !oculto("so_anuncios") && (ehGestao() || mySetores().some((x: string) => OPER.includes(x)));
+    return aplica ? reorganizarMenu(G as any) : G;
+  }
+  function menuPerfilBase() {
     const G: any[] = [];
     // quem define vendedor (Suporte, Supervisão Marketing, Gerente de Loja) tem a tela logo abaixo das pendências
     // Gestão e Supervisão Marketing: as atividades do dia a dia ficam juntas no "Pessoal" (não se perdem no menu)
@@ -1219,6 +1228,8 @@ export function criarRegras(state: Estado, currentUserId: string) {
     // 🔒 cada setor no seu quadrado: gerente de loja só enxerga loja e vendedores
     // 📣 perfil "só anúncios" (ex.: Lucas Santana): o menu dele é só o dos anúncios — sem pendências, vendedores, consultores, produtividade nem gestão
     if (oculto("so_anuncios")) return G.filter(g => g.g === "Anúncios");
+    // 📅 gerentes de loja veem a agenda do checklist (só ver, sem mexer)
+    if (ehGerenteLoja() && !G.some(g => g.itens.some(([v]: string[]) => v === "ck_agenda_geral"))) G.push({ g: "Checklist", ic: "📋", itens: [["ck_agenda_geral", "📅 Agenda do checklist"]] });
     if (ehGerenteLoja()) {
       // "Clientes" fica: é a mesma lista que ele já alcança pelo Agendamento loja, e o gerente precisa consultar
       const fora = new Set(["acompmkt", "operadoras", "consulta", "produtividade", "relatorios"]);

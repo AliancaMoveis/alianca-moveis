@@ -2,3 +2,5 @@
 -- horário: movido, desmarcado, em obra, desistiu, voltou para oferta…) e RPC ck_agenda_saidas(de, ate) (pode_checklist ou projetista).
 -- Preenchida para trás a partir do histórico (slots desde 01/12/2026). A agenda Dia·por projetista mostra o vestígio tracejado no horário.
 -- PENDENTE (aguarda o ok do Bruno): trava para o "Finalizar atendimento" genérico não fechar checklist agendado (status concluída).
+-- 29/12 13h30: ck_projetista_agenda e ck_agenda_saidas também liberam o gerente de loja (só leitura) e a supervisão de medidas (saídas).
+-- Menu novo (src/lib/menuNovo.ts): itens com abas; regras.menuPerfil reagrupa o menu de Gestão e equipes internas.

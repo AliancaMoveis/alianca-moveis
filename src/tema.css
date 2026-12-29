@@ -388,3 +388,10 @@ main a:not(.btn):not([class]):not([style*="color"]),td a:not([class]):not([style
 .sup-hora{display:grid;gap:3px;border-radius:14px;padding:10px 12px;margin:0 0 10px;background:#E6F4EC;color:#0B4A2E;font-size:13.5px;line-height:1.4}.sup-hora b{font-size:14px}
 .sup-hora.fora{background:#FFF1CF;color:#6B4400}
 :root[data-theme="dark"] .sup-hora{background:rgba(0,134,78,.18);color:var(--ink)}:root[data-theme="dark"] .sup-hora.fora{background:rgba(240,180,60,.16);color:var(--ink)}
+
+/* menu novo (29/12/2026): abas do item do menu, no topo da tela */
+.abas-menu{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;padding:6px;background:rgba(255,255,255,.55);border:1px solid var(--line,#e3e8e5);border-radius:14px;position:sticky;top:0;z-index:5;backdrop-filter:blur(8px)}
+.aba-menu{border:1px solid transparent;background:transparent;border-radius:10px;padding:7px 12px;font-size:13.5px;font-weight:700;color:var(--ink-soft,#4b5b53);cursor:pointer;display:inline-flex;align-items:center;white-space:nowrap}
+.aba-menu:hover{background:rgba(6,64,42,.06)}
+.aba-menu.on{background:#06402A;color:#fff}
+@media (max-width:900px){.abas-menu{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}}
