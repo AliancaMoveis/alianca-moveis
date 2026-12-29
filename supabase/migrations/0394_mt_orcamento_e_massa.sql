@@ -71,3 +71,5 @@
 -- 29/12: 🛡️ Garantia / peça sem O.S. — exact-assist-tec v5 acao garantia(_consultar): POST /ticket/assemble/single-assist-tec
 --   (venda de origem + nº, R$ 49 na 1ª e 0 nas demais). mt_assist_tec_v aceita garantia; trava de nº repetido (mt_assist_num_usado);
 --   aviso de O.S. já existente na venda (mt_assist_venda_os). Só setor assistência + Gestão abre.
+-- 29/12 (2): mt_assist_motivo (o que o montador escreveu no pedido de peça, lido do Exact) + _mt_motivo_cat (faltando, errada,
+--   avaria, defeito, projeto/medida, outro) + mt_assist_motivo_salvar; mt_assist_etapa devolve classe (Promob × linha pronta), motivoCat e motivoTxt.

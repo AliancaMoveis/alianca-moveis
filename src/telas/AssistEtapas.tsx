@@ -12,7 +12,7 @@ import { FotoViewer, type Foto } from "../comp/Fotos";
 // qual a O.S. de origem e com quem ela está.
 
 const ETAPAS: [string, string, string][] = [
-  ["ASSEMBLE_TECHNICAL_ASSISTANCE", "🛠 Aguardando assistência", "Falta o número da assistência técnica do Tático. Ao informar o número, a O.S. vai para Aguardando peça — no mesmo campo do Exact."],
+  ["ASSEMBLE_TECHNICAL_ASSISTANCE", "📥 Assistência solicitada — a tratar", "É AQUI que entra o número da assistência técnica do Tático: abra a O.S., veja o que foi solicitado, coloque o número, Incluir e Salvar. Ela vai para Aguardando peça (mesmo campo do Exact)."],
   ["ASSEMBLE_WAITING_PARTS", "⏳ Aguardando peça", "Pedido de peça feito; espera a peça chegar no depósito."],
   ["VOLTOU", "↩️ Voltou p/ montador de origem", "O montador de assistência devolveu no Exact (só entregou) e voltou para o montador de origem: agendar com ele. Se o montador de assistência resolve na hora, ganha R$ 49 pela assistência."],
   ["ASSEMBLE_PENDING_SCHEDULE", "📅 A agendar (todas)", "Esperando data com o cliente, com qualquer montador."],
@@ -57,10 +57,17 @@ function Conjunto({ c }: { c: any[] }) {
   </div>;
 }
 
+// guarda o que o montador escreveu (peça + por quê) para filtrar por motivo e medir; o banco classifica
+function textoMotivo(r: any) {
+  return [r?.os, r?.origem].filter(Boolean).flatMap((b: any) => (b.pedidos || []).flatMap((p: any) => (p.itens || []).map((it: any) => [it.peca, it.motivo].filter(Boolean).join(" — "))))
+    .filter(Boolean).filter((x: string, k: number, a: string[]) => a.indexOf(x) === k).join(" | ");
+}
+function salvarMotivo(os: number, r: any) { sb.rpc("mt_assist_motivo_salvar", { p_os: os, p_texto: textoMotivo(r) }).then(() => {}); }
+
 // O QUE FOI SOLICITADO — lido direto do Exact (pedido de peça do montador, notas e histórico), da O.S. e da origem
 function Solicitado({ i }: { i: any }) {
   const [d, setD] = useState<any>(null); const [erro, setErro] = useState(""); const [hist, setHist] = useState(false);
-  useEffect(() => { chamarAssistTec({ acao: "detalhe", os: i.id }).then(setD).catch(e => setErro(e.message)); }, [i.id]);
+  useEffect(() => { chamarAssistTec({ acao: "detalhe", os: i.id }).then(r => { setD(r); salvarMotivo(i.id, r); }).catch(e => setErro(e.message)); }, [i.id]);
   if (erro) return <div className="hint" style={{ color: "var(--st-critico)" }}>Não consegui ler o pedido no Exact: {erro}</div>;
   if (!d) return <div className="hint">Lendo no Exact o que foi solicitado…</div>;
   const blocos = [d.os, d.origem].filter(Boolean);
@@ -85,50 +92,55 @@ function Solicitado({ i }: { i: any }) {
 }
 const tira = (x: string) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
 
-// Um ou mais números (fábricas diferentes): o 1º entra nesta O.S. (vai para Aguardando peça); cada um a mais abre uma
-// assistência no Exact para o mesmo cliente e venda — o mesmo "abrir outra" que a assistência faz lá.
+// Um ou mais números (fábricas diferentes): digita o número e INCLUI (pode incluir vários); SALVAR lança tudo de uma vez.
+// O 1º entra nesta O.S. (vai para Aguardando peça); cada um a mais abre outra assistência no Exact (mesmo cliente e venda).
+// Se ela digitar só um número e clicar em Salvar, já vai direto.
 function VincularAssistTec({ i, pronto }: { i: any; pronto: () => void }) {
   const { toast } = useApp() as any;
-  const [nums, setNums] = useState<string[]>([""]); const [motivo, setMotivo] = useState(""); const [cons, setCons] = useState<any>(null);
-  const [ocup, setOcup] = useState(""); const [erro, setErro] = useState("");
-  const validos = nums.map(n => n.replace(/\D+/g, "")).filter(Boolean);
-  const muda = (k: number, v: string) => { setNums(l => l.map((x, j) => j === k ? v.replace(/\D+/g, "") : x)); setCons(null); };
-  const corpo = () => ({ os: i.id, numero: validos[0], extras: validos.slice(1), motivo });
-  const consultar = async () => { setErro(""); setCons(null); setOcup("consultando"); try { setCons(await chamarAssistTec({ acao: "consultar", ...corpo() })); } catch (e: any) { setErro(e.message); } setOcup(""); };
-  const vincular = async () => {
-    setErro(""); setOcup("vinculando");
+  const [num, setNum] = useState(""); const [lista, setLista] = useState<string[]>([]); const [motivo, setMotivo] = useState("");
+  const [cons, setCons] = useState<any>(null); const [ocup, setOcup] = useState(""); const [erro, setErro] = useState("");
+  const incluir = () => { const n = num.replace(/\D+/g, ""); if (!n) return; if (!lista.includes(n)) setLista(l => [...l, n]); setNum(""); setCons(null); setErro(""); };
+  const todos = () => { const n = num.replace(/\D+/g, ""); return n && !lista.includes(n) ? [...lista, n] : lista; };
+  const salvar = async (forcar = false) => {
+    const nums = todos(); if (!nums.length) return setErro("Digite o número da assistência técnica");
+    setLista(nums); setNum(""); setErro(""); setOcup("conferindo");
     try {
-      const r = await chamarAssistTec({ acao: "vincular", ...corpo() });
+      const corpo = { os: i.id, numero: nums[0], extras: nums.slice(1), motivo };
+      const c = await chamarAssistTec({ acao: "consultar", ...corpo }); setCons(c);
+      const outro = (c.numeros || []).some((g: any) => g.cliente && tira(g.cliente) !== tira(i.cliente));
+      if (outro && !forcar && !confirm("Algum número é de outro cliente no Tático. Salvar mesmo assim?")) { setOcup(""); return; }
+      setOcup("salvando");
+      const r = await chamarAssistTec({ acao: "vincular", ...corpo });
       const falhou = (r.outros || []).filter((o: any) => !o.ok);
-      toast(falhou.length ? "⚠️ Nº " + r.numero + " vinculado, mas não abriu: " + falhou.map((o: any) => o.numero + " (" + o.erro + ")").join(", ")
-        : "✅ " + (validos.length > 1 ? validos.length + " números lançados — " : "") + "a O.S. foi para Aguardando peça no Exact");
+      toast(falhou.length ? "⚠️ Nº " + r.numero + " salvo, mas não abriu: " + falhou.map((o: any) => o.numero + " (" + o.erro + ")").join(", ")
+        : "✅ " + (nums.length > 1 ? nums.length + " números salvos — " : "Número salvo — ") + "foi para Aguardando peça");
       pronto();
     } catch (e: any) { setErro(e.message); }
     setOcup("");
   };
-  const outroCliente = (cons?.numeros || []).some((g: any) => g.cliente && tira(g.cliente) !== tira(i.cliente));
-  return <div style={{ marginTop: 10, padding: 10, border: "2px dashed #94a3b8", borderRadius: 10 }}>
-    <b>🔢 Número(s) da assistência técnica (Tático)</b>
-    <div className="hint" style={{ marginBottom: 6 }}>Mesmo campo "ID Assistência Técnica" do Exact. Se o pedido foi para fábricas diferentes, coloque um número por fábrica: o 1º fica nesta O.S. e cada um a mais abre outra assistência para o mesmo cliente.</div>
-    {nums.map((n, k) => <div key={k} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
-      <span style={{ width: 22, fontWeight: 800 }}>{k + 1}.</span>
-      <input value={n} inputMode="numeric" onChange={e => muda(k, e.target.value)} placeholder={k ? "outro número (outra fábrica)" : "nº da assistência, ex.: 115482"} style={{ maxWidth: 260 }} />
-      {k > 0 && <button className="btn ghost sm" onClick={() => { setNums(l => l.filter((_, j) => j !== k)); setCons(null); }}>✕</button>}
-    </div>)}
-    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-      <button className="btn ghost sm" onClick={() => setNums(l => [...l, ""])}>➕ outro número</button>
-      <div className="field" style={{ margin: 0, flex: "1 1 220px" }}><label>Motivo (vai como comentário no Exact)</label><input value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="opcional" /></div>
-      <button className="btn sm" disabled={!validos.length || !!ocup} onClick={consultar}>{ocup === "consultando" ? "Conferindo…" : "🔎 Conferir peças"}</button>
+  return <div style={{ marginTop: 10, padding: 12, border: "2px solid #2563eb", borderRadius: 10, background: "#eff6ff" }}>
+    <div style={{ fontWeight: 900, fontSize: 15 }}>🔢 Número da assistência técnica (Tático)</div>
+    <div className="hint" style={{ marginBottom: 8 }}>Digite o número e clique em <b>Incluir</b>. Se tiver mais de uma fábrica, inclua um número por vez. Depois clique em <b>Salvar</b>. Com um número só, pode digitar e clicar direto em Salvar.</div>
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+      <input value={num} inputMode="numeric" autoFocus onChange={e => { setNum(e.target.value.replace(/\D+/g, "")); setErro(""); }} onKeyDown={e => e.key === "Enter" && incluir()}
+        placeholder="nº da assistência, ex.: 115482" style={{ maxWidth: 230, fontSize: 16, fontWeight: 700 }} />
+      <button className="btn sm" disabled={!num || !!ocup} onClick={incluir}>➕ Incluir</button>
     </div>
-    {erro && <div style={{ color: "var(--st-critico)", marginTop: 6 }}>{erro}</div>}
+    {lista.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+      {lista.map((n, k) => <span key={n} className="badge" style={{ background: "#fff", border: "1px solid #93c5fd", fontSize: 13, padding: "4px 8px" }}>
+        {k === 0 ? "nesta O.S." : "nova O.S."} · <b>nº {n}</b> <button className="btn ghost sm" style={{ padding: "0 4px" }} disabled={!!ocup} onClick={() => { setLista(l => l.filter(x => x !== n)); setCons(null); }}>✕</button></span>)}
+    </div>}
+    <div className="field" style={{ margin: "8px 0 0" }}><label>Motivo (vai como comentário no Exact, opcional)</label><input value={motivo} onChange={e => setMotivo(e.target.value)} /></div>
+    <div style={{ marginTop: 8 }}>
+      <button className="btn primary" disabled={(!lista.length && !num) || !!ocup} onClick={() => salvar()}>
+        {ocup === "conferindo" ? "Conferindo no Tático…" : ocup === "salvando" ? "Salvando no Exact…" : "💾 Salvar " + (todos().length > 1 ? todos().length + " números" : "")}</button>
+    </div>
+    {erro && <div style={{ color: "var(--st-critico)", marginTop: 6, fontWeight: 700 }}>{erro}</div>}
     {cons && <div style={{ marginTop: 8 }}>
       {(cons.numeros || []).map((g: any, k: number) => <div key={g.numero} style={{ marginBottom: 6 }}>
         <div><b>{k === 0 ? "Nesta O.S." : "Nova assistência"} · nº {g.numero}</b> · cliente no Tático: <b>{g.cliente || "—"}</b>{g.cliente && tira(g.cliente) !== tira(i.cliente) && <span style={{ color: "#b91c1c", fontWeight: 700 }}> ⚠️ diferente de {i.cliente}</span>}</div>
-        {g.descricao && <div className="hint">{g.descricao}</div>}
         {(g.pecas || []).map((p: any, j: number) => <div key={j}>• {p.nome}{p.ref ? <span className="hint"> · ref. {p.ref}</span> : null}</div>)}
       </div>)}
-      <button className="btn primary sm" disabled={!!ocup} onClick={() => { if (!outroCliente || confirm("Algum número é de outro cliente no Tático. Lançar mesmo assim?")) vincular(); }}>
-        {ocup === "vinculando" ? "Lançando no Exact…" : "✅ Lançar " + (validos.length > 1 ? validos.length + " números" : "o número") + " e mandar para Aguardando peça"}</button>
     </div>}
   </div>;
 }
@@ -217,6 +229,8 @@ export default function AssistEtapas() {
   const [etapa, setEtapa] = useState("ASSEMBLE_TECHNICAL_ASSISTANCE");
   const [d, setD] = useState<any>(null); const [erro, setErro] = useState("");
   const [q, setQ] = useState(""); const [mont, setMont] = useState(""); const [idade, setIdade] = useState("");
+  const [de, setDe] = useState(""); const [ate, setAte] = useState(""); const [motF, setMotF] = useState(""); const [tipoF, setTipoF] = useState("");
+  const [lendo, setLendo] = useState<{ feitos: number; total: number } | null>(null);
   const [aberto, setAberto] = useState<number | null>(null); const [ficha, setFicha] = useState<number | null>(null);
   const podeVinc = R.ehGestao() || R.mySetores().includes("assistencia");
   const [busca, setBusca] = useState(""); const emBusca = etapa.startsWith("BUSCA:"); const [garantia, setGarantia] = useState(false);
@@ -226,19 +240,37 @@ export default function AssistEtapas() {
   const itens: any[] = d?.itens || [];
   const montadores = useMemo(() => Array.from(new Set(itens.map(i => i.montador || "—"))).sort(), [d]);
   const tira = (s: string) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const dia = (v: string) => String(v || "").slice(0, 10);
+  const tipoDe = (i: any) => i.classe === "pronta" ? "pronta" : i.classe ? "promob" : "";
+  const motivoDe = (i: any) => i.motivoCat || (MOTIVO[i.motivo] ? MOTIVO[i.motivo] : "") || "";
+  const motivos = useMemo(() => Array.from(new Set(itens.map(motivoDe).filter(Boolean))).sort(), [d]);
   const lista = itens.filter(i => (!mont || (i.montador || "—") === mont)
+    && (!de || dia(i.aberta) >= de) && (!ate || dia(i.aberta) <= ate)
+    && (!tipoF || tipoDe(i) === tipoF)
+    && (!motF || (motF === "_sem" ? !motivoDe(i) : motivoDe(i) === motF))
     && (!idade || (idade === "60" ? i.dias > 60 : idade === "30" ? i.dias > 30 && i.dias <= 60 : idade === "15" ? i.dias > 15 && i.dias <= 30 : i.dias <= 15))
     && (!q || tira([i.cliente, i.titulo, i.venda, i.montador, i.origem?.montador, ...(i.pecas || []).map((p: any) => p.desc)].join(" ")).includes(tira(q))));
   const cont = (k: string) => (d?.contagem || {})[k] ?? "…";
   const baixar = () => {
-    const cab = ["O.S.", "Cliente", "Telefone", "Bairro", "Cidade", "Venda", "Montador (assistência)", "Dias na etapa", "Aberta em", "Motivo", "Peças", "O.S. de origem", "Montador de origem", "Situação da origem", "Pedido pelo 360", "Último comentário"];
+    const cab = ["O.S.", "Cliente", "Telefone", "Bairro", "Cidade", "Venda", "Montador (assistência)", "Dias na etapa", "Aberta em", "Tipo", "Motivo", "O que o montador escreveu", "Peças", "O.S. de origem", "Montador de origem", "Situação da origem", "Pedido pelo 360", "Último comentário"];
     const esc = (v: any) => { const x = String(v ?? "").replace(/\r?\n/g, " ").trim(); return /[";]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
-    const lin = lista.map(i => [osN(i.titulo, i.id), i.cliente, [i.tel1, i.tel2].filter(Boolean).join(" / "), i.bairro, i.cidade, i.venda, i.montador, i.dias, br(i.aberta), MOTIVO[i.motivo] || i.motivo || "",
+    const lin = lista.map(i => [osN(i.titulo, i.id), i.cliente, [i.tel1, i.tel2].filter(Boolean).join(" / "), i.bairro, i.cidade, i.venda, i.montador, i.dias, br(i.aberta), tipoDe(i) === "pronta" ? "Linha pronta" : tipoDe(i) ? "Promob (projetado)" : "", motivoDe(i), i.motivoTxt || "",
       (i.pecas || []).map((p: any) => (p.qtd > 1 ? p.qtd + "x " : "") + p.desc.trim()).join(" | "), i.origem ? osN(i.origem.titulo, i.origem.id) : "", i.origem?.montador || "", i.origem ? ST[i.origem.status] || i.origem.status : "",
       i.pedido360 ? br(i.pedido360.em) + " · " + (i.pedido360.montador || "") : "", i.comentario || ""]);
     const u = URL.createObjectURL(new Blob(["\ufeff" + [cab, ...lin].map(l => l.map(esc).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a"); a.href = u; a.download = "assistencias_" + (ST[etapa] || etapa).replace(/\s+/g, "_") + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
   };
+  // lê no Exact o que o montador escreveu (peça + por quê) das que ainda não têm motivo, uma de cada vez
+  const lerMotivos = async () => {
+    const faltam = lista.filter(i => !i.motivoCat).slice(0, 150); if (!faltam.length) return;
+    setLendo({ feitos: 0, total: faltam.length });
+    for (const [k, i] of faltam.entries()) {
+      try { const r = await chamarAssistTec({ acao: "detalhe", os: i.id }); const { data } = await sb.rpc("mt_assist_motivo_salvar", { p_os: i.id, p_texto: textoMotivo(r) }); i.motivoCat = data; i.motivoTxt = textoMotivo(r); } catch { /* segue */ }
+      setLendo({ feitos: k + 1, total: faltam.length });
+    }
+    setLendo(null); setD((x: any) => ({ ...x }));
+  };
+  const semMotivo = lista.filter(i => !i.motivoCat).length;
   const atual = ETAPAS.find(e => e[0] === etapa) || ["", "🔎 Busca: " + etapa.slice(6), "Assistências de todas as etapas — pelo nº da assistência técnica, O.S., venda, CPF, telefone ou nome."];
   return <section className="view active">
     <div className="view-head"><div><h2>🛠 Assistências por etapa</h2><p>Espelho do Exact: o depósito (romaneio) e a devolução continuam lá; quando muda no Exact, muda aqui. O montador de origem vê no app do 360 o que voltou para ele.</p></div></div>
@@ -258,8 +290,15 @@ export default function AssistEtapas() {
       <div style={{ flex: "1 1 100%", fontSize: 13 }}><b>{atual[1]}</b> — <span className="hint">{atual[2]}</span></div>
       <div className="field" style={{ margin: 0, flex: "1 1 220px" }}><label>Buscar</label><input value={q} onChange={e => setQ(e.target.value)} placeholder="cliente, O.S., venda, peça, montador…" /></div>
       <div className="field" style={{ margin: 0, minWidth: 190 }}><label>Montador</label><select value={mont} onChange={e => setMont(e.target.value)}><option value="">Todos</option>{montadores.map(m => <option key={m} value={m}>{m} ({itens.filter(i => (i.montador || "—") === m).length})</option>)}</select></div>
+      <div className="field" style={{ margin: 0 }}><label>Tipo</label><select value={tipoF} onChange={e => setTipoF(e.target.value)}><option value="">Promob e linha pronta</option>
+        <option value="promob">Promob (projetado) ({itens.filter(i => tipoDe(i) === "promob").length})</option><option value="pronta">Linha pronta ({itens.filter(i => tipoDe(i) === "pronta").length})</option></select></div>
+      <div className="field" style={{ margin: 0, minWidth: 170 }}><label>Motivo</label><select value={motF} onChange={e => setMotF(e.target.value)}><option value="">Todos</option>
+        {motivos.map(m => <option key={m} value={m}>{m} ({itens.filter(i => motivoDe(i) === m).length})</option>)}<option value="_sem">Ainda sem motivo lido ({itens.filter(i => !motivoDe(i)).length})</option></select></div>
+      <div className="field" style={{ margin: 0 }}><label>Aberta de</label><input type="date" value={de} onChange={e => setDe(e.target.value)} /></div>
+      <div className="field" style={{ margin: 0 }}><label>até</label><input type="date" value={ate} onChange={e => setAte(e.target.value)} /></div>
       <div className="field" style={{ margin: 0 }}><label>Há quanto tempo</label><select value={idade} onChange={e => setIdade(e.target.value)}><option value="">Todos</option><option value="0">até 15 dias</option><option value="15">16 a 30 dias</option><option value="30">31 a 60 dias</option><option value="60">mais de 60 dias</option></select></div>
       <button className="btn sm" onClick={carregar}>↻</button>
+      {semMotivo > 0 && <button className="btn ghost sm" disabled={!!lendo} onClick={lerMotivos} title="Lê no Exact o que o montador escreveu e classifica o motivo">{lendo ? "Lendo motivos… " + lendo.feitos + "/" + lendo.total : "🔄 Ler motivos do Exact (" + Math.min(semMotivo, 150) + ")"}</button>}
       <button className="btn sm" onClick={baixar} disabled={!lista.length}>⬇ Planilha (CSV)</button>
     </div>
     {erro && <div className="card" style={{ color: "var(--st-critico)" }}>{erro}</div>}
@@ -272,7 +311,7 @@ export default function AssistEtapas() {
               <td><b>{i.cliente}</b><div className="hint">{osN(i.titulo, i.id)} · venda {i.venda || "—"}{i.bairro ? " · " + i.bairro : ""}</div>
                 {(i.assistTec || emBusca) && <div style={{ fontSize: 12 }}>{i.assistTec ? <span className="badge" style={{ background: "#e0f2fe", color: "#075985" }}>nº assist. {i.assistTec}</span> : null}{emBusca && <span className="badge" style={{ marginLeft: 4 }}>{ST[i.status] || i.status}</span>}</div>}</td>
               <td style={{ maxWidth: 320 }}>{(i.pecas || []).slice(0, 2).map((p: any, k: number) => <div key={k} style={{ fontSize: 12.5 }}>{p.qtd > 1 ? p.qtd + "x " : ""}{p.desc}</div>)}{(i.pecas || []).length > 2 && <div className="hint">+{i.pecas.length - 2} peça(s)</div>}{!(i.pecas || []).length && <span className="hint">—</span>}</td>
-              <td>{i.montador || "—"}</td>
+              <td>{i.montador || "—"}<div style={{ fontSize: 11.5 }}>{tipoDe(i) && <span className="badge" style={{ background: tipoDe(i) === "pronta" ? "#f1f5f9" : "#ede9fe", color: tipoDe(i) === "pronta" ? "#334155" : "#5b21b6" }}>{tipoDe(i) === "pronta" ? "linha pronta" : "Promob"}</span>}{motivoDe(i) && <span className="badge" style={{ marginLeft: 4, background: "#fff7ed", color: "#9a3412" }}>{motivoDe(i)}</span>}</div></td>
               <td className="n" style={{ color: faixa(i.dias), fontWeight: 800 }}>{i.dias}</td>
               <td>{i.origem ? <><div>{osN(i.origem.titulo, i.origem.id)}</div><div className="hint">{i.origem.montador || "—"} · {ST[i.origem.status] || i.origem.status}</div></> : <span className="hint">sem origem</span>}</td>
             </tr>
