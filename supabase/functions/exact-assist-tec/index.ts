@@ -21,17 +21,37 @@ async function exact(token: string, metodo: string, rota: string, corpo?: unknow
   if (!r.ok) throw new Error((d && (d.message || d.error)) || `Exact respondeu ${r.status}`);
   return d;
 }
+// o comentário do Exact pede o usuário (userId): é o mesmo da chave de integração (lido do próprio token)
+function userIdDoToken(token: string): number | undefined {
+  try { const p = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); const v = Number(p.id ?? p.userId ?? p.sub); return Number.isFinite(v) && v > 0 ? v : undefined; } catch { return undefined; }
+}
 const ticket = async (token: string, os: number) => { const t = await exact(token, "GET", `/ticket/assemble/${os}`); return t?.data?.fieldReport ?? t?.data ?? t?.fieldReport ?? t; };
 // A S.A.A. nasce no Exact em "Pendente agendamento" (é assim que a Mônica usa: a peça já chegou). Aberta pelo 360 a peça
 // ainda vai ser pedida, então ela segue para "Aguardando peças", como a O.S. principal. Se o Exact não devolver o id,
 // procura a recém-criada pelo nº da assistência técnica na coluna Pendente agendamento.
+// Último recurso: a O.S. recém-criada tem id logo acima da maior O.S. já espelhada; confere uma a uma pelo nº da assistência.
+async function acharPorNumero(token: string, num: number) {
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const { data } = await sb.from("mt_os").select("id").order("id", { ascending: false }).limit(1);
+  const base = Number(data?.[0]?.id) || 0; if (!base) return null; let vazios = 0;
+  for (let i = base + 1; i <= base + 40 && vazios < 12; i++) {
+    try { const fr = await ticket(token, i); if (!fr?.id) { vazios++; continue; } vazios = 0; if (Number(fr.idAssistTec) === num) return i; }
+    catch { vazios++; }
+  }
+  return null;
+}
 async function paraAguardandoPeca(token: string, id: number | null, num: number) {
   let alvo = id;
   if (!alvo) {
-    const l = await exact(token, "GET", "/tickets/assemble?status=ASSEMBLE_PENDING_SCHEDULE&pageSize=50&page=1").catch(() => null);
-    const t = lista(l?.tickets ?? l?.data?.tickets ?? l).find((x: any) => Number(x?.idAssistTec) === num);
-    alvo = t?.id ? Number(t.id) : null;
+    for (const pg of [1, 2, 3]) {
+      const l = await exact(token, "GET", `/tickets/assemble?status=ASSEMBLE_PENDING_SCHEDULE&pageSize=100&page=${pg}`).catch(() => null);
+      const arr = lista(l?.tickets ?? l?.data?.tickets ?? l);
+      const t = arr.find((x: any) => Number(x?.idAssistTec) === num);
+      if (t?.id) { alvo = Number(t.id); break; }
+      if (arr.length < 100) break;
+    }
   }
+  if (!alvo) alvo = await acharPorNumero(token, num);
   if (!alvo) return { id: null, aguardando: false };
   try { await exact(token, "PUT", `/ticket/assemble/${alvo}`, { status: "ASSEMBLE_WAITING_PARTS" }); return { id: alvo, aguardando: true }; }
   catch { return { id: alvo, aguardando: false }; }
@@ -71,13 +91,14 @@ Deno.serve(async (req) => {
       for (const [k, g] of grupos.entries()) {
         try {
           const r = await exact(token, "POST", "/ticket/assemble/single-assist-tec", {
-            fieldReport: { clientId: g.pecas[0]?.client?.id, value: k === 0 ? Number(b.valor ?? 49) : 0, notes: `[${rotulo.toUpperCase()}]${motivo ? " " + motivo : ""}${k ? " · peça a mais (outra fábrica) da mesma garantia" : ""}${assina}`,
+            fieldReport: { clientId: g.pecas[0]?.client?.id, value: String(k === 0 ? Number(b.valor ?? 49) : 0), notes: `[${rotulo.toUpperCase()}]${motivo ? " " + motivo : ""}${k ? " · peça a mais (outra fábrica) da mesma garantia" : ""}${assina}`,
               saleId: venda, idAssistTec: g.num, priority: 2, priorityReason: "" },
             products: g.pecas.map(p => ({ name: p.Nome, reason: motivo || rotulo, partNumber: String(p.Ref ?? ""), issueImages: [] })),
           });
           const w = await paraAguardandoPeca(token, Number(r?.data?.id ?? r?.id ?? r?.fieldReport?.id ?? r?.data?.fieldReport?.id) || null, g.num);
           abertas.push({ numero: g.num, ok: true, os: w.id, aguardandoPeca: w.aguardando });
-        } catch (e) { abertas.push({ numero: g.num, ok: false, erro: String((e as Error).message || e) }); }
+        } catch (e) { const w = await paraAguardandoPeca(token, null, g.num).catch(() => ({ id: null, aguardando: false }));
+          abertas.push(w.id ? { numero: g.num, ok: true, os: w.id, aguardandoPeca: w.aguardando, aviso: String((e as Error).message || e) } : { numero: g.num, ok: false, erro: String((e as Error).message || e) }); }
       }
       return json({ ok: abertas.some(a => a.ok), abertas, ...resumo });
     } catch (e) { return json({ erro: String((e as Error).message || e) }); }
@@ -104,7 +125,55 @@ Deno.serve(async (req) => {
     }
     return json({ ok: true, lidas: ok, falhou, pedidas: ids.length });
   }
+  if (b.acao === "aguardando_peca") {
+    const w = await paraAguardandoPeca(token, Number(b.os) || null, so(b.numero)).catch((e) => ({ id: null, aguardando: false, erro: String(e?.message || e) }));
+    return json({ ok: !!w.aguardando, ...w });
+  }
+  // REVERTER (teste): tira o nº da assistência técnica da O.S. e, se pedido, volta o status. Não apaga nada.
+  if (b.acao === "reverter") {
+    const alvo = Number(b.os); if (!alvo) return json({ erro: "Informe a O.S." });
+    try {
+      const corpo: any = { idAssistTec: null }; if (b.status) corpo.status = String(b.status);
+      await exact(token, "PUT", `/ticket/assemble/${alvo}`, corpo);
+      const fr = await ticket(token, alvo);
+      await sb.from("mt_os").update({ status: typeof fr?.status === "string" ? fr.status : (b.status ?? undefined), assist_tec: fr?.idAssistTec ?? null }).eq("id", alvo);
+      return json({ ok: true, os: alvo, status: fr?.status ?? null, idAssistTec: fr?.idAssistTec ?? null });
+    } catch (e) { return json({ erro: String((e as Error).message || e) }); }
+  }
   const os = Number(b.os); if (!os) return json({ erro: "Informe a O.S." });
+  // REJEITAR: a solicitação de assistência não foi aprovada. Faz o mesmo que o "Cancelar" do Exact (status ASSEMBLE_CANCELLED)
+  // e deixa o motivo nos comentários da O.S.
+  if (b.acao === "rejeitar") {
+    const motivo = String(b.motivo || "").trim(); if (motivo.length < 5) return json({ erro: "Descreva o motivo da rejeição" });
+    try {
+      await exact(token, "PUT", `/ticket/assemble/${os}`, { status: "ASSEMBLE_CANCELLED" });
+      await sb.from("mt_os").update({ status: "ASSEMBLE_CANCELLED" }).eq("id", os);
+      let comentario = true;
+      try { await exact(token, "POST", "/comments", { content: `Solicitação de assistência rejeitada: ${motivo}${b.por ? " (pelo 360 · " + b.por + ")" : " (pelo 360)"}`, fieldReportId: os, userId: userIdDoToken(token) }); } catch { comentario = false; }
+      return json({ ok: true, rejeitada: true, os, comentario });
+    } catch (e) { return json({ erro: String((e as Error).message || e) }); }
+  }
+  if (b.acao === "extras") {
+    try {
+      const fr = await ticket(token, os); const motivo = String(b.motivo || "").trim(), assina = b.por ? " (pelo 360 · " + b.por + ")" : " (pelo 360)";
+      const nums = [...new Set((Array.isArray(b.extras) ? b.extras : []).map(so).filter(Boolean))]; const outros: any[] = [];
+      for (const n of nums) {
+        try {
+          const pecas: any[] = lista(await exact(token, "GET", `/tickets/assist-products?idAssistTec=${n}`));
+          if (!pecas.length) { outros.push({ numero: n, ok: false, erro: "número não encontrado no Tático" }); continue; }
+          const r = await exact(token, "POST", "/ticket/assemble/single-assist-tec", {
+            fieldReport: { clientId: fr?.clientId ?? pecas[0]?.client?.id, value: "0", notes: `Assistência a mais da O.S. ${os} (outra fábrica).${motivo ? " " + motivo : ""}${assina}`,
+              saleId: Number(fr?.saleId) || undefined, idAssistTec: n, priority: fr?.priority ?? 2, priorityReason: fr?.priorityReason ?? "" },
+            products: pecas.map(p => ({ name: p.Nome, reason: motivo || "Assistência", partNumber: String(p.Ref ?? ""), issueImages: [] })),
+          });
+          const w = await paraAguardandoPeca(token, Number(r?.data?.id ?? r?.id ?? r?.fieldReport?.id ?? r?.data?.fieldReport?.id) || null, n);
+          outros.push({ numero: n, ok: true, os: w.id, aguardandoPeca: w.aguardando });
+        } catch (e) { const w = await paraAguardandoPeca(token, null, n).catch(() => ({ id: null, aguardando: false }));
+          outros.push(w.id ? { numero: n, ok: true, os: w.id, aguardandoPeca: w.aguardando, aviso: String((e as Error).message || e) } : { numero: n, ok: false, erro: String((e as Error).message || e) }); }
+      }
+      return json({ ok: outros.some(o => o.ok), outros });
+    } catch (e) { return json({ erro: String((e as Error).message || e) }); }
+  }
   try {
     const fr = await ticket(token, os);
     if (b.acao === "detalhe") {
@@ -137,17 +206,18 @@ Deno.serve(async (req) => {
     for (const g of resto) {
       try {
         const r = await exact(token, "POST", "/ticket/assemble/single-assist-tec", {
-          fieldReport: { clientId: fr?.clientId ?? g.pecas[0]?.client?.id, value: 0, notes: `Assistência a mais da O.S. ${os} (outra fábrica).${motivo ? " " + motivo : ""}${assina}`,
+          fieldReport: { clientId: fr?.clientId ?? g.pecas[0]?.client?.id, value: "0", notes: `Assistência a mais da O.S. ${os} (outra fábrica).${motivo ? " " + motivo : ""}${assina}`,
             saleId: Number(fr?.saleId) || undefined, idAssistTec: g.num, priority: fr?.priority ?? 2, priorityReason: fr?.priorityReason ?? "" },
           products: g.pecas.map(p => ({ name: p.Nome, reason: motivo || "Assistência", partNumber: String(p.Ref ?? ""), issueImages: [] })),
         });
         const w = await paraAguardandoPeca(token, Number(r?.data?.id ?? r?.id ?? r?.fieldReport?.id ?? r?.data?.fieldReport?.id) || null, g.num);
         outros.push({ numero: g.num, ok: true, os: w.id, aguardandoPeca: w.aguardando });
-      } catch (e) { outros.push({ numero: g.num, ok: false, erro: String((e as Error).message || e) }); }
+      } catch (e) { const w = await paraAguardandoPeca(token, null, g.num).catch(() => ({ id: null, aguardando: false }));
+        outros.push(w.id ? { numero: g.num, ok: true, os: w.id, aguardandoPeca: w.aguardando, aviso: String((e as Error).message || e) } : { numero: g.num, ok: false, erro: String((e as Error).message || e) }); }
     }
     let comentario = true;
     const extrasTxt = outros.length ? ` · também aberto(s): ${outros.map(o => "nº " + o.numero + (o.ok ? (o.os ? " → O.S. " + o.os : "") : " (falhou)")).join(", ")}` : "";
-    try { await exact(token, "POST", "/comments", { content: `Motivo do reagendamento: ${motivo}${assina} · nº ${g0.num}${extrasTxt}`, fieldReportId: os }); } catch { comentario = false; }
+    try { await exact(token, "POST", "/comments", { content: `Motivo do reagendamento: ${motivo}${assina} · nº ${g0.num}${extrasTxt}`, fieldReportId: os, userId: userIdDoToken(token) }); } catch { comentario = false; }
     return json({ ok: true, vinculado: true, comentario, numero: g0.num, outros, ...resumo });
   } catch (e) { return json({ erro: String((e as Error).message || e) }); }
 });

@@ -28,7 +28,7 @@ const osN = (t: string, id: number) => (String(t || "").match(/O\.S\.\s*[\d.-]+/
 const faixa = (d: number) => d > 60 ? "#b91c1c" : d > 30 ? "#c2410c" : d > 15 ? "#b45309" : "var(--ink-soft)";
 
 // Mesmo campo "ID Assistência Técnica" do Exact: consulta as peças no Tático e, confirmando, manda a O.S. para Aguardando peças.
-async function chamarAssistTec(p: { acao: "consultar" | "vincular" | "detalhe" | "garantia" | "garantia_consultar"; os?: number; numero?: string; extras?: string[]; numeros?: string[]; venda?: string; rotulo?: string; motivo?: string }) {
+async function chamarAssistTec(p: { acao: "consultar" | "vincular" | "detalhe" | "garantia" | "garantia_consultar" | "rejeitar"; os?: number; numero?: string; extras?: string[]; numeros?: string[]; venda?: string; rotulo?: string; motivo?: string }) {
   const { data: req, error } = await sb.rpc("mt_assist_tec_v", { p });
   if (error) throw new Error(error.message);
   for (let i = 0; i < 50; i++) {
@@ -192,6 +192,33 @@ function VincularAssistTec({ i, pronto }: { i: any; pronto: () => void }) {
         {(g.pecas || []).map((p: any, j: number) => <div key={j}>• {p.nome}{p.ref ? <span className="hint"> · ref. {p.ref}</span> : null}</div>)}
       </div>)}
     </div>}
+  </div>;
+}
+
+// 🚫 REJEITAR A SOLICITAÇÃO DE ASSISTÊNCIA — quando o pedido do montador não é aprovado. Faz o mesmo que o "Cancelar" do Exact
+// (a O.S. sai da fila aqui e lá) e deixa o motivo nos comentários do Exact e no histórico do motivo no 360.
+function RejeitarAssist({ i, pronto }: { i: any; pronto: () => void }) {
+  const { toast } = useApp() as any;
+  const [aberto, setAberto] = useState(false); const [motivo, setMotivo] = useState(""); const [ocup, setOcup] = useState(false); const [erro, setErro] = useState("");
+  const rejeitar = async () => {
+    const m = motivo.trim(); if (m.length < 5) return setErro("Descreva o motivo da rejeição");
+    if (!confirm("Rejeitar a solicitação de assistência da O.S. " + i.id + "?\n\nA O.S. será cancelada no Exact e sai da lista do 360.\n\nMotivo: " + m)) return;
+    setErro(""); setOcup(true);
+    try { const r = await chamarAssistTec({ acao: "rejeitar", os: i.id, motivo: m });
+      toast(r.comentario === false ? "✅ Rejeitada e cancelada no Exact (o comentário com o motivo não entrou lá — ficou salvo no 360)" : "✅ Solicitação rejeitada — O.S. cancelada no Exact com o motivo");
+      pronto(); } catch (e: any) { setErro(e.message); }
+    setOcup(false);
+  };
+  if (!aberto) return <button className="btn sm" style={{ marginTop: 10, borderColor: "#dc2626", color: "#b91c1c" }} onClick={() => setAberto(true)}>🚫 Rejeitar solicitação de assistência</button>;
+  return <div style={{ marginTop: 10, padding: 12, border: "2px solid #dc2626", borderRadius: 10, background: "#fef2f2" }}>
+    <div style={{ fontWeight: 900, fontSize: 15 }}>🚫 Rejeitar solicitação de assistência</div>
+    <div className="hint" style={{ marginBottom: 6 }}>Use quando o pedido não for aprovado. A O.S. é encerrada (cancelada) aqui e no Exact, com o motivo.</div>
+    <textarea value={motivo} rows={3} autoFocus onChange={e => { setMotivo(e.target.value); setErro(""); }} placeholder="Descreva o motivo da rejeição *" style={{ width: "100%" }} />
+    <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+      <button className="btn sm" style={{ background: "#dc2626", color: "#fff", borderColor: "#dc2626" }} disabled={ocup || motivo.trim().length < 5} onClick={rejeitar}>{ocup ? "Rejeitando no Exact…" : "Rejeitar e encerrar a O.S."}</button>
+      <button className="btn ghost sm" disabled={ocup} onClick={() => { setAberto(false); setMotivo(""); setErro(""); }}>Voltar</button>
+    </div>
+    {erro && <div style={{ color: "var(--st-critico)", marginTop: 6, fontWeight: 700 }}>{erro}</div>}
   </div>;
 }
 
@@ -377,7 +404,7 @@ export default function AssistEtapas() {
                 {i.pedido360 && <div><b>Pedido pelo app do 360</b><div>{br(i.pedido360.em)} · {i.pedido360.montador || ""}</div>{i.pedido360.pr && <div className="hint">Solicitação no Exact: {[].concat(i.pedido360.pr).join(", ")}</div>}{i.pedido360.descricao && <div className="hint">{i.pedido360.descricao}</div>}</div>}
                 {i.comentario && <div><b>Último comentário no Exact</b><div className="hint">{i.comentario}</div></div>}
               </div>
-              {(emBusca ? i.status : etapa) === "ASSEMBLE_TECHNICAL_ASSISTANCE" && (podeVinc ? <VincularAssistTec i={i} pronto={carregar} />
+              {(emBusca ? i.status : etapa) === "ASSEMBLE_TECHNICAL_ASSISTANCE" && (podeVinc ? <><VincularAssistTec i={i} pronto={carregar} /><RejeitarAssist i={i} pronto={carregar} /></>
                 : <div className="hint" style={{ marginTop: 8 }}>🔢 O número da assistência técnica é colocado pelo setor de assistência.</div>)}
               <div style={{ marginTop: 10 }}><button className="btn sm" onClick={() => setFicha(i.id)}>📋 Abrir ficha da O.S.</button>{i.origem && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setFicha(i.origem.id)}>📋 Ficha da origem</button>}</div>
             </td></tr>}

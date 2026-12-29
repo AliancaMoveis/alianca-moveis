@@ -78,3 +78,7 @@
 --   Tayrison Eduardo: monta = 'pronta' (só linha pronta).
 -- 29/12 (4): motivo "Erro no frete"; exact-assist-tec v6 acao "lote" (lê o pedido de peça de várias O.S. em sequência para mt_assist_motivo).
 -- 29/12 (5): exact-assist-tec v7 — S.A.A. aberta pelo 360 (número a mais e garantia) segue para ASSEMBLE_WAITING_PARTS.
+
+-- 29/12: mt_assist_tec_v ganha a ação 'rejeitar' (setor assistência/gestão, motivo obrigatório, só O.S. em ASSEMBLE_TECHNICAL_ASSISTANCE):
+-- grava "Solicitação rejeitada" + motivo em mt_assist_motivo (hist) e a função exact-assist-tec cancela a O.S. no Exact
+-- (ASSEMBLE_CANCELLED, igual ao "Cancelar" do Exact) com comentário do motivo. Também: ações 'aguardando_peca' e 'reverter' (só pela função).
