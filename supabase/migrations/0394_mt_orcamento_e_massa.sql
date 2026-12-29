@@ -76,3 +76,4 @@
 -- 29/12 (3): motivo da assistência escolhido pela assistência ao salvar o número (mt_assist_motivo.manual/por/obs/hist,
 --   mt_assist_motivo_definir); depois só Gestão ou acesso "assist_motivo_alterar" muda (com justificativa, no histórico).
 --   Tayrison Eduardo: monta = 'pronta' (só linha pronta).
+-- 29/12 (4): motivo "Erro no frete"; exact-assist-tec v6 acao "lote" (lê o pedido de peça de várias O.S. em sequência para mt_assist_motivo).

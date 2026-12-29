@@ -67,6 +67,28 @@ Deno.serve(async (req) => {
       return json({ ok: abertas.some(a => a.ok), abertas, ...resumo });
     } catch (e) { return json({ erro: String((e as Error).message || e) }); }
   }
+  // LOTE: lê o pedido de peça (o que o montador escreveu) de várias O.S., uma de cada vez (o banco do Exact aceita poucas conexões),
+  // e guarda em mt_assist_motivo (texto + categoria sugerida; não mexe no motivo escolhido pela assistência).
+  if (b.acao === "lote") {
+    const ids: number[] = (Array.isArray(b.oss) ? b.oss : []).map(Number).filter(Boolean).slice(0, 60);
+    let ok = 0, falhou = 0; const ini = Date.now();
+    for (const id of ids) {
+      if (Date.now() - ini > 120000) break;
+      try {
+        const fr = await ticket(token, id);
+        const pai = fr?.parentFieldReportId ? await ticket(token, Number(fr.parentFieldReportId)).catch(() => null) : null;
+        const itens = [fr, pai].filter(Boolean).flatMap((t: any) => lista(t.PartsRequest).flatMap((pr: any) => lista(pr.PartsRequestProduct).map((p: any) =>
+          [p.partNumber, p.reason, p.product?.description ? "(" + String(p.product.description).replace(/^Item Assist[êe]ncia\s*-\s*/i, "") + ")" : null].filter(Boolean).join(" — "))));
+        const texto = [...new Set(itens.filter(Boolean))].join(" | ") || String(fr?.notes || "").slice(0, 400);
+        const { data: cat } = await sb.rpc("_mt_motivo_cat", { p: texto });
+        const { data: ex } = await sb.from("mt_assist_motivo").select("manual").eq("os", id).maybeSingle();
+        if (ex?.manual) await sb.from("mt_assist_motivo").update({ texto: texto.slice(0, 2000) }).eq("os", id);
+        else await sb.from("mt_assist_motivo").upsert({ os: id, texto: texto.slice(0, 2000), categoria: cat || "Sem pedido no Exact", em: new Date().toISOString() });
+        ok++;
+      } catch { falhou++; }
+    }
+    return json({ ok: true, lidas: ok, falhou, pedidas: ids.length });
+  }
   const os = Number(b.os); if (!os) return json({ erro: "Informe a O.S." });
   try {
     const fr = await ticket(token, os);

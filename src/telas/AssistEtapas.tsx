@@ -57,7 +57,7 @@ function Conjunto({ c }: { c: any[] }) {
   </div>;
 }
 
-export const MOTIVOS_ASSIST = ["Peça faltando", "Peça errada", "Avaria no transporte", "Avaria na montagem", "Defeito de fábrica", "Erro de projeto / medida", "Erro de montagem", "Garantia", "Outro"];
+export const MOTIVOS_ASSIST = ["Peça faltando", "Peça errada", "Avaria no transporte", "Erro no frete", "Avaria na montagem", "Defeito de fábrica", "Erro de projeto / medida", "Erro de montagem", "Garantia", "Outro"];
 
 // Motivo da assistência: escolhido pela assistência (ao colocar o número). Depois de escolhido, só a Gestão ou quem tem o
 // acesso "Mudar motivo da assistência" troca — e cada troca fica no histórico. A leitura automática do Exact só sugere.
