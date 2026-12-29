@@ -12,8 +12,8 @@ type GrupoDesenho = { g: string; ic: string; it: ItemDesenho[] };
 const DESENHO: GrupoDesenho[] = [
   { g: "Início", ic: "◆", it: [
     "dashboard", "painel_geral",
-    { l: "🔎 Buscar cliente", sempre: true, t: [["jornada", "Jornada (tudo do cliente)"], ["cli_visitados", "Visitados pelo consultor"], ["clientes", "Clientes (marketing e loja)"], ["cli_base", "Base de clientes"], ["consulta", "Consulta"], ["ck_busca", "Checklist"], ["md_busca", "Medidas"], ["mt_buscar", "Montagem"]] },
-    "agenda_dono", "pendencias",
+    { l: "🔎 Buscar cliente", sempre: true, t: [["cli_visitados", "Visitados pelo consultor"], ["clientes", "Clientes (marketing e loja)"], ["cli_base", "Base de clientes"], ["consulta", "Consulta"], ["ck_busca", "Checklist"], ["md_busca", "Medidas"], ["mt_buscar", "Montagem"]] },
+    "jornada", "agenda_dono", "pendencias",
     { l: "✅ Aprovar", t: [["aprovacoes", "Vendas e transferências"], ["confirmacao_vendas", "Confirmação de vendas"], ["mt_adicionais", "Adicionais do montador"]] },
   ] },
   { g: "Marketing", ic: "◎", it: [
@@ -21,8 +21,12 @@ const DESENHO: GrupoDesenho[] = [
     "novocli",
     { l: "📋 Acompanhamento", t: [["acompmkt", null], ["carteira", null], ["clientes", null], ["operadoras", null]] },
     { l: "📅 Agendamento loja", t: [["agenda", null], ["definir", null]] },
-    { l: "👥 Vendedores", t: [["vendedores", "Vendedores"], ["ctl_vendedores", "Controle (horários, folgas, férias)"], ["agenda_vendedores", "Atendimentos dos vendedores"], ["vend_exact", "Sem usuário no Exact"]] },
     "produtividade",
+  ] },
+  // vendedores: grupo próprio (horários, folgas e dias trabalhados à vista — é o que os gerentes mais usam)
+  { g: "Vendedores", ic: "👥", it: [
+    "ctl_vendedores", "agenda_vendedores",
+    { l: "👥 Cadastro dos vendedores", t: [["vendedores", "Vendedores"], ["vend_exact", "Sem usuário no Exact"]] },
   ] },
   { g: "Consultores externos", ic: "🧭", it: [
     { l: "📊 Painel dos consultores", t: [["ce_painel", "Painel"], ["ce_vendas", "Vendas dos consultores"]] },
