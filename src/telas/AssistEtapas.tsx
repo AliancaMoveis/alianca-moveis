@@ -4,6 +4,7 @@ import { sb } from "../lib/supabase";
 import { fmtMoeda } from "../lib/regras";
 import { FichaOS } from "./MontagemAgendar";
 import { FotoViewer, type Foto } from "../comp/Fotos";
+import VerPromob3D from "../comp/VerPromob3D";
 
 // Assistências por etapa — espelho do Exact (28/12/2026).
 // O depósito e a devolução para o montador de origem continuam no Exact (o montador de assistência
@@ -307,7 +308,7 @@ export default function AssistEtapas() {
   const [q, setQ] = useState(""); const [mont, setMont] = useState(""); const [idade, setIdade] = useState("");
   const [de, setDe] = useState(""); const [ate, setAte] = useState(""); const [motF, setMotF] = useState(""); const [tipoF, setTipoF] = useState("");
   const [lendo, setLendo] = useState<{ feitos: number; total: number } | null>(null);
-  const [aberto, setAberto] = useState<number | null>(null); const [ficha, setFicha] = useState<number | null>(null);
+  const [aberto, setAberto] = useState<number | null>(null); const [ficha, setFicha] = useState<number | null>(null); const [ver3d, setVer3d] = useState<number | null>(null);
   const podeVinc = R.ehGestao() || R.mySetores().includes("assistencia");
   const [busca, setBusca] = useState(""); const emBusca = etapa.startsWith("BUSCA:"); const [garantia, setGarantia] = useState(false);
   const buscar = () => { const t = busca.trim(); if (t.length < 3) return; setEtapa("BUSCA:" + t); };
@@ -406,11 +407,12 @@ export default function AssistEtapas() {
               </div>
               {(emBusca ? i.status : etapa) === "ASSEMBLE_TECHNICAL_ASSISTANCE" && (podeVinc ? <><VincularAssistTec i={i} pronto={carregar} /><RejeitarAssist i={i} pronto={carregar} /></>
                 : <div className="hint" style={{ marginTop: 8 }}>🔢 O número da assistência técnica é colocado pelo setor de assistência.</div>)}
-              <div style={{ marginTop: 10 }}><button className="btn sm" onClick={() => setFicha(i.id)}>📋 Abrir ficha da O.S.</button>{i.origem && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setFicha(i.origem.id)}>📋 Ficha da origem</button>}</div>
+              <div style={{ marginTop: 10 }}>{["projetado", "misto"].includes(i.classe) && <button className="btn sm pri" style={{ marginRight: 8 }} onClick={() => setVer3d(i.id)}>🧊 Ver projeto em 3D</button>}<button className="btn sm" onClick={() => setFicha(i.id)}>📋 Abrir ficha da O.S.</button>{i.origem && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setFicha(i.origem.id)}>📋 Ficha da origem</button>}</div>
             </td></tr>}
           </Fragment>)}</tbody></table>}
       {lista.length > 400 && <div className="hint" style={{ padding: 10 }}>Mostrando 400 de {lista.length}. Use os filtros ou baixe a planilha para ver todas.</div>}
     </div>}
     {ficha !== null && <FichaOS os={ficha} fechar={() => setFicha(null)} mudou={carregar} />}
+    {ver3d !== null && <VerPromob3D os={ver3d} onFechar={() => setVer3d(null)} />}
   </section>;
 }

@@ -86,3 +86,6 @@
 -- 29/12: S.A.A. (mt_os.tipo = 'avulsa' e título 'S.A.A.%') passa a contar como assistência em mt_assist_etapa (etapas, busca, contagem,
 -- montar junto; fora de "Voltou") e em mt_assist_tec_v (detalhe/rejeitar). exact-assist-tec v13 sincroniza a coluna Aguardando peça
 -- (exact-assemble 'sincronizar') logo depois de abrir S.A.A., para ela aparecer no 360 na hora.
+
+-- 29/12: promob_venda_da_os também libera o setor de assistência (_pode_assist_tec) e, quando a O.S. tem a venda genérica
+-- das S.A. (1111111) ou vazia, usa a venda da O.S. de origem. Tela Assistências por etapa: botão "🧊 Ver projeto em 3D" (projetado/misto).
