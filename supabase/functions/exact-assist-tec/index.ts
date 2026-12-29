@@ -37,6 +37,36 @@ Deno.serve(async (req) => {
   if (!cfg?.segredo || req.headers.get("x-exact-segredo") !== cfg.segredo) return json({ erro: "não autorizado" }, 401);
   const token = Deno.env.get("EXACT_TOKEN"); if (!token) return json({ erro: "EXACT_TOKEN ausente" });
   const b: any = await req.json().catch(() => ({}));
+  // GARANTIA / peça sem O.S.: venda que não tem O.S. no Exact (garantia, venda antiga, pedido feito só no Tático).
+  // Abre a assistência avulsa (S.A.A.) como a Mônica faz: Nova O.S. › Assistência › ID Assistência Técnica + Venda de origem.
+  if (b.acao === "garantia" || b.acao === "garantia_consultar") {
+    const venda = so(b.venda); const nums = [...new Set((Array.isArray(b.numeros) ? b.numeros : []).map(so).filter(Boolean))];
+    if (!venda) return json({ erro: "Informe a venda de origem" });
+    if (!nums.length) return json({ erro: "Informe o número da assistência técnica" });
+    try {
+      const grupos: { num: number; pecas: any[] }[] = [];
+      for (const n of nums) {
+        const pecas: any[] = lista(await exact(token, "GET", `/tickets/assist-products?idAssistTec=${n}`));
+        if (!pecas.length) return json({ erro: `Nenhuma informação encontrada no Tático para a Assistência Técnica ${n}.`, numero: n });
+        grupos.push({ num: n, pecas });
+      }
+      const resumo = { venda, numeros: grupos.map(g => ({ numero: g.num, cliente: g.pecas[0]?.client?.name ?? null, descricao: g.pecas[0]?.Descri ?? null, pecas: g.pecas.map(p => ({ nome: p.Nome, ref: p.Ref })) })) };
+      if (b.acao === "garantia_consultar") return json({ ok: true, consulta: true, ...resumo });
+      const motivo = String(b.motivo || "").trim(), rotulo = String(b.rotulo || "Garantia").trim(), assina = b.por ? " (pelo 360 · " + b.por + ")" : " (pelo 360)";
+      const abertas: any[] = [];
+      for (const [k, g] of grupos.entries()) {
+        try {
+          const r = await exact(token, "POST", "/ticket/assemble/single-assist-tec", {
+            fieldReport: { clientId: g.pecas[0]?.client?.id, value: k === 0 ? Number(b.valor ?? 49) : 0, notes: `[${rotulo.toUpperCase()}]${motivo ? " " + motivo : ""}${k ? " · peça a mais (outra fábrica) da mesma garantia" : ""}${assina}`,
+              saleId: venda, idAssistTec: g.num, priority: 2, priorityReason: "" },
+            products: g.pecas.map(p => ({ name: p.Nome, reason: motivo || rotulo, partNumber: String(p.Ref ?? ""), issueImages: [] })),
+          });
+          abertas.push({ numero: g.num, ok: true, os: r?.data?.id ?? r?.id ?? r?.fieldReport?.id ?? null });
+        } catch (e) { abertas.push({ numero: g.num, ok: false, erro: String((e as Error).message || e) }); }
+      }
+      return json({ ok: abertas.some(a => a.ok), abertas, ...resumo });
+    } catch (e) { return json({ erro: String((e as Error).message || e) }); }
+  }
   const os = Number(b.os); if (!os) return json({ erro: "Informe a O.S." });
   try {
     const fr = await ticket(token, os);

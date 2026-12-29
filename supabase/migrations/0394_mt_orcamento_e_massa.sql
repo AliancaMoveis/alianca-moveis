@@ -68,3 +68,6 @@
 --   vários números (o 1º na O.S.; cada extra abre assistência via POST /ticket/assemble/single-assist-tec, valor 0). RPC mt_assist_tec_v(jsonb).
 -- 28/12 (3): busca de assistência pelo nº da assistência técnica (mt_buscar e mt_assist_etapa 'BUSCA:<texto>'); campo conjunto
 --   (assistências da mesma venda em até 60 dias, uma por fábrica) para montar junto: chegou X de Y.
+-- 29/12: 🛡️ Garantia / peça sem O.S. — exact-assist-tec v5 acao garantia(_consultar): POST /ticket/assemble/single-assist-tec
+--   (venda de origem + nº, R$ 49 na 1ª e 0 nas demais). mt_assist_tec_v aceita garantia; trava de nº repetido (mt_assist_num_usado);
+--   aviso de O.S. já existente na venda (mt_assist_venda_os). Só setor assistência + Gestão abre.

@@ -28,7 +28,7 @@ const osN = (t: string, id: number) => (String(t || "").match(/O\.S\.\s*[\d.-]+/
 const faixa = (d: number) => d > 60 ? "#b91c1c" : d > 30 ? "#c2410c" : d > 15 ? "#b45309" : "var(--ink-soft)";
 
 // Mesmo campo "ID Assistência Técnica" do Exact: consulta as peças no Tático e, confirmando, manda a O.S. para Aguardando peças.
-async function chamarAssistTec(p: { acao: "consultar" | "vincular" | "detalhe"; os: number; numero?: string; extras?: string[]; motivo?: string }) {
+async function chamarAssistTec(p: { acao: "consultar" | "vincular" | "detalhe" | "garantia" | "garantia_consultar"; os?: number; numero?: string; extras?: string[]; numeros?: string[]; venda?: string; rotulo?: string; motivo?: string }) {
   const { data: req, error } = await sb.rpc("mt_assist_tec_v", { p });
   if (error) throw new Error(error.message);
   for (let i = 0; i < 50; i++) {
@@ -161,6 +161,57 @@ function FotosAssist({ i }: { i: any }) {
   </div>;
 }
 
+// 🛡️ GARANTIA / PEÇA SEM O.S. — venda que não tem O.S. no Exact onde colocar o número (garantia, venda antiga, pedido feito só
+// no Tático, mostruário). Abre a assistência avulsa (S.A.A.) no Exact pela mesma tela que a Mônica usa: nº da assistência técnica
+// + venda de origem. Vários números = uma O.S. por número; R$ 49 só na primeira.
+const TIPOS_G = ["Garantia", "Peça de venda antiga (antes do Exact)", "Pedido feito no Tático (loja / pós-venda)", "Mostruário / loja"];
+function Garantia({ fechar, pronto }: { fechar: () => void; pronto: () => void }) {
+  const { toast } = useApp() as any;
+  const [tipo, setTipo] = useState(TIPOS_G[0]); const [venda, setVenda] = useState(""); const [nums, setNums] = useState<string[]>([""]);
+  const [motivo, setMotivo] = useState(""); const [cons, setCons] = useState<any>(null); const [ja, setJa] = useState<any[] | null>(null);
+  const [ocup, setOcup] = useState(""); const [erro, setErro] = useState(""); const [feito, setFeito] = useState<any>(null);
+  const validos = nums.map(n => n.replace(/\D+/g, "")).filter(Boolean);
+  useEffect(() => { setJa(null); const v = venda.replace(/\D+/g, ""); if (v.length < 3) return;
+    const t = setTimeout(() => sb.rpc("mt_assist_venda_os", { p_venda: v }).then(({ data }) => setJa((data as any[]) || [])), 400); return () => clearTimeout(t); }, [venda]);
+  const corpo = () => ({ venda: venda.replace(/\D+/g, ""), numeros: validos, motivo, rotulo: tipo.split(" (")[0] });
+  const conferir = async () => { setErro(""); setCons(null); setOcup("c"); try { setCons(await chamarAssistTec({ acao: "garantia_consultar", ...corpo() } as any)); } catch (e: any) { setErro(e.message); } setOcup(""); };
+  const abrir = async () => { setErro(""); setOcup("a"); try { const r = await chamarAssistTec({ acao: "garantia", ...corpo() } as any); setFeito(r);
+      const ok = (r.abertas || []).filter((x: any) => x.ok).length; toast(ok ? "✅ " + ok + " assistência(s) aberta(s) no Exact" : "Não abriu no Exact"); pronto(); } catch (e: any) { setErro(e.message); } setOcup(""); };
+  const abertaAssist = (ja || []).filter(x => x.status === "ASSEMBLE_TECHNICAL_ASSISTANCE");
+  return <div className="card" style={{ border: "2px solid #6366f1", marginBottom: 12 }}>
+    <div style={{ display: "flex", justifyContent: "space-between" }}><b style={{ fontSize: 15 }}>🛡️ Garantia / peça sem O.S.</b><button className="btn ghost sm" onClick={fechar}>✕</button></div>
+    <div className="hint" style={{ marginBottom: 8 }}>Para quando a venda não tem O.S. no Exact onde colocar o número. Abre a assistência avulsa (S.A.A.) no Exact, como a Mônica faz, já com as peças do Tático. Se a venda tem uma assistência aberta, coloque o número nela (aba Aguardando assistência).</div>
+    {feito ? <div>
+      {(feito.abertas || []).map((x: any) => <div key={x.numero}>{x.ok ? "✅" : "❌"} nº {x.numero}{x.ok ? (x.os ? " → O.S. " + x.os : " aberta") : " — " + x.erro}</div>)}
+      <div className="hint" style={{ marginTop: 6 }}>Aparece no 360 na próxima leitura do Exact (até 30 min), em A agendar.</div>
+      <button className="btn sm" style={{ marginTop: 8 }} onClick={fechar}>Fechar</button></div> : <>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+      <div className="field" style={{ margin: 0 }}><label>Tipo</label><select value={tipo} onChange={e => setTipo(e.target.value)}>{TIPOS_G.map(t => <option key={t}>{t}</option>)}</select></div>
+      <div className="field" style={{ margin: 0 }}><label>Venda de origem *</label><input value={venda} inputMode="numeric" onChange={e => { setVenda(e.target.value.replace(/\D+/g, "")); setCons(null); }} placeholder="nº da venda" /></div>
+    </div>
+    {ja && ja.length > 0 && <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: abertaAssist.length ? "#fef2f2" : "#fff7ed" }}>
+      <b>{abertaAssist.length ? "⚠️ Esta venda tem assistência aberta esperando número — o certo é colocar o número nela." : "ℹ️ Esta venda já tem O.S. no Exact:"}</b>
+      {ja.slice(0, 6).map((x: any) => <div key={x.os} style={{ fontSize: 12.5 }}>{osN(x.titulo, x.os)} · {ST[x.status] || x.status}{x.assistTec ? " · nº " + x.assistTec : ""}</div>)}</div>}
+    {ja && ja.length === 0 && venda.length >= 3 && <div className="hint" style={{ marginTop: 6 }}>✓ Venda sem O.S. no Exact — é caso de garantia/avulsa.</div>}
+    <div style={{ marginTop: 8 }}>{nums.map((n, k) => <div key={k} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
+      <span style={{ width: 22, fontWeight: 800 }}>{k + 1}.</span>
+      <input value={n} inputMode="numeric" onChange={e => { const v = e.target.value.replace(/\D+/g, ""); setNums(l => l.map((x, j) => j === k ? v : x)); setCons(null); }} placeholder={k ? "outro número (outra fábrica)" : "nº da assistência técnica (Tático)"} style={{ maxWidth: 260 }} />
+      {k > 0 && <button className="btn ghost sm" onClick={() => { setNums(l => l.filter((_, j) => j !== k)); setCons(null); }}>✕</button>}</div>)}
+      <button className="btn ghost sm" onClick={() => setNums(l => [...l, ""])}>➕ outro número</button></div>
+    <div className="field" style={{ margin: "8px 0 0" }}><label>Motivo (vai na O.S. do Exact)</label><input value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="ex.: porta empenada na garantia" /></div>
+    <div style={{ marginTop: 8 }}><button className="btn sm" disabled={!validos.length || !venda || !!ocup} onClick={conferir}>{ocup === "c" ? "Conferindo…" : "🔎 Conferir peças"}</button></div>
+    {erro && <div style={{ color: "var(--st-critico)", marginTop: 6 }}>{erro}</div>}
+    {cons && <div style={{ marginTop: 8 }}>
+      {(cons.numeros || []).map((g: any, k: number) => <div key={g.numero} style={{ marginBottom: 6 }}>
+        <b>nº {g.numero}</b> · cliente no Tático: <b>{g.cliente || "—"}</b>{k ? <span className="hint"> · valor R$ 0 (a mão de obra fica na 1ª)</span> : <span className="hint"> · R$ 49</span>}
+        {g.descricao && <div className="hint">{g.descricao}</div>}
+        {(g.pecas || []).map((p: any, j: number) => <div key={j}>• {p.nome}{p.ref ? <span className="hint"> · ref. {p.ref}</span> : null}</div>)}</div>)}
+      <button className="btn primary sm" disabled={!!ocup} onClick={() => { if (!abertaAssist.length || confirm("A venda tem assistência aberta esperando número. Abrir outra mesmo assim?")) abrir(); }}>
+        {ocup === "a" ? "Abrindo no Exact…" : "✅ Abrir " + (validos.length > 1 ? validos.length + " assistências" : "a assistência") + " no Exact"}</button>
+    </div>}</>}
+  </div>;
+}
+
 export default function AssistEtapas() {
   const { R } = useApp() as any;
   const [etapa, setEtapa] = useState("ASSEMBLE_TECHNICAL_ASSISTANCE");
@@ -168,7 +219,7 @@ export default function AssistEtapas() {
   const [q, setQ] = useState(""); const [mont, setMont] = useState(""); const [idade, setIdade] = useState("");
   const [aberto, setAberto] = useState<number | null>(null); const [ficha, setFicha] = useState<number | null>(null);
   const podeVinc = R.ehGestao() || R.mySetores().includes("assistencia");
-  const [busca, setBusca] = useState(""); const emBusca = etapa.startsWith("BUSCA:");
+  const [busca, setBusca] = useState(""); const emBusca = etapa.startsWith("BUSCA:"); const [garantia, setGarantia] = useState(false);
   const buscar = () => { const t = busca.trim(); if (t.length < 3) return; setEtapa("BUSCA:" + t); };
   const carregar = () => { setD(null); setErro(""); sb.rpc("mt_assist_etapa", { p_status: etapa }).then(({ data, error }) => error ? setErro(error.message) : setD(data)); };
   useEffect(() => { carregar(); setMont(""); }, [etapa]);
@@ -196,7 +247,9 @@ export default function AssistEtapas() {
         <input value={busca} onChange={e => setBusca(e.target.value)} onKeyDown={e => e.key === "Enter" && buscar()} placeholder="nº da assistência técnica (Tático), O.S., venda, CPF, telefone ou nome" /></div>
       <button className="btn primary sm" disabled={busca.trim().length < 3} onClick={buscar}>Buscar</button>
       {emBusca && <button className="btn ghost sm" onClick={() => { setBusca(""); setEtapa("ASSEMBLE_TECHNICAL_ASSISTANCE"); }}>✕ limpar</button>}
+      {podeVinc && <button className="btn sm" style={{ borderColor: "#6366f1" }} onClick={() => setGarantia(true)}>🛡️ Garantia / peça sem O.S.</button>}
     </div>
+    {garantia && <Garantia fechar={() => setGarantia(false)} pronto={carregar} />}
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8, marginBottom: 12 }}>
       {ETAPAS.map(([k, t]) => <button key={k} onClick={() => setEtapa(k)} className="card" style={{ textAlign: "left", padding: "10px 12px", cursor: "pointer", border: etapa === k ? "2px solid var(--primary)" : undefined }}>
         <div style={{ fontSize: 22, fontWeight: 900 }}>{cont(k)}</div><div style={{ fontSize: 12.5, fontWeight: 700 }}>{t}</div></button>)}
