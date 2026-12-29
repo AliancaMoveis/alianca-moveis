@@ -1491,29 +1491,61 @@ function numerosDe(partes: [string | undefined | null, string][]): NumeroWhats[]
 }
 
 /**
- * Manda o link de assinatura pelo número do checklist (Kommo). Lista os números da ficha para
- * escolher e deixa digitar outro — às vezes quem está na loja é um terceiro, ou o cliente pede
- * para mandar no celular da filha. O número digitado vale só para este envio, a não ser que a
- * pessoa clique em guardar na ficha. O botão mostra para qual número vai sair.
+ * Escolha do número de WhatsApp: lista os da ficha e deixa digitar outro — às vezes quem está na
+ * loja é um terceiro, ou o cliente pede para mandar no celular da filha. O digitado só entra na
+ * ficha se a pessoa clicar em guardar. "antes" são números que vêm na frente da lista.
  */
-function EnviarLinkWhats({ c, texto, repr, assunto, toast }: { c: any; texto: string; repr?: { nome: string; telefone: string } | null; assunto: string; toast: (m: string) => void }) {
+function useNumeroWhats({ c, antes = [], grupo, travado, toast }: { c: any; antes?: [string | undefined | null, string][]; grupo: string; travado: boolean; toast: (m: string) => void }) {
   const { R, st } = useApp() as any;
   const [novos, setNovos] = useState<string[]>([]);
   // a ficha do projetista traz "telefones"; sem ela, usa o checklist que já está carregado no 360
   const extras: string[] = c.telefones || (st?.chamados || []).find((x: any) => x.id === c.id)?.tratativa?.checklist?.telefones || [];
   const nums = numerosDe([
-    [repr?.telefone, repr ? primeiroNome(cap(repr.nome)) + " (representante)" : ""],
-    [c.telefone, "telefone da ficha"], [c.telefone2, "telefone 2"],
+    ...antes, [c.telefone, "telefone da ficha"], [c.telefone2, "telefone 2"],
     ...[...(Array.isArray(extras) ? extras : []), ...novos].map(t => [t, "incluído na ficha"] as [string, string]),
   ]);
-  const [num, setNum] = useState(nums[0] ? fmtTel(nums[0].fone) : "");
-  const [outro, setOutro] = useState(!nums.length);
-  const [indo, setIndo] = useState(false);
+  // null = ninguém mexeu ainda: vale o primeiro da lista
+  const [num, setNum] = useState<string | null>(null);
+  const [digitando, setOutro] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  const outro = digitando || !nums.length;
+  const valor = num ?? (nums[0]?.fone || "");
+  const fone = foneBR(valor);
+  const naLista = !!fone && nums.some(n => n.fone.slice(-8) === fone.slice(-8));
+  const guardar = async () => {
+    setGuardando(true);
+    try {
+      const r = await A.ckTelefoneIncluir(c.id, fone, R?.me?.()?.nome || "");
+      setNovos(l => [...l, fone]); setOutro(false);
+      toast(r.ja ? "Esse telefone já estava na ficha" : "Telefone guardado na ficha do cliente");
+    } catch (e: any) { toast(e.message || "Não consegui guardar o telefone"); }
+    finally { setGuardando(false); }
+  };
+  const campo = <>
+    <div role="radiogroup" aria-label="Número de WhatsApp" style={{ display: "grid", gap: 4, marginTop: 5 }}>
+      {nums.map(n => <label key={n.fone} style={{ display: "flex", gap: 8, alignItems: "center", padding: "5px 2px", fontSize: 14, cursor: "pointer" }}>
+        <input type="radio" name={"num-" + grupo} checked={!outro && fone.slice(-8) === n.fone.slice(-8)} disabled={travado} onChange={() => { setOutro(false); setNum(n.fone); }} />
+        <strong>{fmtTel(n.fone)}</strong> <span className="hint" style={{ margin: 0 }}>{n.rotulo}</span></label>)}
+      <label style={{ display: "flex", gap: 8, alignItems: "center", padding: "5px 2px", fontSize: 14, cursor: "pointer" }}>
+        <input type="radio" name={"num-" + grupo} checked={outro} disabled={travado} onChange={() => { setOutro(true); setNum(""); }} />✏️ Outro número</label>
+    </div>
+    {outro && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
+      <input value={valor} onChange={e => setNum(e.target.value)} disabled={travado} inputMode="tel" autoFocus={nums.length > 0} placeholder="WhatsApp com DDD" aria-label="Outro número de WhatsApp"
+        style={{ flex: "1 1 190px", minWidth: 0, padding: "8px 10px", fontSize: 14, borderRadius: 8, border: "1.5px solid var(--line,#D5EADD)" }} />
+      {fone && !naLista && <button className="btn sm" disabled={guardando || travado} onClick={guardar}>{guardando ? "Guardando…" : "＋ Guardar na ficha"}</button>}
+    </div>}
+    {outro && !!valor.trim() && !fone && <div className="hint" style={{ marginTop: 4 }}>Digite um número só, com DDD (10 ou 11 dígitos).</div>}
+  </>;
+  return { fone, campo };
+}
+
+/** Manda o link de assinatura pelo número do checklist (Kommo). O botão mostra para qual número vai sair. */
+function EnviarLinkWhats({ c, texto, repr, assunto, toast }: { c: any; texto: string; repr?: { nome: string; telefone: string } | null; assunto: string; toast: (m: string) => void }) {
+  const { R } = useApp() as any;
+  const [indo, setIndo] = useState(false);
   const [feito, setFeito] = useState<{ em: string; para: string } | null>(null);
   const [falhou, setFalhou] = useState("");
-  const fone = foneBR(num);
-  const naLista = !!fone && nums.some(n => n.fone.slice(-8) === fone.slice(-8));
+  const { fone, campo } = useNumeroWhats({ c, antes: repr ? [[repr.telefone, primeiroNome(cap(repr.nome)) + " (representante)"]] : [], grupo: assunto, travado: indo, toast });
   const enviar = async () => {
     if (!fone) { toast("Escreva o WhatsApp com DDD"); return; }
     setIndo(true); setFalhou("");
@@ -1527,30 +1559,9 @@ function EnviarLinkWhats({ c, texto, repr, assunto, toast }: { c: any; texto: st
       toast("Não enviou — o motivo está abaixo do campo");
     } finally { setIndo(false); }
   };
-  const guardar = async () => {
-    setGuardando(true);
-    try {
-      const r = await A.ckTelefoneIncluir(c.id, fone, R?.me?.()?.nome || "");
-      setNovos(l => [...l, fone]); setOutro(false);
-      toast(r.ja ? "Esse telefone já estava na ficha" : "Telefone guardado na ficha do cliente");
-    } catch (e: any) { toast(e.message || "Não consegui guardar o telefone"); }
-    finally { setGuardando(false); }
-  };
   return <div style={{ marginTop: 10, padding: "9px 11px", border: "1.5px solid var(--line,#D5EADD)", borderRadius: 10 }}>
     <div className="lbl2">Enviar o link por WhatsApp — para qual número?</div>
-    <div role="radiogroup" aria-label="Número de WhatsApp" style={{ display: "grid", gap: 4, marginTop: 5 }}>
-      {nums.map(n => <label key={n.fone} style={{ display: "flex", gap: 8, alignItems: "center", padding: "5px 2px", fontSize: 14, cursor: "pointer" }}>
-        <input type="radio" name={"num-" + assunto} checked={!outro && fone.slice(-8) === n.fone.slice(-8)} disabled={indo} onChange={() => { setOutro(false); setNum(fmtTel(n.fone)); }} />
-        <strong>{fmtTel(n.fone)}</strong> <span className="hint" style={{ margin: 0 }}>{n.rotulo}</span></label>)}
-      <label style={{ display: "flex", gap: 8, alignItems: "center", padding: "5px 2px", fontSize: 14, cursor: "pointer" }}>
-        <input type="radio" name={"num-" + assunto} checked={outro} disabled={indo} onChange={() => { setOutro(true); setNum(""); }} />✏️ Outro número</label>
-    </div>
-    {outro && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
-      <input value={num} onChange={e => setNum(e.target.value)} disabled={indo} inputMode="tel" autoFocus={nums.length > 0} placeholder="WhatsApp com DDD" aria-label="Outro número de WhatsApp"
-        style={{ flex: "1 1 190px", minWidth: 0, padding: "8px 10px", fontSize: 14, borderRadius: 8, border: "1.5px solid var(--line,#D5EADD)" }} />
-      {fone && !naLista && <button className="btn sm" disabled={guardando || indo} onClick={guardar}>{guardando ? "Guardando…" : "＋ Guardar na ficha"}</button>}
-    </div>}
-    {outro && !!num.trim() && !fone && <div className="hint" style={{ marginTop: 4 }}>Digite um número só, com DDD (10 ou 11 dígitos).</div>}
+    {campo}
     <button className="btn sm" style={{ marginTop: 8, background: "var(--wa,#1fa855)", color: "#fff", borderColor: "var(--wa,#1fa855)", ...(fone ? {} : { opacity: .5 }) }}
       disabled={indo || !fone} onClick={enviar}>{indo ? "Enviando…" : fone ? "💬 Enviar para " + fmtTel(fone) : "💬 Enviar pelo checklist"}</button>
     {falhou && <div className="hint" style={{ marginTop: 5, color: "var(--warn)", fontWeight: 600 }}>⚠️ não enviou: {falhou}</div>}
@@ -1855,7 +1866,14 @@ function DocsDoCliente({ c, t0, ass, arqs, toast, recarregar }: { c: any; t0: an
   const venda = String(c.pedido || "");
   const docs: any[] = t0?.docsCliente || [];
   const doc = (tipo: string) => docs.find((d: any) => d.tipo === tipo);
-  const tel = sanitizeWhats(c.telefone || c.telefone2 || "");
+  // número para onde a conversa da montagem está indo hoje (pode não ser o da ficha): é o que vem marcado
+  const [atual, setAtual] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    A.conversaMtLer(c.id).then((d: any) => { if (vivo) setAtual(d?.telefoneEnvio || ""); }).catch(() => { if (vivo) setAtual(""); });
+    return () => { vivo = false; };
+  }, [c.id]);
+  const { fone, campo } = useNumeroWhats({ c, antes: atual ? [[atual, "número escolhido no último envio"]] : [], grupo: "docs", travado: !!indo || atual === null, toast });
   const baixar = (b: Blob, nome: string) => { const u = URL.createObjectURL(b); const a = document.createElement("a"); a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
   const guardar = async (tipo: "contrato" | "imagens", b: Blob, nome: string) => {
     try { await A.ckDocCliente(c.id, tipo, nome, b); await recarregar?.(); } catch (e: any) { toast("Gerado, mas não consegui guardar na ficha: " + e.message); }
@@ -1868,15 +1886,15 @@ function DocsDoCliente({ c, t0, ass, arqs, toast, recarregar }: { c: any; t0: an
    */
   const enviar = async (tipo: "contrato" | "imagens") => {
     const d = doc(tipo); if (!d) { toast("Gere o documento primeiro"); return; }
-    if (!tel) { toast("Este cliente está sem telefone na ficha"); return; }
+    if (!fone) { toast("Escolha ou escreva o WhatsApp com DDD"); return; }
     setIndo("e" + tipo);
     try {
-      const r = await A.conversaMtContrato(c.id);
+      const r = await A.conversaMtContrato(c.id, fone);
       setErro(e => ({ ...e, [tipo]: "" }));
       await recarregar?.();
       toast(r.agora
-        ? `Enviado pelo WhatsApp da montagem (${r.docs} documento${r.docs > 1 ? "s" : ""})`
-        : "O cliente não falou com a gente nas últimas 24h — mandei \"Podemos dar continuidade na conversa?\". Assim que ele responder, " + (r.docs > 1 ? "os documentos vão" : "o documento vai") + " sozinho.");
+        ? `Enviado para ${fmtTel(fone)} pelo WhatsApp da montagem (${r.docs} documento${r.docs > 1 ? "s" : ""})`
+        : fmtTel(fone) + " não falou com a gente nas últimas 24h — mandei \"Podemos dar continuidade na conversa?\". Assim que ele responder, " + (r.docs > 1 ? "os documentos vão" : "o documento vai") + " sozinho.");
     } catch (e: any) {
       setErro(x => ({ ...x, [tipo]: e.message || "Não consegui enviar" }));
       toast(e.message || "Não consegui enviar");
@@ -1970,7 +1988,7 @@ function DocsDoCliente({ c, t0, ass, arqs, toast, recarregar }: { c: any; t0: an
       return <div key={tipo} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
         <button className={"btn sm" + (tipo === "contrato" ? " primary" : "")} disabled={!!indo} onClick={fn}>{indo === k ? "Gerando…" : (d ? "↻ " : "") + rot}</button>
         {d && <button className="btn sm" style={{ background: "var(--wa,#1fa855)", color: "#fff", borderColor: "var(--wa,#1fa855)" }}
-          disabled={!!indo || !tel} onClick={() => enviar(tipo)}>{indo === "e" + tipo ? "Enviando…" : "💬 Enviar ao cliente"}</button>}
+          disabled={!!indo || !fone || atual === null} onClick={() => enviar(tipo)}>{indo === "e" + tipo ? "Enviando…" : fone ? "💬 Enviar para " + fmtTel(fone) : "💬 Enviar ao cliente"}</button>}
         {d && <span className="hint">gerado {fmtDateTime(d.em)}{d.por ? " · " + d.por : ""}</span>}
         {envios.length > 0 && <span className="pjpill p-ok" style={{ margin: 0 }} title={envios.map((e: any) => fmtDateTime(e.em) + (e.por ? " · " + e.por : "") + (e.via === "montagem" ? " · pelo WhatsApp da montagem" : e.via === "checklist" ? " · pelo número do checklist" : " · pelo WhatsApp de quem enviou")).join("\n")}>
           ✓ enviado {envios[envios.length - 1].via === "checklist" ? "pelo checklist" : "no WhatsApp"} {fmtDateTime(envios[envios.length - 1].em)}{envios[envios.length - 1].por ? " · por " + envios[envios.length - 1].por : ""}{envios.length > 1 ? " (" + envios.length + "x)" : ""}</span>}
@@ -1978,6 +1996,11 @@ function DocsDoCliente({ c, t0, ass, arqs, toast, recarregar }: { c: any; t0: an
       </div>;
     })}
     {passo && <div className="hint" style={{ marginTop: 6 }}>⏳ {passo}</div>}
+    {docs.length > 0 && <div style={{ marginTop: 10, padding: "9px 11px", border: "1.5px solid var(--line,#D5EADD)", borderRadius: 10 }}>
+      <div className="lbl2">Enviar por WhatsApp — para qual número?</div>
+      {campo}
+      <div className="hint" style={{ marginTop: 5 }}>Ao trocar o número, a conversa deste cliente pelo WhatsApp da montagem passa toda para ele, até alguém escolher outro aqui.</div>
+    </div>}
 
     {/* Fora da janela de 24h da Meta, texto livre não chega. Então o 360 pergunta por modelo
         aprovado; a resposta do cliente abre a janela e o envio sai sozinho — com o que estiver
@@ -1993,7 +2016,7 @@ function DocsDoCliente({ c, t0, ass, arqs, toast, recarregar }: { c: any; t0: an
       if (lib?.status === "enviado") return <div className="note" style={{ marginTop: 10 }}>✅ O cliente liberou e os documentos já foram enviados pelo WhatsApp do checklist.</div>;
       return null;
     })()}
-    <div className="hint" style={{ marginTop: 6 }}>O <b>contrato</b> sai igualzinho ao que o cliente assinou, com a assinatura, a selfie e o hash. O <b>detalhamento</b> traz só as imagens do projeto, uma por página, com o ambiente — sem valor, sem listagem e sem dado interno.<br />Clique uma vez em <b>Enviar ao cliente</b> e pronto: sai pelo <b>WhatsApp da montagem</b> (41 3316-9063), nunca pelo seu WhatsApp. Se o cliente não falou com a gente nas últimas 24h, o 360 manda “Podemos dar continuidade na conversa?” — e quando ele responder <b>qualquer coisa</b>, o documento vai sozinho, sem você voltar aqui. Acompanhe pelo botão 💬 WhatsApp.</div>
+    <div className="hint" style={{ marginTop: 6 }}>O <b>contrato</b> sai igualzinho ao que o cliente assinou, com a assinatura, a selfie e o hash. O <b>detalhamento</b> traz só as imagens do projeto, uma por página, com o ambiente — sem valor, sem listagem e sem dado interno.<br />Escolha o número, clique uma vez em <b>Enviar</b> e pronto: sai pelo <b>WhatsApp da montagem</b> (41 3316-9063), nunca pelo seu WhatsApp. Se o cliente não falou com a gente nas últimas 24h, o 360 manda “Podemos dar continuidade na conversa?” — e quando ele responder <b>qualquer coisa</b>, o documento vai sozinho, sem você voltar aqui. Acompanhe pelo botão 💬 WhatsApp.</div>
   </div>;
 }
 

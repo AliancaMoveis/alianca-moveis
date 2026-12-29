@@ -77,6 +77,15 @@ function textoVolta(tipo: string, d: any): string {
   return "";
 }
 
+/** O texto do modelo aprovado "Montagem 1 - Oferta de data", como o cliente recebe. Guardado junto
+ *  com o evento só para a equipe ver no 360 o que foi mandado — quem envia de fato é o robô da Kommo. */
+function textoOferta(d: any): string {
+  const nome = d?.nome || "";
+  return `Olá${nome ? ", " + nome : ""}! Aqui é da Aliança Móveis.\n\n`
+    + `Vamos definir o dia da montagem dos seus móveis. Temos disponibilidade em ${d?.data}, no período da ${d?.periodo}, com chegada aproximada às ${d?.hora}.\n\n`
+    + `Endereço: ${d?.endereco}\n\nVocê precisa da montagem?`;
+}
+
 const limpo = (s: string) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 /** só os botões do modelo decidem sozinhos; o resto vai para uma pessoa ("Respondeu — atender") */
 function decidir(texto: string): "confirmou" | "outra_data" | "nao_precisa" | "ciente" | "outro" {
@@ -170,12 +179,13 @@ async function ccChamado(chamado: string) {
 }
 /** lead PRÓPRIO da Conversa 360 no funil MONTAGEM (etapa "tratar na mão"), nunca o lead de uma O.S. */
 async function ccLead(c: any): Promise<{ lead: number; contato: number | null } | { erro: string }> {
-  const { data: v } = await sb().from("conversa_mt").select("lead_id, contato_id").eq("chamado_id", c.id).maybeSingle();
+  // "*" de propósito: funciona antes e depois da migração 0401, que cria telefone_envio
+  const { data: v } = await sb().from("conversa_mt").select("*").eq("chamado_id", c.id).maybeSingle();
   if (v?.lead_id) {
     const { st, d: l } = await kommo(`/api/v4/leads/${v.lead_id}`);
     if (st === 200 && l?.pipeline_id === FUNIL && ![142, 143].includes(l?.status_id)) return { lead: Number(v.lead_id), contato: v.contato_id || null };
   }
-  const fone = so(c.telefone);
+  const fone = so(v?.telefone_envio || c.telefone);   // número escolhido em "Enviar ao cliente", senão o da ficha
   if (fone.length < 10) return { erro: "telefone do cliente inválido" };
   const nome = String(c.cliente || "Cliente").trim();
   const nomeLead = `Conversa 360 · ${nome} · ${c.id}`;
@@ -323,6 +333,7 @@ Deno.serve(async (req) => {
 
     if (b.acao === "enviar") {
       const os = Number(b.os); const modelo = String(b.modelo || "oferta");
+      // texto: o que a equipe vai ver no painel do 360 como "foi isto que o cliente recebeu"
       const fim = async (p: any) => { await db.rpc("_mt_kommo_ok", { p_os: os, p: { modelo, por: b.por || "", ...p } }); return json({ ok: !p.erro, ...p }); };
       const { data: d } = await db.rpc("_mt_whats_dados", { p_os: os });
       if (!d) return fim({ erro: "O.S. não encontrada" });
@@ -336,7 +347,7 @@ Deno.serve(async (req) => {
       const run = await rodar(bot, g.lead);
       if (!(run.st >= 200 && run.st < 300)) return fim({ erro: `a Kommo recusou o disparo (${run.st})`, lead: g.lead, contato: g.contato });
       await mover(g.lead, modelo === "sem_resposta" ? (Number(d.tentativas) >= 2 ? "ligar" : "sem_resposta") : "aguardando");
-      return fim({ lead: g.lead, contato: g.contato });
+      return fim({ lead: g.lead, contato: g.contato, texto: modelo === "oferta" ? textoOferta(d) : "" });
     }
 
     if (b.acao === "resposta") {
@@ -349,7 +360,19 @@ Deno.serve(async (req) => {
       const lead = Number(b.lead) || Number(d?.lead) || 0;
       let envio: string | null = null;
       if (lead) {
-        if (r?.msg) envio = await textoLivre(lead, d, textoVolta(r.msg, d));
+        if (r?.msg) {
+          // 29/12/2026: este é o caminho automático (o cliente apertou o botão) e era o ÚNICO que
+          // mandava a mensagem sem registrar nada. No painel do 360 a conversa parava na resposta
+          // do cliente e a equipe não tinha como saber se a confirmação tinha saído — ficava
+          // ligando ou reenviando por garantia. Agora grava sempre, com o texto que o cliente
+          // recebeu, e marca "falhou" quando a Kommo recusa.
+          const txt = textoVolta(r.msg, d);
+          envio = await textoLivre(lead, d, txt);
+          await db.from("mt_kommo_evento").insert({
+            os_id: os, tipo: envio ? "falhou" : "enviado", modelo: r.msg,
+            canal: "whatsapp", por: "", erro: envio, texto: envio ? null : txt,
+          });
+        }
         if (!r?.motivo) await mover(lead, r?.msg === "confirmado" ? "agendado" : r?.msg === "outra_data" ? "outra_data" : r?.msg === "nao_precisa" ? "nao_precisa" : "manual");
       }
       return json({ ok: true, tipo, msg: r?.msg || null, envio_erro: envio });
@@ -361,8 +384,9 @@ Deno.serve(async (req) => {
       const { data: d } = await db.rpc("_mt_whats_dados", { p_os: os });
       const lead = Number(d?.lead) || 0;
       if (!lead) return json({ ok: false, erro: "esta O.S. não tem conversa na Kommo" });
-      const e = await textoLivre(lead, d, textoVolta("confirmado", d));
-      await db.from("mt_kommo_evento").insert({ os_id: os, tipo: e ? "falhou" : "enviado", modelo: "confirmado", canal: "whatsapp", por: b.por || "", erro: e });
+      const txt = textoVolta("confirmado", d);
+      const e = await textoLivre(lead, d, txt);
+      await db.from("mt_kommo_evento").insert({ os_id: os, tipo: e ? "falhou" : "enviado", modelo: "confirmado", canal: "whatsapp", por: b.por || "", erro: e, texto: e ? null : txt });
       await mover(lead, "agendado");
       return json({ ok: !e, erro: e });
     }
@@ -371,8 +395,9 @@ Deno.serve(async (req) => {
       const os = Number(b.os);
       const { data: d } = await db.rpc("_mt_whats_dados", { p_os: os });
       if (!d?.lead) return json({ ok: false, erro: "esta O.S. ainda não tem conversa na Kommo" });
-      const e = await textoLivre(Number(d.lead), d, String(b.texto || ""));
-      await db.from("mt_kommo_evento").insert({ os_id: os, tipo: e ? "falhou" : "enviado", modelo: "texto", canal: "whatsapp", por: b.por || "", erro: e || String(b.texto || "").slice(0, 300) });
+      const txtLivre = String(b.texto || "");
+      const e = await textoLivre(Number(d.lead), d, txtLivre);
+      await db.from("mt_kommo_evento").insert({ os_id: os, tipo: e ? "falhou" : "enviado", modelo: "texto", canal: "whatsapp", por: b.por || "", erro: e, texto: e ? null : txtLivre });
       return json({ ok: !e, erro: e });
     }
     return json({ ok: false, erro: "ação desconhecida" }, 400);
