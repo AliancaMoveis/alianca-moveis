@@ -1884,6 +1884,7 @@ tr.cv-l.nog > td:first-child{box-shadow:inset 4px 0 0 var(--primary)}
 .cv-prom label{font-size:11.5px;color:var(--ink-soft);display:flex;flex-direction:column;gap:2px}.cv-prom input{padding:5px 8px;font-weight:700;text-align:right;width:140px}
 .cv-risco{font-size:11px;line-height:1.3;white-space:normal;max-width:190px;margin-top:3px;padding:2px 6px;border-radius:6px;background:rgba(214,140,0,.12);color:var(--warn)}
 .cv-risco.grave{background:rgba(200,40,40,.10);color:var(--danger);font-weight:600}
+.cv-sit{font-size:12px;white-space:normal;max-width:220px;margin:4px 0;padding:4px 8px;border-left:3px solid var(--line);border-radius:4px;background:var(--surface)}.cv-sit.efetivada{border-left-color:var(--st-concluida)}.cv-sit.entrada,.cv-sit.quita,.cv-sit.prom_entrada,.cv-sit.prom_100,.cv-sit.prom_paga,.cv-sit.aguardando,.cv-sit.sumiu{border-left-color:var(--warn)}.cv-sit summary{cursor:pointer;margin-top:4px}
 .cv-conf{font-size:12px;font-weight:700;margin-top:4px;padding:2px 8px;border-radius:6px;display:inline-block;background:var(--st-concluida);color:#fff}
 .btn.cv-prom-sug{border-color:var(--warn);color:var(--warn);font-weight:700}
 .cv-sep{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 8px}

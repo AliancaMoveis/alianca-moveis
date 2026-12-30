@@ -1,17 +1,62 @@
--- Confirmação de vendas: valores ATUAIS do Exact das vendas pendentes, para a tela dizer "conferido" sem abrir o Tático.
--- Só leitura. rec = recebido no relatório de vendas; rev = Total Revertido da tela 162 do Tático, com frete (repete o total em cada item: max, não soma).
+-- Confirmação de vendas: valores e situação ATUAIS do Exact, para a tela dizer "conferido" sem abrir o Tático.
+
+-- 1) O relatório do Exact não traz as canceladas: a venda some dele e a cópia daqui ficava "Efetivada" para sempre (ex.: 1328970).
+--    visto_em = última leitura em que a venda veio. era_promissoria = já foi "Reserva com Promissória" antes de ser efetivada.
+alter table public.exact_vendas_rel add column if not exists visto_em timestamptz, add column if not exists era_promissoria boolean not null default false;
+
+CREATE OR REPLACE FUNCTION public._exact_vendas_rel_aplicar(p jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare r jsonb; n_novo int := 0; n_at int := 0; num text; ds date; novo boolean;
+begin
+  for r in select * from jsonb_array_elements(coalesce(p, '[]'::jsonb)) loop
+    num := regexp_replace(coalesce(r->>'ID', ''), '\D', '', 'g');
+    if num = '' then continue; end if;
+    ds := case when (r->>'DataSituação') ~ '^\d{2}/\d{2}/\d{4}' then to_date(substr(r->>'DataSituação', 1, 10), 'DD/MM/YYYY') end;
+    novo := null;
+    insert into public.exact_vendas_rel as t (numero, linha, data_situacao, incluido_por)
+    values (num, r, ds, coalesce(r->>'Incluído por', ''))
+    on conflict (numero) do update set linha = excluded.linha, data_situacao = excluded.data_situacao, incluido_por = excluded.incluido_por, atualizado_em = now(),
+        era_promissoria = t.era_promissoria or coalesce(t.linha->>'SituaçãoVenda', '') ~* 'promiss'
+      where t.linha is distinct from excluded.linha
+    returning (xmax = 0) into novo;
+    if novo is true then n_novo := n_novo + 1; elsif novo is false then n_at := n_at + 1; end if;
+  end loop;
+  update public.exact_vendas_rel set visto_em = now()
+   where numero in (select regexp_replace(coalesce(x->>'ID', ''), '\D', '', 'g') from jsonb_array_elements(coalesce(p, '[]'::jsonb)) x);
+  perform public._venda_conf_sync_relatorio(null);
+  return jsonb_build_object('novos', n_novo, 'atualizados', n_at);
+end $function$;
+
+-- 2) Só leitura. rec = recebido do relatório (sem frete); rev = Total Revertido da tela 162 do Tático, com frete (repete o total em
+--    cada item: max, não soma); vista = veio na última leitura completa (null = ainda não houve uma depois desta mudança);
+--    irmas = as outras vendas do mesmo CPF/CNPJ, para achar a entrada e a promissória.
 create or replace function public.venda_conf_valores() returns jsonb
 language sql stable security definer set search_path to '' as $$
-  select coalesce(jsonb_object_agg(v.numero, jsonb_build_object(
-           'rec', nullif(r.linha->>'ValorTotaRecebido', '')::numeric,
-           'rev', (select max(i.valor_revertido) from public.exact_venda_item i where i.venda = v.numero),
-           'sit', r.linha->>'SituaçãoVenda')), '{}'::jsonb)
-    from public.venda_confirmacao v join public.exact_vendas_rel r on r.numero = v.numero
-   where v.status = 'pendente' and public.eh_gestao() $$;
+  with leitura as (  -- a leitura completa vai do começo do mês passado até hoje (a outra, automática, é só de 15 dias)
+    select (select max(l.em) from public.exact_log l where l.tipo = 'vendas' and l.ok and l.em > now() - interval '7 days'
+              and substring(l.detalhe from '"de":"([0-9-]{10})"')::date <= current_date - 28) ult,
+           (select min(visto_em) from public.exact_vendas_rel) prim
+  ), base as materialized (
+    select r.numero, nullif(regexp_replace(coalesce(r.linha->>'CPFCNPJCli', ''), '\D', '', 'g'), '') doc,
+           jsonb_build_object('n', r.numero, 'rec', nullif(r.linha->>'ValorTotaRecebido', '')::numeric, 'rev', i.rev, 'sit', r.linha->>'SituaçãoVenda',
+             'data', case when r.linha->>'IncluidaEm' ~ '^\d{2}/\d{2}/\d{4}' then to_date(left(r.linha->>'IncluidaEm', 10), 'DD/MM/YYYY') end,
+             'era', r.era_promissoria,
+             'vista', case when l.ult > l.prim then coalesce(r.visto_em >= l.ult - interval '10 minutes', false) end) j
+      from public.exact_vendas_rel r cross join leitura l
+      left join (select venda, max(valor_revertido) rev from public.exact_venda_item group by venda) i on i.venda = r.numero
+     where public.eh_gestao()
+  ), pend as (select b.* from base b join public.venda_confirmacao v on v.numero = b.numero and v.status = 'pendente'),
+  irmas as (select p.numero, jsonb_agg(o.j order by o.j->>'data', o.numero) l from pend p join base o on o.doc = p.doc and o.numero <> p.numero where length(p.doc) >= 11 group by p.numero)
+  select coalesce(jsonb_object_agg(p.numero, p.j || jsonb_build_object('irmas', coalesce(i.l, '[]'::jsonb))), '{}'::jsonb)
+    from pend p left join irmas i on i.numero = p.numero $$;
 revoke all on function public.venda_conf_valores() from public, anon;
 grant execute on function public.venda_conf_valores() to authenticated;
 
--- A trava VALOR comparava só com o recebido do relatório, que não traz o frete: a 1331933 (Total Revertido 6.000,00, recebido
+-- 3) A trava VALOR comparava só com o recebido do relatório, que não traz o frete: a 1331933 (Total Revertido 6.000,00, recebido
 -- 5.940,00) seria recusada com o valor certo. Agora vale o maior entre os dois. O resto da função é igual ao que estava no ar.
 CREATE OR REPLACE FUNCTION public._venda_conf_riscos(r venda_confirmacao)
  RETURNS text[]

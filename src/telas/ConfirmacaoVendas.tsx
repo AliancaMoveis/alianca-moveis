@@ -3,7 +3,8 @@
 // com o vendedor e o cliente comprador do Exact), nega, marca como checklist (pedido da fábrica, não conta) e corrige o valor.
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
-import { A, type ValorExact } from "../lib/acoes";
+import { A } from "../lib/acoes";
+import { linhaIrma, situacaoExact, valorIrma, type ValorExact } from "../lib/situacaoExact";
 import { Kpi } from "./Dashboard";
 import { juntarNaEfetivada } from "../comp/VendaValidar";
 import { fmtDate, fmtMoeda, itensPendentes, itensVenda, mesmoValorVenda, moedaDigitando, numerosVenda } from "../lib/regras";
@@ -67,7 +68,11 @@ export default function ConfirmacaoVendas() {
   const [metodo, setMetodo] = useState(""); const [sel, setSel] = useState<Record<string, boolean>>({});
   // promissória: total da venda e quanto foi pago à vista (0 = 100% promissória)
   const [prom, setProm] = useState<Record<string, { total: string; entrada: string }>>({});
-  const abrirProm = (x: Item) => { const tot = Number(x.ex_total) || Number(x.valor_exact) || Number(x.valor); const rec = Number(x.ex_recebido) || 0;
+  const abrirProm = (x: Item) => {
+    // promissória no Exact: o valor dela já é o combinado inteiro, e a entrada está em outra venda do cliente
+    const e = valEx[x.numero], sx = situacaoExact(e);
+    if (e && (sx?.k === "prom_entrada" || sx?.k === "prom_100") && valorIrma(e) > 0) { setProm(p => ({ ...p, [x.numero]: { total: fmtN(valorIrma(e)), entrada: fmtN(sx.entrada || 0) } })); return; }
+    const tot = Number(x.ex_total) || Number(x.valor_exact) || Number(x.valor); const rec = Number(x.ex_recebido) || 0;
     setProm(p => ({ ...p, [x.numero]: { total: fmtN(tot), entrada: fmtN(rec > 0 && rec < tot ? rec : 0) } })); };
   async function confirmarProm(x: Item) {
     const p = prom[x.numero]; if (!p) return; const tot = lerValor(p.total), ent = lerValor(p.entrada);
@@ -195,9 +200,11 @@ export default function ConfirmacaoVendas() {
   /** fora do "a conferir": já lançada (mesmo nº) ou provável duplicata (outro nº, valor quase igual) */
   /** par do marketing esperando o comando de juntar (a do vendedor ou a do Exact): decide-se uma a uma, nunca em lote */
   const esperaJuntar = (x: Item) => x.status === "pendente" && paraJuntar(chamado(x.chamado_id)).some(p => String(p.i.numero) === x.numero || p.ops.some(o => o.numero === x.numero));
+  /** o que as outras vendas do cliente no Exact avisam antes de validar: sumiu do relatório, ou é parte de uma promissória */
+  const avisoExact = (x: Item) => { const s = x.fonte === "vendedor" ? null : situacaoExact(valEx[x.numero]); return s && ["sumiu", "quita", "entrada"].includes(s.k) ? s : null; };
   /** vendas que podem ir em lote: sem alerta, não repetidas, sem par para juntar, e só uma de cada cliente + valor (a 2ª fica para conferir) */
   const limpasDoLote = (l: Item[]) => { const ok: Item[] = [];
-    l.forEach(x => { if (riscosDe(x).length || repetidas.has(x.numero) || esperaJuntar(x) || ok.some(o => gkDe(o) === gkDe(x) && mesmoValorVenda(o.valor, x.valor))) return; ok.push(x); });
+    l.forEach(x => { if (riscosDe(x).length || avisoExact(x) || repetidas.has(x.numero) || esperaJuntar(x) || ok.some(o => gkDe(o) === gkDe(x) && mesmoValorVenda(o.valor, x.valor))) return; ok.push(x); });
     return ok; };
   /**
    * MARKETING: a venda lançada à mão pelo vendedor × a que veio do Exact, lado a lado. Nada é juntado sozinho: a Gestão dá o
@@ -251,6 +258,9 @@ export default function ConfirmacaoVendas() {
       const e = valEx[x.numero]; if (x.status !== "pendente" || x.fonte === "vendedor" || !e || foraDaFila(x)) return;
       const motivo = (): string => {
         if (!/^efetivada$/i.test(String(e.sit || "").trim())) return "no Exact está \"" + (e.sit || "sem situação") + "\"";
+        if (e.vista === false) return "não veio na última leitura do Exact, pode ter sido cancelada";
+        if (e.vista == null) return "falta a próxima leitura do Exact para saber se não foi cancelada";
+        const sx = situacaoExact(e); if (sx?.k === "entrada" || sx?.k === "quita") return "tem promissória deste cliente, veja ao lado";
         if (!(Number(e.rev) > 0)) return "sem o Total Revertido no 360, veja na tela 162";
         if (!cent(x.valor, e.rev)) return "o Total Revertido é " + brl(Number(e.rev));
         const rk = riscosDe(x); if (rk.length) return "tem alerta";
@@ -328,6 +338,11 @@ export default function ConfirmacaoVendas() {
     if (rep) {
       if (lote) return;
       if (!confirm("A venda " + x.numero + " já está efetivada com outro número de venda: " + rep.numero + " (" + brl(rep.valor) + ").\n\nValidar esta também soma e paga a comissão duas vezes. Só continue se forem mesmo duas vendas diferentes.\n\nValidar assim mesmo?")) return;
+    }
+    const av = acao === "validar" ? avisoExact(x) : null;
+    if (av && av.k !== "entrada") { // entrada de promissória é dinheiro que entrou: uma a uma, valida sem perguntar
+      if (lote) return;
+      if (!confirm("Venda " + x.numero + ": " + av.rotulo + ".\n\n" + av.detalhe + "." + (av.k === "quita" ? "\n\nSe a entrada já foi validada, corrija o valor antes, senão ela conta duas vezes." : "") + "\n\nValidar por " + brl(valEd[x.numero] !== undefined ? lerValor(valEd[x.numero]) : Number(x.valor)) + " mesmo assim?")) return;
     }
     if (acao === "validar" && x.fonte !== "vendedor") {
       const rk = riscosDe(x);
@@ -526,7 +541,10 @@ export default function ConfirmacaoVendas() {
                 {x.status === "validada" && /validada com alerta/.test(x.obs || "") && <div className="cv-risco" title={x.obs}>⚠️ validada com alerta</div>}
                 {lancouVendedor(x) ? <div><span className="pill" style={{ fontSize: 11, background: "#E0F5E9", color: "#006A3E" }}>🧑‍💼 Vendedor lançou</span></div> : <div><span className="pill" style={{ fontSize: 11 }}>🔎 Pelo relatório</span></div>}
                 <span className={"cv-tipo " + x.tipo}>{x.tipo === "marketing" ? "🏬 Marketing" : "🧭 Consultor"}</span> <span className="hint">{x.fonte === "minha_visita" ? "Minha Visita" : "360"}</span></td>
-              <td style={{ ...td, maxWidth: 210 }}><b>{x.ex_cliente || "—"}</b><div className="hint">{[x.ex_tel1, x.ex_tel2].filter(Boolean).join(" · ")}</div><div className="hint" style={{ maxWidth: 190 }}>{x.ex_end}</div></td>
+              <td style={{ ...td, maxWidth: 210 }}><b>{x.ex_cliente || "—"}</b><div className="hint">{[x.ex_tel1, x.ex_tel2].filter(Boolean).join(" · ")}</div><div className="hint" style={{ maxWidth: 190 }}>{x.ex_end}</div>
+                {(() => { const e = valEx[x.numero], sx = pendente ? situacaoExact(e) : null; if (!sx) return null;
+                  return <div className={"cv-sit " + sx.k}><b>{sx.rotulo}</b>{sx.detalhe && <div>{sx.detalhe}</div>}
+                    {!!e.irmas?.length && <details><summary>Outras vendas deste cliente no Exact ({e.irmas.length})</summary>{e.irmas.map(i => <div key={i.n}>{linhaIrma(i)}</div>)}</details>}</div>; })()}</td>
               <td style={{ ...td, maxWidth: 190 }}>
                 {c ? <><a href="#" onClick={e => { e.preventDefault(); abrirDetalhe(c.id); }}><b>{c.cliente}</b></a> <span className="hint">{c.id}</span></>
                   : x.fonte === "minha_visita" ? <><b>{x.mv?.nome || x.cliente_ref}</b> <span className="pill" style={{ fontSize: 11 }}>Minha Visita</span>
