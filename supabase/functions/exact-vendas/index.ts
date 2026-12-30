@@ -15,7 +15,7 @@ const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: 
 /** CSV do Exact ("a","b",…) → linhas */
 function lerCsv(txt: string): string[][] {
   const out: string[][] = []; let lin: string[] = []; let cel = ""; let q = false;
-  const t = txt.replace(/^﻿/, "");
+  const t = txt.replace(/^\uFEFF/, "");
   for (let i = 0; i < t.length; i++) {
     const ch = t[i];
     if (q) { if (ch === '"') { if (t[i + 1] === '"') { cel += '"'; i++; } else q = false; } else cel += ch; continue; }
