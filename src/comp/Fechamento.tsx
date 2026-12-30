@@ -55,8 +55,17 @@ function resumo(f: Fech): [string, number, "num" | "moeda", boolean?][] {
 }
 
 /** Excel: um bloco por pessoa, um embaixo do outro (layout do relatório do Financeiro) */
-export async function excelFechamento(lista: Fech[], nomeArq: string) {
+// comprador = true (Excel do Financeiro): o nome do cliente é o do COMPRADOR no Exact (tela 162), pelo nº da venda.
+// O consultor continua vendo o nome do cliente que ele visitou (o do 360).
+export async function excelFechamento(lista: Fech[], nomeArq: string, comprador = false) {
   const cels: CelGrade[] = []; const mesclas: string[] = []; let r = 1;
+  let nomes: Record<string, string> = {};
+  if (comprador && !MOCK) {
+    const ns = [...new Set(lista.flatMap(f => f.linhas.map(l => String(l.venda || "")).filter(Boolean)))];
+    const { data } = await sb.rpc("venda_nomes_exact", { p_numeros: ns });
+    nomes = (data as any) || {};
+  }
+  const nomeDe = (l: any) => { const n = nomes[String(l.venda || "")]; return n ? n.toLowerCase().replace(/(^|\s)\S/g, (c: string) => c.toUpperCase()) : l.cliente; };
   const B = true;
   lista.forEach(f => {
     cels.push({ r, c: 0, v: f.nome.toUpperCase(), grande: true, alinhar: "center" }); mesclas.push(`A${r}:G${r}`); r++;
@@ -65,7 +74,7 @@ export async function excelFechamento(lista: Fech[], nomeArq: string) {
     ["CLIENTE", "VALOR", "DATA", "VENDA"].forEach((t, c) => cels.push({ r, c, v: t, negrito: true, borda: B, alinhar: c ? "center" : "left" }));
     f.linhas.forEach((l, i) => {
       const rr = r0 + 1 + i;
-      cels.push({ r: rr, c: 0, v: l.cliente, borda: B }, { r: rr, c: 1, v: l.valor, tipo: "moeda", borda: B }, { r: rr, c: 2, v: l.data, tipo: "data", borda: B, alinhar: "center" }, { r: rr, c: 3, v: l.venda, borda: B, alinhar: "center" });
+      cels.push({ r: rr, c: 0, v: nomeDe(l), borda: B }, { r: rr, c: 1, v: l.valor, tipo: "moeda", borda: B }, { r: rr, c: 2, v: l.data, tipo: "data", borda: B, alinhar: "center" }, { r: rr, c: 3, v: l.venda, borda: B, alinhar: "center" });
     });
     if (!f.linhas.length) cels.push({ r: r0 + 1, c: 0, v: "Sem vendas no ciclo", borda: B });
     resumo(f).forEach(([t, v, tipo, neg], i) => cels.push({ r: r0 + i, c: 5, v: t, negrito: true, borda: B }, { r: r0 + i, c: 6, v, tipo, negrito: !!neg, borda: B, alinhar: "right" }));
@@ -186,7 +195,7 @@ export function FechamentoGestao({ de, ate, pessoas }: { de: string; ate: string
             : <span className="pill" style={{ background: "var(--tn-amber)", color: "var(--tn-amber-i)", fontWeight: 800 }}>Prévia — ainda não fechado</span>}
           <b>{lista.length} pessoa(s) · {fmtMoeda(total)}</b>
           <button className="btn primary" onClick={gerar} disabled={!previa.length}>{feitos.length ? "↻ Refazer fechamento" : "🔒 Gerar fechamento"}</button>
-          <button className="btn" onClick={() => excelFechamento(lista, `Fechamento consultores ${ym}${feitos.length ? "" : " (PRÉVIA)"}.xlsx`)} disabled={!lista.length}>📥 Excel para o Financeiro{feitos.length ? "" : " (prévia)"}</button>
+          <button className="btn" onClick={() => excelFechamento(lista, `Fechamento consultores ${ym}${feitos.length ? "" : " (PRÉVIA)"}.xlsx`, true)} disabled={!lista.length}>📥 Excel para o Financeiro{feitos.length ? "" : " (prévia)"}</button>
           {feitos.length > 0 && <button className="btn ghost sm" onClick={desfazer}>Desfazer</button>}
         </div>
         <table className="dl-tab"><thead><tr><th>Nome</th><th>Visitas/medidas</th><th>Vendas</th><th>Comissão</th><th>Ajuda de custo</th><th>Reembolso</th><th>Total a pagar</th></tr></thead>
@@ -216,7 +225,7 @@ export function FechamentoLeitura() {
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", margin: "6px 0 12px" }}>
         <span className="pill" style={{ background: "var(--tn-green)", color: "var(--tn-green-i)", fontWeight: 800 }}>✅ Fechado em {new Date(s0.gerado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span>
         <b>{lista.length} pessoa(s) · {fmtMoeda(total)}</b>
-        <button className="btn" onClick={() => excelFechamento(lista, `Fechamento consultores ${ym}.xlsx`)}>📥 Excel para o Financeiro</button>
+        <button className="btn" onClick={() => excelFechamento(lista, `Fechamento consultores ${ym}.xlsx`, true)}>📥 Excel para o Financeiro</button>
       </div>
       <table className="dl-tab"><thead><tr><th>Nome</th><th>Visitas/medidas</th><th>Vendas</th><th>Comissão</th><th>Ajuda de custo</th><th>Reembolso</th><th>Total a pagar</th></tr></thead>
         <tbody>{lista.map(f => [<tr key={f.nome} onClick={() => setVer(ver === f.nome ? "" : f.nome)} style={{ cursor: "pointer" }}>
