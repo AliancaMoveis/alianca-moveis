@@ -240,8 +240,8 @@ export default function ConfirmacaoVendas() {
   /**
    * CONFERIDO: dá para validar na hora, sem abrir o Tático (tela 162). Usa o que o Exact diz AGORA, não o que dizia quando a
    * venda entrou na fila. "" = conferido; texto = o que impede; undefined = não se aplica (já decidida, do vendedor, fora da fila).
-   * O recebido do relatório e o revertido dos itens às vezes diferem (em geral R$ 60). Ainda não se sabe qual é o Total
-   * Revertido da 162 nesse caso, então com diferença não é conferido.
+   * A referência é o Total Revertido da 162 (rev, com frete). O recebido do relatório (rec) vem sem o frete, então não serve
+   * no lugar dele: sem os itens da venda no 360, não é conferido.
    */
   const conferencia = useMemo(() => {
     const m = new Map<string, string>(); const perto = (a: any, b: any) => { const x = Date.parse(String(a || "").slice(0, 10)), y = Date.parse(String(b || "").slice(0, 10)); return isNaN(x) || isNaN(y) || Math.abs(x - y) <= 7 * 864e5; };
@@ -251,9 +251,8 @@ export default function ConfirmacaoVendas() {
       const e = valEx[x.numero]; if (x.status !== "pendente" || x.fonte === "vendedor" || !e || foraDaFila(x)) return;
       const motivo = (): string => {
         if (!/^efetivada$/i.test(String(e.sit || "").trim())) return "no Exact está \"" + (e.sit || "sem situação") + "\"";
-        const rec = Number(e.rec) || 0; if (rec <= 0) return "sem valor recebido no Exact";
-        if (e.rev != null && !cent(e.rev, rec)) return "o Exact tem dois valores: recebido " + brl(rec) + " e revertido " + brl(Number(e.rev));
-        if (!cent(x.valor, rec)) return "o valor aqui é " + brl(Number(x.valor)) + " e no Exact é " + brl(rec);
+        if (!(Number(e.rev) > 0)) return "sem o Total Revertido no 360, veja na tela 162";
+        if (!cent(x.valor, e.rev)) return "o Total Revertido é " + brl(Number(e.rev));
         const rk = riscosDe(x); if (rk.length) return "tem alerta";
         const c = chamado(x.chamado_id); if (!c || comoDe(x.como)[1] !== "ok") return "confira o cliente";
         if (esperaJuntar(x)) return "tem venda do vendedor para juntar";
@@ -265,6 +264,12 @@ export default function ConfirmacaoVendas() {
     });
     return m;
   }, [todos, valEx, repetidas, lancadas, efetivadasDoCliente, gkMap]);
+  /** Total Revertido quando difere do valor da fila: a tela oferece usar esse valor, sempre por comando */
+  const revDiferente = (x: Item) => { const v = Number(valEx[x.numero]?.rev) || 0; return x.status === "pendente" && conferencia.has(x.numero) && v > 0 && Math.abs(v - Number(x.valor)) >= 0.005 ? v : 0; };
+  async function usarRevertido(x: Item, v: number) {
+    try { await A.vendaConfEditar(x.numero, { valor: v }); troca(x.numero, { valor: v }); setValEd(o => { const n = { ...o }; delete n[x.numero]; return n; }); }
+    catch (e: any) { toast(e.message); }
+  }
   const conferida = (x: Item) => x.status === "pendente" && conferencia.get(x.numero) === "" && (valEd[x.numero] === undefined || lerValor(valEd[x.numero]) === Number(x.valor));
   const busca = tira(q), dig = q.replace(/\D/g, "");
   /**
@@ -452,7 +457,7 @@ export default function ConfirmacaoVendas() {
 
     <div className="cv-barra">
       <div className="chips" style={{ margin: 0 }}>{ABAS.map(([k, l]) => <button key={k} className={"chip" + (aba === k ? " on" : "")} onClick={() => setAba(k)}>{l}<span className="n">{doTipo.filter(x => visivel(x) && (k === "todas" || x.status === k)).length}</span></button>)}</div>
-      {(soConf || doTipo.some(conferida)) && <button className={"chip" + (soConf ? " on" : "")} title="Valor igual ao do Exact, venda efetivada lá e nenhuma outra venda para a mesma compra" onClick={() => { setSoConf(!soConf); setAba("pendente"); setSel({}); }}>✓ Só conferidas<span className="n">{doTipo.filter(x => visivel(x) && conferida(x)).length}</span></button>}
+      {(soConf || doTipo.some(conferida)) && <button className={"chip" + (soConf ? " on" : "")} title="Valor igual ao Total Revertido da tela 162, venda efetivada no Exact e nenhuma outra venda para a mesma compra" onClick={() => { setSoConf(!soConf); setAba("pendente"); setSel({}); }}>✓ Só conferidas<span className="n">{doTipo.filter(x => visivel(x) && conferida(x)).length}</span></button>}
       <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="🔎 cliente, nº, telefone, consultor, vendedor" style={{ marginLeft: "auto", maxWidth: 300 }} />
       {aba === "pendente" && lista.length > 0 && <button className="btn sm" onClick={validarTodas}>✅ {soConf ? "Validar as conferidas" : "Validar todas da lista"} ({lista.length})</button>}
     </div>
@@ -549,8 +554,9 @@ export default function ConfirmacaoVendas() {
                 {pendente && x.fonte !== "vendedor" ? <input className="cv-valor" inputMode="decimal" value={ed !== undefined ? ed : Number(x.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   onChange={e => setValEd(v => ({ ...v, [x.numero]: moedaDigitando(e.target.value) }))} onBlur={() => salvarValor(x)} onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
                   : <b>{brl(x.valor)}</b>}
-                {conferida(x) ? <div className="cv-conf" title="Valor igual ao do Exact, venda efetivada lá e nenhuma outra venda para a mesma compra">✓ Conferido · pode validar</div>
+                {conferida(x) ? <div className="cv-conf" title="Valor igual ao Total Revertido da tela 162, venda efetivada no Exact e nenhuma outra venda para a mesma compra">✓ Conferido · pode validar</div>
                   : pendente && conferencia.get(x.numero) ? <div className="hint" style={{ whiteSpace: "normal" }}>Não conferido: {conferencia.get(x.numero)}</div> : null}
+                {revDiferente(x) > 0 && <button className="btn sm" title="Troca o valor daqui pelo Total Revertido da tela 162 do Tático" onClick={() => usarRevertido(x, revDiferente(x))}>Usar {brl(revDiferente(x))}</button>}
                 {mudou && <div className="hint">Exact: {brl(x.valor_exact)}</div>}
                 {x.forma === "entrada" && <div className="hint">à vista {brl(Number(x.entrada))} · promissória {brl(Number(x.valor) - Number(x.entrada))}</div>}
                 {Number(x.ex_total) > 0 && Number(x.ex_recebido) >= 0 && Number(x.ex_total) - Number(x.ex_recebido) > 0.5 && x.status === "pendente" && <div className="hint" style={{ color: "var(--warn)" }}>Exact: total {brl(Number(x.ex_total))}<br />recebido {brl(Number(x.ex_recebido))}</div>}</td>
