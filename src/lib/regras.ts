@@ -666,6 +666,13 @@ export function criarRegras(state: Estado, currentUserId: string) {
   const cfg = () => state.config || { comissaoPct: 1.5, pagamentoVisita: 40 };
   // Regra de 02/12/2026: visita realizada paga com ou sem loja agendada, a partir do ciclo de dezembro (antes disso vale a regra antiga)
   const VISITA_SEM_LOJA_DESDE = "2026-11-29";
+  // 30/12/2026: dezembro dos medidores (Gilberto e César) fechou com as medidas até 29/12 (nº oficial do ciclo 2026-12).
+  // As medidas de 29/12 já foram pagas lá — não entram de novo num período que começa em 29/12 ou depois.
+  const MEDIDA_PAGA_ANTES: Record<string, string[]> = { "2026-12-29": ["74387778-b620-46a7-af5b-69ac35a93896", "e630d91e-b959-428e-9211-8e28901d7f59"] };
+  const jaPagaNoCicloAnterior = (uid: string, quando: any, de: string) => {
+    const dia = (() => { const d = new Date(quando); return isNaN(+d) ? String(quando).slice(0, 10) : new Date(d.getTime() - 3 * 3600e3).toISOString().slice(0, 10); })();
+    return !!MEDIDA_PAGA_ANTES[dia]?.includes(uid) && !!de && String(de).slice(0, 10) >= dia;
+  };
   const visitasPagas = (consultorId: string) => state.chamados.filter(c => c.consultorId === consultorId && c.tratativa && c.tratativa.realizada && (c.dataLoja || String(c.dataVisita || "").slice(0, 10) >= VISITA_SEM_LOJA_DESDE));
   const vendasComComissao = (consultorId: string) => state.chamados.filter(c => c.consultorId === consultorId && vendaContaComissao(c.venda));
   function dentroPeriodo(dataStr: any, de: string, ate: string) {
@@ -737,7 +744,8 @@ export function criarRegras(state: Estado, currentUserId: string) {
     const comissaoFutura = pendentes.reduce((s, c) => s + valorPendente(c.venda), 0) * (pct / 100);
     const comissao = totalVendido * (pct / 100);
     // medidas feitas (R$ por visita, sem comissão) e reembolsos aprovados
-    const medidas = medidasDe(consultorId).filter(c => c.tratativa && c.tratativa.medida && c.tratativa.medida.realizadaEm && (!c.tratativa.medida.semPagamento || String(c.tratativa.medida.realizadaEm).slice(0, 10) >= VISITA_SEM_LOJA_DESDE) && (dentroPeriodo(c.tratativa.medida.realizadaEm, de, ate) || (!de && !ate)));
+    const medidas = medidasDe(consultorId).filter(c => c.tratativa && c.tratativa.medida && c.tratativa.medida.realizadaEm && (!c.tratativa.medida.semPagamento || String(c.tratativa.medida.realizadaEm).slice(0, 10) >= VISITA_SEM_LOJA_DESDE) && (dentroPeriodo(c.tratativa.medida.realizadaEm, de, ate) || (!de && !ate))
+      && !jaPagaNoCicloAnterior(consultorId, c.tratativa.medida.realizadaEm, de));
     // nº oficial do consultor já soma as medidas que ele fez (a Gestão lança tudo junto) → não paga medida à parte
     const qtdMedidas = oficial ? (oficial.papel === "medidor" ? oficial.visitas : 0) : medidas.length;
     const pagamentoMedidas = qtdMedidas * pagamentoVisita;
