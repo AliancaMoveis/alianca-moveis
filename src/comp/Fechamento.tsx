@@ -235,14 +235,17 @@ export function FechamentoMeu({ uid, movel }: { uid: string; movel?: boolean }) 
   if (!lista) return null;
   // ciclo em aberto aparece junto, marcado como previsão (a confirmar)
   const ymAberto = cicloDe(hojeISO());
-  const todos = lista.some(x => x.ciclo === ymAberto) ? lista : [{ ciclo: ymAberto, previsto: true, dados: { ...montarFech(R, uid, ymAberto), previsto: true } }, ...lista];
+  // 30/12/2026: o ciclo que acabou de terminar, enquanto a Gestão ainda não gerou o fechamento, aparece como previsão (igual ao que a Gestão vê)
+  const ymAnt = (() => { const [y, m] = ymAberto.split("-").map(Number); const d = new Date(Date.UTC(y, m - 2, 15)); return d.toISOString().slice(0, 7); })();
+  const prev = [ymAberto, ymAnt].filter(ym => !lista.some(x => x.ciclo === ym)).map(ym => ({ ciclo: ym, previsto: true, dados: { ...montarFech(R, uid, ym), previsto: true } }));
+  const todos = [...prev, ...lista];
   const sel = ab || todos[0]?.ciclo;
   const f = todos.find(x => x.ciclo === sel)?.dados as Fech | undefined;
   return (
     <div className={movel ? "mv-bloco" : "panel"} style={movel ? undefined : { marginBottom: 16 }}>
       {movel ? <div className="mv-bloco-t">Fechamento</div> : <h3>🔒 Fechamento do ciclo</h3>}
       <div className="fc-hist" style={{ marginBottom: 8 }}>{todos.map(x => <button key={x.ciclo} className={"fc-h" + (sel === x.ciclo ? " on" : "")} onClick={() => setAb(sel === x.ciclo ? "-" : x.ciclo)}>{x.previsto ? "⏳ " : ""}{mesPt(x.ciclo + "-01")}{x.previsto ? " (previsto)" : ""}: <b>{fmtMoeda(x.dados.total)}</b></button>)}</div>
-      {f && f.previsto && <div className="hint" style={{ marginBottom: 6 }}>⏳ Ciclo ainda aberto: são os clientes e valores previstos até hoje. Só vira pagamento depois que a Gestão confirmar e fechar (dia 28).</div>}
+      {f && f.previsto && <div className="hint" style={{ marginBottom: 6 }}>{sel === ymAberto ? "⏳ Ciclo ainda aberto: são os clientes e valores previstos até hoje. Só vira pagamento depois que a Gestão confirmar e fechar (dia 28)." : "⏳ Ciclo encerrado, em conferência pela Gestão: pode mudar até o fechamento ser gerado."}</div>}
       {f && <><RelFech f={f} /><div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
         <button className="btn sm" onClick={() => pdfFech(f, true).catch(e => alert("Não foi possível abrir o PDF: " + e.message))}>👁 Ver PDF</button>
         <button className="btn sm primary" onClick={() => pdfFech(f).catch(e => alert("Não foi possível gerar o PDF: " + e.message))}>⬇ Baixar PDF</button>
