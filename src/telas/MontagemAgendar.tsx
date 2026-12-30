@@ -12,6 +12,7 @@
 // O.S. para FINALIZADO lá. Nada dispara pela Kommo.
 //
 // Cores, como ficou definido: projetado = roxo, linha pronta = verde.
+import { ViagensMontadores } from "../comp/ViagensMontadores";
 import { ComprovantesOS, VerAnexos } from "../comp/Comprovantes";
 import { SuporteDaOs } from "../comp/Suporte";
 import { createPortal } from "react-dom";
@@ -2052,6 +2053,7 @@ export function MtAdicionais() {
   return <section className="view active" id="view-mt-adicionais">
     <div className="view-head"><div><h2>➕ Adicionais a aprovar</h2>
       <p>Auxílio viagem, quilometragem e outros lançados pela equipe. {pode ? "Só você aprova: ao aprovar, vai para o Exact como aprovado e entra no pagamento do montador." : "Só o gestor aprova."}</p></div></div>
+    {pode && <ViagensMontadores abrirOS={setFicha} />}
     {pode && (l || []).length > 0 && <div className="toolbar">
       <button className="btn sm ghost" onClick={() => setSel(sel.length === (l || []).length ? [] : (l || []).map(x => x.id))}>{sel.length === (l || []).length ? "Desmarcar todos" : "Marcar todos"}</button>
       <button className="btn sm" disabled={!sel.length} onClick={async () => { try { await A.mtAdicionalAprovar(sel); toast("✓ " + sel.length + " adicional(is) aprovado(s)"); carregar(); } catch (e: any) { toast(e.message); } }}>
