@@ -168,10 +168,23 @@ export function itensVenda(v: any): any[] {
   const val = v.valorNum != null ? Number(v.valorNum) : parseMoeda(v.valor);
   return v.numero ? [{ id: "", tipo: "pago", numero: v.numero, valor: val || 0, dataVenda: v.dataVendaReal || v.dataVenda || "", status: v.status === "registrada" ? "registrada" : v.status === "cancelada" ? "cancelada" : "efetivada", valorPago: 0, decididoEm: "", registradoEm: v.quando }] : [];
 }
-// nºs de venda do cliente (pagos + promissórias), sem cancelados
-export const numerosVenda = (v: any) => itensVenda(v).filter(i => i.tipo !== "pagamento" && i.status !== "cancelada");
-// lançamentos aguardando a Gestão
-export const itensPendentes = (v: any) => itensVenda(v).filter(i => i.status === "registrada");
+// MESMA VENDA COM DOIS NÚMEROS: o vendedor lança uma (às vezes com cupom) e o financeiro/crediário efetiva outra com o dinheiro
+// real. Mesmo cliente + mesmo valor (tolerando centavos) = uma venda só.
+export const mesmoValorVenda = (a: any, b: any) => Number(a) > 0 && Number(b) > 0 && Math.abs(Number(a) - Number(b)) < 0.995;
+/** lançamento pendente que já está efetivado com outro número: devolve o efetivado. Não soma, não paga e não volta para análise.
+ *  Só venda paga × venda paga: entrada e promissória de valores iguais são coisas diferentes. Dois nºs digitados juntos, no mesmo
+ *  lançamento, também são vendas diferentes. Se o efetivado for cancelado, o pendente volta sozinho para a análise. */
+export function efetivadaComOutroNumero(v: any, i: any): any {
+  if (!v || !Array.isArray(v.itens) || !i || i.status !== "registrada" || i.tipo !== "pago") return undefined;
+  return v.itens.find((x: any) => x.id !== i.id && x.tipo === "pago" && x.status === "efetivada" && !x.temp
+    && String(x.numero) !== String(i.numero) && x.registradoEm !== i.registradoEm && mesmoValorVenda(x.valor, i.valor));
+}
+/** pares [pendente, efetivada] do cliente */
+export const vendasRepetidas = (v: any): { i: any; ef: any }[] => itensVenda(v).map(i => ({ i, ef: efetivadaComOutroNumero(v, i) })).filter(x => x.ef);
+// nºs de venda do cliente (pagos + promissórias), sem cancelados nem repetidos (já efetivados com outro número)
+export const numerosVenda = (v: any) => itensVenda(v).filter(i => i.tipo !== "pagamento" && i.status !== "cancelada" && !efetivadaComOutroNumero(v, i));
+// lançamentos aguardando a Gestão (o que já está efetivado com outro número não precisa de análise)
+export const itensPendentes = (v: any) => itensVenda(v).filter(i => i.status === "registrada" && !efetivadaComOutroNumero(v, i));
 // cliente com venda cancelada (inteira) ou com algum nº de venda cancelado
 export const temCancelamento = (c: any) => !!c && (String(c.statusCliente || "") === "venda_cancelada" || (!!c.venda && (c.venda.status === "cancelada" || itensVenda(c.venda).some((i: any) => i.status === "cancelada" && i.tipo !== "pagamento"))));
 export const temPendenteGestao = (v: any) => !!v && (v.status === "registrada" || itensPendentes(v).length > 0);

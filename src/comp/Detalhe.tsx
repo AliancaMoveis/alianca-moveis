@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A, ACEITA_ANEXO, comprimir, enviarArquivos, enviarFotos, prepararArquivos } from "../lib/acoes";
 import {
-  LITORAL_TXT, litoralDe, EM_ATENDIMENTO, ETAPA_MEDIDA, itensVenda, competenciaItem, PV_DESFECHO, PV_ENCAMINHAR, PV_ORIGEM, PV_REEMB, PV_SITUACAO, pvPrazo, PV_RESP, PV_TIPOS, fmtMoeda, ORDEM, STATUS, STATUS_CLIENTE, VENDA_STATUS, estaAtrasado, fmtDate, fmtDateTime, fmtDT, hojeISO, isoLocal, mesmaPessoa, parseMoeda, situacaoPrazo,
+  LITORAL_TXT, litoralDe, EM_ATENDIMENTO, ETAPA_MEDIDA, itensVenda, itensPendentes, numerosVenda, efetivadaComOutroNumero, competenciaItem, PV_DESFECHO, PV_ENCAMINHAR, PV_ORIGEM, PV_REEMB, PV_SITUACAO, pvPrazo, PV_RESP, PV_TIPOS, fmtMoeda, ORDEM, STATUS, STATUS_CLIENTE, VENDA_STATUS, estaAtrasado, fmtDate, fmtDateTime, fmtDT, hojeISO, isoLocal, mesmaPessoa, parseMoeda, situacaoPrazo,
 } from "../lib/regras";
 import { ScBadge } from "./Ticket";
 import { BotaoConversa360 } from "./Conversa";
@@ -498,17 +498,18 @@ function Venda({ c }: any) {
   );
   if (v && !modo) {
     const vs = v.status || "registrada"; const cor = corVenda(vs);
-    const pendG = itensVenda(v).filter((i: any) => i.status === "registrada").length;
+    const pendG = itensPendentes(v).length;
     const nota = vs === "registrada" ? <div style={{ marginTop: 10, padding: "10px 12px", background: "var(--warn-bg)", border: "1px solid var(--warn)", borderRadius: 9, fontSize: 12.5, color: "var(--warn)" }}>Aguardando a Gestão confirmar. Não conta em nenhum relatório ainda.</div>
       : vs === "cancelada" ? <div style={{ marginTop: 10, padding: "10px 12px", background: "var(--danger-bg)", border: "1px solid var(--danger)", borderRadius: 9, fontSize: 12.5, color: "var(--danger)" }}>Venda cancelada — não conta em relatórios nem em comissão.</div>
       : pendG ? <div style={{ marginTop: 10, padding: "10px 12px", background: "var(--warn-bg)", border: "1px solid var(--warn)", borderRadius: 9, fontSize: 12.5, color: "var(--warn)" }}>{pendG} lançamento(s) novo(s) aguardando a Gestão.</div> : null;
-    const nums = itensVenda(v).filter((i: any) => i.tipo !== "pagamento" && i.status !== "cancelada").map((i: any) => i.numero);
+    const nums = numerosVenda(v).map((i: any) => i.numero);
+    const nLanc = itensVenda(v).filter((i: any) => i.tipo !== "pagamento" && i.status !== "cancelada").length; // com as repetidas
     return (
       <div className="resp-box" style={{ borderColor: cor }}><h4>Vendas do cliente <span className="badge" style={{ background: cor, color: "#fff" }}>{VENDA_STATUS[vs] || vs}</span></h4>
         <RowSb k={nums.length > 1 ? "Nºs da venda" : "Nº da venda"} pb="5px 0">{nums.join(" · ") || v.numero || "—"}</RowSb>
         {vejaVal && !Array.isArray(v.itens) && <RowSb k="Valor" pb="5px 0" bold>{v.valor ? "R$ " + v.valor : "—"}</RowSb>}
         {Array.isArray(v.itens) && new Set(itensVenda(v).filter((i: any) => i.tipo !== "pagamento" && i.status !== "cancelada").map((i: any) => i.dataVenda)).size > 1
-          ? <RowSb k="Data de cada venda" pb="5px 0"><span style={{ display: "flex", flexDirection: "column", gap: 2 }}>{itensVenda(v).filter((i: any) => i.tipo !== "pagamento" && i.status !== "cancelada").map((i: any) => { const cp = competenciaItem(i.dataVenda, i.decididoEm, i.registradoEm); return <span key={i.numero}>nº {i.numero} · {i.dataVenda ? fmtDate(i.dataVenda) : "—"}{cp && i.dataVenda && cp.slice(0, 7) !== String(i.dataVenda).slice(0, 7) ? <span className="pill" style={{ marginLeft: 6 }}>conta em {fmtDate(cp).slice(3)}</span> : null}{i.status === "registrada" ? <span className="hint"> · aguardando Gestão</span> : null}</span>; })}</span></RowSb>
+          ? <RowSb k="Data de cada venda" pb="5px 0"><span style={{ display: "flex", flexDirection: "column", gap: 2 }}>{itensVenda(v).filter((i: any) => i.tipo !== "pagamento" && i.status !== "cancelada").map((i: any) => { const cp = competenciaItem(i.dataVenda, i.decididoEm, i.registradoEm); return <span key={i.numero}>nº {i.numero} · {i.dataVenda ? fmtDate(i.dataVenda) : "—"}{cp && i.dataVenda && cp.slice(0, 7) !== String(i.dataVenda).slice(0, 7) ? <span className="pill" style={{ marginLeft: 6 }}>conta em {fmtDate(cp).slice(3)}</span> : null}{efetivadaComOutroNumero(v, i) ? <span className="hint"> · já efetivada com o nº {efetivadaComOutroNumero(v, i).numero}</span> : i.status === "registrada" ? <span className="hint"> · aguardando Gestão</span> : null}</span>; })}</span></RowSb>
           : <RowSb k="Data da venda" pb="5px 0">{v.dataVendaReal ? fmtDate(v.dataVendaReal) : v.dataVenda ? fmtDate(v.dataVenda) : "—"}{v.dataVendaReal && v.dataVendaReal !== v.dataVenda ? <span className="pill" style={{ marginLeft: 6 }}>aprovada depois · conta em {fmtDate(v.dataVenda).slice(3)}</span> : null}</RowSb>}
         <RowSb k="Vendedor na loja" pb="5px 0">{v.vendedor || v.atendenteNome || "—"}</RowSb>
         <RowSb k="Gerente que negociou" pb="5px 0">{v.gerenteNome || "—"}</RowSb>
@@ -519,7 +520,7 @@ function Venda({ c }: any) {
           <button className="btn sm" onClick={() => { setLinhas(linhasDoTipo("")); setF((x: any) => ({ ...x, data: hojeISO() })); setModo("adicionar"); }}>＋ Adicionar venda / promissória</button>
           {tudoPendente && <button className="btn ghost sm" onClick={() => { setLinhas(itensAtuais()); setModo("corrigir"); }}>Corrigir dados da venda</button>}
         </div>}
-        {R.ehGestao() && nums.length === 1 && (
+        {R.ehGestao() && nLanc === 1 && (
           <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".05em", textTransform: "uppercase", color: "var(--ink-faint)", marginBottom: 10 }}>Controle da Gestão</div>
             <div className="grid" style={{ marginTop: 4 }}>

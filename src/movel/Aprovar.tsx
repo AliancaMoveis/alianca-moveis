@@ -8,7 +8,7 @@ import { sb } from "../lib/supabase";
 import { listarLanc, mudarLanc, podeAprovarFrete } from "../lib/fretes";
 import { agrupar, type Grupo } from "../telas/FretesLancamento";
 import { VerAnexos } from "../comp/Comprovantes";
-import { ValidarVenda } from "../comp/VendaValidar";
+import { ValidarVenda, decidirPendentesLote } from "../comp/VendaValidar";
 import { TIPO_REEMBOLSO, fmtDate, fmtMoeda, itensPendentes, parseMoeda } from "../lib/regras";
 
 const Fotos = lazy(() => import("../telas/MontagemAgendar").then(m => ({ default: m.FotosAnaliseOS })));
@@ -65,7 +65,7 @@ export function Aprovar() {
   const val = (c: any) => Array.isArray(c.venda.itens) ? pend(c).reduce((x: number, i: any) => x + i.valor, 0) : parseMoeda(c.venda.valor);
   const nums = (c: any) => (Array.isArray(c.venda.itens) ? pend(c).map((i: any) => i.numero).join(", ") : "") || c.venda.numero || "—";
   const vendedor = (c: any) => c.atendenteId ? R.nomeUser(c.atendenteId) : (c.venda.vendedor || "—");
-  const efetivar = (c: any) => { if (!confirm(`EFETIVAR a venda ${nums(c)} · ${c.cliente} · ${fmtMoeda(val(c))}?`)) return; ex(() => A.validarVendasLote([c.id], "efetivada"), "Venda efetivada"); };
+  const efetivar = (c: any) => { if (!confirm(`EFETIVAR a venda ${nums(c)} · ${c.cliente} · ${fmtMoeda(val(c))}?`)) return; ex(() => decidirPendentesLote([c], "efetivada"), "Venda efetivada"); };
   const verComp = async (r: any) => { const u = await A.urlComprovante(r.path); if (!u) { toast("Não foi possível abrir o comprovante"); return; } window.open(u, "_blank", "noopener"); };
   const recusar = (r: any) => { const m = (prompt("Motivo da recusa do reembolso:") || "").trim(); if (m.length < 3) { if (m) toast("Escreva o motivo da recusa"); return; } ex(() => A.decidirReembolso(r.id, false, m), "Reembolso recusado"); };
   const fora = async (k: string, fn: () => Promise<any>, ok: string) => { setIndo(k); try { await fn(); toast(ok); await F.carregar(); } catch (e: any) { toast(e.message || "Não foi possível salvar"); } finally { setIndo(""); } };

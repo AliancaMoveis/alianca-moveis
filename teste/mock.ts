@@ -103,6 +103,7 @@ export function estadoMock(): Estado {
       { id: "i3", tipo: "promissoria", numero: "1308770", valor: 150000, dataVenda: hj, vencimento: hj, status: "efetivada", valorPago: 50000, promissoriaId: "", registradoEm: ag, decididoEm: ag },
       { id: "i4", tipo: "pagamento", numero: "1309059", valor: 50000, dataVenda: hj, status: "efetivada", valorPago: 0, promissoriaId: "i3", registradoEm: ag, decididoEm: ag },
       { id: "i5", tipo: "pago", numero: "1309999", valor: 3000, dataVenda: hj, status: "registrada", valorPago: 0, promissoriaId: "", registradoEm: ag, decididoEm: "" },
+      { id: "i6", tipo: "pago", numero: "1329993", valor: 7200.01, dataVenda: hj, status: "registrada", valorPago: 0, promissoriaId: "", registradoEm: "2026-12-12T12:19:42Z", decididoEm: "" }, // repetida da i1
     ];
     cm.venda.promissorias = [{ ...cm.venda.itens[2], saldo: 100000, status: "aberta", quitadaEm: hj }];
     cm.venda.status = "entrada"; cm.venda.valorNum = 210200; cm.venda.valor = fmtValor(210200);

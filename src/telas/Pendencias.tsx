@@ -3,7 +3,7 @@ import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { STATUS_CLIENTE, TIPO_REEMBOLSO, VENDA_STATUS, fmtDate, fmtDateTime, fmtMoeda } from "../lib/regras";
 import { Kpi } from "./Dashboard";
-import { PromissoriasAbertas, ValidarVenda } from "../comp/VendaValidar";
+import { PromissoriasAbertas, ValidarVenda, VendasRepetidas, decidirPendentesLote } from "../comp/VendaValidar";
 import { promAbertas, itensPendentes, parseMoeda } from "../lib/regras";
 
 export function Pendencias() {
@@ -86,6 +86,7 @@ export function Aprovacoes() {
       {!p.total && !reembPend.length && <div id="apVazio" className="empty"><div className="big">Nada pendente</div>Não há nenhuma decisão aguardando você.</div>}
       <div id="apSecoes">
         {p.vendasConfirmar.length > 0 && <VendasLote lista={p.vendasConfirmar} linha={linhaVenda} />}
+        <VendasRepetidas />
         <PromissoriasAbertas titulo="Promissórias em aberto — clique no cliente para registrar o pagamento" />
         {p.transferencias.length > 0 && <div className="ap-sec"><h3>Transferências de vendedor <span className="badge b-aberta">{p.transferencias.length}</span></h3>
           <div className="sub">Pedidos feitos <b>entre vendedores</b>. Gestão, Supervisão de Marketing e Suporte trocam direto, sem passar por aqui. Enquanto não houver aceite ou aprovação, o cliente segue com o vendedor atual.</div>
@@ -172,7 +173,7 @@ function VendasLote({ lista, linha }: { lista: any[]; linha: (c: any, cl: string
     if (!marcados.length) { toast("Marque as vendas conferidas"); return; }
     const txt = status === "efetivada" ? "EFETIVAR" : "CANCELAR";
     if (!confirm(`${txt} ${marcados.length} venda(s) · ${fmtMoeda(soma)}?\n\n${marcados.map((c: any) => "• " + nums(c) + " · " + c.cliente + " · " + fmtMoeda(val(c))).join("\n")}`)) return;
-    executar(() => A.validarVendasLote(marcados.map((c: any) => c.id), status), marcados.length + (status === "efetivada" ? " venda(s) efetivada(s)" : " venda(s) cancelada(s)")).then((ok: boolean) => ok && setSel({}));
+    executar(() => decidirPendentesLote(marcados, status), marcados.length + (status === "efetivada" ? " venda(s) efetivada(s)" : " venda(s) cancelada(s)")).then((ok: boolean) => ok && setSel({}));
   };
   return (
     <div className="ap-sec"><h3>Vendas pendentes de análise <span className="badge b-tratativa">{lista.length}</span></h3>

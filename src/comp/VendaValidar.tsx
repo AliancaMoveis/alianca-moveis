@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
-import { fmtDate, fmtMoeda, hojeISO, itensVenda, moedaDigitando, moedaFim, parseMoeda, promAbertas, valorPago, valorPendente } from "../lib/regras";
+import { efetivadaComOutroNumero, fmtDate, fmtMoeda, hojeISO, itensPendentes, itensVenda, moedaDigitando, moedaFim, numerosVenda, parseMoeda, promAbertas, valorPago, valorPendente, vendasRepetidas } from "../lib/regras";
 import { TIPO_VENDA_INFORMADO, VENDA_STATUS } from "../lib/regras";
 
 export type Linha = { tipo: "pago" | "promissoria"; numero: string; valor: string; vencimento: string };
@@ -64,12 +64,36 @@ export function LinhasVenda({ linhas, setLinhas, pedirTipo }: { linhas: Linha[];
 const TIPO_ITEM: Record<string, string> = { pago: "Venda paga", promissoria: "Promissória", pagamento: "Pagamento de promissória" };
 const ST_ITEM: Record<string, string> = { registrada: "a confirmar", efetivada: "efetivada", cancelada: "cancelada" };
 
+// Efetiva / cancela vários clientes de uma vez, deixando de fora o que já está efetivado com outro número
+// (a função em lote do banco pega tudo o que está pendente no cliente, inclusive a repetida).
+export async function decidirPendentesLote(cs: any[], status: "efetivada" | "cancelada") {
+  const comRep = cs.filter(c => vendasRepetidas(c.venda).length), sem = cs.filter(c => !comRep.includes(c));
+  if (sem.length) await A.validarVendasLote(sem.map(c => c.id), status);
+  for (const c of comRep) await A.decidirItensVenda(c.id, itensPendentes(c.venda).map((i: any) => ({ id: i.id, status })));
+}
+
+// Aprovações: vendas que saíram da análise porque já estão efetivadas com outro número (só para saber; nada a fazer)
+export function VendasRepetidas() {
+  const { st, abrirDetalhe } = useApp() as any;
+  const l = st.chamados.filter((c: any) => c.venda).flatMap((c: any) => vendasRepetidas(c.venda).map(x => ({ c, ...x })));
+  if (!l.length) return null;
+  return <div className="ap-sec"><h3>Já efetivadas com outro número de venda <span className="badge b-aberta">{l.length}</span></h3>
+    <div className="sub">Mesmo cliente e mesmo valor: é uma venda só, que já está paga. Não soma, não paga de novo e <b>não precisa revisar</b>.</div>
+    {l.map(({ c, i, ef }: any) => <div className="ap-item" key={i.id}>
+      <div><div className="nm" onClick={() => abrirDetalhe(c.id)}>{c.cliente}</div>
+        <div className="meta">Venda <b>{i.numero}</b> já está efetivada com outro número de venda: <b>{ef.numero}</b></div></div>
+      <div className="val">{fmtMoeda(ef.valor)}</div>
+    </div>)}
+  </div>;
+}
+
 // Gestão: lançamentos aguardando análise — efetivar / cancelar nº a nº ou todos
 export function ValidarVenda({ c, onFeito }: { c: any; onFeito?: () => void }) {
   const { executar: ex } = useApp() as any;
   const v = c.venda || {};
-  const pend = itensVenda(v).filter((i: any) => i.status === "registrada");
+  const pend = itensPendentes(v);
   const decidir = async (l: any[], msg: string) => { if (await ex(() => A.decidirItensVenda(c.id, l), msg)) onFeito && onFeito(); };
+  if (!pend.length && Array.isArray(v.itens)) return null; // só sobrou repetida: nada a decidir
   if (!pend.length || !pend[0].id) return <div className="vv">
     <div className="vv-ops">
       <button type="button" className="vv-op on" onClick={async () => { if (await ex(() => A.validarVenda(c.id, "efetivada", 0, []), "Venda efetivada")) onFeito && onFeito(); }}><b>✅ Efetivar</b><small>confirma a venda</small></button>
@@ -109,7 +133,7 @@ export function Promissorias({ c }: { c: any }) {
   const principais = itens.filter((i: any) => i.tipo !== "pagamento");
   const pagamentosDe = (id: string) => itens.filter((i: any) => i.tipo === "pagamento" && i.promissoriaId === id);
   const pend = valorPendente(v), pago = valorPago(v);
-  const total = principais.filter((i: any) => i.status !== "cancelada").reduce((s: number, i: any) => s + i.valor, 0);
+  const total = numerosVenda(v).reduce((s: number, i: any) => s + i.valor, 0);
   const pagar = async (p: any) => {
     const saldo = p.valor - (p.valorPago || 0);
     const val = pg.valor.trim() ? parseMoeda(pg.valor) : saldo;
@@ -121,6 +145,11 @@ export function Promissorias({ c }: { c: any }) {
   const efetivarProm = (p: any, saldo: number) => {
     if (!confirm("EFETIVAR a promissória nº " + p.numero + " (" + fmtMoeda(saldo) + ")?\nEla passa a contar como venda efetivada hoje e gera a comissão.")) return;
     ex(() => A.quitarPromissoria(p.id, saldo, p.numero, hoje), "Promissória " + p.numero + " efetivada");
+  };
+  // a Gestão sabe que são mesmo duas vendas de valor igual: efetiva a segunda à mão
+  const efetivarRepetida = (i: any, ef: any) => {
+    if (!confirm("A venda nº " + ef.numero + " (" + fmtMoeda(ef.valor) + ") já está efetivada neste cliente com o mesmo valor.\n\nSó continue se a nº " + i.numero + " for OUTRA venda: as duas vão somar e gerar comissão.\n\nEfetivar a nº " + i.numero + "?")) return;
+    decidir(i, "efetivada", "Nº " + i.numero + " efetivado");
   };
   const salvarCorr = async (i: any) => {
     if (!cf.numero.trim() || parseMoeda(cf.valor) <= 0) { toast("Informe nº e valor"); return; }
@@ -150,15 +179,17 @@ export function Promissorias({ c }: { c: any }) {
         const saldo = i.tipo === "promissoria" ? Math.max(0, i.valor - (i.valorPago || 0)) : 0;
         const aberta = i.tipo === "promissoria" && i.status === "efetivada" && saldo > 0.004;
         const vencida = aberta && i.vencimento && i.vencimento < hoje;
-        const cls = i.status === "cancelada" ? "canc" : i.status === "registrada" ? "pendg" : i.tipo === "promissoria" ? (aberta ? (vencida ? "vencida" : "aberta") : "paga") : "paga";
+        const ef = efetivadaComOutroNumero(v, i);
+        const cls = i.status === "cancelada" ? "canc" : ef ? "repetida" : i.status === "registrada" ? "pendg" : i.tipo === "promissoria" ? (aberta ? (vencida ? "vencida" : "aberta") : "paga") : "paga";
         return <div key={i.id || i.numero}>
           <div className={"vv-linha " + cls}>
             <span>{i.tipo === "promissoria" ? "Promissória" : "Venda"} nº <b>{i.numero}</b></span><b>{fmtMoeda(i.valor)}</b>
-            <small>{i.status === "registrada" ? "⏳ a confirmar pela Gestão" : i.status === "cancelada" ? "cancelada"
+            <small>{ef ? <>✓ já está efetivada com outro número de venda: <b>{ef.numero}</b> · não soma nem paga de novo</> : i.status === "registrada" ? "⏳ a confirmar pela Gestão" : i.status === "cancelada" ? "cancelada"
               : i.tipo === "promissoria" ? (aberta ? "pendente " + fmtMoeda(saldo) + (i.valorPago > 0 ? " · pago " + fmtMoeda(i.valorPago) : "") + (i.vencimento ? (vencida ? " · ⚠️ venceu " : " · vence ") + fmtDate(i.vencimento) : "") : "✓ quitada")
               : "✓ paga" + (i.dataVenda ? " · " + fmtDate(i.dataVenda) : "")}</small>
             {aberta && G && pagando !== i.id && <button className="btn primary sm" title="Dá a promissória como paga (saldo inteiro, hoje) e ela vira venda efetivada neste mês" onClick={() => efetivarProm(i, saldo)}>✅ Efetivar promissória</button>}
             {aberta && G && pagando !== i.id && <button className="btn sm" onClick={() => { setPagando(i.id); setPg({ valor: fmt(saldo), numero: "", data: hoje }); }}>💰 Registrar pagamento</button>}
+            {ef && G && corr !== i.id && <button className="btn ghost sm" title="Só se for mesmo outra venda do cliente, com o mesmo valor" onClick={() => efetivarRepetida(i, ef)}>É outra venda</button>}
             {acoesG(i)}
           </div>
           {formCorr(i)}
@@ -189,8 +220,8 @@ export function SeloVenda({ c, curto }: { c: any; curto?: boolean }) {
   const verVal = R.podeVerValor(c);
   const hoje = hojeISO();
   const venc = ab.some((p: any) => p.vencimento && p.vencimento < hoje);
-  const nums = itensVenda(v).filter((i: any) => i.tipo === "pago" && i.status !== "cancelada").map((i: any) => i.numero);
-  const pendG = itensVenda(v).some((i: any) => i.status === "registrada") && v.status !== "registrada";
+  const nums = numerosVenda(v).filter((i: any) => i.tipo === "pago").map((i: any) => i.numero);
+  const pendG = itensPendentes(v).length > 0 && v.status !== "registrada";
   const cor = v.status === "efetivada" ? "ok" : v.status === "cancelada" ? "canc" : ab.length ? (venc ? "venc" : "prom") : v.status === "registrada" ? "pend" : "ok";
   const vendas = nums.length > 1 ? (curto ? nums[0] + " +" + (nums.length - 1) : nums.join(", ")) : (nums[0] || v.numero);
   return <span className={"selo-venda " + cor} title={VENDA_STATUS[v.status]}>

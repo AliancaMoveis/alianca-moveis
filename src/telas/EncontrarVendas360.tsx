@@ -9,7 +9,7 @@ import { col, lerArquivo, mesmoNome, tira } from "./Medidas";
 import { tipoPlanilha, endMv, endEx, cruzaEnd, type Linha, type End } from "../lib/cruzarVendas";
 import { camposExact, ehVendedor, incluidoPorChecklist } from "../lib/vendaExact";
 import { baixarXlsx } from "../lib/planilha";
-import { STATUS_CLIENTE, fmtDate, fmtMoeda, itensVenda } from "../lib/regras";
+import { STATUS_CLIENTE, fmtDate, fmtMoeda, itensVenda, mesmoValorVenda } from "../lib/regras";
 
 const so = (s: string) => (s || "").replace(/\D/g, "");
 const k8 = (s: string) => { const d = so(s); return d.length >= 8 ? d.slice(-8) : ""; };
@@ -206,7 +206,15 @@ export default function EncontrarVendas360() {
   }
 
   async function confirmar(lst: Res[]) {
-    const ok = lst.filter(r => alvo(r) && aConfirmar(r));
+    const pedidas = lst.filter(r => alvo(r) && aConfirmar(r));
+    // mesmo cliente + mesmo valor com outro número = a mesma venda: já efetivada (ou duas vezes nesta seleção) somaria e pagaria em dobro
+    const ok: Res[] = [], rep: string[] = [];
+    pedidas.forEach(r => {
+      const i: any = !/promiss|aguard/i.test(r.sit) && estado(r) !== "ok" ? itensVenda(alvo(r).venda).find((x: any) => x.tipo === "pago" && x.status === "efetivada" && !x.temp && so(String(x.numero)) !== r.n && mesmoValorVenda(x.valor, r.valor))
+        || ok.map(o => ({ numero: o.n, r: o })).find(o => alvo(o.r).id === alvo(r).id && efet(o.r) && !/promiss/i.test(o.r.sit) && mesmoValorVenda(o.r.valor, r.valor)) : null;
+      if (i) rep.push("• " + r.n + " · " + alvo(r).cliente + " · " + fmtMoeda(r.valor) + " → já está com o nº " + i.numero); else ok.push(r);
+    });
+    if (rep.length) alert(rep.length + " venda(s) ficam de fora: mesmo cliente e mesmo valor de outra venda.\n\n" + rep.slice(0, 15).join("\n") + (rep.length > 15 ? "\n…" : "") + "\n\nSe for mesmo outra venda, valide uma a uma na ✅ Confirmação de vendas.");
     if (!ok.length) { toast("Nada para confirmar"); return; }
     const tot = ok.reduce((s, r) => s + r.valor, 0);
     if (!confirm(`Confirmar ${ok.length} venda(s) do Exact no 360 · ${fmtMoeda(tot)}?\n\nVale o que está no Exact: nº, valor, situação e o VENDEDOR (o vendedor do cliente é corrigido quando for diferente).\n\n${ok.filter(faltaPagador).length ? "\n\nNome diferente: em " + ok.filter(faltaPagador).length + " venda(s) quem comprou entra como CLIENTE COMPRADOR; o cliente do 360 continua o mesmo.\n" : "\n"}${ok.slice(0, 15).map(r => "• " + r.n + " · " + alvo(r).cliente + (faltaPagador(r) ? " (comprador: " + col(r.ex, "Cliente") + ")" : "") + " · " + fmtMoeda(r.valor) + " · vendedor " + (vendEf(r)?.nome || r.vend)).join("\n")}${ok.length > 15 ? "\n…" : ""}`)) return;

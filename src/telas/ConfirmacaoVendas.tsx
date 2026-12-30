@@ -5,7 +5,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { Kpi } from "./Dashboard";
-import { fmtDate, fmtMoeda, itensPendentes, itensVenda, moedaDigitando, numerosVenda } from "../lib/regras";
+import { fmtDate, fmtMoeda, itensPendentes, itensVenda, mesmoValorVenda, moedaDigitando, numerosVenda } from "../lib/regras";
 import { tira } from "./Medidas";
 import { faixa, PER, type Per } from "./VendasConsultores";
 import { ehVendedor } from "../lib/vendaExact";
@@ -71,6 +71,8 @@ export default function ConfirmacaoVendas() {
   async function confirmarProm(x: Item) {
     const p = prom[x.numero]; if (!p) return; const tot = lerValor(p.total), ent = lerValor(p.entrada);
     if (tot <= 0) { toast("Informe o total da venda"); return; } if (ent >= tot) { toast("A entrada tem que ser menor que o total"); return; }
+    const rep = repetidas.get(x.numero);
+    if (rep && !confirm("A venda " + x.numero + " já está efetivada com outro número de venda: " + rep.numero + " (" + brl(rep.valor) + ").\n\nLançar assim mesmo?")) return;
     setOcup(o => ({ ...o, [x.numero]: true }));
     try { await A.vendaConfPromissoria(x.numero, tot, ent); troca(x.numero, { status: "validada", forma: ent > 0 ? "entrada" : "promissoria", entrada: ent, valor: tot, decidido_em: new Date().toISOString() });
       setProm(q => { const n = { ...q }; delete n[x.numero]; return n; }); recarregarDepois(); }
@@ -158,7 +160,28 @@ export default function ConfirmacaoVendas() {
    * Caso real: Daniele Venski, 1314485 efetivada R$ 22.000 e 1314477 pendente R$ 21.910.
    * Só vale para mês anterior: no mês corrente a Gestão está validando e quer ver tudo.
    */
+  /**
+   * MESMO CLIENTE + MESMO VALOR (tolerando centavos) = a mesma venda com outro número, em qualquer mês.
+   * Caso real: 1329993 e 1329966, R$ 7.900, validadas com 4 minutos de diferença. Olha o que já está efetivado no
+   * cliente e também o que acabou de ser validado aqui e ainda não voltou do banco. Cliente achado só pelo nome não vale.
+   */
+  const repetidas = useMemo(() => {
+    const m = new Map<string, { numero: string; valor: number }>();
+    const cli = (x: Item) => { const c = cli360(x); return c && (x.chamado_id || [x.mv?.telefone, x.ex_tel1, x.ex_tel2].some(t => (idx.tel[k8(t)] || []).includes(c))) ? c : null; };
+    const validadas = new Map<string, Item[]>();
+    (itens || []).filter(x => x.status === "validada" && x.forma !== "promissoria").forEach(x => { const c = cli(x);
+      if (c && !itensVenda(c.venda).some((i: any) => String(i.numero) === x.numero)) validadas.set(c.id, [...(validadas.get(c.id) || []), x]); });
+    todos.forEach(x => {
+      if (x.status !== "pendente" || x.fonte === "vendedor" || /promiss/i.test(x.ex_situacao || "")) return;
+      const c = cli(x); if (!c) return;
+      const ef = itensVenda(c.venda).find((i: any) => i.tipo === "pago" && i.status === "efetivada" && !i.temp && String(i.numero) !== x.numero && mesmoValorVenda(i.valor, x.valor))
+        || (validadas.get(c.id) || []).find(i => mesmoValorVenda(i.forma === "entrada" ? i.entrada : i.valor, x.valor));
+      if (ef) m.set(x.numero, { numero: String(ef.numero), valor: Number(ef.valor) || 0 });
+    });
+    return m;
+  }, [todos, itens, idx, byId]);
   const provavelDup = (x: Item) => {
+    if (x.status === "pendente" && repetidas.has(x.numero)) return repetidas.get(x.numero);
     if (x.status !== "pendente" || !x.chamado_id) return undefined;
     if (String(x.data || x.criado_em || "").slice(0, 7) >= mesCorrente) return undefined;
     const v = Number(x.valor) || 0; if (v <= 0) return undefined;
@@ -166,6 +189,10 @@ export default function ConfirmacaoVendas() {
       i.numero !== x.numero && i.valor > 0 && Math.abs(i.valor - v) / Math.max(i.valor, v) <= 0.05);
   };
   /** fora do "a conferir": já lançada (mesmo nº) ou provável duplicata (outro nº, valor quase igual) */
+  /** vendas que podem ir em lote: sem alerta, não repetidas, e só uma de cada cliente + valor (a 2ª fica para conferir) */
+  const limpasDoLote = (l: Item[]) => { const ok: Item[] = [];
+    l.forEach(x => { if (riscosDe(x).length || repetidas.has(x.numero) || ok.some(o => gkDe(o) === gkDe(x) && mesmoValorVenda(o.valor, x.valor))) return; ok.push(x); });
+    return ok; };
   const foraDaFila = (x: Item) => jaLancada(x) ? "lancada" : provavelDup(x) ? "dup" : "";
   const [verLancadas, setVerLancadas] = useState(false);
   // "Vendedor lançou" só quando o motivo diz que a venda foi lançada ("lançada, a confirmar"). "não lançada no 360" e "venda não estava lançada" NÃO contam.
@@ -228,6 +255,11 @@ export default function ConfirmacaoVendas() {
     if (ocup[x.numero]) return;
     // trava: checklist, promissória, aguardando aprovação, falta receber — validar direto pagaria comissão errada
     let forcar = false;
+    const rep = acao === "validar" ? repetidas.get(x.numero) : undefined;
+    if (rep) {
+      if (lote) return;
+      if (!confirm("A venda " + x.numero + " já está efetivada com outro número de venda: " + rep.numero + " (" + brl(rep.valor) + ").\n\nValidar esta também soma e paga a comissão duas vezes. Só continue se forem mesmo duas vendas diferentes.\n\nValidar assim mesmo?")) return;
+    }
     if (acao === "validar" && x.fonte !== "vendedor") {
       const rk = riscosDe(x);
       if (rk.length) {
@@ -275,9 +307,9 @@ export default function ConfirmacaoVendas() {
   }
   // em lote só vão as vendas limpas; as com alerta ficam para conferir uma a uma
   async function validarLote(todas: Item[], txt: string) {
-    const pend = todas.filter(x => x.status === "pendente"); const l = pend.filter(x => !riscosDe(x).length); const fora = pend.length - l.length;
-    if (!l.length) { toast(fora ? "Todas têm alerta (checklist, promissória, a receber…) — confira uma a uma" : "Nada para validar"); return; }
-    if (!confirm(`Validar ${l.length} ${txt} (${brl(l.reduce((s, x) => s + Number(x.valor), 0))})? Cada uma vira venda efetivada no 360.` + (fora ? `\n\n${fora} com alerta (checklist, promissória, aguardando aprovação, a receber) ficam de fora — confira uma a uma.` : ""))) return;
+    const pend = todas.filter(x => x.status === "pendente"); const l = limpasDoLote(pend); const fora = pend.length - l.length;
+    if (!l.length) { toast(fora ? "Todas têm alerta (checklist, promissória, a receber, repetida…) — confira uma a uma" : "Nada para validar"); return; }
+    if (!confirm(`Validar ${l.length} ${txt} (${brl(l.reduce((s, x) => s + Number(x.valor), 0))})? Cada uma vira venda efetivada no 360.` + (fora ? `\n\n${fora} com alerta (checklist, promissória, aguardando aprovação, a receber, mesmo cliente e valor) ficam de fora — confira uma a uma.` : ""))) return;
     for (const x of l) await decidir(x, "validar", true);
     if (fora) toast(fora + " venda(s) com alerta ficaram para conferir uma a uma");
   }
@@ -349,7 +381,7 @@ export default function ConfirmacaoVendas() {
       <b>⚠️ {pendLancadas.length} venda(s) fora do "a conferir"</b>
       <div className="hint" style={{ marginTop: 2 }}>
         {pendLancadas.filter(x => jaLancada(x)).length} já estão lançadas no 360 com o mesmo número
-        {pendLancadas.some(x => provavelDup(x)) && <> · {pendLancadas.filter(x => provavelDup(x)).length} são de mês anterior e o cliente já tem uma venda efetivada de valor quase igual (provável a mesma venda com outro número)</>}
+        {pendLancadas.some(x => provavelDup(x)) && <> · {pendLancadas.filter(x => provavelDup(x)).length} já estão efetivadas com outro número de venda (mesmo cliente e mesmo valor, ou valor quase igual em mês anterior)</>}
         . Validar contaria a comissão duas vezes.</div>
       <div style={{ marginTop: 6 }}><button className="btn sm" onClick={() => { setVerLancadas(true); setSel({}); }}>Ver as já lançadas</button></div>
     </div>}
@@ -398,7 +430,7 @@ export default function ConfirmacaoVendas() {
                 const dup = mesmoDia(pg);
                 // validar em lote é justamente onde a venda partida vira comissão dobrada: avisa antes
                 const aviso = dup.length ? `\n\nATENÇÃO: ${dup.map(([d, l]) => `${l.length} delas são do mesmo dia (${fmtDate(d)}): ${l.map(i => i.numero).join(", ")}`).join("; ")}.\nSe for a mesma venda dividida em vários números, validar todas paga a comissão mais de uma vez.` : "";
-                const limpas = pg.filter(x => !riscosDe(x).length), comAlerta = pg.length - limpas.length;
+                const limpas = limpasDoLote(pg), comAlerta = pg.length - limpas.length;
                 if (!limpas.length) { toast("Todas deste cliente têm alerta — confira uma a uma"); return; }
                 if (!confirm(`Validar ${limpas.length} venda(s) de ${c0 ? c0.cliente : g.l[0].ex_cliente} (${brl(limpas.reduce((s, x) => s + Number(x.valor), 0))})?${aviso}${comAlerta ? `\n\n${comAlerta} com alerta ficam de fora — confira uma a uma.` : ""}`)) return;
                 for (const x of limpas) await decidir(x, "validar", true); }}>✅ Validar as {pg.length} deste cliente</button>}
@@ -431,7 +463,7 @@ export default function ConfirmacaoVendas() {
                   ⚠️ a venda {x.numero} já está lançada em <a href="#" onClick={e => { e.preventDefault(); abrirDetalhe(jl.id); }}>{jl.cliente || jl.id}</a>
                   {jl.status === "efetivada" ? " (efetivada)" : jl.status ? " (" + jl.status + ")" : ""} — validar aqui contaria a comissão duas vezes</div>}
                 {dup && <div style={{ color: "var(--warn)", fontWeight: 700, fontSize: 12, marginTop: 2 }}>
-                  ⚠️ provável a mesma venda: este cliente já tem a venda {dup.numero} efetivada por {brl(dup.valor)}, e esta é de {brl(Number(x.valor))} — confira no Exact antes de validar</div>}
+                  {repetidas.has(x.numero) ? <>✓ já está efetivada com outro número de venda: {dup.numero} ({brl(dup.valor)}) — não precisa validar</> : <>⚠️ provável a mesma venda: este cliente já tem a venda {dup.numero} efetivada por {brl(dup.valor)}, e esta é de {brl(Number(x.valor))} — confira no Exact antes de validar</>}</div>}
                 {!cab && vendas360(c || provavel).length > 0 && <div className="cv-ja">📌 já tem no 360: {vendas360(c || provavel).map((i: any) => <span key={i.numero + i.status} className={"cv-jai " + i.status}>{i.numero} · {brl(i.valor)}</span>)}</div>}
                 {pendente && x.cands.length > 1 && <select style={{ fontSize: 12, marginTop: 4, maxWidth: 200 }} value={x.chamado_id || ""} onChange={e => editar(x, { chamado_id: e.target.value }, { chamado_id: e.target.value })}>
                   {x.cands.map(k => <option key={k.id} value={k.id}>{k.cliente} ({k.id}) · {comoDe(k.como)[0]}</option>)}</select>}
