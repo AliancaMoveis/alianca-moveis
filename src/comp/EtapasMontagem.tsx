@@ -1,6 +1,7 @@
 // Fotos da montagem no padrão da loja, uma etapa por vez:
 // 1 caixas fechadas · 2 caixas abertas · 3 móvel montado · 4 cliente segurando a plaquinha.
 // O montador não pula etapa; quem analisa vê a plaquinha primeiro.
+import { BotaoCamera } from "./CameraNaTela";
 import { useEffect, useState } from "react";
 import { sb } from "../lib/supabase";
 import fotoCerta from "../img/plaquinha-certo.jpg";
@@ -88,8 +89,7 @@ export function EtapasFotos({ os, subir, toast, remover, mudou, ajuste }: { os: 
           {!pronto && <small className="et-dica">{feliz === null ? "Marque qual plaquinha o cliente está segurando." : !feliz && motivo.trim().length < 5 ? "Escreva o que o cliente reclamou." : "Confirme que o cliente aparece segurando. Se não aparece, tire outra foto."}</small>}
         </>}
         {indo === e && !tirada ? <div className="et-indo">Enviando a foto…</div>
-          : <label className={"et-bt" + (feita || (placa && tirada) ? " mais" : "")}>{placa && (tirada || feita) ? "Tirar outra foto" : feita ? "Mais uma foto" : ETAPAS[e].b}
-            <input type="file" accept="image/*" capture="environment" disabled={!!indo} onChange={x => { if (x.target.files?.length) add(e, x.target.files); x.target.value = ""; }} /></label>}
+          : <BotaoCamera className={"et-bt" + (feita || (placa && tirada) ? " mais" : "")} disabled={!!indo} varias={!placa} onFotos={fl => add(e, fl)}>{placa && (tirada || feita) ? "Tirar outra foto" : feita ? "Mais uma foto" : ETAPAS[e].b}</BotaoCamera>}
         {/* celular com pouca memória: a câmera aberta pelo app falha ("insuficiência de memória"). Tira com a câmera do
             celular e escolhe aqui — a foto não se perde */}
         {indo !== e && <label className="et-gal">🖼 Escolher da galeria

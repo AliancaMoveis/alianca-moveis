@@ -1,4 +1,5 @@
 // Checklist de conclusão em papel: a foto da folha assinada vale no lugar da conferência digital (por enquanto).
+import { BotaoCamera } from "./CameraNaTela";
 import { useState } from "react";
 import { sb } from "../lib/supabase";
 
@@ -21,8 +22,7 @@ export function ChecklistPapel({ os, cliente, subir, toast, salvo, cancelar }: {
     <p>Fotografe a folha inteira, com todos os itens marcados e a assinatura do cliente legível.</p>
     {fs.map((f, i) => <div key={f.path} className="cp-f"><img src={f.url} alt={"Folha " + (i + 1)} /><button type="button" aria-label="Tirar esta folha" onClick={() => setFs(a => a.filter(x => x !== f))}>✕</button></div>)}
     {indo ? <div className="et-indo">{indo}</div> : <>
-      {fs.length < 6 && <label className={"et-bt" + (fs.length ? " mais" : "")}>{fs.length ? "Mais uma folha" : "📷 Fotografar o checklist de papel"}
-        <input type="file" accept="image/*" capture="environment" onChange={x => { const l = Array.from(x.target.files || []); x.target.value = ""; if (l.length) add(l); }} /></label>}
+      {fs.length < 6 && <BotaoCamera className={"et-bt" + (fs.length ? " mais" : "")} onFotos={fl => add(Array.from(fl))}>{fs.length ? "Mais uma folha" : "📷 Fotografar o checklist de papel"}</BotaoCamera>}
       {fs.length > 0 && <div className="et-placas"><p>No papel ficou assistência ou pendência?</p>
         <button type="button" aria-pressed={pend === false} className={"sim" + (pend === false ? " on" : "")} onClick={() => setPend(false)}>Não</button>
         <button type="button" aria-pressed={pend === true} className={"nao" + (pend === true ? " on" : "")} onClick={() => setPend(true)}>Sim</button>

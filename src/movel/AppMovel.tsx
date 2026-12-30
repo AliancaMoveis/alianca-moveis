@@ -191,7 +191,8 @@ export default function AppMovel({ perfil, completa }: { perfil: Perfil; complet
   const [menuAb, setMenuAb] = useState(false);
   const [nPorta, setNPorta] = useState(0); // tocar de novo em "＋ Porta" reabre o formulário
   const [aberto, setAberto] = useState<string | null>(null);
-  const [osAberta, setOsAberta] = useState<number | null>(null);
+  // 29/12: o Android fechou o app no meio do checklist de conclusão? volta direto para a O.S.
+  const [osAberta, setOsAberta] = useState<number | null>(() => { try { const v = localStorage.getItem("a360-conc-aberto"); return v ? Number(v) : null; } catch { return null; } });
   const u = R.me();
   const gereMkt = R.ehGestao() || R.mySetores().includes("marketing_supervisao");
   const { abrirDetalhe } = useApp() as any;

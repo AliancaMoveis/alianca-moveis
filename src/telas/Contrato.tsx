@@ -433,7 +433,15 @@ export function Selfie({ valor, onMudar }: { valor: string; onMudar: (s: string)
     finally { setProc(false); }
   };
 
+  // 29/12/2026: primeiro tenta a câmera DENTRO da página — o app de câmera do Android, em celular com pouca
+  // memória, faz o sistema fechar o navegador e o cliente perdia tudo. Sem suporte ou sem permissão, cai no app de câmera.
+  const [aoVivo, setAoVivo] = useState(false);
   const abrirCamera = () => {
+    setErro("");
+    if (navigator.mediaDevices?.getUserMedia && window.isSecureContext) { setAoVivo(true); return; }
+    abrirAppCamera();
+  };
+  const abrirAppCamera = () => {
     setErro("");
     try { ref.current?.click(); } catch { setMostrarGaleria(true); }
     // se a câmera não abrir, o cliente fica olhando para a tela sem nada acontecer:
@@ -442,6 +450,8 @@ export function Selfie({ valor, onMudar }: { valor: string; onMudar: (s: string)
   };
 
   return <div>
+    {aoVivo && <CameraNaTela fechar={() => setAoVivo(false)} pronto={f => { setAoVivo(false); onMudar(f); setMostrarGaleria(false); }}
+      falhou={() => { setAoVivo(false); abrirAppCamera(); }} />}
     <input ref={ref} type="file" accept="image/*" capture="user" style={escondido} tabIndex={-1} onChange={receber} />
     <input ref={refGaleria} type="file" accept="image/*" style={escondido} tabIndex={-1} onChange={receber} />
     {valor ? <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
@@ -453,5 +463,35 @@ export function Selfie({ valor, onMudar }: { valor: string; onMudar: (s: string)
       style={{ width: "100%", marginTop: 8, padding: "12px", fontSize: 15, fontWeight: 600, color: COR.pri, background: "none", border: "1px solid " + COR.l, borderRadius: 12 }}>
       A câmera não abriu? Escolher uma foto do aparelho</button>}
     {erro && <div style={{ color: COR.r, marginTop: 6 }}>{erro}</div>}
+  </div>;
+}
+
+/** câmera frontal dentro da própria página (não abre outro app) */
+function CameraNaTela({ fechar, pronto, falhou }: { fechar: () => void; pronto: (dataUrl: string) => void; falhou: () => void }) {
+  const v = useRef<HTMLVideoElement>(null);
+  const fluxo = useRef<MediaStream | null>(null);
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 } }, audio: false })
+      .then(st => { if (!vivo) { st.getTracks().forEach(t => t.stop()); return; } fluxo.current = st; if (v.current) { v.current.srcObject = st; v.current.play().catch(() => {}); } setOk(true); })
+      .catch(() => { if (vivo) falhou(); });
+    return () => { vivo = false; fluxo.current?.getTracks().forEach(t => t.stop()); };
+  }, []);
+  const bater = () => {
+    const el = v.current; if (!el || !el.videoWidth) return;
+    const esc = Math.min(1, 900 / Math.max(el.videoWidth, el.videoHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(el.videoWidth * esc); c.height = Math.round(el.videoHeight * esc);
+    const g = c.getContext("2d")!; g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(el, 0, 0, c.width, c.height);   // espelhado, como o cliente se vê
+    fluxo.current?.getTracks().forEach(t => t.stop());
+    pronto(c.toDataURL("image/jpeg", 0.8));
+  };
+  return <div style={{ position: "fixed", inset: 0, zIndex: 9999, background: "#000", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+    <video ref={v} playsInline muted style={{ maxWidth: "100%", maxHeight: "78vh", transform: "scaleX(-1)", borderRadius: 12 }} />
+    {!ok && <div style={{ color: "#fff", fontSize: 16, marginTop: 12 }}>Abrindo a câmera…</div>}
+    <div style={{ display: "flex", gap: 12, marginTop: 16 }}>
+      <button type="button" onClick={fechar} style={{ padding: "14px 20px", fontSize: 16, borderRadius: 12, border: "1px solid #fff", background: "none", color: "#fff" }}>Cancelar</button>
+      <button type="button" disabled={!ok} onClick={bater} style={{ padding: "14px 28px", fontSize: 17, fontWeight: 800, borderRadius: 12, border: 0, background: "#1f9c4d", color: "#fff", opacity: ok ? 1 : .5 }}>📸 Tirar a selfie</button>
+    </div>
   </div>;
 }

@@ -7,6 +7,7 @@
 //   🛠 Assistências — as que estão na agenda dele e as abertas a partir de montagens que ele fez
 // Só o que é dele (as funções do banco filtram pelo montador ligado ao usuário).
 // Próxima etapa: finalizar a montagem com fotos e GPS, e abrir assistência por aqui.
+import { BotaoCamera } from "../comp/CameraNaTela";
 import { EtapasFotos } from "../comp/EtapasMontagem";
 import { ChecklistPapel } from "../comp/ChecklistPapel";
 import { Aviso, Heroi, Numeros, Saudacao, Sec, plural } from "./pecas";
@@ -17,7 +18,7 @@ import { useApp } from "../estado";
 import { A, comprimir } from "../lib/acoes";
 import { MeusExtras } from "../comp/Comprovantes";
 import { sb } from "../lib/supabase";
-import { ChecklistConclusao } from "./ChecklistConclusao";
+import { ChecklistConclusao, RASCUNHO_ABERTO } from "./ChecklistConclusao";
 import { FotoViewer } from "../comp/Fotos";
 import { useVoltar, TopoTela } from "./voltar";
 import { PedirSuporte, abrirSuporte, AvisoHorarioSuporte } from "../comp/Suporte";
@@ -181,10 +182,8 @@ function FotosCampo({ paths, links, onAdd, onRemover, travado, titulo }: { paths
           : <div style={{ width: 84, height: 84, borderRadius: 10, background: "var(--surface-2)", display: "grid", placeItems: "center" }}>…</div>}
         {!travado && onRemover && <button onClick={() => onRemover(p)} style={{ position: "absolute", top: -6, right: -6, width: 24, height: 24, borderRadius: 12, border: 0, background: "#c0392b", color: "#fff", fontWeight: 900, cursor: "pointer" }}>✕</button>}
       </div>)}
-      {!travado && <label style={{ width: 84, height: 84, borderRadius: 10, border: "2px dashed var(--line)", display: "grid", placeItems: "center", cursor: "pointer", textAlign: "center", fontSize: 12, fontWeight: 800, color: "var(--ink-soft)" }}>
-        📷<br />{titulo}
-        <input type="file" accept="image/*" capture="environment" multiple style={{ display: "none" }} onChange={e => { if (e.target.files?.length) onAdd(e.target.files); e.target.value = ""; }} />
-      </label>}
+      {!travado && <BotaoCamera varias onFotos={onAdd} style={{ width: 84, height: 84, borderRadius: 10, border: "2px dashed var(--line)", background: "none", display: "grid", placeItems: "center", cursor: "pointer", textAlign: "center", fontSize: 12, fontWeight: 800, color: "var(--ink-soft)" }}>
+        📷<br />{titulo}</BotaoCamera>}
     </div>
     {ver !== null && <FotoViewer fotos={lista} inicio={ver} onFechar={() => setVer(null)} />}
   </div>;
@@ -199,7 +198,8 @@ function Execucao({ os, mudou, info }: { os: number; mudou?: () => void; info?: 
   const [fotos, setFotos] = useState<string[]>([]);
   const [links, setLinks] = useState<Record<string, string>>({});
   const [conc, setConc] = useState<any>(null);
-  const [checklist, setChecklist] = useState(false);
+  // reabre sozinho se o app foi fechado no meio do checklist (câmera / pouca memória)
+  const [checklist, setChecklist] = useState(() => { try { return localStorage.getItem(RASCUNHO_ABERTO) === String(os); } catch { return false; } });
   // etapas das fotos: null = todas feitas
   const [falta, setFalta] = useState<string | null>("?"); const [nEt, setNEt] = useState(0); const [papel, setPapel] = useState(false);
   const subirEtapa = (f: File) => subirFoto(R.currentUserId, os, hojeIso(), f);
@@ -315,7 +315,7 @@ function Execucao({ os, mudou, info }: { os: number; mudou?: () => void; info?: 
         <button style={{ ...grande(AZ), marginTop: 12, opacity: falta === null && conc ? 1 : .45 }} disabled={falta !== null || !conc} onClick={finalizar}>
           ✅ Finalizar montagem{nEt ? " (" + nEt + " foto" + (nEt > 1 ? "s" : "") + ")" : ""}</button>
         {checklist && <ChecklistConclusao info={{ ...(info || {}), os }} montador={(R.me() as any)?.nome || ""} gps={pegarGps}
-          fechar={() => setChecklist(false)} salvo={() => { setChecklist(false); lerConc(); lerFotos(); }} />}
+          fechar={() => { try { localStorage.removeItem(RASCUNHO_ABERTO); } catch { /* ok */ } setChecklist(false); }} salvo={() => { setChecklist(false); lerConc(); lerFotos(); }} />}
       </>
       : <div style={{ textAlign: "center", fontWeight: 900, color: "var(--st-concluida)", fontSize: 17 }}>
         ✅ Montagem finalizada {deHoje.dia !== hoje ? "em " + dataBR(deHoje.dia) + " " : ""}às {horaLocal(deHoje.finalizado_em)}
@@ -336,6 +336,11 @@ function PedirAssistencia({ os, produtos }: { os: number; produtos: any[] }) {
   const [aberto, setAberto] = useState(false);
   const [tipo, setTipo] = useState<"assistencia" | "peca" | "avaria">("peca");
   const [produto, setProduto] = useState("");
+  // 29/12/2026: a peça certa — escolhida no projeto 3D (projetado) ou na lista de itens da venda (linha pronta)
+  const [peca, setPeca] = useState<any>(null);
+  const [itens, setItens] = useState<any[]>([]);
+  const [ver3d, setVer3d] = useState(false);
+  useEffect(() => { if (aberto) A.mtItensDaOs(os).then(l => setItens(l || [])).catch(() => setItens([])); }, [aberto, os]);
   const [desc, setDesc] = useState("");
   const [fotos, setFotos] = useState<string[]>([]);
   const [links, setLinks] = useState<Record<string, string>>({});
@@ -349,7 +354,7 @@ function PedirAssistencia({ os, produtos }: { os: number; produtos: any[] }) {
   const enviar = async () => {
     if (!desc.trim()) { toast("Escreva o que aconteceu"); return; }
     setIndo("Enviando…");
-    try { await A.mtAssistAbrir(os, tipo, produto, desc, fotos); toast("🛠 Pedido enviado — abrindo a assistência no Exact"); setAberto(false); setDesc(""); setFotos([]); setProduto(""); }
+    try { await A.mtAssistAbrir(os, tipo, produto, desc, fotos, peca); toast("🛠 Pedido enviado — abrindo a assistência no Exact"); setAberto(false); setDesc(""); setFotos([]); setProduto(""); setPeca(null); }
     catch (e: any) { toast(e.message); } finally { setIndo(""); }
   };
   if (!aberto) return <button style={{ ...bt("#b45309", false), width: "100%", marginBottom: 10 }} onClick={() => setAberto(true)}>🛠 Abrir assistência (peça ou retorno)</button>;
@@ -358,10 +363,27 @@ function PedirAssistencia({ os, produtos }: { os: number; produtos: any[] }) {
     <AvisoHorarioSuporte />
     <div className="mv-seg" style={{ marginTop: 8 }}>{([["peca", "Peça faltando"], ["avaria", "Avaria / defeito"], ["assistencia", "Outra assistência"]] as [any, string][]).map(([k, l]) =>
       <button key={k} className={tipo === k ? "on" : ""} onClick={() => setTipo(k)}>{l}</button>)}</div>
-    <select value={produto} onChange={e => setProduto(e.target.value)} style={{ width: "100%", minHeight: 42, marginTop: 8 }}>
-      <option value="">Qual produto? (opcional)</option>
+    {produtos.length > 1 && <select value={produto} onChange={e => setProduto(e.target.value)} style={{ width: "100%", minHeight: 42, marginTop: 8 }}>
+      <option value="">Qual produto da O.S.?</option>
       {produtos.map((p: any, i: number) => <option key={i} value={p.nome}>{p.nome}</option>)}
-    </select>
+    </select>}
+    {/* qual é a peça: no projeto 3D (toca na peça) ou na lista de itens da venda */}
+    <div style={{ marginTop: 8, padding: 10, borderRadius: 10, background: "var(--surface-2)", border: "1px solid var(--line)" }}>
+      <b style={{ fontSize: 14 }}>Qual é a peça?</b>
+      {peca ? <div style={{ marginTop: 6, display: "flex", gap: 8, alignItems: "center" }}>
+          <div style={{ flex: 1, fontSize: 14 }}><b>{[peca.ambiente, peca.modulo, peca.nome].filter(Boolean).join(" › ")}</b>
+            <div style={{ ...suave, fontSize: 12.5 }}>{[peca.codigo && "cód. " + peca.codigo, peca.medidas, peca.acabamento].filter(Boolean).join(" · ")}</div></div>
+          <button style={{ ...bt("var(--ink-soft)", false), flex: "0 0 auto", minHeight: 36 }} onClick={() => setPeca(null)}>Trocar</button></div>
+        : <>
+          <button style={{ ...bt("#0f766e"), width: "100%", marginTop: 6 }} onClick={() => setVer3d(true)}>🧊 Escolher a peça no projeto 3D</button>
+          {itens.length > 0 && <select value="" onChange={e => { const it = itens[Number(e.target.value)]; if (it) setPeca({ nome: it.nome, codigo: it.codigo || "" }); }} style={{ width: "100%", minHeight: 42, marginTop: 8 }}>
+            <option value="">…ou escolha o item da venda</option>
+            {itens.map((it: any, i: number) => <option key={i} value={i}>{it.nome}{it.codigo ? " · cód. " + it.codigo : ""}</option>)}
+          </select>}
+          <div style={{ ...suave, fontSize: 12, marginTop: 6 }}>No 3D: toque na peça com problema e em "É esta peça". Se não achar, descreva abaixo.</div>
+        </>}
+    </div>
+    {ver3d && <VisualizadorPromob os={os} escolher={p => { setPeca(p); toast("Peça escolhida: " + p.nome); }} onFechar={() => setVer3d(false)} />}
     <textarea value={desc} onChange={e => setDesc(e.target.value)} rows={3} placeholder="O que aconteceu? Ex.: faltou a porta do armário 2 · lateral chegou riscada"
       style={{ width: "100%", marginTop: 8, fontSize: 15, padding: 8, borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)" }} />
     <MidiaAssist paths={fotos} links={links} onAdd={add} onRemover={p => setFotos(f => f.filter(x => x !== p))} />

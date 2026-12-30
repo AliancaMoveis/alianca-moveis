@@ -2,7 +2,7 @@
 // 1) o montador confere os 13 itens, registra assistência/observações e assina;
 // 2) passa o celular ao cliente: ele confere, marca "satisfeito"/"ciente", assina e tira a selfie.
 // Sai um documento (imagem) que entra como foto da montagem: vai para a análise do 360 e para o Exact.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { sb } from "../lib/supabase";
@@ -93,20 +93,36 @@ async function gerarDocumento(info: any, r: any): Promise<Blob> {
 const btn = (cor: string, cheio = true): any => ({ flex: 1, minHeight: 48, borderRadius: 12, fontWeight: 800, fontSize: 16, cursor: "pointer",
   border: "2px solid " + cor, background: cheio ? cor : "transparent", color: cheio ? "#fff" : cor });
 
+// 29/12/2026: celular com pouca memória — o Android fecha o 360 enquanto a câmera está aberta e tudo se perdia.
+// Agora o preenchimento fica guardado no aparelho a cada toque e volta sozinho quando o app reabre.
+export const RASCUNHO_ABERTO = "a360-conc-aberto";
+const chaveRasc = (os: any) => "a360-conc-" + os;
+function lerRasc(os: any): any { try { return JSON.parse(localStorage.getItem(chaveRasc(os)) || "null"); } catch { return null; } }
+export function limparRascunho(os: any) { try { localStorage.removeItem(chaveRasc(os)); if (localStorage.getItem(RASCUNHO_ABERTO) === String(os)) localStorage.removeItem(RASCUNHO_ABERTO); } catch { /* ok */ } }
+
 export function ChecklistConclusao({ info, montador, gps, fechar, salvo }: { info: any; montador: string; gps: () => Promise<any>; fechar: () => void; salvo: () => void }) {
   const { R, toast } = useApp() as any;
   const voltar = useVoltar(fechar);
-  const [etapa, setEtapa] = useState<1 | 2>(1);
-  const [resp, setResp] = useState<string[]>(ITENS_CONCLUSAO.map(() => ""));
-  const [assist, setAssist] = useState<boolean | null>(null);
-  const [assistDesc, setAssistDesc] = useState("");
-  const [obs, setObs] = useState("");
-  const [assinM, setAssinM] = useState("");
-  const [satisfeito, setSatisfeito] = useState(false);
-  const [ciente, setCiente] = useState(false);
-  const [nome, setNome] = useState(String(info.cliente || "").toLowerCase().replace(/(^|\s)\S/g, (c: string) => c.toUpperCase()));
-  const [assinC, setAssinC] = useState("");
-  const [selfie, setSelfie] = useState("");
+  const rs = lerRasc(info.os) || {};
+  const [etapa, setEtapa] = useState<1 | 2>(rs.etapa || 1);
+  const [resp, setResp] = useState<string[]>(Array.isArray(rs.resp) && rs.resp.length === ITENS_CONCLUSAO.length ? rs.resp : ITENS_CONCLUSAO.map(() => ""));
+  const [assist, setAssist] = useState<boolean | null>(rs.assist ?? null);
+  const [assistDesc, setAssistDesc] = useState(rs.assistDesc || "");
+  const [obs, setObs] = useState(rs.obs || "");
+  const [assinM, setAssinM] = useState(rs.assinM || "");
+  const [satisfeito, setSatisfeito] = useState(!!rs.satisfeito);
+  const [ciente, setCiente] = useState(!!rs.ciente);
+  const [nome, setNome] = useState(rs.nome || String(info.cliente || "").toLowerCase().replace(/(^|\s)\S/g, (c: string) => c.toUpperCase()));
+  const [assinC, setAssinC] = useState(rs.assinC || "");
+  const [selfie, setSelfie] = useState(rs.selfie || "");
+  const [voltou] = useState(!!rs.etapa);
+  useEffect(() => { if (voltou) toast("Continuando de onde parou — o checklist ficou guardado"); }, []);
+  // guarda tudo no aparelho a cada mudança (inclusive as assinaturas e a selfie)
+  useEffect(() => {
+    const d = { etapa, resp, assist, assistDesc, obs, assinM, satisfeito, ciente, nome, assinC, selfie };
+    try { localStorage.setItem(chaveRasc(info.os), JSON.stringify(d)); localStorage.setItem(RASCUNHO_ABERTO, String(info.os)); }
+    catch { try { localStorage.setItem(chaveRasc(info.os), JSON.stringify({ ...d, selfie: "" })); localStorage.setItem(RASCUNHO_ABERTO, String(info.os)); } catch { /* sem espaço */ } }
+  }, [etapa, resp, assist, assistDesc, obs, assinM, satisfeito, ciente, nome, assinC, selfie]);
   const [indo, setIndo] = useState("");
   const problemas = ITENS_CONCLUSAO.filter((it, i) => resp[i] && resp[i] !== "na" && resp[i] !== it.bom).length;
   const falta1 = resp.some(r => !r) ? "Responda todos os itens" : assist === null ? "Diga se houve solicitação de assistência" : assist && !assistDesc.trim() ? "Descreva a assistência" : !assinM ? "Assine como montador" : "";
@@ -134,7 +150,7 @@ export function ChecklistConclusao({ info, montador, gps, fechar, salvo }: { inf
       URL.revokeObjectURL(docUrl);
       await A.mtConclusaoSalvar(info.os, { itens: r.itens, assistencia: r.assistencia, assistencia_desc: r.assistencia_desc, obs: r.obs, cliente_nome: r.cliente_nome,
         satisfeito, ciente, assin_montador: pM, assin_cliente: pC, selfie: pS, documento: pD, lat: g.lat, lng: g.lng, prec: g.prec });
-      toast("✍️ Checklist assinado pelo cliente"); salvo();
+      limparRascunho(info.os); toast("✍️ Checklist assinado pelo cliente"); salvo();
     } catch (e: any) { toast(e.message); setIndo(""); }
   };
   const card: any = { background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 14, padding: 12, marginBottom: 10 };
