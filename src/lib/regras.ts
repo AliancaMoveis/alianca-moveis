@@ -224,7 +224,7 @@ export function competenciaVendido(data: string, decidido: string, registrado?: 
   return c && dia >= CICLO_POR_APROVACAO_DESDE && dia.slice(8) >= "29" && c.slice(0, 7) < dia.slice(0, 7) ? dia.slice(0, 7) + "-01" : c;
 }
 // pagamentos que geram comissão: cada nº pago efetivado (mês da aprovação) + cada pagamento de promissória (data do pagamento)
-export function pagamentosVenda(v: any, dataDe = competenciaItem): { valor: number; data: string; tipo: string; numero: string; temp?: boolean }[] {
+export function pagamentosVenda(v: any, dataDe = competenciaItem): { valor: number; data: string; tipo: string; numero: string; temp?: boolean; dataReal?: string; aprovadaEm?: string }[] {
   if (!v) return [];
   if (!Array.isArray(v.itens)) {
     if (v.status !== "efetivada") return [];
@@ -232,7 +232,8 @@ export function pagamentosVenda(v: any, dataDe = competenciaItem): { valor: numb
     return [{ valor: total, data: String(v.dataVenda || v.quando || "").slice(0, 10), tipo: "total", numero: v.numero }];
   }
   return v.itens.filter((i: any) => i.tipo !== "promissoria" && i.status === "efetivada")
-    .map((i: any) => ({ valor: i.valor, data: dataDe(i.dataVenda, i.decididoEm, i.registradoEm), tipo: i.tipo === "pagamento" ? "promissoria" : "venda", numero: i.numero, ...(i.temp ? { temp: true } : {}) }));
+    .map((i: any) => ({ valor: i.valor, data: dataDe(i.dataVenda, i.decididoEm, i.registradoEm), tipo: i.tipo === "pagamento" ? "promissoria" : "venda", numero: i.numero, ...(i.temp ? { temp: true } : {}),
+      dataReal: i.dataVenda ? String(i.dataVenda).slice(0, 10) : "", aprovadaEm: i.decididoEm ? diaSP(String(i.decididoEm)) : "" }));
 }
 
 // VALOR VENDIDO NO PERÍODO: cada nº pago conta no mês em que foi efetivado; pagamento de promissória conta no mês em que foi pago.
