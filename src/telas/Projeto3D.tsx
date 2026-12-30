@@ -16,7 +16,11 @@ type Ck = { id: string; cliente: string; telefone: string; pedido: string; quand
   fechamento?: { ambientes: string[] | null; finalizado: string | null; assinado: string | null; realizado: string | null } | null };
 /** já tem acesso ao 3D: DXF anexado, ou todos os .promob finais abrem no 3D (Casa Brasileira) */
 const abre3d = (c: Ck) => !c.n3d && !!c.leitura && !c.leitura.erro && c.leitura.promobs > 0 && c.leitura.legiveis === c.leitura.promobs;
-const tem3d = (c: Ck) => c.n3d > 0 || abre3d(c);
+// 30/12/2026: projeto com Casa Brasileira + Luciane — o Casa Brasileira abre direto no 3D; o Luciane precisa do DXF.
+// Pode subir só um: o checklist fica "3D parcial" (o montador já vê o que subiu) e só sai de "Faltam" quando todos estiverem.
+const faltamLu = (c: Ck) => c.leitura && !c.leitura.erro ? Math.max(0, (c.leitura.vazios || 0) - c.n3d) : 0;
+const tem3d = (c: Ck) => c.n3d > 0 ? faltamLu(c) === 0 : abre3d(c);
+const parcial = (c: Ck) => c.n3d > 0 && faltamLu(c) > 0;
 type Arq = { ref: string; nome: string; em: string; venda: string; origem: string; quem: string; final?: boolean; titulo?: string; vazio?: boolean; promob?: string; pecas?: number };
 
 const SIT: Record<string, [string, string, string, number]> = { // rótulo, cor do texto, fundo, prioridade (menor = mais urgente)
@@ -131,7 +135,7 @@ function Linha({ c, aberto, onAbrir, toast, marcar3d }: { c: Ck; aberto: boolean
           · venda {c.vendaOrig.numero} de <b>{c.vendaOrig.data ? dataBR(c.vendaOrig.data) : "—"}</b>
           {c.vendaOrig.vendedor && <span role="button" tabIndex={0} className="copiar" title="Copiar o nome do vendedor" onClick={e => { e.stopPropagation(); copiar(String(c.vendaOrig!.vendedor), toast); }}> 📋</span>}</small>}</span>
       <span className="sit" style={{ color: s[1], background: s[2] }}>{s[0]}{c.montagemData ? <small>📅 montagem {dataBR(c.montagemData)}</small> : null}{c.montador && c.situacao !== "fabrica" ? <small>{c.montador}</small> : null}</span>
-      <span className={"d3 " + (tem3d(c) ? "sim" : "nao")}>{c.n3d ? `✓ ${c.n3d} projeto${c.n3d > 1 ? "s" : ""} 3D` : abre3d(c) ? "✓ abre no 3D (Casa Brasileira)" : "Sem 3D"}
+      <span className={"d3 " + (tem3d(c) ? "sim" : "nao")}>{parcial(c) ? `⏳ 3D parcial · ${c.n3d} enviado${c.n3d > 1 ? "s" : ""}, falta ${faltamLu(c)}` : c.n3d ? `✓ ${c.n3d} projeto${c.n3d > 1 ? "s" : ""} 3D` : abre3d(c) ? "✓ abre no 3D (Casa Brasileira)" : "Sem 3D"}
         {c.leitura && !c.leitura.erro ? <small style={{ display: "block", fontWeight: 500 }}>{c.leitura.promobs} .promob{c.leitura.vazios ? ` · ${c.leitura.vazios} precisa(m) do DXF` : ""}</small> : null}</span>
       <span className="seta">{aberto ? "▲" : "▼"}</span>
     </button>
@@ -201,16 +205,16 @@ export function Arquivos({ alvo, cliente, toast, aoContar }: { alvo: Alvo; clien
     <input ref={input} type="file" accept=".dxf" multiple style={{ display: "none" }} onChange={e => { const fs = Array.from(e.target.files || []); e.target.value = ""; if (fs.length) subirVarios(fs); }} />
     {erro && <div className="aviso">{erro}</div>}
     {!arqs && !erro && <div className="vazio">Buscando os .promob da venda no Exact…</div>}
-    {arqs && <div className="conta"><b>{promobs.length} .promob</b> na venda final do checklist{promobs.length > 1 ? " — anexe um 3D para cada" : ""}
+    {arqs && <div className="conta"><b>{promobs.length} .promob</b> na venda final do checklist{promobs.length > 1 ? " — anexe o 3D de cada Luciane; o Casa Brasileira abre direto no 3D. Pode subir um agora e o outro depois: o que subir já aparece para o montador" : ""}
       <button className="lnk" onClick={() => copiar(cliente, toast)}>📋 copiar nome do cliente</button></div>}
     {arqs && !promobs.length && <div className="vazio">Nenhum .promob na venda do checklist. Procure o projeto no Promob pelo nome do cliente e anexe o 3D abaixo.</div>}
     {promobs.map(p => {
       const ts = tres.filter(t => t.promob === p.ref);
-      return <div key={p.ref} className={"promob" + (ts.length ? " feito" : "")}>
+      return <div key={p.ref} className={"promob" + (ts.length || p.vazio === false ? " feito" : "")}>
         <div className="info">
           <b>📦 {p.titulo || p.nome.replace(/\.promob$/i, "")}</b>
           <small>{[p.nome, p.final ? "★ final do checklist" : p.origem === "venda" ? "do vendedor" : "checklist", p.venda && "venda " + p.venda, dataHora(p.em)].filter(Boolean).join(" · ")}</small>
-          {p.vazio ? <span className="tag lu">Luciane · só a chave do Connect — precisa do 3D</span> : p.vazio === false ? <span className="tag cb">Abre no 3D (Casa Brasileira) — anexe o 3D mesmo assim</span> : null}
+          {p.vazio ? <span className="tag lu">{ts.length ? "Luciane · 3D enviado" : "Luciane · só a chave do Connect — precisa do 3D (⏳ pendente)"}</span> : p.vazio === false ? <span className="tag cb">✓ Casa Brasileira · abre direto no 3D — não precisa anexar</span> : null}
         </div>
         <div className="acoes"><button className="btn" disabled={baixando === p.ref} onClick={() => baixar(p)}>{baixando === p.ref ? "Baixando…" : "⬇ Baixar .promob"}</button>
           <Botao refP={p.ref} nome={p.nome} temJa={ts.length > 0} /></div>

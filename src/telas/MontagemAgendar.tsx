@@ -519,6 +519,13 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
   const [fin, setFin] = useState<any>(null);
   const [finalizando, setFinalizando] = useState(false);
   const [remarcando, setRemarcando] = useState(false);
+  // desmarcar: tira da agenda do montador e do Exact e devolve o cliente para a fila "a agendar" (também quando foi marcada direto no Exact)
+  const desmarcar = async () => {
+    const m = prompt("❌ Desmarcar esta montagem\n\nTira da agenda do montador e do Exact e devolve o cliente para o agendamento (fila a agendar).\nAvise o cliente.\n\nMotivo (opcional):", "");
+    if (m === null) return;
+    try { await A.mtDesagendar(os, m); toast("Desmarcada — o cliente voltou para o agendamento"); setRemarcando(false); carregar(); mudou?.(); } catch (e: any) { toast(e.message); }
+  };
+  const Desmarcar = () => <button className="btn sm" style={{ borderColor: "#dc2626", color: "#dc2626" }} onClick={desmarcar}>❌ Desmarcar · devolver para o agendamento</button>;
   const [ver3d, setVer3d] = useState(false);
 
   const carregar = async () => {
@@ -739,7 +746,7 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
                 <div className="meta">{ag.canal ? "combinado por " + ag.canal : ""}{ag.obs ? " · " + ag.obs : ""}</div>
                 <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
                   {ag.etapa === "agendado" && <button className="btn sm primary" onClick={() => setRemarcando(r => !r)}>{remarcando ? "Fechar remarcação" : "🔁 Remarcar / trocar montador"}</button>}
-                  <button className="btn sm ghost" onClick={async () => { const m = prompt("Devolver para a fila a agendar (tira da agenda do montador e do Exact).\nMotivo (opcional):", ""); if (m === null) return; try { await A.mtDesagendar(os, m); toast("Devolvida para a fila a agendar"); carregar(); mudou?.(); } catch (e: any) { toast(e.message); } }}>↩ Devolver para a fila</button>
+                  <Desmarcar />
                   <button className="btn sm" onClick={() => verModelo("agendamento")}>Ver o texto do WhatsApp</button>
                   <button className="btn sm" onClick={() => verModelo("lembrete")}>Lembrete D-1</button>
                   <button className="btn sm" onClick={() => verModelo("pos")}>Pós-montagem</button>
@@ -755,7 +762,8 @@ export function FichaOS({ os, fechar, mudou }: { os: number; fechar: () => void;
                 <div style={{ fontSize: 15, fontWeight: 700 }}>Agendada no Exact · {o.agendaAtual.montador} · {textoAgenda(o.agendaAtual)}</div>
                 <div className="meta">Foi marcada direto no Exact (não pelo 360). Para mudar o dia ou o montador, use Remarcar — o evento do Exact é movido, não duplicado.</div>
                 <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-                  <button className="btn sm primary" onClick={() => setRemarcando(r => !r)}>{remarcando ? "Fechar remarcação" : "🔁 Remarcar / trocar montador"}</button></div>
+                  <button className="btn sm primary" onClick={() => setRemarcando(r => !r)}>{remarcando ? "Fechar remarcação" : "🔁 Remarcar / trocar montador"}</button>
+                  <Desmarcar /></div>
                 {remarcando && <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px dashed var(--line)" }}>
                   <Agendar os={o} toast={toast} recarregar={() => { carregar(); mudou?.(); }} pronto={() => { setRemarcando(false); carregar(); mudou?.(); }} />
                 </div>}
