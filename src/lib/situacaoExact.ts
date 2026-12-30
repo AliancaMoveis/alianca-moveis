@@ -4,9 +4,11 @@
 import { fmtDate, fmtMoeda, itensVenda } from "./regras";
 
 /** outra venda do mesmo CPF/CNPJ na cópia do Exact. era = já foi promissória; vista = veio na última leitura completa (null = ainda não se sabe) */
-export type IrmaExact = { n: string; rec: number | null; rev: number | null; sit: string | null; data: string | null; vista?: boolean | null; era?: boolean };
-export type ValorExact = { rec: number | null; rev: number | null; sit: string | null; data?: string | null; vista?: boolean | null; era?: boolean; irmas?: IrmaExact[] };
-export type SituacaoExact = { k: "efetivada" | "entrada" | "quita" | "prom_entrada" | "prom_100" | "prom_paga" | "aguardando" | "sumiu"; rotulo: string; detalhe: string; entrada?: number; entradas?: string[] };
+export type IrmaExact = { n: string; rec: number | null; rev: number | null; sit: string | null; data: string | null; vista?: boolean | null; era?: boolean } & No360;
+/** o que já existe no 360 com este nº: pago/prom = efetivado; reg = na ficha, a confirmar; canc = cancelado; fila = situação na Confirmação de vendas */
+export type No360 = { vend?: string | null; pago?: number | null; prom?: number | null; reg?: number | null; canc?: boolean | null; fila?: string | null };
+export type ValorExact = { n?: string; doc?: string | null; rec: number | null; rev: number | null; sit: string | null; data?: string | null; vista?: boolean | null; era?: boolean; irmas?: IrmaExact[] } & No360;
+export type SituacaoExact = { k: "efetivada" | "entrada" | "quita" | "prom_entrada" | "prom_100" | "prom_paga" | "aguardando" | "sumiu"; rotulo: string; detalhe: string; entrada?: number; entradas?: string[]; falta?: number };
 
 const brl = (n: number) => fmtMoeda(n);
 const ehProm = (s: any) => /promiss/i.test(String(s || "")), ehEfet = (s: any) => /^\s*efetivada\s*$/i.test(String(s || ""));
@@ -37,7 +39,7 @@ export function situacaoExact(e: ValorExact | undefined): SituacaoExact | null {
     const maior = efs.find(i => { const [vp, ve] = par(e, i); return ve > vp + 1 && dias(e.data, i.data) <= 7; });
     const outras = (maior ? ". Há uma efetivada maior na mesma época, " + lista([maior]) + ", confira se é a mesma" : "") + (proms.length ? ". O cliente tem mais de uma promissória, confira" : "");
     if (l.length && falta <= 1) return { k: "prom_entrada", rotulo: "Promissória com entrada", detalhe: "Entradas " + lista(l) + " somam o valor todo, confira" + outras };
-    if (l.length) return { k: "prom_entrada", rotulo: "Promissória com entrada", detalhe: "Entrada na " + lista(l) + ". Falta entrar " + brl(falta) + outras, entrada, entradas: l.map(i => i.n) };
+    if (l.length) return { k: "prom_entrada", rotulo: "Promissória com entrada", detalhe: "Entrada na " + lista(l) + ". Falta entrar " + brl(falta) + outras, entrada, entradas: l.map(i => i.n), falta: Math.round(falta * 100) / 100 };
     return { k: "prom_100", rotulo: "100% promissória", detalhe: "Nenhuma entrada achada neste CPF/CNPJ" + outras };
   }
   if (/aguard/i.test(String(e.sit || ""))) return { k: "aguardando", rotulo: "Aguardando aprovação", detalhe: "" };
@@ -61,3 +63,34 @@ export function sugestaoProm(e: ValorExact | undefined, venda: any, itemId?: str
   return { total: Math.round((total - ja) * 100) / 100, entrada: Math.max(0, Math.round(((s.entrada || 0) - ja) * 100) / 100), nota: "A entrada já está na ficha (nº " + naFicha.map((i: any) => i.numero).join(", ") + "), por isso aqui vai só o que falta." };
 }
 export const linhaIrma = (i: IrmaExact) => "nº " + i.n + " · " + (i.data ? fmtDate(i.data) + " · " : "") + brl(valorIrma(i)) + " · " + (i.vista === false ? "não veio na última leitura (pode ter sido cancelada)" : i.sit || "sem situação");
+
+/** situação de uma venda no 360, para o quadro do cliente. Vale o lançamento da ficha; a fila só responde quando não há lançamento */
+export function no360(i: No360): { k: "ok" | "falta" | "nao"; txt: string } {
+  const pago = Number(i.pago) || 0, prom = Number(i.prom) || 0;
+  if (pago > 0 || prom > 0) return { k: "ok", txt: "Validada: " + [pago > 0 && brl(pago), prom > 0 && "promissória " + brl(prom)].filter(Boolean).join(" + ") };
+  if (Number(i.reg) > 0) return { k: "falta", txt: "Na ficha, a confirmar: " + brl(Number(i.reg)) };
+  if (i.canc) return { k: "nao", txt: "Cancelada" };
+  if (i.fila === "pendente") return { k: "falta", txt: "A conferir" };
+  if (i.fila === "validada") return { k: "ok", txt: "Validada" };
+  return { k: "nao", txt: i.fila === "negada" ? "Negada" : i.fila === "checklist" ? "Checklist" : "Não lançada" };
+}
+
+export type PromProvavel = { n: string; total: number; valor: number | null; conta: string; aviso: string };
+/** todas as vendas do cliente no Exact, por data, e o valor provável de cada promissória: o total dela já traz a entrada, o valor é a diferença */
+export function quadroExact(numero: string, e: ValorExact): { vendas: IrmaExact[]; proms: PromProvavel[] } {
+  const vendas = [{ ...e, n: numero, data: e.data || null } as IrmaExact, ...(e.irmas || [])].sort((a, b) => String(a.data || "").localeCompare(String(b.data || "")) || a.n.localeCompare(b.n));
+  const proms = vendas.filter(v => v.vista !== false && ehProm(v.sit)).map(v => {
+    const outras = vendas.filter(o => o.n !== v.n), s = situacaoExact({ ...v, irmas: outras } as ValorExact)!, total = valorIrma(v), mais = outras.some(o => o.vista !== false && ehProm(o.sit)) ? "O cliente tem mais de uma promissória. " : "";
+    if (s.k === "prom_paga") return { n: v.n, total, valor: null, conta: s.detalhe, aviso: mais.trim() };
+    if (s.k === "prom_entrada" && s.falta) return { n: v.n, total, valor: s.falta, conta: "total " + brl(total) + " menos a entrada " + brl(s.entrada || 0) + " (nº " + (s.entradas || []).join(", ") + ")", aviso: mais.trim() };
+    if (s.k === "prom_entrada") return { n: v.n, total, valor: null, conta: s.detalhe, aviso: mais.trim() };
+    // efetivada menor, mas de mais de 7 dias: não desconta sozinha, só mostra a conta
+    const longe = outras.filter(o => { const [vp, vo] = par(v, o); return o.vista !== false && ehEfet(o.sit) && vo > 0 && vo < vp - 1 && dias(v.data, o.data) <= 60; }).sort((a, b) => dias(v.data, a.data) - dias(v.data, b.data))[0];
+    const [vp, vo] = longe ? par(v, longe) : [0, 0];
+    return { n: v.n, total, valor: total, conta: "sem entrada em até 7 dias", aviso: (mais + (longe ? "Se a nº " + longe.n + (longe.data ? " de " + fmtDate(longe.data) : "") + " for a entrada dela, o valor é " + brl(vp - vo) + "." : "")).trim() };
+  });
+  return { vendas, proms };
+}
+/** venda pequena costuma ser só para tirar o cupom: não entra na conta sozinha, mas precisa ser olhada */
+export const VENDA_PEQUENA = 1500;
+export const fmtDoc = (d: any) => { const s = String(d || "").replace(/\D/g, ""); return s.length === 11 ? s.replace(/(...)(...)(...)(..)/, "$1.$2.$3-$4") : s.length === 14 ? s.replace(/(..)(...)(...)(....)(..)/, "$1.$2.$3/$4-$5") : s; };

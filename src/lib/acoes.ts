@@ -666,7 +666,7 @@ export const A = {
   produtoSalvar: (p: Record<string, any>) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(p.codigo) : rpc<string>("produto_salvar", { p }),
   vendaConfLista: () => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(((window as any).__confMock || []) as any[]) : rpc<any[]>("venda_conf_lista", {}),
   /** valores atuais do Exact das vendas pendentes: { nº: { rec: recebido, rev: Total Revertido da tela 162, com frete, sit: situação, vista: veio na última leitura, irmas: outras vendas do mesmo CPF/CNPJ } } */
-  vendaConfValores: () => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(((window as any).__confValMock || {}) as Record<string, ValorExact>) : rpc<Record<string, ValorExact>>("venda_conf_valores", {}),
+  vendaConfValores: (numeros?: string[]) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(((window as any).__confValMock || {}) as Record<string, ValorExact>) : rpc<Record<string, ValorExact>>("venda_conf_valores", numeros?.length ? { p_numeros: numeros } : {}),
   vendaConfEditar: (numero: string, p: Record<string, any>) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(null) : rpc("venda_conf_editar", { p_numero: numero, p }),
   vendaConfDecidir: async (numero: string, acao: string, forcar = false) => {
     if ((import.meta as any).env?.VITE_MOCK) return acao;

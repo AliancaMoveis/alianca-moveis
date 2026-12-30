@@ -23,10 +23,10 @@ export function conferirItem(c: any, i: any, e?: ValorExact): string | null {
 }
 
 /** o que a venda é no Exact + as outras vendas do cliente lá */
-export function SituacaoNoExact({ e }: { e?: ValorExact }) {
+export function SituacaoNoExact({ e, semLista }: { e?: ValorExact; semLista?: boolean }) {
   const s = situacaoExact(e); if (!s || !e) return null;
   return <div className={"cv-sit " + s.k}><b>{s.rotulo}</b>{s.detalhe && <div>{s.detalhe}</div>}
-    {!!e.irmas?.length && <details><summary>Outras vendas deste cliente no Exact ({e.irmas.length})</summary>{e.irmas.map(i => <div key={i.n}>{linhaIrma(i)}</div>)}</details>}</div>;
+    {!semLista && !!e.irmas?.length && <details><summary>Outras vendas deste cliente no Exact ({e.irmas.length})</summary>{e.irmas.map(i => <div key={i.n}>{linhaIrma(i)}</div>)}</details>}</div>;
 }
 
 export function useDecidirItem(c: any, i: any, e?: ValorExact, onFeito?: () => void) {

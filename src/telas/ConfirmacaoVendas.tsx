@@ -6,6 +6,7 @@ import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { situacaoExact, sugestaoProm, type ValorExact } from "../lib/situacaoExact";
 import { SituacaoNoExact } from "../comp/DecidirItem";
+import { DocCliente, QuadroExact, temQuadro } from "../comp/QuadroExact";
 import { Kpi } from "./Dashboard";
 import { juntarNaEfetivada } from "../comp/VendaValidar";
 import { fmtDate, fmtMoeda, itensPendentes, itensVenda, mesmoValorVenda, moedaDigitando, numerosVenda } from "../lib/regras";
@@ -89,13 +90,17 @@ export default function ConfirmacaoVendas() {
   const [valEx, setValEx] = useState<Record<string, ValorExact>>({}); const [soConf, setSoConf] = useState(false);
   const tRecarga = useRef<any>(null);
 
+  // as já decididas só são buscadas quando se abre uma aba que as mostra
+  const decididas = useRef<string[]>([]);
+  const lerValores = () => A.vendaConfValores(decididas.current).then(v => setValEx(v || {})).catch(() => { /* fica com o que já tinha */ });
+  useEffect(() => { if (aba === "pendente" || !itens || decididas.current.length) return; decididas.current = itens.filter(x => x.status !== "pendente").map(x => x.numero); if (decididas.current.length) lerValores(); }, [aba, itens]);
   const ler = async () => { try { try { const n = await A.vendaConfDasMedidas(); if (n > 0) toast(n + " venda(s) achada(s) nas medidas entraram para validar"); } catch { /* segue com a lista */ }
     setItens(((await A.vendaConfLista()) || []) as Item[]);
     // sem os valores do Exact a tela funciona igual, só não mostra "conferido"
-    A.vendaConfValores().then(v => setValEx(v || {})).catch(() => setValEx({})); } catch (e: any) { toast(e.message || "Não consegui carregar a confirmação"); setItens([]); } };
+    lerValores(); } catch (e: any) { toast(e.message || "Não consegui carregar a confirmação"); setItens([]); } };
   useEffect(() => { ler(); }, []);
   // depois de validar, atualiza o resto do sistema sem travar a conferência (uma vez, quando parar de clicar)
-  const recarregarDepois = () => { clearTimeout(tRecarga.current); tRecarga.current = setTimeout(() => recarregar(), 6000); };
+  const recarregarDepois = () => { clearTimeout(tRecarga.current); tRecarga.current = setTimeout(() => { recarregar(); lerValores(); }, 6000); };
   useEffect(() => () => clearTimeout(tRecarga.current), []);
 
   const byId = useMemo(() => new Map<string, any>((st.chamados || []).map((c: any) => [c.id, c])), [st.chamados]);
@@ -543,7 +548,7 @@ export default function ConfirmacaoVendas() {
                 {lancouVendedor(x) ? <div><span className="pill" style={{ fontSize: 11, background: "#E0F5E9", color: "#006A3E" }}>🧑‍💼 Vendedor lançou</span></div> : <div><span className="pill" style={{ fontSize: 11 }}>🔎 Pelo relatório</span></div>}
                 <span className={"cv-tipo " + x.tipo}>{x.tipo === "marketing" ? "🏬 Marketing" : "🧭 Consultor"}</span> <span className="hint">{x.fonte === "minha_visita" ? "Minha Visita" : "360"}</span></td>
               <td style={{ ...td, maxWidth: 210 }}><b>{x.ex_cliente || "—"}</b><div className="hint">{[x.ex_tel1, x.ex_tel2].filter(Boolean).join(" · ")}</div><div className="hint" style={{ maxWidth: 190 }}>{x.ex_end}</div>
-                {pendente && <SituacaoNoExact e={valEx[x.numero]} />}</td>
+                {!temQuadro(valEx[x.numero]) && <DocCliente doc={valEx[x.numero]?.doc} />}{pendente && <SituacaoNoExact e={valEx[x.numero]} semLista />}</td>
               <td style={{ ...td, maxWidth: 190 }}>
                 {c ? <><a href="#" onClick={e => { e.preventDefault(); abrirDetalhe(c.id); }}><b>{c.cliente}</b></a> <span className="hint">{c.id}</span></>
                   : x.fonte === "minha_visita" ? <><b>{x.mv?.nome || x.cliente_ref}</b> <span className="pill" style={{ fontSize: 11 }}>Minha Visita</span>
@@ -601,6 +606,8 @@ export default function ConfirmacaoVendas() {
                 <button className="btn ghost sm" type="button" onClick={() => setProm(q => { const n = { ...q }; delete n[x.numero]; return n; })}>cancelar</button>
               </div></td></tr>; })()}
             </Fragment>; })}
+            {g.l.filter((x, k) => temQuadro(valEx[x.numero]) && !g.l.slice(0, k).some(o => temQuadro(valEx[o.numero]) && !!valEx[o.numero].doc && valEx[o.numero].doc === valEx[x.numero].doc))
+              .map(x => <tr key={"qx" + x.numero} className="qx-linha"><td colSpan={8}><QuadroExact numero={x.numero} e={valEx[x.numero]} marcar={g.l.map(o => o.numero)} /></td></tr>)}
             </Fragment>; })}</tbody>
         </table>
         {gruposVis.length < grupos.length && <div style={{ padding: 12, textAlign: "center" }}><button className="btn sm" onClick={() => setLim(l => l + 120)}>Mostrar mais ({grupos.length - gruposVis.length} clientes)</button></div>}

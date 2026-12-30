@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
-import { STATUS_CLIENTE, TIPO_REEMBOLSO, VENDA_STATUS, fmtDate, fmtDateTime, fmtMoeda } from "../lib/regras";
+import { STATUS_CLIENTE, TIPO_REEMBOLSO, VENDA_STATUS, fmtDate, fmtDateTime, fmtMoeda, itensVenda } from "../lib/regras";
 import { Kpi } from "./Dashboard";
 import { SituacaoNoExact, useDecidirItem } from "../comp/DecidirItem";
+import { DocCliente, QuadroExact, temQuadro } from "../comp/QuadroExact";
 import { situacaoExact, type ValorExact } from "../lib/situacaoExact";
 import { PromissoriasAbertas, ValidarVenda, VendasRepetidas, decidirPendentesLote } from "../comp/VendaValidar";
 import { promAbertas, itensPendentes, parseMoeda } from "../lib/regras";
@@ -159,7 +160,7 @@ function LinhaVendaPend({ c, i, e, vendedor, marca, sel, n }: { c: any; i: any; 
       <span className={"cv-tipo " + (c.consultorId ? "consultor" : "marketing")}>{c.consultorId ? "🧭 Consultor" : "🏬 Marketing"}</span>
       {i?.tipo === "promissoria" && <div className="hint" style={{ color: "var(--warn)" }}>📄 lançada como promissória{i.vencimento ? " · vence " + fmtDate(i.vencimento) : ""}</div>}</td>
     <td><a href="#" onClick={ev => { ev.preventDefault(); abrirDetalhe(c.id); }}><b>{c.cliente}</b></a>{R.verProspeccao(c) ? " 🧭" : ""} <span className="hint">{c.id}</span>
-      {c.venda.status !== "registrada" ? <div className="hint">cliente já com venda efetivada</div> : null}<SituacaoNoExact e={e} /></td>
+      {c.venda.status !== "registrada" ? <div className="hint">cliente já com venda efetivada</div> : null}{!temQuadro(e) && <DocCliente doc={e?.doc} />}<SituacaoNoExact e={e} semLista /></td>
     <td>{c.consultorId ? R.nomeUser(c.consultorId) : "—"}</td>
     <td>{vendedor}{c.venda.gerenteNome ? <div className="hint">gerente {c.venda.gerenteNome}</div> : null}</td>
     <td>{i ? d.valor : <b>{c.venda.valor ? "R$ " + c.venda.valor : "—"}</b>}</td>
@@ -173,7 +174,8 @@ function VendasLote({ lista, linha }: { lista: any[]; linha: (c: any, cl: string
   const [quem, setQuem] = useState(""); const [sel, setSel] = useState<Record<string, boolean>>({}); const [modo, setModo] = useState<"tabela" | "cartoes">("tabela");
   // o que o Exact diz de cada nº; se não vier, a tela funciona igual, só sem o "conferido"
   const [valEx, setValEx] = useState<Record<string, ValorExact>>({});
-  useEffect(() => { A.vendaConfValores().then(v => setValEx(v || {})).catch(() => {}); }, []);
+  const chave = lista.flatMap((c: any) => itensVenda(c.venda).filter((i: any) => i.status === "registrada").map((i: any) => i.id)).join();
+  useEffect(() => { A.vendaConfValores().then(v => setValEx(v || {})).catch(() => {}); }, [chave]);
   const vendedorDe = (c: any) => c.atendenteId ? R.nomeUser(c.atendenteId) : (c.venda.vendedor || "—");
   const pessoas: Record<string, string> = {};
   lista.forEach((c: any) => { pessoas["v:" + vendedorDe(c)] = "Vendedor · " + vendedorDe(c); if (c.consultorId) pessoas["c:" + c.consultorId] = "Consultor · " + R.nomeUser(c.consultorId); if (c.venda.gerenteNome) pessoas["g:" + c.venda.gerenteNome] = "Gerente · " + c.venda.gerenteNome; });
@@ -227,7 +229,8 @@ function VendasLote({ lista, linha }: { lista: any[]; linha: (c: any, cl: string
           <colgroup><col style={{ width: 30 }} /><col style={{ width: "15%" }} /><col style={{ width: "28%" }} /><col style={{ width: "14%" }} /><col /><col style={{ width: 150 }} /><col style={{ width: 140 }} /></colgroup>
           <thead><tr><th><input type="checkbox" style={{ width: "auto" }} checked={tudo} onChange={alternarTudo} title="Marcar todas" /></th><th>Venda</th><th>Cliente</th><th>Consultor</th><th>Vendedor</th><th>Valor</th><th>Decisão</th></tr></thead>
           <tbody>{vis.map((c: any) => { const its = Array.isArray(c.venda.itens) ? pend(c) : [null];
-            return its.map((i: any, k: number) => <LinhaVendaPend key={c.id + (i?.id || "")} c={c} i={i} e={i ? valEx[i.numero] : undefined} vendedor={vendedorDe(c)} n={its.length} marca={k ? null : <input type="checkbox" style={{ width: "auto" }} title={its.length > 1 ? "Marca as " + its.length + " vendas deste cliente" : "Marcar"} checked={!!sel[c.id]} onChange={() => setSel({ ...sel, [c.id]: !sel[c.id] })} />} sel={!!sel[c.id]} />); })}</tbody>
+            return its.map((i: any, k: number) => <LinhaVendaPend key={c.id + (i?.id || "")} c={c} i={i} e={i ? valEx[i.numero] : undefined} vendedor={vendedorDe(c)} n={its.length} marca={k ? null : <input type="checkbox" style={{ width: "auto" }} title={its.length > 1 ? "Marca as " + its.length + " vendas deste cliente" : "Marcar"} checked={!!sel[c.id]} onChange={() => setSel({ ...sel, [c.id]: !sel[c.id] })} />} sel={!!sel[c.id]} />).concat(its.filter((i: any, k: number) => i && temQuadro(valEx[i.numero]) && !its.slice(0, k).some((o: any) => temQuadro(valEx[o.numero]) && !!valEx[o.numero].doc && valEx[o.numero].doc === valEx[i.numero].doc))
+              .map((i: any) => <tr key={"qx" + i.id} className="qx-linha"><td colSpan={7}><QuadroExact numero={String(i.numero)} e={valEx[i.numero]} marcar={its.map((o: any) => String(o.numero))} /></td></tr>)); })}</tbody>
           <tfoot><tr><td colSpan={5}><b>Total na tela ({vis.length} cliente{vis.length === 1 ? "" : "s"})</b></td><td colSpan={2}><b>{fmtMoeda(vis.reduce((s: number, c: any) => s + val(c), 0))}</b></td></tr></tfoot>
         </table></div>}
     </div>
