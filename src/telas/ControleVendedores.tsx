@@ -7,6 +7,7 @@ import { A } from "../lib/acoes";
 import { DIAS_SEMANA, GRUPOS_5X2, TURNOS, calcMapaDomingos, domingoDeFolga, fmtDate, folgaEm, hojeISO, nomeGrupos, type EscalaDom } from "../lib/regras";
 import { ModalFerias, textoFerias } from "../comp/Ferias";
 import Senha from "../comp/Senha";
+import { Modal } from "../comp/Modal";
 import { SeloFreela } from "../comp/SelVendedor";
 
 // cadastrar / descadastrar vendedor (gera o acesso só com a função de vendedor): gerentes e Gestão — o banco confere (_cadastra_vendedores)
@@ -108,6 +109,7 @@ function Linha({ u, dias, aberto, abrir, pode, doms }: any) {
             <label>Agenda<select value={ag ? "1" : "0"} onChange={e => setAg(e.target.value === "1")}><option value="1">Entra na agenda (definir vendedor e fila)</option><option value="0">Fora da agenda (ex.: freelance)</option></select></label>
           </div>
           <div className="cv-bts"><button className="btn primary sm" onClick={salvar}>Salvar escala</button><button className="btn sm" onClick={() => setModal(<ModalFerias u={u} />)}>🏖 {fer ? "Alterar férias" : "Marcar férias"}</button>
+            {podeCat && (u.setores || []).length === 1 && <button className="btn sm" onClick={() => setModal(<ModalNovaSenha u={u} />)}>🔑 Criar nova senha</button>}
             {podeCadastrarVendedores(R) && (u.setores || []).length === 1 && <button className="btn sm danger" onClick={async () => {
               if (!confirm("Descadastrar " + nomeCurto(u.nome) + "?\n\nO acesso ao 360 é bloqueado e os clientes agendados de hoje em diante (sem venda) voltam para a fila sem vendedor.")) return;
               await ex(() => A.vendedorDescadastrar(u.id), nomeCurto(u.nome) + " descadastrado(a)"); }}>🚫 Descadastrar</button>}</div>
@@ -115,6 +117,23 @@ function Linha({ u, dias, aberto, abrir, pode, doms }: any) {
       </div>}
     </div>
   );
+}
+
+/** gerente/Gestão cria uma senha nova para o vendedor (o banco confere em vendedor_nova_senha) */
+function ModalNovaSenha({ u }: { u: any }) {
+  const { executar: ex, setModal, toast } = useApp() as any;
+  const [s, setS] = useState(""); const [sal, setSal] = useState(false);
+  const salvar = async () => {
+    if (s.length < 8) { toast("A senha precisa ter pelo menos 8 caracteres"); return; }
+    setSal(true);
+    try { if (await ex(() => A.vendedorNovaSenha(u.id, s), "Senha nova de " + nomeCurto(u.nome) + " criada")) setModal(null); }
+    finally { setSal(false); }
+  };
+  return <Modal titulo={"Nova senha de " + nomeCurto(u.nome)} onFechar={() => setModal(null)}>
+    <div className="field" style={{ marginBottom: 14 }}><label>Nova senha <span className="hint">(mínimo 8 caracteres)</span></label><Senha value={s} onChange={e => setS(e.target.value)} autoComplete="new-password" /></div>
+    <div className="hint" style={{ marginBottom: 16 }}>A senha atual deixa de valer e o 360 aberto nos aparelhos do vendedor vai pedir a senha nova. Login: {u.email}</div>
+    <button className="btn primary" disabled={sal} onClick={salvar}>{sal ? "Salvando…" : "Salvar senha nova"}</button>
+  </Modal>;
 }
 
 function NovoVendedor({ fechar }: { fechar: () => void }) {

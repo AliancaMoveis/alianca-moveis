@@ -4,6 +4,7 @@ import { sb } from "./lib/supabase";
 import { carregarEstado, esquecerCarga, type Estado } from "./lib/dados";
 import { AppProvider } from "./estado";
 import Login, { NovaSenha } from "./telas/Login";
+import { usaSenhaInicial } from "./lib/senhaInicial";
 import Raiz from "./movel/Raiz";
 import { Overlays } from "./comp/Overlays";
 import AgendaPublica from "./telas/AgendaPublica";
@@ -31,6 +32,7 @@ function AppLogado() {
   const [carga, setCarga] = useState<{ uid: string; e: Estado } | null>(null);
   const [erro, setErro] = useState("");
   const [recuperando, setRecuperando] = useState(false);
+  const [senhaOk, setSenhaOk] = useState<{ uid: string; ok: boolean } | null>(null);   // ok = já trocou a senha inicial
 
   useEffect(() => {
     sb.auth.getSession().then(({ data }) => setSessao(data.session));
@@ -42,9 +44,22 @@ function AppLogado() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  // antes de carregar qualquer coisa: ainda usa a senha inicial?
+  useEffect(() => {
+    setSenhaOk(null); setErro("");
+    const uid = sessao?.user?.id;
+    if (!uid) return;
+    let vivo = true;
+    usaSenhaInicial()
+      .then(inicial => { if (vivo) setSenhaOk({ uid, ok: !inicial }); })
+      .catch(e => vivo && setErro(e?.message || "Erro ao carregar"));
+    return () => { vivo = false; };
+  }, [sessao?.user?.id]);
+
+  const liberado = !!senhaOk?.ok && senhaOk.uid === sessao?.user?.id;
   useEffect(() => {
     setCarga(null);
-    if (!sessao) return;
+    if (!sessao || !liberado) return;
     const uid = sessao.user.id;
     let vivo = true;
     setErro("");
@@ -52,12 +67,13 @@ function AppLogado() {
       .then(e => { if (!vivo) return; setCarga({ uid, e }); })
       .catch(e => vivo && setErro(e?.message || "Erro ao carregar"));
     return () => { vivo = false; };
-  }, [sessao?.user?.id]);
+  }, [sessao?.user?.id, liberado]);
 
   if (sessao === undefined) return <Login carregando />;
-  if (recuperando && sessao) return <NovaSenha aoConcluir={() => setRecuperando(false)} />;
+  if (recuperando && sessao) return <NovaSenha aoConcluir={() => { setRecuperando(false); setSenhaOk({ uid: sessao.user.id, ok: true }); }} />;
   if (!sessao) return <Login />;
   if (erro) return <Login aviso={"Não foi possível carregar o sistema: " + erro} />;
+  if (senhaOk && !senhaOk.ok && senhaOk.uid === sessao.user.id) return <NovaSenha obrigatoria aoConcluir={() => setSenhaOk({ uid: sessao.user.id, ok: true })} />;
   const estado = carga && carga.uid === sessao.user.id ? carga.e : null;
   if (!estado) return <Login carregando />;
 
