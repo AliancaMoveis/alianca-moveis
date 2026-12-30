@@ -5,6 +5,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { Kpi } from "./Dashboard";
+import { juntarNaEfetivada } from "../comp/VendaValidar";
 import { fmtDate, fmtMoeda, itensPendentes, itensVenda, mesmoValorVenda, moedaDigitando, numerosVenda } from "../lib/regras";
 import { tira } from "./Medidas";
 import { faixa, PER, type Per } from "./VendasConsultores";
@@ -193,6 +194,35 @@ export default function ConfirmacaoVendas() {
   const limpasDoLote = (l: Item[]) => { const ok: Item[] = [];
     l.forEach(x => { if (riscosDe(x).length || repetidas.has(x.numero) || ok.some(o => gkDe(o) === gkDe(x) && mesmoValorVenda(o.valor, x.valor))) return; ok.push(x); });
     return ok; };
+  /**
+   * MARKETING: a venda lançada à mão pelo vendedor × a que veio do Exact, lado a lado. Nada é juntado sozinho: a Gestão dá o
+   * comando, sobe uma venda só e vale o número e o valor do Exact.
+   */
+  const paraJuntar = (c: any): { i: any; ops: { numero: string; valor: number; data: string; x?: Item }[] }[] => {
+    if (!c || !c.venda || !Array.isArray(c.venda.itens) || !R.ehDireto(c) || !R.podeAprovar()) return [];
+    const doExact = (itens || []).filter(x => x.chamado_id === c.id);
+    const its = itensVenda(c.venda);
+    return its.filter((i: any) => i.id && i.tipo === "pago" && i.status === "registrada" && !doExact.some(x => x.numero === String(i.numero))).map((i: any) => ({ i, ops: [
+      ...its.filter((e: any) => e.tipo === "pago" && e.status === "efetivada" && !e.temp && e.registradoEm !== i.registradoEm).map((e: any) => ({ numero: String(e.numero), valor: Number(e.valor) || 0, data: String(e.dataVenda || "") })),
+      ...doExact.filter(x => x.status === "pendente" && !its.some((e: any) => String(e.numero) === x.numero && e.status === "efetivada")).map(x => ({ numero: x.numero, valor: Number(x.valor) || 0, data: String(x.data || ""), x })),
+    ].sort((a, b) => Math.abs(a.valor - i.valor) - Math.abs(b.valor - i.valor)) })).filter(p => p.ops.length);
+  };
+  async function juntar(c: any, i: any, o: { numero: string; valor: number; x?: Item }) {
+    const rk = o.x ? riscosDe(o.x) : [];
+    if (rk.some(r => r.k === "CHECKLIST")) { toast("A " + o.numero + " é pedido de checklist, não é venda"); return; }
+    if (rk.some(r => r.k === "PROMISSORIA" || r.k === "FALTA")) { toast("A " + o.numero + " tem valor a receber: use 💳 Promissória nela e depois cancele a " + i.numero); return; }
+    if (!confirm(`Juntar em uma venda só?\n\n${c.cliente}\n\nFICA (Exact): nº ${o.numero} · ${brl(o.valor)}${o.x ? " — será efetivada" : " — já efetivada"}\nSAI (vendedor): nº ${i.numero} · ${brl(i.valor)} — será cancelada`
+      + (mesmoValorVenda(i.valor, o.valor) ? "" : "\n\nOs valores são diferentes: vale o do Exact.") + (rk.length ? "\n\nAtenção:\n• " + rk.map(r => r.txt).join("\n• ") : ""))) return;
+    const k = [i.numero, o.numero]; setOcup(v => ({ ...v, ...Object.fromEntries(k.map(n => [n, true])) }));
+    let efetivou = false;
+    try {
+      if (o.x) { await A.vendaConfDecidir(o.numero, "validar", rk.length > 0); troca(o.numero, { status: "validada", decidido_em: new Date().toISOString() }); }
+      efetivou = true;
+      await juntarNaEfetivada(c, i, o);
+      toast("Ficou uma venda só: nº " + o.numero + " · " + brl(o.valor));
+    } catch (e: any) { toast((efetivou ? "A " + o.numero + " está efetivada, mas a " + i.numero + " não foi cancelada — cancele na ficha: " : o.numero + ": ") + String(e.message || "não deu certo").replace(/^RISCO\|/, "").replace(/\|/g, " · ")); }
+    finally { await recarregar(); setOcup(v => ({ ...v, ...Object.fromEntries(k.map(n => [n, false])) })); }
+  }
   const foraDaFila = (x: Item) => jaLancada(x) ? "lancada" : provavelDup(x) ? "dup" : "";
   const [verLancadas, setVerLancadas] = useState(false);
   // "Vendedor lançou" só quando o motivo diz que a venda foi lançada ("lançada, a confirmar"). "não lançada no 360" e "venda não estava lançada" NÃO contam.
@@ -409,8 +439,8 @@ export default function ConfirmacaoVendas() {
         <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: 980 }}>
           <colgroup><col style={{ width: 28 }} /><col style={{ width: "12%" }} /><col style={{ width: "17%" }} /><col style={{ width: "17%" }} /><col style={{ width: "11%" }} /><col style={{ width: "14%" }} /><col style={{ width: 130 }} /><col style={{ width: 130 }} /></colgroup>
           <thead><tr><th style={th}><input type="checkbox" style={{ width: "auto" }} checked={lista.length > 0 && lista.every(x => sel[x.numero])} onChange={e => { const n: Record<string, boolean> = {}; if (e.target.checked) lista.forEach(x => (n[x.numero] = true)); setSel(n); }} /></th><th style={th}>Venda (Exact)</th><th style={th}>Cliente comprador (Exact)</th><th style={th}>Cliente no 360 / Minha Visita</th><th style={th}>Consultor / Responsável</th><th style={th}>Vendedor</th><th style={th}>Valor</th><th style={th}>Decisão</th></tr></thead>
-          <tbody>{gruposVis.map(g => { const c0 = cli360(g.l[0]); const ja = vendas360(c0); const pg = g.l.filter(x => x.status === "pendente");
-            const rcli = resumoCli(g.k); const cab = g.l.length > 1 || ja.length > 0 || rcli.tem;
+          <tbody>{gruposVis.map(g => { const c0 = cli360(g.l[0]); const ja = vendas360(c0); const pg = g.l.filter(x => x.status === "pendente"); const jt = paraJuntar(c0);
+            const rcli = resumoCli(g.k); const cab = jt.length > 0 || g.l.length > 1 || ja.length > 0 || rcli.tem;
             return <Fragment key={g.k}>
             {cab && <tr className="cv-grupo"><td colSpan={8}>
               <input type="checkbox" style={{ width: "auto", marginRight: 8 }} title="Marcar todas as vendas deste cliente" checked={g.l.every(x => sel[x.numero])} onChange={e => setSel(s => { const n = { ...s }; g.l.forEach(x => (n[x.numero] = e.target.checked)); return n; })} />
@@ -420,6 +450,11 @@ export default function ConfirmacaoVendas() {
                 💰 Entrou de fato (efetivadas): <b>{brl(rcli.ef)}</b>{rcli.rs > 0 && <> · Combinado nas reservas: <b>{brl(rcli.rs)}</b> · <span style={{ color: "var(--warn)" }}>Falta receber (sugestão — conferir): <b>{brl(rcli.falta)}</b></span></>}
                 <span> · a soma de vendas conta só o que entrou de fato</span></div>}
               {ja.length > 0 && <div className="cv-ja">📌 Já lançado no 360: {ja.map((i: any) => <span key={i.numero + i.status} className={"cv-jai " + i.status}>{i.numero} · {brl(i.valor)} · {i.status === "registrada" ? "a confirmar" : i.status}</span>)}</div>}
+              {jt.map(({ i, ops }) => <div key={i.id} className="cv-juntar">
+                <div className="cv-jt-l"><small>🧑‍💼 Lançada pelo vendedor</small><b>nº {i.numero} · {brl(i.valor)}</b><small>{i.dataVenda ? fmtDate(i.dataVenda) : ""}</small></div>
+                <div className="cv-jt-ops">{ops.map(o => <div key={o.numero} className="cv-jt-l ex"><small>🔎 {o.x ? "Do Exact, a conferir" : "Já efetivada no 360"}</small><b>nº {o.numero} · {brl(o.valor)}</b>
+                  <small>{o.data ? fmtDate(o.data) : ""}{mesmoValorVenda(o.valor, i.valor) ? " · mesmo valor" : " · valor diferente: vale este"}</small>
+                  <button className="btn sm" disabled={!!ocup[i.numero] || !!ocup[o.numero]} onClick={() => juntar(c0, i, o)}>🔗 É a mesma venda: juntar</button></div>)}</div></div>)}
               {/* O Exact abre um número por ambiente ou por forma de pagamento. Duas vendas do
                   mesmo cliente no MESMO dia costumam ser a mesma venda partida — validar as duas
                   paga a comissão duas vezes. Em 25/11/2026 eram 33 clientes e R$ 1 mi nessa situação. */}

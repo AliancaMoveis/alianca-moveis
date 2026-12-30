@@ -108,6 +108,9 @@ export function estadoMock(): Estado {
     cm.venda.promissorias = [{ ...cm.venda.itens[2], saldo: 100000, status: "aberta", quitadaEm: hj }];
     cm.venda.status = "entrada"; cm.venda.valorNum = 210200; cm.venda.valor = fmtValor(210200);
   }
+  // cliente do marketing com venda lançada pelo vendedor, a confirmar (para juntar com a do Exact)
+  const mk: any = (est.chamados as any[]).find((c: any) => c.tipo === "agendamento_loja" && c.venda && c.venda.status === "registrada");
+  if (mk) mk.venda.itens = [{ id: "j1", tipo: "pago", numero: mk.venda.numero, valor: mk.venda.valorNum, dataVenda: mk.venda.dataVenda, status: "registrada", valorPago: 0, promissoriaId: "", registradoEm: mk.venda.quando, decididoEm: "" }];
   return est;
 }
 export const usuariosMock = usuarios;

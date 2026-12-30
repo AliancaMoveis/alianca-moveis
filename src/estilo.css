@@ -1877,6 +1877,7 @@ tr.cv-l.nog > td:first-child{box-shadow:inset 4px 0 0 var(--primary)}
 .cv-ja{margin-top:4px;font-size:12px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;color:var(--ink-soft)}
 .cv-jai{display:inline-block;padding:1px 7px;border-radius:999px;background:var(--st-concluida);color:#fff;font-weight:700;font-size:11px}
 .cv-jai.registrada{background:var(--warn)}
+.cv-juntar{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;font-weight:400}.cv-jt-ops{display:flex;flex-wrap:wrap;gap:8px}.cv-jt-l{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:10px;background:var(--surface);min-width:190px}.cv-jt-l.ex{border-left-color:var(--st-concluida)}
 .cv-prom-row td{background:var(--surface-2);padding:8px 12px;border-bottom:1px solid var(--line)}
 .cv-prom{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;padding:10px 12px;border:1px solid var(--warn);border-radius:10px;background:var(--surface)}
 .cv-prom > b{flex-basis:100%;font-size:13px}.cv-prom-res{font-size:13px;min-width:200px}

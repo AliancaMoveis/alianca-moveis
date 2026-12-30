@@ -72,9 +72,18 @@ export async function decidirPendentesLote(cs: any[], status: "efetivada" | "can
   for (const c of comRep) await A.decidirItensVenda(c.id, itensPendentes(c.venda).map((i: any) => ({ id: i.id, status })));
 }
 
+/** Comando da Gestão: a nº do vendedor e a nº que vale são a mesma venda. Cancela só a do vendedor e deixa escrito na ficha.
+ *  A que vale já tem que estar efetivada: assim o cliente nunca fica sem venda se algo falhar no meio. */
+export async function juntarNaEfetivada(c: any, i: any, ef: { numero: string; valor: number }) {
+  await A.decidirItensVenda(c.id, [{ id: i.id, status: "cancelada" }]);
+  // a junção já está feita; sem a nota, o cancelamento continua no histórico
+  await A.adicionarNota(c.id, "🔗 Mesma venda com dois números: a nº " + i.numero + " (" + fmtMoeda(i.valor) + ") foi juntada na nº " + ef.numero + " (" + fmtMoeda(ef.valor) + "), que é a que vale.").catch(() => {});
+}
+
 // Aprovações: vendas que saíram da análise porque já estão efetivadas com outro número (só para saber; nada a fazer)
 export function VendasRepetidas() {
-  const { st, abrirDetalhe } = useApp() as any;
+  const { st, R, abrirDetalhe, executar } = useApp() as any;
+  const juntar = (c: any, i: any, ef: any) => { if (confirm(`Juntar em uma venda só?\n\n${c.cliente}\nFica: nº ${ef.numero} · ${fmtMoeda(ef.valor)} (já efetivada)\nSai: nº ${i.numero} · ${fmtMoeda(i.valor)} (cancelada)`)) executar(() => juntarNaEfetivada(c, i, ef), "Ficou uma venda só: nº " + ef.numero); };
   const l = st.chamados.filter((c: any) => c.venda).flatMap((c: any) => vendasRepetidas(c.venda).map(x => ({ c, ...x })));
   if (!l.length) return null;
   return <div className="ap-sec"><h3>Já efetivadas com outro número de venda <span className="badge b-aberta">{l.length}</span></h3>
@@ -82,7 +91,7 @@ export function VendasRepetidas() {
     {l.map(({ c, i, ef }: any) => <div className="ap-item" key={i.id}>
       <div><div className="nm" onClick={() => abrirDetalhe(c.id)}>{c.cliente}</div>
         <div className="meta">Venda <b>{i.numero}</b> já está efetivada com outro número de venda: <b>{ef.numero}</b></div></div>
-      <div className="val">{fmtMoeda(ef.valor)}</div>
+      <div><div className="val">{fmtMoeda(ef.valor)}</div>{R.podeAprovar() && <div className="acoes"><button className="btn ghost sm" title="Opcional: cancela o número repetido e deixa só o efetivado" onClick={() => juntar(c, i, ef)}>🔗 Juntar em uma venda só</button></div>}</div>
     </div>)}
   </div>;
 }
