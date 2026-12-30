@@ -190,9 +190,11 @@ export default function ConfirmacaoVendas() {
       i.numero !== x.numero && i.valor > 0 && Math.abs(i.valor - v) / Math.max(i.valor, v) <= 0.05);
   };
   /** fora do "a conferir": já lançada (mesmo nº) ou provável duplicata (outro nº, valor quase igual) */
-  /** vendas que podem ir em lote: sem alerta, não repetidas, e só uma de cada cliente + valor (a 2ª fica para conferir) */
+  /** par do marketing esperando o comando de juntar (a do vendedor ou a do Exact): decide-se uma a uma, nunca em lote */
+  const esperaJuntar = (x: Item) => x.status === "pendente" && paraJuntar(chamado(x.chamado_id)).some(p => String(p.i.numero) === x.numero || p.ops.some(o => o.numero === x.numero));
+  /** vendas que podem ir em lote: sem alerta, não repetidas, sem par para juntar, e só uma de cada cliente + valor (a 2ª fica para conferir) */
   const limpasDoLote = (l: Item[]) => { const ok: Item[] = [];
-    l.forEach(x => { if (riscosDe(x).length || repetidas.has(x.numero) || ok.some(o => gkDe(o) === gkDe(x) && mesmoValorVenda(o.valor, x.valor))) return; ok.push(x); });
+    l.forEach(x => { if (riscosDe(x).length || repetidas.has(x.numero) || esperaJuntar(x) || ok.some(o => gkDe(o) === gkDe(x) && mesmoValorVenda(o.valor, x.valor))) return; ok.push(x); });
     return ok; };
   /**
    * MARKETING: a venda lançada à mão pelo vendedor × a que veio do Exact, lado a lado. Nada é juntado sozinho: a Gestão dá o
@@ -338,8 +340,8 @@ export default function ConfirmacaoVendas() {
   // em lote só vão as vendas limpas; as com alerta ficam para conferir uma a uma
   async function validarLote(todas: Item[], txt: string) {
     const pend = todas.filter(x => x.status === "pendente"); const l = limpasDoLote(pend); const fora = pend.length - l.length;
-    if (!l.length) { toast(fora ? "Todas têm alerta (checklist, promissória, a receber, repetida…) — confira uma a uma" : "Nada para validar"); return; }
-    if (!confirm(`Validar ${l.length} ${txt} (${brl(l.reduce((s, x) => s + Number(x.valor), 0))})? Cada uma vira venda efetivada no 360.` + (fora ? `\n\n${fora} com alerta (checklist, promissória, aguardando aprovação, a receber, mesmo cliente e valor) ficam de fora — confira uma a uma.` : ""))) return;
+    if (!l.length) { toast(fora ? "Todas têm alerta (checklist, promissória, a receber, repetida, para juntar…) — confira uma a uma" : "Nada para validar"); return; }
+    if (!confirm(`Validar ${l.length} ${txt} (${brl(l.reduce((s, x) => s + Number(x.valor), 0))})? Cada uma vira venda efetivada no 360.` + (fora ? `\n\n${fora} com alerta (checklist, promissória, aguardando aprovação, a receber, mesma venda com dois números) ficam de fora — confira uma a uma.` : ""))) return;
     for (const x of l) await decidir(x, "validar", true);
     if (fora) toast(fora + " venda(s) com alerta ficaram para conferir uma a uma");
   }
@@ -467,7 +469,7 @@ export default function ConfirmacaoVendas() {
                 const aviso = dup.length ? `\n\nATENÇÃO: ${dup.map(([d, l]) => `${l.length} delas são do mesmo dia (${fmtDate(d)}): ${l.map(i => i.numero).join(", ")}`).join("; ")}.\nSe for a mesma venda dividida em vários números, validar todas paga a comissão mais de uma vez.` : "";
                 const limpas = limpasDoLote(pg), comAlerta = pg.length - limpas.length;
                 if (!limpas.length) { toast("Todas deste cliente têm alerta — confira uma a uma"); return; }
-                if (!confirm(`Validar ${limpas.length} venda(s) de ${c0 ? c0.cliente : g.l[0].ex_cliente} (${brl(limpas.reduce((s, x) => s + Number(x.valor), 0))})?${aviso}${comAlerta ? `\n\n${comAlerta} com alerta ficam de fora — confira uma a uma.` : ""}`)) return;
+                if (!confirm(`Validar ${limpas.length} venda(s) de ${c0 ? c0.cliente : g.l[0].ex_cliente} (${brl(limpas.reduce((s, x) => s + Number(x.valor), 0))})?${aviso}${comAlerta ? `\n\n${comAlerta} com alerta ou para juntar ficam de fora — confira uma a uma.` : ""}`)) return;
                 for (const x of limpas) await decidir(x, "validar", true); }}>✅ Validar as {pg.length} deste cliente</button>}
             </td></tr>}
             {g.l.map(x => { const c = chamado(x.chamado_id); const ed = valEd[x.numero]; const mudou = Number(x.valor) !== Number(x.valor_exact);
