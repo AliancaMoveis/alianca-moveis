@@ -564,7 +564,7 @@ function Painel({ perfil, abrir }: any) {
     if (lista === "feitaspos") { itens = TfeitasM.pos; tituloLista = "🟣 Medidas pós-venda feitas"; }
     if (lista === "feitasconf") { itens = TfeitasM.confirmacao; tituloLista = "🔵 Confirmações de medida feitas"; }
     conteudo = <>
-      {caixaPago || <div className="mv-receber"><span>Previsão a receber · {off === 0 ? P.nome + " (até hoje)" : P.nome}</span><b>{fmtMoeda(ex.total)}</b><small>{ex.medidas.length} medida(s) × {fmtMoeda(cfg.pagamentoVisita)} + reembolsos aprovados {fmtMoeda(ex.totalReembolsos)}{ex.auxilio ? " + auxílio fixo " + fmtMoeda(ex.auxilio) + " (dia " + (cfg.diaAuxilio || 15) + ")" : ""}</small></div>}
+      {caixaPago || <div className="mv-receber"><span>Previsão a receber · {off === 0 ? P.nome + " (até hoje)" : P.nome}</span><b>{fmtMoeda(ex.total)}</b><small>{ex.qtdMedidas} medida(s) × {fmtMoeda(cfg.pagamentoVisita)}{ex.oficial && ex.oficial.papel === "medidor" ? " (nº oficial do ciclo" + (ex.oficial.visitas !== ex.medidas.length ? ", lançado pela Gestão" : "") + ")" : ""} + reembolsos aprovados {fmtMoeda(ex.totalReembolsos)}{ex.auxilio ? " + auxílio fixo " + fmtMoeda(ex.auxilio) + " (dia " + (cfg.diaAuxilio || 15) + ")" : ""}</small></div>}
       {!snap && linhaCompl(ex)}
       <Quadro><div className="pc-lado"><Anel v={feitasM.length} max={feitasM.length + mdM.aFazer.length} centro={feitasM.length} sub={"de " + (feitasM.length + mdM.aFazer.length)} />
         <div><h3>{plural(feitasM.length, "medida feita", "medidas feitas")}</h3><p>{mdM.aFazer.length ? (mdM.aFazer.length === 1 ? "Falta 1" : "Faltam " + mdM.aFazer.length) + " das que estão com você agora." : "Nenhuma medida pendente com você."}</p></div></div></Quadro>
@@ -577,7 +577,7 @@ function Painel({ perfil, abrir }: any) {
       {listaUI(["feitaspos", "feitasconf"])}
       <div className="mv-sec">💰 Previsão de pagamento</div>
       <div className="mv-tiles">
-        <Tile k={snap ? undefined : "medidas"} n={snap ? snap.qtdMedidas : ex.medidas.length} l={snap ? "Medidas pagas" : "Medidas que contam para pagamento"} on={snap ? undefined : () => alternar("medidas")} /><Tile n={fmtMoeda(snap ? snap.totalMedidas : ex.pagamentoMedidas)} l="Pagamento por medidas" />
+        <Tile k={snap ? undefined : "medidas"} n={snap ? snap.qtdMedidas : ex.qtdMedidas} l={snap ? "Medidas pagas" : ex.oficial && ex.oficial.papel === "medidor" ? "Medidas que contam (nº oficial)" : "Medidas que contam para pagamento"} on={snap ? undefined : () => alternar("medidas")} /><Tile n={fmtMoeda(snap ? snap.totalMedidas : ex.pagamentoMedidas)} l="Pagamento por medidas" />
         <Tile n={fmtMoeda(ex.totalReembolsos)} l="Reembolsos aprovados" /><Tile n={mdM.atrasadas.length} l="Medidas atrasadas" cor={mdM.atrasadas.length ? "var(--danger)" : undefined} />
       </div>
       {listaUI(["medidas"])}
