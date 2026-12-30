@@ -621,6 +621,7 @@ export const A = {
   checklistImportar: (linhas: any[]) => rpc<{ novos: number; ignorados: number; agendados?: number; duplicados?: number; listaDuplicados?: string[] }>("checklist_importar", { p: linhas }),
   vendedorCadastrar: (nome: string, email: string, senha: string, freelancer: boolean, fazProjeto: boolean) => rpc<string>("vendedor_cadastrar", { p_nome: nome, p_email: email, p_senha: senha, p_freelancer: freelancer, p_faz_projeto: fazProjeto }),
   vendedorDescadastrar: (id: string) => rpc<number>("vendedor_descadastrar", { p_id: id }),
+  vendedorNovaSenha: (id: string, senha: string) => rpc("vendedor_nova_senha", { p_id: id, p_senha: senha }),
   vendedorReativar: (id: string) => rpc("vendedor_reativar", { p_id: id }),
   escalaDomingosSalvar: (p: any) => rpc("escala_domingos_salvar", { p }),
   vendedorFolga2: (id: string, folga2: number | null) => rpc("vendedor_folga2", { p_id: id, p_folga2: folga2 }),
@@ -894,8 +895,9 @@ export const A = {
   /** manda o modelo aprovado "Podemos dar continuidade na conversa?" — a janela abre quando o cliente responder */
   conversaMtAbrir: (id: string) => rpc<number>("conversa_mt_abrir", { p_chamado: id }),
   conversaMtTexto: (id: string, texto: string) => rpc<number>("conversa_mt_texto", { p_chamado: id, p_texto: texto }),
-  /** contrato + imagens do checklist: janela aberta → sai agora; fechada → inicia a conversa e sai quando ele responder */
-  conversaMtContrato: (id: string) => rpc<{ ok: boolean; agora: boolean; docs: number }>("conversa_mt_contrato", { p_chamado: id }),
+  /** contrato + imagens do checklist: janela aberta → sai agora; fechada → inicia a conversa e sai quando ele responder.
+   *  O número escolhido passa a ser o da conversa deste cliente (migração 0401). */
+  conversaMtContrato: (id: string, telefone: string) => rpc<{ ok: boolean; agora: boolean; docs: number }>("conversa_mt_contrato", { p_chamado: id, p_telefone: telefone }),
   /** quem recebeu a mensagem do agendamento e não respondeu há mais de N dias */
   ckSemRetornoPendentes: (dias = 3) => rpc<any[]>("ck_sem_retorno_pendentes", { p_dias: dias }),
   /** avisa o cliente que a data reservada foi liberada e que vamos sugerir outra.
