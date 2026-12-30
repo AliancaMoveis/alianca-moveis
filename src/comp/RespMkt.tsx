@@ -26,7 +26,7 @@ export function SelRespMkt({ valor, mudar, movel }: { valor: string; mudar: (v: 
 export function RespMktFicha({ c }: { c: any }) {
   const { R, executar: ex } = useApp() as any;
   const [v, setV] = useState("");
-  if (!R.domMarketing(c) || R.ehProspeccao?.(c)) return null;
+  if (!R.domMarketing(c) || R.ehProspeccao?.(c) || (!R.ehGestao() && R.cadastroDeConsultor?.(c))) return null;
   const pode = R.ehGestao() || R.mySetores().includes("marketing_supervisao") || c.cadastradoPorId === R.currentUserId || c.responsavelMkt === R.currentUserId;
   const resp = c.solicitanteId;
   return <div className="row" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13, margin: "4px 0 10px" }}>

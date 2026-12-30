@@ -199,7 +199,7 @@ function VendasLote({ lista, linha }: { lista: any[]; linha: (c: any, cl: string
             <tr key={c.id} className={sel[c.id] ? "on" : ""}>
               <td><input type="checkbox" checked={!!sel[c.id]} onChange={() => setSel({ ...sel, [c.id]: !sel[c.id] })} /></td>
               <td><b>{nums(c)}</b></td><td>{fmtDate(c.venda.dataVendaReal || c.venda.dataVenda || c.venda.quando)}{c.venda.dataVendaReal && c.venda.dataVendaReal !== c.venda.dataVenda ? <small title="Venda de mês anterior: conta no mês da aprovação"> ↻</small> : null}</td>
-              <td><a href="#" onClick={e => { e.preventDefault(); abrirDetalhe(c.id); }}>{c.cliente}</a>{R.ehProspeccao(c) ? " 🧭" : ""}</td>
+              <td><a href="#" onClick={e => { e.preventDefault(); abrirDetalhe(c.id); }}>{c.cliente}</a>{R.verProspeccao(c) ? " 🧭" : ""}</td>
               <td>{vendedorDe(c)}</td><td>{c.venda.gerenteNome || "—"}</td><td>{c.consultorId ? R.nomeUser(c.consultorId) : "—"}</td>
               <td>{Array.isArray(c.venda.itens) ? pend(c).map((i: any) => <div key={i.id}>{i.tipo === "promissoria" ? "📄 promissória " : "💵 paga "}{fmtMoeda(i.valor)}</div>) : "—"}{c.venda.status !== "registrada" ? <small style={{ color: "var(--ink-faint)" }}>+ cliente já com venda efetivada</small> : null}</td>
               <td style={{ textAlign: "right", fontWeight: 700 }}>{fmtMoeda(val(c))}</td>

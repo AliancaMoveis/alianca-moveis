@@ -221,12 +221,12 @@ function ClienteCard({ c }: any) {
   const tt = c.tratativa || {};
   if (c.atendenteId) itens.push(["Vendedor", R.nomeUser(c.atendenteId) + (tt.assumidoFila ? " — assumiu da fila (tela da loja)" : "")]);
   else if (tt.atendenteExterno) itens.push(["Vendedor", tt.atendenteExterno + " — freelancer, assumiu da fila (sem cadastro)"]);
-  itens.push(["Agendado por (marketing)", c.solicitante || "—"]);
+  itens.push([R.ehGestao() ? "Agendado por (marketing)" : "Cadastrado por", c.solicitante || "—"]);
   const wa = R.waLinkCliente(c), maps = R.mapsLink(c), waze = R.wazeLink(c);
   return (
     <div className="cli-card">
       <div className="cli-card-nome">{c.cliente}</div>
-      <div className="cli-card-sub">{c.clienteDoc ? c.clienteDoc + " · " : ""}{c.id}{R.ehProspeccao(c) ? <span className="pill" style={{ marginLeft: 8, background: "var(--tn-amber)", color: "var(--tn-amber-i)" }}>🧭 Prospecção própria do consultor · sem comissão do marketing</span> : null}</div>
+      <div className="cli-card-sub">{c.clienteDoc ? c.clienteDoc + " · " : ""}{c.id}{R.verProspeccao(c) ? <span className="pill" style={{ marginLeft: 8, background: "var(--tn-amber)", color: "var(--tn-amber-i)" }}>🧭 Prospecção própria do consultor · sem comissão do marketing</span> : null}</div>
       <div className="cli-card-grid">{itens.map(([k, v]) => <div className="item" key={k}><span className="k">{k}</span><span className="v">{v}</span></div>)}</div>
       <div className="cli-card-acoes">
         {wa ? (() => { const tels = separarTelefones(c.telefone); return tels.length > 1 ? tels.map(t => <a key={t} className="btn wa sm" href={R.waLinkCliente(c, t)} target="_blank" rel="noopener">WhatsApp {t}</a>) : <a className="btn wa sm" href={wa} target="_blank" rel="noopener">WhatsApp do cliente</a>; })() : <button className="btn sm" disabled>Sem telefone</button>}

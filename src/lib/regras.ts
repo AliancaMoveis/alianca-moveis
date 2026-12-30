@@ -538,6 +538,14 @@ export function criarRegras(state: Estado, currentUserId: string) {
     || mySetores().some((s: string) => ["supervisao", "marketing_supervisao", "marketing_operadora", "checklist", "medidas", "medidas_supervisao"].includes(s))
     || !!(c && c.cadastradoPorId && c.cadastradoPorId === currentUserId);
   const ehProspeccao = (c: Chamado) => (c as any).origem === "prospeccao_consultor";
+  // visível só para a Gestão; o banco também não manda a marca para os outros perfis (0406). Nas telas, use esta função.
+  const verProspeccao = (c: Chamado) => ehGestao() && ehProspeccao(c);
+  /** cadastrado por um consultor externo: não tem responsável do marketing para mostrar */
+  const cadastroDeConsultor = (c: any) => {
+    if (c.responsavelMkt) return false;
+    const s = (getUser(c.cadastradoPorId) || ({} as any)).setores || [];
+    return s.includes("consultor_externo") && !s.some((x: string) => ["marketing_operadora", "marketing_supervisao"].includes(x));
+  };
 
   // gerente que negociou a venda (obrigatório no registro): Gerentes de Loja e Gestão
   const gerentesVenda = () => state.usuarios.filter(u => u.ativo && ["gerente_loja", "gestao", "proprietario"].some(s => (u.setores || []).includes(s)))
@@ -1280,7 +1288,7 @@ export function criarRegras(state: Estado, currentUserId: string) {
   }
 
   return {
-    acompAtivo, podeAprovar, podeConsultaProduto, podePrePedido, podeNegociacao, podeEditarProduto, podeLiberarMostruario, podeUsuarios, setorRestrito, podeMexerUsuario, ocultaValoresMkt, ehGerenteLoja, podeRemoverAnexo, podeMudarDataVisita, podeEditarCliente, ehProspeccao, gerentesVenda, ehProprietario, ehMedidor, ehSupMedidas, podeEncontrarVendas, etapaMedida, quemMede, medidasDe, reembolsosDe, visitasOficiais, oficiaisPeriodo, totalVisitasPeriodo, cicloDoPeriodo, state, TIPOS, currentUserId, getSetor, setorNome, destinoDe, tipoNome, getUser, me, mySetores, temLib, setoresLabel, getFab, getRep, nomeFab, nomeUser,
+    acompAtivo, podeAprovar, podeConsultaProduto, podePrePedido, podeNegociacao, podeEditarProduto, podeLiberarMostruario, podeUsuarios, setorRestrito, podeMexerUsuario, ocultaValoresMkt, ehGerenteLoja, podeRemoverAnexo, podeMudarDataVisita, podeEditarCliente, ehProspeccao, verProspeccao, cadastroDeConsultor, gerentesVenda, ehProprietario, ehMedidor, ehSupMedidas, podeEncontrarVendas, etapaMedida, quemMede, medidasDe, reembolsosDe, visitasOficiais, oficiaisPeriodo, totalVisitasPeriodo, cicloDoPeriodo, state, TIPOS, currentUserId, getSetor, setorNome, destinoDe, tipoNome, getUser, me, mySetores, temLib, setoresLabel, getFab, getRep, nomeFab, nomeUser,
     atendendoAgora, escopoSetores, verTudo, ehGestao, podeBaseClientes, temCadastros, doCC, prioridade, emAberto, naMinhaFila, ehCallcenter, viaCC, ehFabrica, podeTreinamento, podeAcompanhar, temMarketing, ehSetorMarketing, domMarketing, statusClienteDe, ultimaAtividade, horasSemAtualizar,
     clienteCriticoInatividade, podeVer, podeTratar, podeAnexar, podeCriarTipo, podeCriarCC, podeCriarMkt, operacionais, setoresVisiveis,
     funil, funilConsultor, clientesConsultor, visitaFeita, ehImportado, compareceu, ancoraVisita,
