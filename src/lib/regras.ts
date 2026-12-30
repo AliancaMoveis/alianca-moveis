@@ -204,8 +204,14 @@ export function competenciaItem(data: string, decidido: string, registrado?: str
   const m = dia.slice(0, 7);
   return d.slice(0, 7) < m ? m + "-01" : d;
 }
+/** mês em que a venda soma no TOTAL VENDIDO (dashboards). Igual a competenciaItem, menos num caso: venda de mês anterior aprovada
+ *  em 29, 30 ou 31. Na comissão ela entra no ciclo que começou no dia 29 do mês anterior; no total vendido soma no mês da aprovação. */
+export function competenciaVendido(data: string, decidido: string, registrado?: string) {
+  const c = competenciaItem(data, decidido, registrado), dia = diaSP(String(decidido || registrado || ""));
+  return c && dia >= CICLO_POR_APROVACAO_DESDE && dia.slice(8) >= "29" && c.slice(0, 7) < dia.slice(0, 7) ? dia.slice(0, 7) + "-01" : c;
+}
 // pagamentos que geram comissão: cada nº pago efetivado (mês da aprovação) + cada pagamento de promissória (data do pagamento)
-export function pagamentosVenda(v: any): { valor: number; data: string; tipo: string; numero: string; temp?: boolean }[] {
+export function pagamentosVenda(v: any, dataDe = competenciaItem): { valor: number; data: string; tipo: string; numero: string; temp?: boolean }[] {
   if (!v) return [];
   if (!Array.isArray(v.itens)) {
     if (v.status !== "efetivada") return [];
@@ -213,25 +219,27 @@ export function pagamentosVenda(v: any): { valor: number; data: string; tipo: st
     return [{ valor: total, data: String(v.dataVenda || v.quando || "").slice(0, 10), tipo: "total", numero: v.numero }];
   }
   return v.itens.filter((i: any) => i.tipo !== "promissoria" && i.status === "efetivada")
-    .map((i: any) => ({ valor: i.valor, data: competenciaItem(i.dataVenda, i.decididoEm, i.registradoEm), tipo: i.tipo === "pagamento" ? "promissoria" : "venda", numero: i.numero, ...(i.temp ? { temp: true } : {}) }));
+    .map((i: any) => ({ valor: i.valor, data: dataDe(i.dataVenda, i.decididoEm, i.registradoEm), tipo: i.tipo === "pagamento" ? "promissoria" : "venda", numero: i.numero, ...(i.temp ? { temp: true } : {}) }));
 }
 
 // VALOR VENDIDO NO PERÍODO: cada nº pago conta no mês em que foi efetivado; pagamento de promissória conta no mês em que foi pago.
 const noIntervalo = (d: string, de: string, ate: string) => !!d && (!de || d >= de) && (!ate || d <= String(ate).slice(0, 10));
 export const pagamentosNoPeriodo = (v: any, de: string, ate: string) => pagamentosVenda(v).filter(p => noIntervalo(p.data, de, ate));
 export const valorVendaPeriodo = (v: any, de: string, ate: string) => pagamentosNoPeriodo(v, de, ate).reduce((s, p) => s + p.valor, 0);
+// o mesmo, com a data do total vendido (dashboards). Comissão continua em pagamentosNoPeriodo.
+export const vendidoNoPeriodo = (v: any, de: string, ate: string) => pagamentosVenda(v, competenciaVendido).filter(p => noIntervalo(p.data, de, ate));
 // TOTAL NEGOCIADO no período (só consulta): nºs pagos efetivados + promissórias confirmadas (valor cheio), cada um no seu mês.
 // Pagamento de promissória não entra de novo (a promissória já foi contada inteira).
 export function negociadoPeriodo(v: any, de: string, ate: string): number {
   if (!v || v.status === "cancelada") return 0;
   if (!Array.isArray(v.itens)) return ["efetivada", "entrada", "promissoria"].includes(v.status) && noIntervalo(String(v.dataVenda || v.quando || "").slice(0, 10), de, ate) ? (v.valorNum != null ? Number(v.valorNum) : parseMoeda(v.valor)) : 0;
-  return v.itens.filter((i: any) => (i.tipo === "pago" || i.tipo === "promissoria") && i.status === "efetivada" && noIntervalo(competenciaItem(i.dataVenda, i.decididoEm, i.registradoEm), de, ate))
+  return v.itens.filter((i: any) => (i.tipo === "pago" || i.tipo === "promissoria") && i.status === "efetivada" && noIntervalo(competenciaVendido(i.dataVenda, i.decididoEm, i.registradoEm), de, ate))
     .reduce((s: number, i: any) => s + i.valor, 0);
 }
 // clientes com venda no período, com o valor (e a data) só do que entrou no período — use no lugar de "venda com data no período"
 export function vendasDoPeriodo(lista: any[], de: string, ate: string): any[] {
   return lista.filter(c => vendaContaVolume(c.venda)).map(c => {
-    const ps = pagamentosNoPeriodo(c.venda, de, ate);
+    const ps = vendidoNoPeriodo(c.venda, de, ate);
     if (!ps.length) return null;
     const val = ps.reduce((s, p) => s + p.valor, 0);
     return { ...c, venda: { ...c.venda, valorNum: val, valor: val.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), dataVenda: ps.map(p => p.data).sort()[0] } };
