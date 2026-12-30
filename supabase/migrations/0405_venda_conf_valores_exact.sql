@@ -49,7 +49,8 @@ language sql stable security definer set search_path to '' as $$
       from public.exact_vendas_rel r cross join leitura l
       left join (select venda, max(valor_revertido) rev from public.exact_venda_item group by venda) i on i.venda = r.numero
      where public.eh_gestao()
-  ), pend as (select b.* from base b join public.venda_confirmacao v on v.numero = b.numero and v.status = 'pendente'),
+  ), pend as (select b.* from base b where b.numero in (select v.numero from public.venda_confirmacao v where v.status = 'pendente'
+                 union select i.numero from public.venda_itens i where i.status = 'registrada')),
   irmas as (select p.numero, jsonb_agg(o.j order by o.j->>'data', o.numero) l from pend p join base o on o.doc = p.doc and o.numero <> p.numero where length(p.doc) >= 11 group by p.numero)
   select coalesce(jsonb_object_agg(p.numero, p.j || jsonb_build_object('irmas', coalesce(i.l, '[]'::jsonb))), '{}'::jsonb)
     from pend p left join irmas i on i.numero = p.numero $$;
@@ -75,3 +76,29 @@ AS $function$
       then 'VALOR: o valor a validar (' || public._moeda(r.valor) || ') é maior que o do Exact (' || public._moeda(greatest(r.ex_recebido, (select max(i.valor_revertido) from public.exact_venda_item i where i.venda = r.numero))) || ')' end,
     case when r.ex_recebido is null then 'SEMREL: venda sem o relatório do Exact — confira valor e situação' end
   ], null) $function$;
+
+-- 4) Vendas e transferências: lançamento do vendedor ainda a confirmar vira entrada efetivada + promissória, ou 100% promissória.
+create or replace function public.venda_item_promissoria(p_item uuid, p_total numeric, p_entrada numeric) returns text
+language plpgsql security definer set search_path to '' as $$
+declare i public.venda_itens; tot numeric := round(coalesce(p_total, 0), 2); ent numeric := round(coalesce(p_entrada, 0), 2); cid text;
+begin
+  if not public.eh_gestao() or public._dono_so_olha() then raise exception 'Só a Gestão valida a venda'; end if;
+  select chamado_id into cid from public.venda_itens where id = p_item;
+  if cid is null then raise exception 'Lançamento não encontrado, atualize a tela'; end if;
+  perform 1 from public.vendas where chamado_id = cid for update; -- mesma ordem de trava de decidir_itens_venda
+  select * into i from public.venda_itens where id = p_item for update;
+  if not found or i.status <> 'registrada' or i.tipo not in ('pago', 'promissoria') then raise exception 'Este lançamento já foi decidido, atualize a tela'; end if;
+  if tot <= 0 then raise exception 'Informe o valor total da venda'; end if;
+  if ent < 0 or ent >= tot then raise exception 'A entrada tem que ser menor que o total. Sem promissória, use Validar'; end if;
+  update public.venda_itens set tipo = case when ent > 0 then 'pago' else 'promissoria' end, valor = case when ent > 0 then ent else tot end,
+         vencimento = case when ent > 0 then null else vencimento end, status = 'efetivada', decidido_por = auth.uid(), decidido_em = now() where id = i.id;
+  if ent > 0 then
+    insert into public.venda_itens (chamado_id, tipo, numero, valor, data_venda, vencimento, status, registrado_por, decidido_por, decidido_em)
+    values (cid, 'promissoria', i.numero, tot - ent, i.data_venda, i.vencimento, 'efetivada', auth.uid(), auth.uid(), now());
+  end if;
+  perform public._recalc_venda(cid);
+  perform public._reg(cid, '💳 Venda ' || i.numero || case when ent > 0 then ': entrada ' || public._moeda(ent) || ' + promissória ' || public._moeda(tot - ent) else ': 100% promissória ' || public._moeda(tot) end || ' — ' || public._nome(auth.uid()));
+  return case when ent > 0 then 'entrada + promissória' else '100% promissória' end;
+end $$;
+revoke all on function public.venda_item_promissoria(uuid, numeric, numeric) from public, anon;
+grant execute on function public.venda_item_promissoria(uuid, numeric, numeric) to authenticated;

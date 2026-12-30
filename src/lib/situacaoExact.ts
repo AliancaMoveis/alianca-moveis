@@ -1,12 +1,12 @@
 // O que a venda é no Exact, olhando as outras vendas do mesmo CPF/CNPJ: efetivada, promissória com entrada ou 100% promissória.
 // Na tela 162 a promissória com entrada aparece em duas vendas: a entrada (5 mil, Efetivada) e o valor inteiro (10 mil, Reserva
 // com Promissória). Quando a de 10 mil é efetivada, só entram os 5 mil que faltavam.
-import { fmtDate, fmtMoeda } from "./regras";
+import { fmtDate, fmtMoeda, itensVenda } from "./regras";
 
 /** outra venda do mesmo CPF/CNPJ na cópia do Exact. era = já foi promissória; vista = veio na última leitura completa (null = ainda não se sabe) */
 export type IrmaExact = { n: string; rec: number | null; rev: number | null; sit: string | null; data: string | null; vista?: boolean | null; era?: boolean };
 export type ValorExact = { rec: number | null; rev: number | null; sit: string | null; data?: string | null; vista?: boolean | null; era?: boolean; irmas?: IrmaExact[] };
-export type SituacaoExact = { k: "efetivada" | "entrada" | "quita" | "prom_entrada" | "prom_100" | "prom_paga" | "aguardando" | "sumiu"; rotulo: string; detalhe: string; entrada?: number };
+export type SituacaoExact = { k: "efetivada" | "entrada" | "quita" | "prom_entrada" | "prom_100" | "prom_paga" | "aguardando" | "sumiu"; rotulo: string; detalhe: string; entrada?: number; entradas?: string[] };
 
 const brl = (n: number) => fmtMoeda(n);
 const ehProm = (s: any) => /promiss/i.test(String(s || "")), ehEfet = (s: any) => /^\s*efetivada\s*$/i.test(String(s || ""));
@@ -37,7 +37,7 @@ export function situacaoExact(e: ValorExact | undefined): SituacaoExact | null {
     const maior = efs.find(i => { const [vp, ve] = par(e, i); return ve > vp + 1 && dias(e.data, i.data) <= 7; });
     const outras = (maior ? ". Há uma efetivada maior na mesma época, " + lista([maior]) + ", confira se é a mesma" : "") + (proms.length ? ". O cliente tem mais de uma promissória, confira" : "");
     if (l.length && falta <= 1) return { k: "prom_entrada", rotulo: "Promissória com entrada", detalhe: "Entradas " + lista(l) + " somam o valor todo, confira" + outras };
-    if (l.length) return { k: "prom_entrada", rotulo: "Promissória com entrada", detalhe: "Entrada na " + lista(l) + ". Falta entrar " + brl(falta) + outras, entrada };
+    if (l.length) return { k: "prom_entrada", rotulo: "Promissória com entrada", detalhe: "Entrada na " + lista(l) + ". Falta entrar " + brl(falta) + outras, entrada, entradas: l.map(i => i.n) };
     return { k: "prom_100", rotulo: "100% promissória", detalhe: "Nenhuma entrada achada neste CPF/CNPJ" + outras };
   }
   if (/aguard/i.test(String(e.sit || ""))) return { k: "aguardando", rotulo: "Aguardando aprovação", detalhe: "" };
@@ -50,5 +50,14 @@ export function situacaoExact(e: ValorExact | undefined): SituacaoExact | null {
   const p = proms.find(i => { const [ve, vp] = par(e, i); return ve > 0 && ve < vp - 1 && dias(e.data, i.data) <= 7; });
   if (p) { const [ve, vp] = par(e, p), quit = efs.find(i => igual(par(p, i)) && dias(p.data, i.data) <= 120); return { k: "entrada", rotulo: "Entrada de promissória", detalhe: "Promissória nº " + p.n + " de " + brl(valorIrma(p)) + (quit ? ", já efetivada na " + lista([quit]) : ". Com esta, faltam " + brl(vp - ve)) }; }
   return { k: "efetivada", rotulo: "Efetivada", detalhe: "" };
+}
+/** total e entrada para o botão Promissória. Entrada que já está lançada na ficha com o nº dela não entra de novo */
+export function sugestaoProm(e: ValorExact | undefined, venda: any, itemId?: string): { total: number; entrada: number; nota: string } | null {
+  const s = situacaoExact(e); if (!e || (s?.k !== "prom_entrada" && s?.k !== "prom_100") || valorIrma(e) <= 0) return null;
+  const total = valorIrma(e), naFicha = itensVenda(venda).filter((i: any) => i.id !== itemId && i.tipo !== "pagamento" && i.status !== "cancelada" && (s.entradas || []).includes(String(i.numero)));
+  if (!naFicha.length) return { total, entrada: s.entrada || 0, nota: "" };
+  const ja = naFicha.reduce((t: number, i: any) => t + Number(i.valor), 0);
+  if (ja >= total) return { total, entrada: 0, nota: "As entradas já lançadas na ficha somam o valor todo, confira." };
+  return { total: Math.round((total - ja) * 100) / 100, entrada: Math.max(0, Math.round(((s.entrada || 0) - ja) * 100) / 100), nota: "A entrada já está na ficha (nº " + naFicha.map((i: any) => i.numero).join(", ") + "), por isso aqui vai só o que falta." };
 }
 export const linhaIrma = (i: IrmaExact) => "nº " + i.n + " · " + (i.data ? fmtDate(i.data) + " · " : "") + brl(valorIrma(i)) + " · " + (i.vista === false ? "não veio na última leitura (pode ter sido cancelada)" : i.sit || "sem situação");

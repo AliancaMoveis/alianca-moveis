@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
+import { useDecidirItem } from "./DecidirItem";
 import { efetivadaComOutroNumero, fmtDate, fmtMoeda, hojeISO, itensPendentes, itensVenda, moedaDigitando, moedaFim, numerosVenda, parseMoeda, promAbertas, valorPago, valorPendente, vendasRepetidas } from "../lib/regras";
 import { TIPO_VENDA_INFORMADO, VENDA_STATUS } from "../lib/regras";
 
@@ -96,6 +97,15 @@ export function VendasRepetidas() {
   </div>;
 }
 
+function LinhaDecidir({ c, i, onFeito }: { c: any; i: any; onFeito?: () => void }) {
+  const d = useDecidirItem(c, i, undefined, onFeito);
+  return <div className={"vi-linha " + i.tipo}>
+    <span className="vi-tipo">{TIPO_ITEM[i.tipo]}</span><span>nº <b>{i.numero}</b></span><span>{d.valor}</span>
+    <small>{i.dataVenda ? fmtDate(i.dataVenda) : ""}{i.tipo === "promissoria" && i.vencimento ? " · vence " + fmtDate(i.vencimento) : ""}</small>
+    <span className="vi-acoes">{d.botoes}</span>{d.painel && <div style={{ flexBasis: "100%" }}>{d.painel}</div>}
+  </div>;
+}
+
 // Gestão: lançamentos aguardando análise — efetivar / cancelar nº a nº ou todos
 export function ValidarVenda({ c, onFeito }: { c: any; onFeito?: () => void }) {
   const { executar: ex } = useApp() as any;
@@ -113,15 +123,7 @@ export function ValidarVenda({ c, onFeito }: { c: any; onFeito?: () => void }) {
     <div className="vv">
       {v.status === "registrada" && v.tipoInformado && <div className="vv-info">O vendedor informou: <b>{TIPO_VENDA_INFORMADO[v.tipoInformado]}</b> — confira cada nº e valide.</div>}
       <div className="vi-lista">
-        {pend.map((i: any) => <div className={"vi-linha " + i.tipo} key={i.id}>
-          <span className="vi-tipo">{TIPO_ITEM[i.tipo]}</span>
-          <span>nº <b>{i.numero}</b></span><b>{fmtMoeda(i.valor)}</b>
-          <small>{i.dataVenda ? fmtDate(i.dataVenda) : ""}{i.tipo === "promissoria" && i.vencimento ? " · vence " + fmtDate(i.vencimento) : ""}</small>
-          <span className="vi-acoes">
-            <button className="btn sm" onClick={() => decidir([{ id: i.id, status: "efetivada" }], i.tipo === "promissoria" ? "Promissória " + i.numero + " confirmada — fica pendente até o pagamento" : "Nº " + i.numero + " efetivado")}>{i.tipo === "promissoria" ? "✅ Confirmar promissória" : "✅ Efetivar"}</button>
-            <button className="btn ghost sm" style={{ color: "var(--danger)" }} onClick={() => decidir([{ id: i.id, status: "cancelada" }], "Nº " + i.numero + " cancelado")}>❌ Cancelar</button>
-          </span>
-        </div>)}
+        {pend.map((i: any) => <LinhaDecidir key={i.id} c={c} i={i} onFeito={pend.length > 1 ? undefined : onFeito} />)}
       </div>
       <div style={{ fontSize: 12, color: "var(--ink-soft)", margin: "8px 0" }}><b>Venda paga</b>: ao efetivar, conta como venda e gera comissão no mês da aprovação. <b>Promissória</b>: ao confirmar, fica como <b>valor pendente</b> — não conta como venda nem gera comissão. Depois de confirmada, use "✅ Efetivar promissória" (dá como paga inteira, hoje) ou "💰 Registrar pagamento" (parcial, outro nº ou outra data): o valor pago vira venda efetivada.</div>
       {pend.length > 1 && <button className="btn primary sm" onClick={() => decidir(pend.map((i: any) => ({ id: i.id, status: "efetivada" })), pend.length + " nº(s) efetivado(s)")}>✅ Efetivar todos ({pend.length})</button>}

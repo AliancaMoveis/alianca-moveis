@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
 import { STATUS_CLIENTE, TIPO_REEMBOLSO, VENDA_STATUS, fmtDate, fmtDateTime, fmtMoeda } from "../lib/regras";
 import { Kpi } from "./Dashboard";
+import { SituacaoNoExact, useDecidirItem } from "../comp/DecidirItem";
+import { situacaoExact, type ValorExact } from "../lib/situacaoExact";
 import { PromissoriasAbertas, ValidarVenda, VendasRepetidas, decidirPendentesLote } from "../comp/VendaValidar";
 import { promAbertas, itensPendentes, parseMoeda } from "../lib/regras";
 
@@ -144,10 +146,34 @@ export function ReembolsosGestao() {
   );
 }
 
+// uma venda pendente, com as mesmas ações da Confirmação de vendas
+function LinhaVendaPend({ c, i, e, vendedor, marca, sel, n }: { c: any; i: any; e?: ValorExact; vendedor: string; marca: any; sel: boolean; n: number }) {
+  const { R, abrirDetalhe, executar } = useApp() as any;
+  const d = useDecidirItem(c, i || { id: "", numero: c.venda.numero, valor: 0, tipo: "pago" }, e);
+  const data = i?.dataVenda || c.venda.dataVendaReal || c.venda.dataVenda || c.venda.quando;
+  // venda antiga, sem lançamento nº a nº: só dá para efetivar ou cancelar inteira
+  const inteira = (st: string, ok: string) => { if (confirm((st === "efetivada" ? "Validar" : "Cancelar") + " a venda " + c.venda.numero + " de " + c.cliente + "?")) executar(() => A.validarVenda(c.id, st, 0, []), ok); };
+  return <><tr className={"cv-l pendente" + (sel ? " sel" : "") + (n > 1 ? " nog" : "")}>
+    <td>{marca}</td>
+    <td><b>{i ? i.numero : c.venda.numero}</b><div className="hint">{data ? fmtDate(data) : ""}{c.venda.dataVendaReal && c.venda.dataVendaReal !== c.venda.dataVenda ? <span title="Venda de mês anterior: conta no mês da aprovação"> ↻</span> : null}</div>
+      <span className={"cv-tipo " + (c.consultorId ? "consultor" : "marketing")}>{c.consultorId ? "🧭 Consultor" : "🏬 Marketing"}</span>
+      {i?.tipo === "promissoria" && <div className="hint" style={{ color: "var(--warn)" }}>📄 lançada como promissória{i.vencimento ? " · vence " + fmtDate(i.vencimento) : ""}</div>}</td>
+    <td><a href="#" onClick={ev => { ev.preventDefault(); abrirDetalhe(c.id); }}><b>{c.cliente}</b></a> <span className="hint">{c.id}</span>
+      {c.venda.status !== "registrada" ? <div className="hint">cliente já com venda efetivada</div> : null}<SituacaoNoExact e={e} /></td>
+    <td>{c.consultorId ? R.nomeUser(c.consultorId) : "—"}</td>
+    <td>{vendedor}{c.venda.gerenteNome ? <div className="hint">gerente {c.venda.gerenteNome}</div> : null}</td>
+    <td>{i ? d.valor : <b>{c.venda.valor ? "R$ " + c.venda.valor : "—"}</b>}</td>
+    <td>{i ? d.botoes : <div className="cv-dec"><button className="btn sm" onClick={() => inteira("efetivada", "Venda efetivada")}>✅ Validar</button><button className="btn sm" style={{ color: "var(--danger)" }} onClick={() => inteira("cancelada", "Venda cancelada")}>❌ Cancelar</button></div>}</td>
+  </tr>{d.painel && <tr className="cv-prom-row"><td colSpan={7}>{d.painel}</td></tr>}</>;
+}
+
 // Vendas pendentes: conferência coletiva com filtro por pessoa e ação em massa
 function VendasLote({ lista, linha }: { lista: any[]; linha: (c: any, cl: string) => any }) {
   const { R, executar, abrirDetalhe, toast } = useApp() as any;
   const [quem, setQuem] = useState(""); const [sel, setSel] = useState<Record<string, boolean>>({}); const [modo, setModo] = useState<"tabela" | "cartoes">("tabela");
+  // o que o Exact diz de cada nº; se não vier, a tela funciona igual, só sem o "conferido"
+  const [valEx, setValEx] = useState<Record<string, ValorExact>>({});
+  useEffect(() => { A.vendaConfValores().then(v => setValEx(v || {})).catch(() => {}); }, []);
   const vendedorDe = (c: any) => c.atendenteId ? R.nomeUser(c.atendenteId) : (c.venda.vendedor || "—");
   const pessoas: Record<string, string> = {};
   lista.forEach((c: any) => { pessoas["v:" + vendedorDe(c)] = "Vendedor · " + vendedorDe(c); if (c.consultorId) pessoas["c:" + c.consultorId] = "Consultor · " + R.nomeUser(c.consultorId); if (c.venda.gerenteNome) pessoas["g:" + c.venda.gerenteNome] = "Gerente · " + c.venda.gerenteNome; });
@@ -169,15 +195,17 @@ function VendasLote({ lista, linha }: { lista: any[]; linha: (c: any, cl: string
   const todosOk = vis;
   const tudo = todosOk.length > 0 && todosOk.every((c: any) => sel[c.id]);
   const alternarTudo = () => { const n = { ...sel }; todosOk.forEach((c: any) => (n[c.id] = !tudo)); setSel(n); };
+  /** o que o Exact avisa sobre as vendas pagas deste cliente (promissória, sumiu do relatório…), para a confirmação em lote */
+  const alerta = (c: any) => { const l = pend(c).filter((i: any) => i.tipo === "pago").map((i: any) => situacaoExact(valEx[i.numero])).filter(s => s && s.k !== "efetivada").map(s => s!.rotulo); return l.length ? "  ⚠️ " + Array.from(new Set(l)).join(", ") : ""; };
   const agir = (status: "efetivada" | "cancelada") => {
     if (!marcados.length) { toast("Marque as vendas conferidas"); return; }
     const txt = status === "efetivada" ? "EFETIVAR" : "CANCELAR";
-    if (!confirm(`${txt} ${marcados.length} venda(s) · ${fmtMoeda(soma)}?\n\n${marcados.map((c: any) => "• " + nums(c) + " · " + c.cliente + " · " + fmtMoeda(val(c))).join("\n")}`)) return;
+    if (!confirm(`${txt} ${marcados.length} venda(s) · ${fmtMoeda(soma)}?\n\n${marcados.map((c: any) => "• " + nums(c) + " · " + c.cliente + " · " + fmtMoeda(val(c)) + alerta(c)).join("\n")}`)) return;
     executar(() => decidirPendentesLote(marcados, status), marcados.length + (status === "efetivada" ? " venda(s) efetivada(s)" : " venda(s) cancelada(s)")).then((ok: boolean) => ok && setSel({}));
   };
   return (
     <div className="ap-sec"><h3>Vendas pendentes de análise <span className="badge b-tratativa">{lista.length}</span></h3>
-      <div className="sub">Confira em conjunto (por vendedor, consultor ou gerente), marque as conferidas e efetive de uma vez. Venda paga gera comissão; <b>promissória</b> vira valor pendente (comissão quando for paga). Para decidir nº a nº, use Validar.</div>
+      <div className="sub">Confira em conjunto (por vendedor, consultor ou gerente), marque as conferidas e efetive de uma vez. Venda paga gera comissão; <b>promissória</b> vira valor pendente (comissão quando for paga). Em cada venda dá para mudar o valor, validar, lançar como promissória ou cancelar.</div>
       <div className="lote-bar" style={{ flexWrap: "wrap" }}>
         <select value={origem} onChange={e => { const v = e.target.value as any; setOrigem(v); if (v === "marketing") setCons(""); setSel({}); }}>
           <option value="">Consultor e marketing ({lista.length})</option>
@@ -195,18 +223,12 @@ function VendasLote({ lista, linha }: { lista: any[]; linha: (c: any, cl: string
         <button className="btn ghost sm" onClick={() => setModo(modo === "tabela" ? "cartoes" : "tabela")}>{modo === "tabela" ? "Ver em cartões" : "Ver em tabela"}</button>
       </div>
       {modo === "cartoes" ? vis.map((c: any) => linha(c, "")) :
-        <div style={{ overflowX: "auto" }}><table className="dl-tab lote-tab"><thead><tr><th><input type="checkbox" checked={tudo} onChange={alternarTudo} title="Marcar todas" /></th><th>Venda</th><th>Data</th><th>Cliente</th><th>Vendedor</th><th>Gerente</th><th>Consultor</th><th>A confirmar</th><th style={{ textAlign: "right" }}>Valor</th><th></th></tr></thead>
-          <tbody>{vis.map((c: any) => { return (
-            <tr key={c.id} className={sel[c.id] ? "on" : ""}>
-              <td><input type="checkbox" checked={!!sel[c.id]} onChange={() => setSel({ ...sel, [c.id]: !sel[c.id] })} /></td>
-              <td><b>{nums(c)}</b></td><td>{fmtDate(c.venda.dataVendaReal || c.venda.dataVenda || c.venda.quando)}{c.venda.dataVendaReal && c.venda.dataVendaReal !== c.venda.dataVenda ? <small title="Venda de mês anterior: conta no mês da aprovação"> ↻</small> : null}</td>
-              <td><a href="#" onClick={e => { e.preventDefault(); abrirDetalhe(c.id); }}>{c.cliente}</a>{R.ehProspeccao(c) ? " 🧭" : ""}</td>
-              <td>{vendedorDe(c)}</td><td>{c.venda.gerenteNome || "—"}</td><td>{c.consultorId ? R.nomeUser(c.consultorId) : "—"}</td>
-              <td>{Array.isArray(c.venda.itens) ? pend(c).map((i: any) => <div key={i.id}>{i.tipo === "promissoria" ? "📄 promissória " : "💵 paga "}{fmtMoeda(i.valor)}</div>) : "—"}{c.venda.status !== "registrada" ? <small style={{ color: "var(--ink-faint)" }}>+ cliente já com venda efetivada</small> : null}</td>
-              <td style={{ textAlign: "right", fontWeight: 700 }}>{fmtMoeda(val(c))}</td>
-              <td><button className="btn ghost sm" onClick={() => abrirDetalhe(c.id)}>Validar</button></td>
-            </tr>); })}</tbody>
-          <tfoot><tr><td colSpan={8}><b>Total na tela ({vis.length})</b></td><td style={{ textAlign: "right" }}><b>{fmtMoeda(vis.reduce((s: number, c: any) => s + val(c), 0))}</b></td><td></td></tr></tfoot>
+        <div className="panel cv-tabela" style={{ overflowX: "auto", padding: 0 }}><table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: 940 }}>
+          <colgroup><col style={{ width: 30 }} /><col style={{ width: "15%" }} /><col style={{ width: "28%" }} /><col style={{ width: "14%" }} /><col /><col style={{ width: 150 }} /><col style={{ width: 140 }} /></colgroup>
+          <thead><tr><th><input type="checkbox" style={{ width: "auto" }} checked={tudo} onChange={alternarTudo} title="Marcar todas" /></th><th>Venda</th><th>Cliente</th><th>Consultor</th><th>Vendedor</th><th>Valor</th><th>Decisão</th></tr></thead>
+          <tbody>{vis.map((c: any) => { const its = Array.isArray(c.venda.itens) ? pend(c) : [null];
+            return its.map((i: any, k: number) => <LinhaVendaPend key={c.id + (i?.id || "")} c={c} i={i} e={i ? valEx[i.numero] : undefined} vendedor={vendedorDe(c)} n={its.length} marca={k ? null : <input type="checkbox" style={{ width: "auto" }} title={its.length > 1 ? "Marca as " + its.length + " vendas deste cliente" : "Marcar"} checked={!!sel[c.id]} onChange={() => setSel({ ...sel, [c.id]: !sel[c.id] })} />} sel={!!sel[c.id]} />); })}</tbody>
+          <tfoot><tr><td colSpan={5}><b>Total na tela ({vis.length} cliente{vis.length === 1 ? "" : "s"})</b></td><td colSpan={2}><b>{fmtMoeda(vis.reduce((s: number, c: any) => s + val(c), 0))}</b></td></tr></tfoot>
         </table></div>}
     </div>
   );

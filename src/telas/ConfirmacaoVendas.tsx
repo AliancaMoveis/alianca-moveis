@@ -4,7 +4,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
-import { linhaIrma, situacaoExact, valorIrma, type ValorExact } from "../lib/situacaoExact";
+import { situacaoExact, sugestaoProm, type ValorExact } from "../lib/situacaoExact";
+import { SituacaoNoExact } from "../comp/DecidirItem";
 import { Kpi } from "./Dashboard";
 import { juntarNaEfetivada } from "../comp/VendaValidar";
 import { fmtDate, fmtMoeda, itensPendentes, itensVenda, mesmoValorVenda, moedaDigitando, numerosVenda } from "../lib/regras";
@@ -70,8 +71,8 @@ export default function ConfirmacaoVendas() {
   const [prom, setProm] = useState<Record<string, { total: string; entrada: string }>>({});
   const abrirProm = (x: Item) => {
     // promissória no Exact: o valor dela já é o combinado inteiro, e a entrada está em outra venda do cliente
-    const e = valEx[x.numero], sx = situacaoExact(e);
-    if (e && (sx?.k === "prom_entrada" || sx?.k === "prom_100") && valorIrma(e) > 0) { setProm(p => ({ ...p, [x.numero]: { total: fmtN(valorIrma(e)), entrada: fmtN(sx.entrada || 0) } })); return; }
+    const sg = sugestaoProm(valEx[x.numero], chamado(x.chamado_id)?.venda);
+    if (sg) { setProm(p => ({ ...p, [x.numero]: { total: fmtN(sg.total), entrada: fmtN(sg.entrada) } })); if (sg.nota) toast(sg.nota); return; }
     const tot = Number(x.ex_total) || Number(x.valor_exact) || Number(x.valor); const rec = Number(x.ex_recebido) || 0;
     setProm(p => ({ ...p, [x.numero]: { total: fmtN(tot), entrada: fmtN(rec > 0 && rec < tot ? rec : 0) } })); };
   async function confirmarProm(x: Item) {
@@ -542,9 +543,7 @@ export default function ConfirmacaoVendas() {
                 {lancouVendedor(x) ? <div><span className="pill" style={{ fontSize: 11, background: "#E0F5E9", color: "#006A3E" }}>🧑‍💼 Vendedor lançou</span></div> : <div><span className="pill" style={{ fontSize: 11 }}>🔎 Pelo relatório</span></div>}
                 <span className={"cv-tipo " + x.tipo}>{x.tipo === "marketing" ? "🏬 Marketing" : "🧭 Consultor"}</span> <span className="hint">{x.fonte === "minha_visita" ? "Minha Visita" : "360"}</span></td>
               <td style={{ ...td, maxWidth: 210 }}><b>{x.ex_cliente || "—"}</b><div className="hint">{[x.ex_tel1, x.ex_tel2].filter(Boolean).join(" · ")}</div><div className="hint" style={{ maxWidth: 190 }}>{x.ex_end}</div>
-                {(() => { const e = valEx[x.numero], sx = pendente ? situacaoExact(e) : null; if (!sx) return null;
-                  return <div className={"cv-sit " + sx.k}><b>{sx.rotulo}</b>{sx.detalhe && <div>{sx.detalhe}</div>}
-                    {!!e.irmas?.length && <details><summary>Outras vendas deste cliente no Exact ({e.irmas.length})</summary>{e.irmas.map(i => <div key={i.n}>{linhaIrma(i)}</div>)}</details>}</div>; })()}</td>
+                {pendente && <SituacaoNoExact e={valEx[x.numero]} />}</td>
               <td style={{ ...td, maxWidth: 190 }}>
                 {c ? <><a href="#" onClick={e => { e.preventDefault(); abrirDetalhe(c.id); }}><b>{c.cliente}</b></a> <span className="hint">{c.id}</span></>
                   : x.fonte === "minha_visita" ? <><b>{x.mv?.nome || x.cliente_ref}</b> <span className="pill" style={{ fontSize: 11 }}>Minha Visita</span>

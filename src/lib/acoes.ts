@@ -467,6 +467,8 @@ export const A = {
   registrarVendaItens: (id: string, itens: any[], data: string, vendedor: string, gerente: string, substituir = false) =>
     rpc("registrar_venda_itens", { p_id: id, p_itens: itens, p_data: nz(data), p_vendedor: vendedor, p_gerente: nz(gerente), p_substituir: substituir }),
   decidirItensVenda: (id: string, itens: { id: string; status: string }[]) => rpc("decidir_itens_venda", { p_id: id, p_itens: itens }),
+  /** lançamento a confirmar vira entrada efetivada + promissória, ou 100% promissória (entrada 0) */
+  itemPromissoria: (item: string, total: number, entrada: number) => rpc<string>("venda_item_promissoria", { p_item: item, p_total: total, p_entrada: entrada }),
   corrigirItemVenda: (item: string, numero: string, valor: number, data: string, vencimento: string) =>
     rpc("corrigir_item_venda", { p_item: item, p_numero: numero, p_valor: valor, p_data: nz(data), p_vencimento: nz(vencimento) }),
   decidirVenda: (id: string, novo: string, origem: "detalhe" | "aprovacoes" = "detalhe") => rpc("decidir_venda", { p_id: id, p_novo: novo, p_origem: origem }),
