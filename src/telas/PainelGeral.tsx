@@ -6,7 +6,7 @@ import { periodoPadrao } from "../lib/preferencias";
 import { useApp } from "../estado";
 import { sb } from "../lib/supabase";
 import { MOCK } from "../lib/chat";
-import { feriasEm, fmtMoeda, parseMoeda, hojeISO, isoLocal, pagamentosVenda, parseData, vendaContaVolume, vendasDoPeriodo } from "../lib/regras";
+import { feriasEm, fmtMoeda, parseMoeda, hojeISO, isoLocal, parseData, vendaContaVolume, vendasDoPeriodo, vendidoNoPeriodo } from "../lib/regras";
 import { calcGeral } from "../lib/geral";
 import { cicloDe, cicloDoMes, ultimoFechado } from "../lib/ciclo";
 import { contaRom, ehAssist, type RomTat, type Freteiro } from "../lib/fretesTatico";
@@ -84,7 +84,7 @@ export default function PainelGeral({ movel }: { movel?: boolean }) {
     const val = (c: any) => cheioDe[c.id] || 0;
     const tot = V.reduce((s: number, c: any) => s + val(c), 0), totA = VA.reduce((s: number, c: any) => s + val(c), 0);
     // vendas por dia: período atual × mesmo dia do período anterior
-    const porDia = (de: string, ate: string) => { const m: Record<string, number> = {}; comVenda.forEach((c: any) => vendaContaVolume(c.venda) && pagamentosVenda(c.venda).forEach(p => { if (dentro(p.data, de, ate)) m[p.data] = (m[p.data] || 0) + p.valor; })); return m; };
+    const porDia = (de: string, ate: string) => { const m: Record<string, number> = {}; comVenda.forEach((c: any) => vendaContaVolume(c.venda) && vendidoNoPeriodo(c.venda, de, ate).forEach(p => { m[p.data] = (m[p.data] || 0) + p.valor; })); return m; };
     const dA = porDia(P.de, P.ate), dB = porDia(P.pde, P.pate);
     const nd = Math.round((+parseData(P.ate + "T12:00") - +parseData(P.de + "T12:00")) / 864e5) + 1;
     const serie = Array.from({ length: Math.min(nd, 62) }, (_, i) => ({ d: addD(P.de, i), a: dA[addD(P.de, i)] || 0, b: dB[addD(P.pde, i)] || 0 }));
