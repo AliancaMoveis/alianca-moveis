@@ -1,6 +1,8 @@
 // Todas as gravações passam por funções do banco, que conferem a permissão e registram o histórico.
 import { sb } from "./supabase";
 
+export type ValorExact = { rec: number | null; rev: number | null; sit: string | null };
+
 /** chama uma função do Supabase com o login da pessoa (para respostas em arquivo e envio multipart) */
 async function chamarFuncao(nome: string, corpo: BodyInit, ct?: string): Promise<Response> {
   const tok = (await sb.auth.getSession()).data.session?.access_token || "";
@@ -660,6 +662,8 @@ export const A = {
   produtoMostruario: (codigo: string, liberar: boolean) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(null) : rpc("produto_mostruario", { p_codigo: codigo, p_liberar: liberar }),
   produtoSalvar: (p: Record<string, any>) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(p.codigo) : rpc<string>("produto_salvar", { p }),
   vendaConfLista: () => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(((window as any).__confMock || []) as any[]) : rpc<any[]>("venda_conf_lista", {}),
+  /** valores atuais do Exact das vendas pendentes: { nº: { rec: recebido, rev: revertido dos itens, sit: situação } } */
+  vendaConfValores: () => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(((window as any).__confValMock || {}) as Record<string, ValorExact>) : rpc<Record<string, ValorExact>>("venda_conf_valores", {}),
   vendaConfEditar: (numero: string, p: Record<string, any>) => (import.meta as any).env?.VITE_MOCK ? Promise.resolve(null) : rpc("venda_conf_editar", { p_numero: numero, p }),
   vendaConfDecidir: async (numero: string, acao: string, forcar = false) => {
     if ((import.meta as any).env?.VITE_MOCK) return acao;

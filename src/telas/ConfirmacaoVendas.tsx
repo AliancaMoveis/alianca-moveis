@@ -3,7 +3,7 @@
 // com o vendedor e o cliente comprador do Exact), nega, marca como checklist (pedido da fábrica, não conta) e corrige o valor.
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
-import { A } from "../lib/acoes";
+import { A, type ValorExact } from "../lib/acoes";
 import { Kpi } from "./Dashboard";
 import { juntarNaEfetivada } from "../comp/VendaValidar";
 import { fmtDate, fmtMoeda, itensPendentes, itensVenda, mesmoValorVenda, moedaDigitando, numerosVenda } from "../lib/regras";
@@ -80,10 +80,13 @@ export default function ConfirmacaoVendas() {
     catch (e: any) { toast(x.numero + ": " + (e.message || "não deu certo")); }
     finally { setOcup(o => ({ ...o, [x.numero]: false })); }
   }
+  const [valEx, setValEx] = useState<Record<string, ValorExact>>({}); const [soConf, setSoConf] = useState(false);
   const tRecarga = useRef<any>(null);
 
   const ler = async () => { try { try { const n = await A.vendaConfDasMedidas(); if (n > 0) toast(n + " venda(s) achada(s) nas medidas entraram para validar"); } catch { /* segue com a lista */ }
-    setItens(((await A.vendaConfLista()) || []) as Item[]); } catch (e: any) { toast(e.message || "Não consegui carregar a confirmação"); setItens([]); } };
+    setItens(((await A.vendaConfLista()) || []) as Item[]);
+    // sem os valores do Exact a tela funciona igual, só não mostra "conferido"
+    A.vendaConfValores().then(v => setValEx(v || {})).catch(() => setValEx({})); } catch (e: any) { toast(e.message || "Não consegui carregar a confirmação"); setItens([]); } };
   useEffect(() => { ler(); }, []);
   // depois de validar, atualiza o resto do sistema sem travar a conferência (uma vez, quando parar de clicar)
   const recarregarDepois = () => { clearTimeout(tRecarga.current); tRecarga.current = setTimeout(() => recarregar(), 6000); };
@@ -234,6 +237,35 @@ export default function ConfirmacaoVendas() {
   const gkMap = useMemo(() => { const m = new Map<string, string>(); todos.forEach(x => m.set(x.numero, gk(x))); return m; }, [todos, idx, byId]);
   const gkDe = (x: Item) => gkMap.get(x.numero) ?? gk(x);
   const doTipo = useMemo(() => todos.filter(x => (!tipo || x.tipo === tipo) && (!orig || (orig === "vendedor") === lancouVendedor(x)) && (!fVend || nomeVend(x) === fVend) && (!fCons || nomeCons(x) === fCons) && (per === "todas" || (!!x.data && String(x.data).slice(0, 10) >= ini && String(x.data).slice(0, 10) <= fim))), [todos, tipo, orig, fVend, fCons, per, ini, fim]);
+  /**
+   * CONFERIDO: dá para validar na hora, sem abrir o Tático (tela 162). Usa o que o Exact diz AGORA, não o que dizia quando a
+   * venda entrou na fila. "" = conferido; texto = o que impede; undefined = não se aplica (já decidida, do vendedor, fora da fila).
+   * O recebido do relatório e o revertido dos itens às vezes diferem (em geral R$ 60). Ainda não se sabe qual é o Total
+   * Revertido da 162 nesse caso, então com diferença não é conferido.
+   */
+  const conferencia = useMemo(() => {
+    const m = new Map<string, string>(); const perto = (a: any, b: any) => { const x = Date.parse(String(a || "").slice(0, 10)), y = Date.parse(String(b || "").slice(0, 10)); return isNaN(x) || isNaN(y) || Math.abs(x - y) <= 7 * 864e5; };
+    const cent = (a: any, b: any) => Math.abs(Number(a) - Number(b)) < 0.005;
+    const porCliente = new Map<string, Item[]>(); todos.filter(x => x.status === "pendente" || x.status === "validada").forEach(x => { const k = gkDe(x); porCliente.set(k, [...(porCliente.get(k) || []), x]); });
+    todos.forEach(x => {
+      const e = valEx[x.numero]; if (x.status !== "pendente" || x.fonte === "vendedor" || !e || foraDaFila(x)) return;
+      const motivo = (): string => {
+        if (!/^efetivada$/i.test(String(e.sit || "").trim())) return "no Exact está \"" + (e.sit || "sem situação") + "\"";
+        const rec = Number(e.rec) || 0; if (rec <= 0) return "sem valor recebido no Exact";
+        if (e.rev != null && !cent(e.rev, rec)) return "o Exact tem dois valores: recebido " + brl(rec) + " e revertido " + brl(Number(e.rev));
+        if (!cent(x.valor, rec)) return "o valor aqui é " + brl(Number(x.valor)) + " e no Exact é " + brl(rec);
+        const rk = riscosDe(x); if (rk.length) return "tem alerta";
+        const c = chamado(x.chamado_id); if (!c || comoDe(x.como)[1] !== "ok") return "confira o cliente";
+        if (esperaJuntar(x)) return "tem venda do vendedor para juntar";
+        const ef = itensVenda(c.venda).find((i: any) => i.tipo !== "pagamento" && i.status !== "cancelada" && String(i.numero) !== x.numero && (mesmoValorVenda(i.valor, x.valor) || perto(i.dataVenda, x.data)));
+        const ou = ef || (porCliente.get(gkDe(x)) || []).find(o => o.numero !== x.numero && (mesmoValorVenda(o.valor, x.valor) || perto(o.data, x.data)));
+        return ou ? "pode ser a mesma compra da nº " + ou.numero + " (" + brl(Number(ou.valor)) + ")" : "";
+      };
+      m.set(x.numero, motivo());
+    });
+    return m;
+  }, [todos, valEx, repetidas, lancadas, efetivadasDoCliente, gkMap]);
+  const conferida = (x: Item) => x.status === "pendente" && conferencia.get(x.numero) === "" && (valEd[x.numero] === undefined || lerValor(valEd[x.numero]) === Number(x.valor));
   const busca = tira(q), dig = q.replace(/\D/g, "");
   /**
    * O MESMO critério da lista e dos contadores.
@@ -242,7 +274,7 @@ export default function ConfirmacaoVendas() {
    * do que número nenhum — agora o chip conta exatamente o que vai aparecer ao clicar nele.
    */
   const visivel = (x: Item) => verLancadas ? !!foraDaFila(x) : !foraDaFila(x);
-  const lista = doTipo.filter(x => (aba === "todas" || x.status === aba) && (!metodo || x.como === metodo)
+  const lista = doTipo.filter(x => (aba === "todas" || x.status === aba) && (!metodo || x.como === metodo) && (!soConf || conferida(x))
     && visivel(x)
     && (!q || tira([x.ex_cliente, x.cliente_ref, chamado(x.chamado_id)?.cliente || "", x.consultor_nome, x.ex_vendedor].join(" ")).includes(busca) || (dig.length >= 3 && (x.numero.includes(dig) || (x.ex_tel1 + x.ex_tel2).replace(/\D/g, "").includes(dig)))))
     .sort((a, b) => tira(a.ex_cliente).localeCompare(tira(b.ex_cliente)) || a.numero.localeCompare(b.numero));
@@ -420,8 +452,9 @@ export default function ConfirmacaoVendas() {
 
     <div className="cv-barra">
       <div className="chips" style={{ margin: 0 }}>{ABAS.map(([k, l]) => <button key={k} className={"chip" + (aba === k ? " on" : "")} onClick={() => setAba(k)}>{l}<span className="n">{doTipo.filter(x => visivel(x) && (k === "todas" || x.status === k)).length}</span></button>)}</div>
+      {(soConf || doTipo.some(conferida)) && <button className={"chip" + (soConf ? " on" : "")} title="Valor igual ao do Exact, venda efetivada lá e nenhuma outra venda para a mesma compra" onClick={() => { setSoConf(!soConf); setAba("pendente"); setSel({}); }}>✓ Só conferidas<span className="n">{doTipo.filter(x => visivel(x) && conferida(x)).length}</span></button>}
       <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="🔎 cliente, nº, telefone, consultor, vendedor" style={{ marginLeft: "auto", maxWidth: 300 }} />
-      {aba === "pendente" && lista.length > 0 && <button className="btn sm" onClick={validarTodas}>✅ Validar todas da lista ({lista.length})</button>}
+      {aba === "pendente" && lista.length > 0 && <button className="btn sm" onClick={validarTodas}>✅ {soConf ? "Validar as conferidas" : "Validar todas da lista"} ({lista.length})</button>}
     </div>
     <div className="cv-barra">
       <span className="hint">Achado por:</span>
@@ -516,6 +549,8 @@ export default function ConfirmacaoVendas() {
                 {pendente && x.fonte !== "vendedor" ? <input className="cv-valor" inputMode="decimal" value={ed !== undefined ? ed : Number(x.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   onChange={e => setValEd(v => ({ ...v, [x.numero]: moedaDigitando(e.target.value) }))} onBlur={() => salvarValor(x)} onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
                   : <b>{brl(x.valor)}</b>}
+                {conferida(x) ? <div className="cv-conf" title="Valor igual ao do Exact, venda efetivada lá e nenhuma outra venda para a mesma compra">✓ Conferido · pode validar</div>
+                  : pendente && conferencia.get(x.numero) ? <div className="hint" style={{ whiteSpace: "normal" }}>Não conferido: {conferencia.get(x.numero)}</div> : null}
                 {mudou && <div className="hint">Exact: {brl(x.valor_exact)}</div>}
                 {x.forma === "entrada" && <div className="hint">à vista {brl(Number(x.entrada))} · promissória {brl(Number(x.valor) - Number(x.entrada))}</div>}
                 {Number(x.ex_total) > 0 && Number(x.ex_recebido) >= 0 && Number(x.ex_total) - Number(x.ex_recebido) > 0.5 && x.status === "pendente" && <div className="hint" style={{ color: "var(--warn)" }}>Exact: total {brl(Number(x.ex_total))}<br />recebido {brl(Number(x.ex_recebido))}</div>}</td>
@@ -548,7 +583,7 @@ export default function ConfirmacaoVendas() {
         {gruposVis.length < grupos.length && <div style={{ padding: 12, textAlign: "center" }}><button className="btn sm" onClick={() => setLim(l => l + 120)}>Mostrar mais ({grupos.length - gruposVis.length} clientes)</button></div>}
         {!lista.length && (() => {
           // vazio com filtro ligado não é "não tem nada": é "você não está vendo". Diz qual filtro e oferece a saída.
-          const ativos = [verLancadas && "mostrando só as já lançadas", metodo && "achado por " + comoDe(metodo)[0],
+          const ativos = [verLancadas && "mostrando só as já lançadas", soConf && "só as conferidas", metodo && "achado por " + comoDe(metodo)[0],
             tipo && (tipo === "consultor" ? "só consultores" : "só marketing"), per !== "todas" && "período " + fmtDate(ini) + " a " + fmtDate(fim),
             orig && (orig === "vendedor" ? "só o que o vendedor lançou" : "só o relatório do Exact"),
             fVend && "vendedor " + fVend, fCons && "consultor " + fCons, q && "busca \"" + q + "\""].filter(Boolean) as string[];
@@ -557,7 +592,7 @@ export default function ConfirmacaoVendas() {
               ? <><div className="big">Nada aqui com os filtros de agora</div>
                 <div style={{ marginTop: 4 }}>Ligados: {ativos.join(" · ")}.</div>
                 <button className="btn sm primary" style={{ marginTop: 10 }}
-                  onClick={() => { setVerLancadas(false); setMetodo(""); setOrig(""); setFVend(""); setFCons(""); setQ(""); setPer("todas"); setTipo("");
+                  onClick={() => { setVerLancadas(false); setSoConf(false); setMetodo(""); setOrig(""); setFVend(""); setFCons(""); setQ(""); setPer("todas"); setTipo("");
                     try { localStorage.setItem("cv_per", "todas"); localStorage.setItem("cv_tipo", ""); } catch { /* sem armazenamento */ } }}>Limpar tudo e mostrar</button></>
               : aba === "pendente" ? "Nada para conferir. O relatório do Exact é puxado sozinho em Encontrar vendas — o que for achado aparece aqui." : "Nenhuma venda aqui."}
           </div>; })()}
