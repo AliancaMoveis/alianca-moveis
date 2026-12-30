@@ -16,6 +16,7 @@ import { PreviaEnvio, juntarPendentes, separarPendentes, type Pendente } from ".
 import { RespMktFicha } from "./RespMkt";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../estado";
+import { sb } from "../lib/supabase";
 import { A, ACEITA_ANEXO, comprimir, enviarArquivos, enviarFotos, prepararArquivos } from "../lib/acoes";
 import {
   LITORAL_TXT, litoralDe, EM_ATENDIMENTO, ETAPA_MEDIDA, itensVenda, itensPendentes, numerosVenda, efetivadaComOutroNumero, competenciaItem, PV_DESFECHO, PV_ENCAMINHAR, PV_ORIGEM, PV_REEMB, PV_SITUACAO, pvPrazo, PV_RESP, PV_TIPOS, fmtMoeda, ORDEM, STATUS, STATUS_CLIENTE, VENDA_STATUS, estaAtrasado, fmtDate, fmtDateTime, fmtDT, hojeISO, isoLocal, mesmaPessoa, parseMoeda, situacaoPrazo,
@@ -1076,6 +1077,8 @@ function MedidaBloco({ c }: any) {
       {sup && etapa === "em_obra" && <div style={{ marginTop: 12 }}><button className="btn sm" onClick={() => ex(() => A.medidaPendente(c.id, "obra terminou"), "Voltou para pendente para medir")}>Obra terminou → pendente para medir</button></div>}
 
       {sup && ["realizada", "validar"].includes(etapa) && <DevolverMedida c={c} />}
+      {(sup || R.mySetores().includes("checklist")) && !["liberada", "cancelada"].includes(etapa) && <CancelarMedida id={c.id} />}
+      {etapa === "cancelada" && <div className="alerta" style={{ margin: "8px 0" }}><b>🚫 Medida cancelada</b>{m.motivoCancel ? " — " + m.motivoCancel : ""}{m.canceladaPor ? " · " + m.canceladaPor : ""}</div>}
 
       {sup && etapa !== "liberada" && <div className="resp-box" style={{ marginTop: 12 }}><h4>📐 {etapa === "agendada" ? "Redirecionar" : "Direcionar"} a medição</h4>
         <div className="grid">
@@ -1506,4 +1509,16 @@ function SituacaoMontagemComFicha({ c }: { c: any }) {
     <SituacaoMontagem key={v} pedido={c.pedido} telefone={c.telefone} chamadoId={c.id} tipo={c.tipo} chamado={c} abrirOS={pode ? setOs : undefined} />
     {os !== null && <FichaOS os={os} fechar={() => { setOs(null); setV(x => x + 1); }} mudou={() => setV(x => x + 1)} />}
   </>;
+}
+
+// 30/12/2026: cancelar o ticket da medida (cliente desistiu / venda cancelada) — sai das filas e da agenda do medidor
+function CancelarMedida({ id }: { id: string }) {
+  const { executar: ex } = useApp() as any;
+  const [abre, setAbre] = useState(false); const [mot, setMot] = useState("");
+  if (!abre) return <div style={{ marginTop: 12 }}><button className="btn sm ghost" style={{ color: "var(--danger)" }} onClick={() => setAbre(true)}>🚫 Cancelar ticket da medida</button></div>;
+  return <div className="resp-box" style={{ marginTop: 12 }}><h4>🚫 Cancelar ticket da medida</h4>
+    <div style={{ fontSize: 12, color: "var(--ink-soft)", marginBottom: 8 }}>Use quando o cliente desistiu ou a venda foi cancelada. A medida sai das filas e da agenda do medidor; o histórico fica guardado.</div>
+    <div className="inline-2"><div className="field"><input value={mot} onChange={e => setMot(e.target.value)} placeholder="Motivo (ex.: cliente cancelou a compra)" /></div>
+      <button className="btn sm danger" disabled={mot.trim().length < 4} onClick={() => { if (confirm("Cancelar esta medida?")) ex(() => sb.rpc("medida_cancelar", { p_id: id, p_motivo: mot.trim() }).then(({ error }) => { if (error) throw error; }), "Medida cancelada"); }}>Cancelar ticket</button>
+      <button className="btn sm ghost" onClick={() => setAbre(false)}>Voltar</button></div></div>;
 }
