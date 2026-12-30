@@ -210,6 +210,9 @@ export function FechamentoGestao({ de, ate, pessoas }: { de: string; ate: string
 
 // ---------- Financeiro: o fechamento como está, só para ver e baixar o Excel (sem gerar, refazer ou desfazer) ----------
 export function FechamentoLeitura() {
+  const { R } = useApp() as any;
+  // 30/12/2026: o Financeiro (Salete, Patrícia) vê só o RESUMO — nome, total a pagar e conta; a Gestão vê o detalhe
+  const soResumo = !R.ehGestao();
   const [l, setL] = useState<any[] | null>(null); const [erro, setErro] = useState(""); const [ym, setYm] = useState(""); const [ver, setVer] = useState("");
   useEffect(() => { lerFech().then(r => { setL(r); setYm(r[0]?.ciclo || ""); }).catch(e => { setErro(e.message || "Sem acesso"); setL([]); }); }, []);
   if (l === null) return <div className="empty">Carregando…</div>;
@@ -227,11 +230,14 @@ export function FechamentoLeitura() {
         <b>{lista.length} pessoa(s) · {fmtMoeda(total)}</b>
         <button className="btn" onClick={() => excelFechamento(lista, `Fechamento consultores ${ym}.xlsx`, true)}>📥 Excel para o Financeiro</button>
       </div>
+      {soResumo ? <table className="dl-tab" style={{ maxWidth: 720 }}><thead><tr><th>Nome</th><th style={{ textAlign: "right" }}>Total a pagar</th><th>Conta para pagamento</th></tr></thead>
+        <tbody>{lista.map(f => <tr key={f.nome}><td>{f.nome}</td><td style={{ textAlign: "right" }}>{fmtMoeda(f.total)}</td><td className="hint">a cadastrar</td></tr>)}</tbody>
+        <tfoot><tr><td><b>TOTAL GERAL</b></td><td style={{ textAlign: "right" }}><b>{fmtMoeda(total)}</b></td><td></td></tr></tfoot></table> :
       <table className="dl-tab"><thead><tr><th>Nome</th><th>Visitas/medidas</th><th>Vendas</th><th>Comissão</th><th>Ajuda de custo</th><th>Reembolso</th><th>Total a pagar</th></tr></thead>
         <tbody>{lista.map(f => [<tr key={f.nome} onClick={() => setVer(ver === f.nome ? "" : f.nome)} style={{ cursor: "pointer" }}>
           <td><b>{f.nome}</b> <span className="hint">{ver === f.nome ? "▾" : "▸"}</span></td><td>{fmtMoeda(f.totalVisitas + f.totalMedidas)} <small className="hint">({f.qtdVisitas + f.qtdMedidas})</small></td><td>{fmtMoeda(f.totalVendas)}</td>
           <td>{fmtMoeda(f.comissao)}</td><td>{fmtMoeda(f.auxilio)}</td><td>{fmtMoeda(f.reembolso)}</td><td style={{ fontWeight: 800 }}>{fmtMoeda(f.total)}</td></tr>,
-          ver === f.nome && <tr key={f.nome + "d"}><td colSpan={7}><RelFech f={f} /></td></tr>])}</tbody></table>
+          ver === f.nome && <tr key={f.nome + "d"}><td colSpan={7}><RelFech f={f} /></td></tr>])}</tbody></table>}
     </div>
   );
 }
