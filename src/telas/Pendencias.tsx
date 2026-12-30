@@ -4,8 +4,8 @@ import { A } from "../lib/acoes";
 import { STATUS_CLIENTE, TIPO_REEMBOLSO, VENDA_STATUS, fmtDate, fmtDateTime, fmtMoeda, itensVenda } from "../lib/regras";
 import { Kpi } from "./Dashboard";
 import { SituacaoNoExact, useDecidirItem } from "../comp/DecidirItem";
-import { DocCliente, QuadroExact, temQuadro } from "../comp/QuadroExact";
-import { situacaoExact, type ValorExact } from "../lib/situacaoExact";
+import { DocCliente, QuadroExact, temQuadro, type AcoesQuadro } from "../comp/QuadroExact";
+import { marcar360, situacaoExact, type ValorExact } from "../lib/situacaoExact";
 import { PromissoriasAbertas, ValidarVenda, VendasRepetidas, decidirPendentesLote } from "../comp/VendaValidar";
 import { promAbertas, itensPendentes, parseMoeda } from "../lib/regras";
 
@@ -176,6 +176,15 @@ function VendasLote({ lista, linha }: { lista: any[]; linha: (c: any, cl: string
   const [valEx, setValEx] = useState<Record<string, ValorExact>>({});
   const chave = lista.flatMap((c: any) => itensVenda(c.venda).filter((i: any) => i.status === "registrada").map((i: any) => i.id)).join();
   useEffect(() => { A.vendaConfValores().then(v => setValEx(v || {})).catch(() => {}); }, [chave]);
+  const [ocupQ, setOcupQ] = useState(false);
+  // validar pelo quadro do cliente: a entrada no número dela, e a promissória só com o que falta
+  const acoesDe = (c: any, its: any[]): AcoesQuadro => {
+    const it = (n: string) => its.find((i: any) => i && String(i.numero) === n);
+    const fazer = async (n: string, fn: () => Promise<any>, no: any, ok: string) => { setOcupQ(true); try { const foi = !!(await executar(fn, ok)); if (foi) setValEx(m => marcar360(m, n, no)); return foi; } finally { setOcupQ(false); } };
+    return { valor: n => it(n) ? Number(it(n).valor) : null, ocupado: () => ocupQ,
+      entrada: async n => { const i = it(n); return i ? fazer(n, () => A.decidirItensVenda(c.id, [{ id: i.id, status: "efetivada" }]), { pago: Number(i.valor), reg: null }, "Entrada " + n + " validada") : false; },
+      prom: async (n, v) => { const i = it(n); return i ? fazer(n, () => A.itemPromissoria(i.id, v, 0), { prom: v, reg: null }, "Promissória " + n + " registrada") : false; } };
+  };
   const vendedorDe = (c: any) => c.atendenteId ? R.nomeUser(c.atendenteId) : (c.venda.vendedor || "—");
   const pessoas: Record<string, string> = {};
   lista.forEach((c: any) => { pessoas["v:" + vendedorDe(c)] = "Vendedor · " + vendedorDe(c); if (c.consultorId) pessoas["c:" + c.consultorId] = "Consultor · " + R.nomeUser(c.consultorId); if (c.venda.gerenteNome) pessoas["g:" + c.venda.gerenteNome] = "Gerente · " + c.venda.gerenteNome; });
@@ -230,7 +239,7 @@ function VendasLote({ lista, linha }: { lista: any[]; linha: (c: any, cl: string
           <thead><tr><th><input type="checkbox" style={{ width: "auto" }} checked={tudo} onChange={alternarTudo} title="Marcar todas" /></th><th>Venda</th><th>Cliente</th><th>Consultor</th><th>Vendedor</th><th>Valor</th><th>Decisão</th></tr></thead>
           <tbody>{vis.map((c: any) => { const its = Array.isArray(c.venda.itens) ? pend(c) : [null];
             return its.map((i: any, k: number) => <LinhaVendaPend key={c.id + (i?.id || "")} c={c} i={i} e={i ? valEx[i.numero] : undefined} vendedor={vendedorDe(c)} n={its.length} marca={k ? null : <input type="checkbox" style={{ width: "auto" }} title={its.length > 1 ? "Marca as " + its.length + " vendas deste cliente" : "Marcar"} checked={!!sel[c.id]} onChange={() => setSel({ ...sel, [c.id]: !sel[c.id] })} />} sel={!!sel[c.id]} />).concat(its.filter((i: any, k: number) => i && temQuadro(valEx[i.numero]) && !its.slice(0, k).some((o: any) => temQuadro(valEx[o.numero]) && !!valEx[o.numero].doc && valEx[o.numero].doc === valEx[i.numero].doc))
-              .map((i: any) => <tr key={"qx" + i.id} className="qx-linha"><td colSpan={7}><QuadroExact numero={String(i.numero)} e={valEx[i.numero]} marcar={its.map((o: any) => String(o.numero))} /></td></tr>)); })}</tbody>
+              .map((i: any) => <tr key={"qx" + i.id} className="qx-linha"><td colSpan={7}><QuadroExact numero={String(i.numero)} e={valEx[i.numero]} marcar={its.map((o: any) => String(o.numero))} acoes={acoesDe(c, its)} /></td></tr>)); })}</tbody>
           <tfoot><tr><td colSpan={5}><b>Total na tela ({vis.length} cliente{vis.length === 1 ? "" : "s"})</b></td><td colSpan={2}><b>{fmtMoeda(vis.reduce((s: number, c: any) => s + val(c), 0))}</b></td></tr></tfoot>
         </table></div>}
     </div>

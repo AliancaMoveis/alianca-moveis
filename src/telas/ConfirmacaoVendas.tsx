@@ -4,9 +4,9 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../estado";
 import { A } from "../lib/acoes";
-import { situacaoExact, sugestaoProm, type ValorExact } from "../lib/situacaoExact";
+import { marcar360, situacaoExact, sugestaoProm, type ValorExact } from "../lib/situacaoExact";
 import { SituacaoNoExact } from "../comp/DecidirItem";
-import { DocCliente, QuadroExact, temQuadro } from "../comp/QuadroExact";
+import { DocCliente, QuadroExact, temQuadro, type AcoesQuadro } from "../comp/QuadroExact";
 import { Kpi } from "./Dashboard";
 import { juntarNaEfetivada } from "../comp/VendaValidar";
 import { fmtDate, fmtMoeda, itensPendentes, itensVenda, mesmoValorVenda, moedaDigitando, numerosVenda } from "../lib/regras";
@@ -72,7 +72,7 @@ export default function ConfirmacaoVendas() {
   const [prom, setProm] = useState<Record<string, { total: string; entrada: string }>>({});
   const abrirProm = (x: Item) => {
     // promissória no Exact: o valor dela já é o combinado inteiro, e a entrada está em outra venda do cliente
-    const sg = sugestaoProm(valEx[x.numero], chamado(x.chamado_id)?.venda);
+    const sg = sugestaoProm(valEx[x.numero]);
     if (sg) { setProm(p => ({ ...p, [x.numero]: { total: fmtN(sg.total), entrada: fmtN(sg.entrada) } })); if (sg.nota) toast(sg.nota); return; }
     const tot = Number(x.ex_total) || Number(x.valor_exact) || Number(x.valor); const rec = Number(x.ex_recebido) || 0;
     setProm(p => ({ ...p, [x.numero]: { total: fmtN(tot), entrada: fmtN(rec > 0 && rec < tot ? rec : 0) } })); };
@@ -83,6 +83,7 @@ export default function ConfirmacaoVendas() {
     if (rep && !confirm("A venda " + x.numero + " já está efetivada com outro número de venda: " + rep.numero + " (" + brl(rep.valor) + ").\n\nLançar assim mesmo?")) return;
     setOcup(o => ({ ...o, [x.numero]: true }));
     try { await A.vendaConfPromissoria(x.numero, tot, ent); troca(x.numero, { status: "validada", forma: ent > 0 ? "entrada" : "promissoria", entrada: ent, valor: tot, decidido_em: new Date().toISOString() });
+      setValEx(m => marcar360(m, x.numero, { pago: ent || null, prom: tot - ent, fila: "validada" }));
       setProm(q => { const n = { ...q }; delete n[x.numero]; return n; }); recarregarDepois(); }
     catch (e: any) { toast(x.numero + ": " + (e.message || "não deu certo")); }
     finally { setOcup(o => ({ ...o, [x.numero]: false })); }
@@ -336,34 +337,34 @@ export default function ConfirmacaoVendas() {
   const validHoje = doTipo.filter(x => x.status === "validada" && String(x.decidido_em || "").slice(0, 10) === hoje);
 
   const troca = (numero: string, patch: Partial<Item>) => setItens(l => (l || []).map(x => x.numero === numero ? { ...x, ...patch } : x));
-  async function decidir(x: Item, acao: "validar" | "negar" | "checklist" | "reabrir", lote = false) {
-    if (ocup[x.numero]) return;
+  async function decidir(x: Item, acao: "validar" | "negar" | "checklist" | "reabrir", lote = false): Promise<boolean> {
+    if (ocup[x.numero]) return false;
     // trava: checklist, promissória, aguardando aprovação, falta receber — validar direto pagaria comissão errada
     let forcar = false;
     const rep = acao === "validar" ? repetidas.get(x.numero) : undefined;
     if (rep) {
-      if (lote) return;
-      if (!confirm("A venda " + x.numero + " já está efetivada com outro número de venda: " + rep.numero + " (" + brl(rep.valor) + ").\n\nValidar esta também soma e paga a comissão duas vezes. Só continue se forem mesmo duas vendas diferentes.\n\nValidar assim mesmo?")) return;
+      if (lote) return false;
+      if (!confirm("A venda " + x.numero + " já está efetivada com outro número de venda: " + rep.numero + " (" + brl(rep.valor) + ").\n\nValidar esta também soma e paga a comissão duas vezes. Só continue se forem mesmo duas vendas diferentes.\n\nValidar assim mesmo?")) return false;
     }
     const av = acao === "validar" ? avisoExact(x) : null;
     if (av && av.k !== "entrada") { // entrada de promissória é dinheiro que entrou: uma a uma, valida sem perguntar
-      if (lote) return;
-      if (!confirm("Venda " + x.numero + ": " + av.rotulo + ".\n\n" + av.detalhe + "." + (av.k === "quita" ? "\n\nSe a entrada já foi validada, corrija o valor antes, senão ela conta duas vezes." : "") + "\n\nValidar por " + brl(valEd[x.numero] !== undefined ? lerValor(valEd[x.numero]) : Number(x.valor)) + " mesmo assim?")) return;
+      if (lote) return false;
+      if (!confirm("Venda " + x.numero + ": " + av.rotulo + ".\n\n" + av.detalhe + "." + (av.k === "quita" ? "\n\nSe a entrada já foi validada, corrija o valor antes, senão ela conta duas vezes." : "") + "\n\nValidar por " + brl(valEd[x.numero] !== undefined ? lerValor(valEd[x.numero]) : Number(x.valor)) + " mesmo assim?")) return false;
     }
     if (acao === "validar" && x.fonte !== "vendedor") {
       const rk = riscosDe(x);
       if (rk.length) {
-        if (lote) return; // validação em lote nunca passa por cima de alerta
-        if (!confirm("Venda " + x.numero + " — atenção:\n\n• " + rk.map(r => r.txt).join("\n• ") + "\n\nValidar assim mesmo? Fica registrado na ficha do cliente que foi validada com alerta.")) return;
+        if (lote) return false; // validação em lote nunca passa por cima de alerta
+        if (!confirm("Venda " + x.numero + " — atenção:\n\n• " + rk.map(r => r.txt).join("\n• ") + "\n\nValidar assim mesmo? Fica registrado na ficha do cliente que foi validada com alerta.")) return false;
         forcar = true;
       }
     }
     if (x.fonte === "vendedor") { // lançada pelo vendedor: a Gestão efetiva (ou cancela) o item no cliente
-      if (acao === "checklist" || acao === "reabrir") { toast("Para esta venda use a ficha do cliente"); return; }
+      if (acao === "checklist" || acao === "reabrir") { toast("Para esta venda use a ficha do cliente"); return false; }
       setOcup(o => ({ ...o, [x.numero]: true }));
-      try { await A.decidirItensVenda(x.chamado_id as string, [{ id: x._item, status: acao === "validar" ? "efetivada" : "cancelada" }]); await recarregar(); toast("Venda " + x.numero + (acao === "validar" ? " efetivada" : " cancelada")); }
+      try { await A.decidirItensVenda(x.chamado_id as string, [{ id: x._item, status: acao === "validar" ? "efetivada" : "cancelada" }]); await recarregar(); toast("Venda " + x.numero + (acao === "validar" ? " efetivada" : " cancelada")); return true; }
       catch (e: any) { toast(x.numero + ": " + (e.message || "não deu certo")); } finally { setOcup(o => ({ ...o, [x.numero]: false })); }
-      return;
+      return false;
     }
     // valor digitado e ainda não salvo vai junto
     const ed = valEd[x.numero];
@@ -374,10 +375,31 @@ export default function ConfirmacaoVendas() {
       troca(x.numero, { status: acao === "validar" ? "validada" : acao === "negar" ? "negada" : acao === "checklist" ? "checklist" : "pendente", decidido_em: new Date().toISOString() });
       await A.vendaConfDecidir(x.numero, acao, forcar);
       setValEd(v => { const n = { ...v }; delete n[x.numero]; return n; });
-      if (acao === "validar") recarregarDepois();
-    } catch (e: any) { troca(x.numero, { status: antes }); const m = String(e.message || "não deu certo"); toast(x.numero + ": " + (m.startsWith("RISCO|") ? m.slice(6).split("|").map(t => t.replace(/^[A-Z]+: /, "")).join(" · ") : m)); }
+      if (acao === "validar") { const v = ed !== undefined ? lerValor(ed) : Number(x.valor); setValEx(m => marcar360(m, x.numero, { pago: v, prom: null, fila: "validada" })); recarregarDepois(); }
+      return true;
+    } catch (e: any) { troca(x.numero, { status: antes }); const m = String(e.message || "não deu certo"); toast(x.numero + ": " + (m.startsWith("RISCO|") ? m.slice(6).split("|").map(t => t.replace(/^[A-Z]+: /, "")).join(" · ") : m)); return false; }
     finally { setOcup(o => ({ ...o, [x.numero]: false })); }
   }
+  /** validar pelo quadro do cliente: a entrada no número dela, e a promissória só com o que falta */
+  const naFila = (n: string) => todos.find(x => x.numero === n && x.status === "pendente");
+  const acoesQuadro: AcoesQuadro = {
+    valor: n => { const x = naFila(n); return x ? (valEd[n] !== undefined ? lerValor(valEd[n]) : Number(x.valor)) : null; },
+    ocupado: n => !!ocup[n],
+    entrada: async n => { const x = naFila(n); return x ? decidir(x, "validar") : false; },
+    prom: async (n, valor) => {
+      const x = naFila(n); if (!x || ocup[n]) return false; const rep = repetidas.get(n);
+      if (rep && !confirm("A venda " + n + " já está efetivada com outro número de venda: " + rep.numero + " (" + brl(rep.valor) + ").\n\nLançar assim mesmo?")) return false;
+      setOcup(o => ({ ...o, [n]: true }));
+      try {
+        if (x.fonte === "vendedor") { await A.itemPromissoria(x._item as string, valor, 0); await recarregar(); }
+        else { await A.vendaConfPromissoria(n, valor, 0); troca(n, { status: "validada", forma: "promissoria", entrada: 0, valor, decidido_em: new Date().toISOString() }); recarregarDepois(); }
+        setValEx(m => marcar360(m, n, { pago: null, prom: valor, fila: "validada" })); toast("Promissória " + n + " registrada: " + brl(valor)); return true;
+      } catch (e: any) { toast(n + ": " + String(e.message || "não deu certo").replace(/^RISCO\|/, "").replace(/\|/g, " · ")); return false; }
+      finally { setOcup(o => ({ ...o, [n]: false })); }
+    },
+  };
+  /** entrada + promissória da mesma compra: a promissória do Exact já traz a entrada, então conta só a diferença */
+  const comprasDe = (l: Item[]) => l.flatMap(x => { const s = situacaoExact(valEx[x.numero]); return x.status === "pendente" && s?.falta ? [{ n: x.numero, falta: s.falta, todos: [x.numero, ...(s.entradas || [])] }] : []; });
   async function salvarValor(x: Item) {
     const ed = valEd[x.numero]; if (ed === undefined) return;
     const v = lerValor(ed); if (v <= 0) { toast("Valor inválido"); return; }
@@ -500,14 +522,14 @@ export default function ConfirmacaoVendas() {
         <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: 980 }}>
           <colgroup><col style={{ width: 28 }} /><col style={{ width: "12%" }} /><col style={{ width: "17%" }} /><col style={{ width: "17%" }} /><col style={{ width: "11%" }} /><col style={{ width: "14%" }} /><col style={{ width: 130 }} /><col style={{ width: 130 }} /></colgroup>
           <thead><tr><th style={th}><input type="checkbox" style={{ width: "auto" }} checked={lista.length > 0 && lista.every(x => sel[x.numero])} onChange={e => { const n: Record<string, boolean> = {}; if (e.target.checked) lista.forEach(x => (n[x.numero] = true)); setSel(n); }} /></th><th style={th}>Venda (Exact)</th><th style={th}>Cliente comprador (Exact)</th><th style={th}>Cliente no 360 / Minha Visita</th><th style={th}>Consultor / Responsável</th><th style={th}>Vendedor</th><th style={th}>Valor</th><th style={th}>Decisão</th></tr></thead>
-          <tbody>{gruposVis.map(g => { const c0 = cli360(g.l[0]); const ja = vendas360(c0); const pg = g.l.filter(x => x.status === "pendente"); const jt = paraJuntar(c0);
+          <tbody>{gruposVis.map(g => { const c0 = cli360(g.l[0]); const ja = vendas360(c0); const pg = g.l.filter(x => x.status === "pendente"); const cps = comprasDe(pg), somaPg = pg.reduce((t, x) => t + (cps.find(c => c.n === x.numero)?.falta ?? Number(x.valor)), 0); const comQuadro = g.l.some(x => temQuadro(valEx[x.numero])); const jt = paraJuntar(c0);
             const rcli = resumoCli(g.k); const cab = jt.length > 0 || g.l.length > 1 || ja.length > 0 || rcli.tem;
             return <Fragment key={g.k}>
             {cab && <tr className="cv-grupo"><td colSpan={8}>
               <input type="checkbox" style={{ width: "auto", marginRight: 8 }} title="Marcar todas as vendas deste cliente" checked={g.l.every(x => sel[x.numero])} onChange={e => setSel(s => { const n = { ...s }; g.l.forEach(x => (n[x.numero] = e.target.checked)); return n; })} />
               👥 <b>{c0 ? c0.cliente : g.l[0].ex_cliente}</b>{c0 && <> <a href="#" className="hint" onClick={ev => { ev.preventDefault(); abrirDetalhe(c0.id); }}>{c0.id} · abrir ficha</a></>}
-              <span className="hint"> · {g.l.length} venda{g.l.length > 1 ? "s" : ""} aqui{pg.length ? " · " + pg.length + " a conferir (" + brl(pg.reduce((s, x) => s + Number(x.valor), 0)) + ")" : ""}</span>
-              {(rcli.tem || rcli.n > 1) && <div className="hint" style={{ marginTop: 4 }}>
+              <span className="hint"> · {g.l.length} venda{g.l.length > 1 ? "s" : ""} aqui{pg.length ? " · " + pg.length + " a conferir (" + brl(somaPg) + ")" : ""}</span>
+              {!comQuadro && (rcli.tem || rcli.n > 1) && <div className="hint" style={{ marginTop: 4 }}>
                 💰 Entrou de fato (efetivadas): <b>{brl(rcli.ef)}</b>{rcli.rs > 0 && <> · Combinado nas reservas: <b>{brl(rcli.rs)}</b> · <span style={{ color: "var(--warn)" }}>Falta receber (sugestão — conferir): <b>{brl(rcli.falta)}</b></span></>}
                 <span> · a soma de vendas conta só o que entrou de fato</span></div>}
               {ja.length > 0 && <div className="cv-ja">📌 Já lançado no 360: {ja.map((i: any) => <span key={i.numero + i.status} className={"cv-jai " + i.status}>{i.numero} · {brl(i.valor)} · {i.status === "registrada" ? "a confirmar" : i.status}</span>)}</div>}
@@ -519,10 +541,10 @@ export default function ConfirmacaoVendas() {
               {/* O Exact abre um número por ambiente ou por forma de pagamento. Duas vendas do
                   mesmo cliente no MESMO dia costumam ser a mesma venda partida — validar as duas
                   paga a comissão duas vezes. Em 25/11/2026 eram 33 clientes e R$ 1 mi nessa situação. */}
-              {mesmoDia(pg).map(([d, l]) => <div key={d} style={{ marginTop: 4, color: "var(--warn)", fontWeight: 700, fontSize: 12 }}>
+              {mesmoDia(pg).filter(([, l]) => !cps.some(c => l.every(i => c.todos.includes(i.numero)))).map(([d, l]) => <div key={d} style={{ marginTop: 4, color: "var(--warn)", fontWeight: 700, fontSize: 12 }}>
                 ⚠️ {l.length} vendas deste cliente no mesmo dia ({fmtDate(d)}): {l.map(i => i.numero).join(", ")} · {brl(l.reduce((s, i) => s + Number(i.valor), 0))}
                 <span style={{ fontWeight: 400 }}> — confira no Exact se não é a mesma venda dividida em vários números antes de validar as duas</span></div>)}
-              {pg.length > 1 && <button className="btn primary sm" style={{ marginLeft: 10 }} onClick={async () => {
+              {pg.length > 1 && !cps.some(c => pg.every(i => c.todos.includes(i.numero))) && <button className="btn primary sm" style={{ marginLeft: 10 }} onClick={async () => {
                 const dup = mesmoDia(pg);
                 // validar em lote é justamente onde a venda partida vira comissão dobrada: avisa antes
                 const aviso = dup.length ? `\n\nATENÇÃO: ${dup.map(([d, l]) => `${l.length} delas são do mesmo dia (${fmtDate(d)}): ${l.map(i => i.numero).join(", ")}`).join("; ")}.\nSe for a mesma venda dividida em vários números, validar todas paga a comissão mais de uma vez.` : "";
@@ -586,7 +608,7 @@ export default function ConfirmacaoVendas() {
                 {pendente ? <div className="cv-acoes">
                   <button className={"btn sm" + (riscosDe(x).some(r => r.grave) ? "" : " primary")} disabled={!!ocup[x.numero]} title={riscosDe(x).some(r => r.grave) ? "Tem alerta — vai pedir confirmação" : ""} onClick={() => decidir(x, "validar")}>✅ Validar</button>
                   <button className="btn sm cv-neg" disabled={!!ocup[x.numero]} onClick={() => decidir(x, "negar")}>❌ Negar</button>
-                  {x.fonte !== "vendedor" && <button className={"btn sm" + (riscosDe(x).some(r => r.k === "PROMISSORIA" || r.k === "FALTA") ? " cv-prom-sug" : "")} disabled={!!ocup[x.numero]} title="Entrada + promissória, ou 100% promissória" onClick={() => prom[x.numero] ? setProm(q => { const n = { ...q }; delete n[x.numero]; return n; }) : abrirProm(x)}>💳 Promissória</button>}
+                  {x.fonte !== "vendedor" && <button className={"btn sm" + (riscosDe(x).some(r => r.k === "PROMISSORIA" || r.k === "FALTA") || situacaoExact(valEx[x.numero])?.k === "prom_aguard" ? " cv-prom-sug" : "")} disabled={!!ocup[x.numero]} title="Entrada + promissória, ou 100% promissória" onClick={() => prom[x.numero] ? setProm(q => { const n = { ...q }; delete n[x.numero]; return n; }) : abrirProm(x)}>💳 Promissória</button>}
                   {x.fonte !== "vendedor" && <button className={"btn sm" + (riscosDe(x).some(r => r.k === "CHECKLIST") ? " cv-prom-sug" : "")} disabled={!!ocup[x.numero]} title="Pedido da fábrica de um checklist finalizado — não conta como venda" onClick={() => decidir(x, "checklist")}>📋 Checklist</button>}
                 </div> : <div>
                   <span className={"pill cv-st " + x.status}>{x.status === "validada" ? (x.forma === "entrada" ? "✅ entrada + promissória" : x.forma === "promissoria" ? "✅ 100% promissória" : "✅ validada") : x.status === "negada" ? "❌ negada" : "📋 checklist"}</span>
@@ -607,7 +629,7 @@ export default function ConfirmacaoVendas() {
               </div></td></tr>; })()}
             </Fragment>; })}
             {g.l.filter((x, k) => temQuadro(valEx[x.numero]) && !g.l.slice(0, k).some(o => temQuadro(valEx[o.numero]) && !!valEx[o.numero].doc && valEx[o.numero].doc === valEx[x.numero].doc))
-              .map(x => <tr key={"qx" + x.numero} className="qx-linha"><td colSpan={8}><QuadroExact numero={x.numero} e={valEx[x.numero]} marcar={g.l.map(o => o.numero)} /></td></tr>)}
+              .map(x => <tr key={"qx" + x.numero} className="qx-linha"><td colSpan={8}><QuadroExact numero={x.numero} e={valEx[x.numero]} marcar={g.l.map(o => o.numero)} acoes={acoesQuadro} /></td></tr>)}
             </Fragment>; })}</tbody>
         </table>
         {gruposVis.length < grupos.length && <div style={{ padding: 12, textAlign: "center" }}><button className="btn sm" onClick={() => setLim(l => l + 120)}>Mostrar mais ({grupos.length - gruposVis.length} clientes)</button></div>}

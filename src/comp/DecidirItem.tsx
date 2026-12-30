@@ -52,7 +52,7 @@ export function useDecidirItem(c: any, i: any, e?: ValorExact, onFeito?: () => v
   const cancelar = async () => { if (!confirm("Cancelar a venda nº " + i.numero + " de " + c.cliente + " (" + fmtMoeda(i.valor) + ")?")) return;
     if (await fazer(() => A.decidirItensVenda(c.id, [{ id: i.id, status: "cancelada" }]), "Nº " + i.numero + " cancelado")) onFeito && onFeito(); };
   const abrirProm = () => { if (prom) { setProm(null); return; }
-    const s = sugestaoProm(e, c.venda, i.id), v = ed !== null ? parseMoeda(ed) : Number(i.valor);
+    const s = sugestaoProm(e), v = ed !== null ? parseMoeda(ed) : Number(i.valor);
     const outra = itensVenda(c.venda).find((x: any) => x.id !== i.id && x.tipo === "promissoria" && x.status !== "cancelada");
     setProm({ total: fmt(s ? s.total : v), entrada: fmt(s ? s.entrada : 0), nota: [s?.nota, outra && "Este cliente já tem a promissória nº " + outra.numero + " (" + fmtMoeda(outra.valor) + ") lançada, confira se não é a mesma."].filter(Boolean).join(" ") }); };
   const tot = prom ? parseMoeda(prom.total) : 0, ent = prom ? parseMoeda(prom.entrada) : 0, resto = Math.max(0, tot - ent);
@@ -70,7 +70,7 @@ export function useDecidirItem(c: any, i: any, e?: ValorExact, onFeito?: () => v
   </>;
   const botoes = <div data-item={i.id} className="cv-dec">
     <button type="button" className="btn sm" disabled={ocup} title={ehProm ? "Confirma a promissória: fica pendente até o pagamento" : "Vira venda efetivada"} onClick={validar}>✅ Validar</button>
-    <button type="button" className={"btn sm" + (/promiss/i.test(e?.sit || "") ? " cv-prom-sug" : "")} disabled={ocup} title="Entrada + promissória, ou 100% promissória" onClick={abrirProm}>💳 Promissória</button>
+    <button type="button" className={"btn sm" + (/promiss/i.test(e?.sit || "") || situacaoExact(e)?.k === "prom_aguard" ? " cv-prom-sug" : "")} disabled={ocup} title="Entrada + promissória, ou 100% promissória" onClick={abrirProm}>💳 Promissória</button>
     <button type="button" className="btn sm" style={{ color: "var(--danger)" }} disabled={ocup} onClick={cancelar}>❌ Cancelar</button>
   </div>;
   const painel = prom && <div className="cv-prom">
