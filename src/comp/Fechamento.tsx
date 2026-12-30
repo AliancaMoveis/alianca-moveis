@@ -212,7 +212,8 @@ export function FechamentoGestao({ de, ate, pessoas }: { de: string; ate: string
 export function FechamentoLeitura() {
   const { R } = useApp() as any;
   // 30/12/2026: o Financeiro (Salete, Patrícia) vê só o RESUMO — nome, total a pagar e conta; a Gestão vê o detalhe
-  const soResumo = !R.ehGestao();
+  // Patrícia (controle) vê o relatório inteiro e devolve correções; a Salete só paga: vê o resumo
+  const soResumo = !R.ehGestao() && !R.temAcesso("fechamento_detalhe") && !R.mySetores().includes("controle");
   const [l, setL] = useState<any[] | null>(null); const [erro, setErro] = useState(""); const [ym, setYm] = useState(""); const [ver, setVer] = useState("");
   useEffect(() => { lerFech().then(r => { setL(r); setYm(r[0]?.ciclo || ""); }).catch(e => { setErro(e.message || "Sem acesso"); setL([]); }); }, []);
   if (l === null) return <div className="empty">Carregando…</div>;
