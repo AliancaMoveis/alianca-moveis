@@ -619,6 +619,7 @@ export const A = {
   checklistImportar: (linhas: any[]) => rpc<{ novos: number; ignorados: number; agendados?: number; duplicados?: number; listaDuplicados?: string[] }>("checklist_importar", { p: linhas }),
   vendedorCadastrar: (nome: string, email: string, senha: string, freelancer: boolean, fazProjeto: boolean) => rpc<string>("vendedor_cadastrar", { p_nome: nome, p_email: email, p_senha: senha, p_freelancer: freelancer, p_faz_projeto: fazProjeto }),
   vendedorDescadastrar: (id: string) => rpc<number>("vendedor_descadastrar", { p_id: id }),
+  vendedorNovaSenha: (id: string, senha: string) => rpc("vendedor_nova_senha", { p_id: id, p_senha: senha }),
   vendedorReativar: (id: string) => rpc("vendedor_reativar", { p_id: id }),
   escalaDomingosSalvar: (p: any) => rpc("escala_domingos_salvar", { p }),
   vendedorFolga2: (id: string, folga2: number | null) => rpc("vendedor_folga2", { p_id: id, p_folga2: folga2 }),
