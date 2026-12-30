@@ -158,7 +158,7 @@ function LinhaVendaPend({ c, i, e, vendedor, marca, sel, n }: { c: any; i: any; 
     <td><b>{i ? i.numero : c.venda.numero}</b><div className="hint">{data ? fmtDate(data) : ""}{c.venda.dataVendaReal && c.venda.dataVendaReal !== c.venda.dataVenda ? <span title="Venda de mês anterior: conta no mês da aprovação"> ↻</span> : null}</div>
       <span className={"cv-tipo " + (c.consultorId ? "consultor" : "marketing")}>{c.consultorId ? "🧭 Consultor" : "🏬 Marketing"}</span>
       {i?.tipo === "promissoria" && <div className="hint" style={{ color: "var(--warn)" }}>📄 lançada como promissória{i.vencimento ? " · vence " + fmtDate(i.vencimento) : ""}</div>}</td>
-    <td><a href="#" onClick={ev => { ev.preventDefault(); abrirDetalhe(c.id); }}><b>{c.cliente}</b></a> <span className="hint">{c.id}</span>
+    <td><a href="#" onClick={ev => { ev.preventDefault(); abrirDetalhe(c.id); }}><b>{c.cliente}</b></a>{R.verProspeccao(c) ? " 🧭" : ""} <span className="hint">{c.id}</span>
       {c.venda.status !== "registrada" ? <div className="hint">cliente já com venda efetivada</div> : null}<SituacaoNoExact e={e} /></td>
     <td>{c.consultorId ? R.nomeUser(c.consultorId) : "—"}</td>
     <td>{vendedor}{c.venda.gerenteNome ? <div className="hint">gerente {c.venda.gerenteNome}</div> : null}</td>

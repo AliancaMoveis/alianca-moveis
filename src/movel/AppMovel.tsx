@@ -698,7 +698,7 @@ function Folha({ id, fechar, perfil }: any) {
       <div className="mv-folha-corpo">
         <div className="mv-cli">{c.cliente}</div>
         {perfil === "consultor" && c.tipo === "visita_consultor" && <SeloTipo tipo="pre" grande />}
-        <div className="mv-cli-s">{c.produto || "—"}{R.ehProspeccao(c) ? " · 🧭 prospecção própria do consultor" : c.solicitante ? " · marcado por " + primeiro(c.solicitante) : ""}</div>
+        <div className="mv-cli-s">{c.produto || "—"}{R.verProspeccao(c) ? " · 🧭 prospecção própria do consultor" : c.solicitante ? " · marcado por " + primeiro(c.solicitante) : ""}</div>
         <div className="mv-info">
           {c.dataVisita && perfil === "consultor" && <div><span>Visita</span><b>{fmtDateTime(c.dataVisita)}</b></div>}
           {c.dataLoja && <div><span>Na loja</span><b>{fmtDateTime(c.dataLoja)}</b></div>}

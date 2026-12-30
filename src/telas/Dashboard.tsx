@@ -14,7 +14,7 @@ import PainelChecklist from "./PainelChecklist";
 import Anuncios from "./Anuncios";
 import { ListaClientes, ResMkt, useLista } from "../movel/Gestor";
 import { cicloDe, cicloDoMes, somaMes, brCurto } from "../lib/ciclo";
-import { LIMITE_INATIVIDADE_H, ORDEM, STATUS, fmtDate, fmtMoeda, hojeISO, isoLocal, tempoRel, vendaContaVolume, pagamentosVenda } from "../lib/regras";
+import { LIMITE_INATIVIDADE_H, ORDEM, STATUS, fmtDate, fmtMoeda, hojeISO, isoLocal, tempoRel, vendaContaVolume, vendidoNoPeriodo } from "../lib/regras";
 
 export const BarRow = ({ nm, pct, v, cor, extra }: { nm: string; pct: number; v: any; cor?: string; extra?: React.ReactNode }) => (
   <div className="bar-row"><span className="nm">{nm}</span><span className="track"><span className="fill" style={{ width: pct + "%", ...(cor ? { background: cor } : {}) }}></span></span><span className="v">{v}</span>{extra}</div>
@@ -65,7 +65,7 @@ export default function Dashboard() {
   const mktTodos = todos.filter(R.domMarketing);
   const mktCrit = mktTodos.filter((c: any) => R.prioridade(c) === "critico").length;
   const mktNovos = vis.filter(R.domMarketing).length;
-  const mktVendasPer = mktTodos.filter((c: any) => vendaContaVolume(c.venda) && pagamentosVenda(c.venda).some(p => noPeriodo(p.data + "T12:00"))).length;
+  const mktVendasPer = mktTodos.filter((c: any) => vendaContaVolume(c.venda) && vendidoNoPeriodo(c.venda, de, ate).length > 0).length;
   const mktAConfirmar = mktTodos.filter((c: any) => c.venda && c.venda.status === "registrada").length;
   const mktVisitasPer = mktTodos.filter((c: any) => !R.ehDireto(c) && R.visitaFeita(c) && noPeriodo(c.dataVisita || c.criadoEm)).length;
   const mktAgendPer = mktTodos.filter((c: any) => c.dataLoja && noPeriodo(c.dataLoja)).length;
