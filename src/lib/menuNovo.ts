@@ -80,7 +80,7 @@ const DESENHO: GrupoDesenho[] = [
     { l: "🖼 Galeria e treinamento", t: [["galeria_anuncios", "Galeria"], ["treino_anuncios", "Treinamento"]] },
   ] },
   { g: "Financeiro", ic: "💰", it: [
-    "financeiro", "fin_pag",
+    "financeiro", "fin_pag", "fin_notas", "fin_frete", "fin_cons",
     { l: "🔎 Encontrar vendas", t: [["encontrar_vendas360", "Do 360"], ["encontrar_vendas", "Da Minha Visita"]] },
     { l: "🏷 Produtos", t: [["consulta_produto", "Consulta de produto"], ["negociacao", "Negociação"]] },
   ] },

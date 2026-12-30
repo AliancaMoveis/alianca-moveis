@@ -13,8 +13,10 @@ const nomeMes = (m: string) => MESES[+m.slice(5, 7) - 1] + " " + m.slice(0, 4);
 const moeda = (n: number) => (Number(n) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const br = (s?: string | null) => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : "";
 
-export default function FinPagamentos() {
-  const [aba, setAba] = useState<"mont" | "notas" | "frete" | "cons">("mont");
+// 30/12/2026: cada setor é um item do menu do Financeiro (Montagem · Notas · Fretes · Consultores e medidores); a tela abre na aba do item
+export default function FinPagamentos({ inicio = "mont" }: { inicio?: "mont" | "notas" | "frete" | "cons" }) {
+  const [aba, setAba] = useState<"mont" | "notas" | "frete" | "cons">(inicio);
+  useEffect(() => { setAba(inicio); }, [inicio]);
   const { irPara } = useApp() as any;
   return <section className="view active">
     <div className="view-head"><div><h2>💰 Pagamentos</h2><p>Só o que foi fechado e enviado para o financeiro. Escolha o pagamento, confira quem recebe, a conta e o valor, e baixe o arquivo.</p></div></div>

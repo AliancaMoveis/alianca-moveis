@@ -318,6 +318,9 @@ export default function Shell() {
             {atual === "encontrar_vendas" && R.podeEncontrarVendas() && <EncontrarVendas />}
             {atual === "montagem_agend" && <MontagemAgend />}
             {atual === "fin_pag" && <FinPagamentos />}
+            {atual === "fin_notas" && <FinPagamentos inicio="notas" />}
+            {atual === "fin_frete" && <FinPagamentos inicio="frete" />}
+            {atual === "fin_cons" && <FinPagamentos inicio="cons" />}
             {atual === "rh_ponto" && <RhPonto />}
             {atual === "rh_funcionarios" && <RhFuncionarios />}
             {atual === "rh_admissao" && <RhFuncionarios abaInicial="adm" />}
