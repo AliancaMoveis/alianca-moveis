@@ -231,7 +231,7 @@ export function FechamentoLeitura() {
 export function FechamentoMeu({ uid, movel }: { uid: string; movel?: boolean }) {
   const { R } = useApp() as any;
   const [lista, setLista] = useState<any[] | null>(null); const [ab, setAb] = useState("");
-  useEffect(() => { let vivo = true; lerFech(undefined, uid).then(l => { if (vivo) { setLista(l); setAb(l[0]?.ciclo || ""); } }).catch(() => vivo && setLista([])); return () => { vivo = false; }; }, [uid]);
+  useEffect(() => { let vivo = true; lerFech(undefined, uid).then(l => { if (vivo) { setLista(l); setAb(""); } }).catch(() => vivo && setLista([])); return () => { vivo = false; }; }, [uid]);
   if (!lista) return null;
   // ciclo em aberto aparece junto, marcado como previsão (a confirmar)
   const ymAberto = cicloDe(hojeISO());
@@ -239,7 +239,8 @@ export function FechamentoMeu({ uid, movel }: { uid: string; movel?: boolean }) 
   const ymAnt = (() => { const [y, m] = ymAberto.split("-").map(Number); const d = new Date(Date.UTC(y, m - 2, 15)); return d.toISOString().slice(0, 7); })();
   const prev = [ymAberto, ymAnt].filter(ym => !lista.some(x => x.ciclo === ym)).map(ym => ({ ciclo: ym, previsto: true, dados: { ...montarFech(R, uid, ym), previsto: true } }));
   const todos = [...prev, ...lista];
-  const sel = ab || todos[0]?.ciclo;
+  // abre no último ciclo encerrado (o que está sendo pago agora), igual à tela da Gestão
+  const sel = ab || todos.find(x => x.ciclo !== ymAberto)?.ciclo || todos[0]?.ciclo;
   const f = todos.find(x => x.ciclo === sel)?.dados as Fech | undefined;
   return (
     <div className={movel ? "mv-bloco" : "panel"} style={movel ? undefined : { marginBottom: 16 }}>
